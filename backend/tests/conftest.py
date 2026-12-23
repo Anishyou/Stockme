@@ -15,6 +15,7 @@ from sqlalchemy import URL, create_engine, make_url, text
 
 from stockme.config import Settings
 from stockme.main import create_app
+from tests.helpers import ScriptedFake
 
 BACKEND = Path(__file__).parent.parent
 
@@ -59,8 +60,13 @@ def settings(database: URL) -> Settings:
 
 
 @pytest.fixture
-async def app(settings: Settings) -> AsyncIterator[FastAPI]:
-    app = create_app(settings)
+def fake() -> ScriptedFake:
+    return ScriptedFake()
+
+
+@pytest.fixture
+async def app(settings: Settings, fake: ScriptedFake) -> AsyncIterator[FastAPI]:
+    app = create_app(settings, {"fake": fake})
     async with app.router.lifespan_context(app):
         yield app
 
