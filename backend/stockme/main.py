@@ -1,3 +1,4 @@
+import asyncio
 import json
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
@@ -10,8 +11,11 @@ from sqlalchemy.exc import DataError
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
-from stockme.api import companies, health
+from stockme.api import companies, health, lineups, runs
 from stockme.config import Settings, get_settings
+from stockme.forecasting.calls import Tools
+from stockme.forecasting.runner import Runner
+from stockme.providers import Providers, usable_providers
 
 
 async def refuse_unstorable_value(_: Request, __: Exception) -> JSONResponse:
@@ -28,17 +32,31 @@ async def explain_bad_input(_: Request, error: Exception) -> Response:
     return Response(json.dumps({"detail": problems}), 422, media_type="application/json")
 
 
-def create_app(settings: Settings | None = None) -> FastAPI:
+def create_app(settings: Settings | None = None, providers: Providers | None = None) -> FastAPI:
     settings = settings or get_settings()
     engine = create_async_engine(settings.sqlalchemy_url(), pool_pre_ping=True)
+    sessions = async_sessionmaker(engine, expire_on_commit=False)
+    runner = Runner(
+        Tools(
+            sessions=sessions,
+            providers=usable_providers(settings) if providers is None else providers,
+            slots=asyncio.Semaphore(settings.max_parallel_calls),
+        )
+    )
 
     @asynccontextmanager
     async def lifespan(_: FastAPI) -> AsyncIterator[None]:
-        yield
-        await engine.dispose()
+        try:
+            await runner.recover()
+            yield
+            await runner.close()
+        finally:
+            await engine.dispose()
 
     app = FastAPI(title="Stockme", version="0.1.0", lifespan=lifespan)
-    app.state.sessions = async_sessionmaker(engine, expire_on_commit=False)
+    app.state.settings = settings
+    app.state.sessions = sessions
+    app.state.runner = runner
     app.add_middleware(
         CORSMiddleware,
         allow_origins=[settings.frontend_origin],
@@ -53,6 +71,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     api = APIRouter(prefix="/api")
     api.include_router(health.router)
     api.include_router(companies.router)
+    api.include_router(lineups.router)
+    api.include_router(runs.router)
     app.include_router(api)
     return app
 

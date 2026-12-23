@@ -9,11 +9,14 @@ from pydantic import (
     BeforeValidator,
     ConfigDict,
     Field,
+    HttpUrl,
+    PlainSerializer,
     StringConstraints,
     field_validator,
 )
 
-from stockme.models import Country, EpsBasis
+from stockme.models import AgentState, Country, EpsBasis, Question, Role, RunStatus
+from stockme.providers import PROVIDERS, split_model
 
 
 def storable_text(value: str) -> str:
@@ -36,12 +39,19 @@ def plausible_date(value: datetime) -> datetime:
     return value
 
 
+def known_provider(model: str) -> str:
+    names = sorted(provider.name for provider in PROVIDERS)
+    if split_model(model)[0] not in names:
+        raise ValueError(f"the provider must be one of: {', '.join(names)}")
+    return model
+
+
 Name = Annotated[
     str,
     StringConstraints(strip_whitespace=True, min_length=1, max_length=200),
     AfterValidator(storable_text),
 ]
-ReportAt = Annotated[AwareDatetime, BeforeValidator(written_date), AfterValidator(plausible_date)]
+Moment = Annotated[AwareDatetime, BeforeValidator(written_date), AfterValidator(plausible_date)]
 Ticker = Annotated[
     str, StringConstraints(strip_whitespace=True, to_upper=True, pattern=r"^[A-Za-z0-9.\-]{1,12}$")
 ]
@@ -54,6 +64,13 @@ Isin = Annotated[
 Period = Annotated[str, StringConstraints(pattern=r"^20[0-9]{2}-(Q[1-4]|H[12]|FY)$")]
 Currency = Annotated[str, StringConstraints(to_upper=True, pattern=r"^[A-Za-z]{3}$")]
 Eps = Annotated[Decimal, Field(max_digits=14, decimal_places=4)]
+# Written out in full. Left alone, a zero with eight places becomes "0E-8".
+Plain = Annotated[Decimal, PlainSerializer(lambda value: f"{value:f}", return_type=str)]
+Model = Annotated[
+    str,
+    StringConstraints(pattern=r"^[a-z0-9]+:[A-Za-z0-9._:/@\-]+$", max_length=200),
+    AfterValidator(known_provider),
+]
 
 
 class CompanyIn(BaseModel):
@@ -80,7 +97,7 @@ class EventIn(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     period: Period = Field(examples=["2027-Q1"])
-    report_at: ReportAt
+    report_at: Moment
     eps_estimate: Eps | None = None
     eps_basis: EpsBasis
     currency: Currency
@@ -91,7 +108,7 @@ class EventPatch(BaseModel):
 
     model_config = ConfigDict(extra="forbid")
 
-    report_at: ReportAt | None = None
+    report_at: Moment | None = None
     eps_estimate: Eps | None = None
 
     @field_validator("report_at")
@@ -112,6 +129,133 @@ class EventOut(BaseModel):
     eps_estimate: Decimal | None
     eps_basis: EpsBasis
     currency: str
+
+
+class LineupAgentIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    role: Role
+    model: Model = Field(examples=["openrouter:vendor/model", "fake:steady"])
+
+
+class LineupIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    name: Name
+    agents: list[LineupAgentIn]
+
+    @field_validator("agents")
+    @classmethod
+    def has_a_judge(cls, agents: list[LineupAgentIn]) -> list[LineupAgentIn]:
+        if all(agent.role is not Role.JUDGE for agent in agents):
+            raise ValueError("a lineup needs at least one judge")
+        return agents
+
+
+class LineupAgentOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    position: int
+    role: Role
+    model: str
+
+
+class LineupOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    name: str
+    created_at: datetime
+    agents: list[LineupAgentOut]
+
+
+class DocumentIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    title: Annotated[
+        str,
+        StringConstraints(strip_whitespace=True, min_length=1, max_length=300),
+        AfterValidator(storable_text),
+    ]
+    url: HttpUrl
+    published_at: Moment
+    text: Annotated[
+        str, StringConstraints(min_length=1, max_length=1_000_000), AfterValidator(storable_text)
+    ]
+
+
+class RunIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    lineup_id: int
+    documents: list[DocumentIn] = Field(min_length=1, max_length=100)
+    budget_usd: Annotated[Decimal, Field(gt=0, max_digits=14, decimal_places=8)] | None = None
+
+
+class DocumentOut(BaseModel):
+    """Without its text, because this is polled."""
+
+    model_config = ConfigDict(from_attributes=True)
+
+    name: str
+    title: str
+    url: str
+    published_at: datetime
+
+
+class ClaimOut(BaseModel):
+    text: str
+    document: str
+
+
+class RunAgentOut(LineupAgentOut):
+    state: AgentState
+    claims: list[ClaimOut]
+    claims_dropped: int
+    reason: str | None
+    calls: int
+    cost_usd: Plain
+
+
+class VoteOut(BaseModel):
+    agent: int = Field(description="The position of the judge in the lineup")
+    yes: Plain
+    no: Plain
+    probability: Plain
+
+
+class ForecastOut(BaseModel):
+    question: Question
+    median: Plain = Field(description="The forecast: the chance that the answer is yes")
+    geometric_mean: Plain
+    mean: Plain
+    eps_estimate: Decimal | None
+    eps_basis: EpsBasis
+    currency: str
+    report_at: datetime
+    locked_at: datetime
+    locked_in_time: bool = Field(
+        description="False if the report time was later corrected to before the lock"
+    )
+    votes: list[VoteOut]
+    statement: str = Field(description="Holds the salt, so keep it private until the report")
+    digest: str = Field(description="SHA-256 of the statement as UTF-8")
+
+
+class RunOut(BaseModel):
+    id: int
+    event_id: int
+    lineup_id: int
+    status: RunStatus
+    error: str | None
+    started_at: datetime
+    finished_at: datetime | None
+    budget_usd: Plain
+    spent_usd: Plain
+    reserved_usd: Plain = Field(description="Set aside for the calls in flight")
+    documents: list[DocumentOut]
+    agents: list[RunAgentOut]
+    forecasts: list[ForecastOut]
 
 
 class Health(BaseModel):
