@@ -23,12 +23,17 @@ log = logging.getLogger(__name__)
 # since annual reports take longer than the others.
 WINDOW_WITHOUT_REPORT = timedelta(days=120)
 
+# The report itself often comes minutes before the time that its event names, or on
+# the evening before. It is the most important document until the next one.
+BEFORE_REPORT = timedelta(days=2)
+
 # How much a run gets, in bytes of UTF-8 with titles and addresses. The budget
 # reserves one token for each byte, so this fits the default budget at up to about
 # $5 per million tokens. Each kind has its own share, because a large company has
 # enough news in a week to push out every filing.
 SHARES = {Kind.FILING: 240_000, Kind.NEWS: 60_000}
 
+LONGEST_ID = 200
 LONGEST_TITLE = 300
 LONGEST_URL = 2000
 
@@ -78,7 +83,7 @@ class DocumentSource(Source):
             document = tidy(item)
             if document is None:
                 log.warning(
-                    "%s: left out an item without a usable time, address or text", self.name
+                    "%s: left out an item without a usable id, time, address or text", self.name
                 )
             else:
                 new += await store(sessions, company.id, self.name, document)
@@ -89,12 +94,18 @@ def tidy(item: Document) -> Document | None:
     """The item as it can be stored, or None if that would make no sense."""
     if item.published_at.tzinfo is None:
         raise ValueError("published_at needs a time zone")
+    # Sources send null or a number where a text belongs, whatever the types here say.
+    if not all(isinstance(t, str) for t in (item.source_id, item.title, item.text, item.url)):
+        return None
     title = " ".join(storable(item.title).split())[:LONGEST_TITLE]
     text = storable(item.text).strip()
     url = storable(item.url).strip()
     if (
         not text
         or not title
+        or not item.source_id.strip()
+        or len(item.source_id) > LONGEST_ID
+        or item.source_id != storable(item.source_id)
         or not url.startswith(("https://", "http://"))
         or len(url) > LONGEST_URL
         # Some sources write 0, which is 1970, for a time that they do not know.
@@ -133,8 +144,8 @@ async def store(sessions: SessionFactory, company_id: int, source: str, document
                 title=document.title,
                 url=document.url,
                 text=document.text,
-                published_at=func.now() if version else document.published_at,
-                fetched_at=func.now(),
+                # A trigger dates a later version, and fetched_at in any case.
+                published_at=None if version else document.published_at,
             )
             # Somebody else may be collecting the same at this moment.
             .on_conflict_do_nothing(constraint="uq_source_documents_version")
@@ -144,13 +155,13 @@ async def store(sessions: SessionFactory, company_id: int, source: str, document
 
 
 async def relevant_since(session: AsyncSession, company_id: int, now: datetime) -> datetime:
-    """The company's last report, or a fixed time ago if none is known."""
+    """Shortly before the company's last report, or a fixed time ago if none is known."""
     last = await session.scalar(
         select(func.max(EarningsEvent.report_at)).where(
             EarningsEvent.company_id == company_id, EarningsEvent.report_at <= now
         )
     )
-    return last or now - WINDOW_WITHOUT_REPORT
+    return last - BEFORE_REPORT if last else now - WINDOW_WITHOUT_REPORT
 
 
 @dataclass(frozen=True)
@@ -184,7 +195,8 @@ async def choose_documents(session: AsyncSession, company_id: int, now: datetime
     found = await session.execute(
         select(current)
         .where(current.c.published_at > literal(since))
-        .order_by(current.c.published_at.desc(), current.c.id.desc())
+        # The parts of one filing share a time. They were stored from first to last.
+        .order_by(current.c.published_at.desc(), current.c.id)
     )
     room = dict(SHARES)
     taken: list[int] = []

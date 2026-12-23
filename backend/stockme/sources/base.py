@@ -25,7 +25,11 @@ class Source(ABC):
     name: ClassVar[str]
     needs: ClassVar[str]  # The environment variable without which it is off.
     countries: ClassVar[frozenset[Country]]
-    daily: ClassVar[bool] = False  # Also collected once a day without being asked.
+    # Also collected once a day without being asked, for companies with an event ahead.
+    daily: ClassVar[bool] = False
+    # The daily collection covers companies without an event ahead as well. For
+    # sources that find such events.
+    without_event: ClassVar[bool] = False
 
     @classmethod
     @abstractmethod
@@ -37,7 +41,7 @@ class Source(ABC):
         """Returns how many new things were stored.
 
         Raises SourceError when the source does not deliver. It may be cancelled at
-        any time, and it is called again after an error, so it stores each thing as
+        any time, and it is called again after an error or on request, so it stores each thing as
         soon as it is complete and never twice. No database session stays open
         while it waits for the network.
         """

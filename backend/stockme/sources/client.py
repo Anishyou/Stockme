@@ -17,6 +17,7 @@ SIZE_LIMIT = 25_000_000  # Unpacked. Annual reports are HTML of many megabytes.
 LONGEST_WAIT = 60.0
 LONGEST_BLOCK = 86_400.0
 MAX_REDIRECTS = 5
+LARGE = 1_000_000  # Reading JSON above this size would hold up everything else.
 
 REFUSALS = {
     400: "did not accept the request",
@@ -153,13 +154,15 @@ class Site:
     async def json(self, url: str, params: Mapping[str, str] | None = None) -> Any:
         answer = await self._get(url, params)
         try:
+            if len(answer.body) > LARGE:
+                return await asyncio.to_thread(json.loads, answer.body)
             return json.loads(answer.body)
         except (ValueError, RecursionError):
             raise SourceError("The source sent an answer that cannot be read") from None
 
     async def _get(self, url: str, params: Mapping[str, str] | None) -> _Answer:
         try:
-            address = httpx.URL(url, params=params) if params else httpx.URL(url)
+            address = httpx.URL(url).copy_merge_params(params or {})
             for _ in range(MAX_REDIRECTS + 1):
                 answer = await self._http.fetch(self._allowed(address), self._headers)
                 if answer.moved_to is None:

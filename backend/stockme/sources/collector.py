@@ -1,6 +1,7 @@
 import asyncio
 import logging
 import traceback
+from collections import defaultdict
 from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import date
@@ -44,16 +45,23 @@ class Collector:
         self.time_limit = TIME_LIMIT
         self.check_every = CHECK_EVERY
         self._sessions = sessions
-        self._daily: asyncio.Task[None] | None = None
+        self._daily: list[asyncio.Task[None]] = []
+        self._locks: defaultdict[tuple[str, int], asyncio.Lock] = defaultdict(asyncio.Lock)
 
     def start_daily(self) -> None:
-        self._daily = asyncio.create_task(self._work_daily(), name="daily collection")
+        # Each on its own, so that a slow one does not hold up the others.
+        self._daily = [
+            asyncio.create_task(self._work_daily(source), name=f"daily {source.name}")
+            for source in self.sources
+            if source.daily
+        ]
 
     async def close(self) -> None:
         """A day that was not finished is not marked, so the next start collects it again."""
         if self._daily:
-            self._daily.cancel()
-            await asyncio.wait([self._daily], timeout=TIME_TO_CLOSE)
+            for task in self._daily:
+                task.cancel()
+            await asyncio.wait(self._daily, timeout=TIME_TO_CLOSE)
 
     async def collect(self, company: Company) -> list[Outcome]:
         """All sources for this company at the same time. An empty list if none covers it."""
@@ -63,7 +71,12 @@ class Collector:
     async def _collect(self, source: Source, company: Company) -> Outcome:
         """Never fails, whatever the source does, so that others are not affected."""
         try:
-            async with asyncio.timeout(self.time_limit):
+            # One at a time for each source and company. Otherwise the slower of two
+            # collections could store its older text on top of the newer one.
+            async with (
+                asyncio.timeout(self.time_limit),
+                self._locks[source.name, company.id],
+            ):
                 # Read first, so that work past midnight does not count for the new day.
                 async with self._sessions() as session:
                     today = (await session.scalars(select(TODAY))).one()
@@ -85,10 +98,10 @@ class Collector:
         async with self._sessions.begin() as session:
             await session.execute(done.on_conflict_do_nothing())
 
-    async def _work_daily(self) -> None:
+    async def _work_daily(self, source: Source) -> None:
         """Looks every hour for what is still missing today, so failures are tried again."""
         while True:
-            await asyncio.gather(*(self._catch_up(s) for s in self.sources if s.daily))
+            await self._catch_up(source)
             await asyncio.sleep(self.check_every)
 
     async def _catch_up(self, source: Source) -> None:
@@ -99,7 +112,6 @@ class Collector:
             _log_without_message(f"The daily collection of {source.name}", fault)
 
     async def _missing_today(self, source: Source) -> Sequence[Company]:
-        has_event_ahead = Company.events.any(EarningsEvent.report_at > func.clock_timestamp())
         collected = (
             select(CollectedDay)
             .where(
@@ -109,13 +121,17 @@ class Collector:
             )
             .exists()
         )
-        async with self._sessions() as session:
-            companies = await session.scalars(
-                select(Company)
-                .where(Company.country.in_(source.countries), has_event_ahead, ~collected)
-                .order_by(Company.id)
+        missing = (
+            select(Company)
+            .where(Company.country.in_(source.countries), ~collected)
+            .order_by(Company.id)
+        )
+        if not source.without_event:
+            missing = missing.where(
+                Company.events.any(EarningsEvent.report_at > func.clock_timestamp())
             )
-            return companies.all()
+        async with self._sessions() as session:
+            return (await session.scalars(missing)).all()
 
 
 def _log_without_message(what: str, fault: Exception) -> None:

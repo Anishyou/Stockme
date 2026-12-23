@@ -8,6 +8,36 @@ down_revision = "0002"
 branch_labels = None
 depends_on = None
 
+# Runs before the CHECK constraints, so edit_date refuses a later version that
+# names any other date than the one set here.
+FUNCTION = """
+CREATE FUNCTION date_source_document() RETURNS trigger
+LANGUAGE plpgsql SET search_path = public, pg_temp AS $$
+DECLARE
+    newest integer;
+BEGIN
+    NEW.fetched_at := clock_timestamp();
+    IF NEW.version > 1 THEN
+        NEW.published_at := coalesce(NEW.published_at, NEW.fetched_at);
+    END IF;
+    SELECT max(version) INTO newest FROM source_documents
+    WHERE (company_id, source, source_id) = (NEW.company_id, NEW.source, NEW.source_id);
+    -- A version that exists already is left to the unique constraint, so that
+    -- ON CONFLICT DO NOTHING works when two collections meet.
+    IF NEW.version > coalesce(newest, 0) + 1 THEN
+        RAISE EXCEPTION 'The versions of a document follow each other without a gap'
+            USING ERRCODE = 'SM003';
+    END IF;
+    RETURN NEW;
+END $$;
+"""
+
+# Name, moment, level, function. refuse_change() is from migration 0002.
+TRIGGERS = [
+    ("date", "BEFORE INSERT", "ROW", "date_source_document"),
+    ("never_change", "BEFORE UPDATE OR DELETE OR TRUNCATE", "STATEMENT", "refuse_change"),
+]
+
 
 def upgrade() -> None:
     op.create_table(
@@ -40,11 +70,13 @@ def upgrade() -> None:
         sa.Column("day", sa.Date, primary_key=True),
     )
 
-    # The function is from migration 0002. ALWAYS: also when a session sets
-    # session_replication_role to "replica", which switches ordinary triggers off.
-    op.execute(
-        "CREATE TRIGGER source_documents_never_change "
-        "BEFORE UPDATE OR DELETE OR TRUNCATE ON source_documents "
-        "FOR EACH STATEMENT EXECUTE FUNCTION refuse_change()"
-    )
-    op.execute("ALTER TABLE source_documents ENABLE ALWAYS TRIGGER source_documents_never_change")
+    op.execute(FUNCTION)
+    for name, when, level, function in TRIGGERS:
+        trigger = f"source_documents_{name}"
+        op.execute(
+            f"CREATE TRIGGER {trigger} {when} ON source_documents "
+            f"FOR EACH {level} EXECUTE FUNCTION {function}()"
+        )
+        # ALWAYS: also when a session sets session_replication_role to "replica",
+        # which switches ordinary triggers off.
+        op.execute(f"ALTER TABLE source_documents ENABLE ALWAYS TRIGGER {trigger}")

@@ -1,6 +1,8 @@
 import asyncio
 import gzip
+import json
 import logging
+import threading
 import time
 from collections.abc import AsyncIterator, Callable
 from datetime import UTC, datetime, timedelta
@@ -38,8 +40,11 @@ async def test_a_request() -> None:
         seen.append(request)
         return httpx.Response(200, json={"eps": 1.5})
 
-    assert await site(answer).json("https://a.example/x", {"symbol": "A&B"}) == {"eps": 1.5}
-    assert str(seen[0].url) == "https://a.example/x?symbol=A%26B"
+    url = "https://a.example/x?from=1&to=2"
+    assert await site(answer).json(url, {"symbol": "A&B", "to": "3"}) == {"eps": 1.5}
+    assert str(seen[0].url) == "https://a.example/x?from=1&to=3&symbol=A%26B"
+    await site(answer).json(url)
+    assert str(seen[1].url) == url
     assert seen[0].headers["x-key"] == KEY
     assert seen[0].headers["accept-encoding"] == "gzip"
 
@@ -124,6 +129,59 @@ async def test_retry_after_holds_back_everybody() -> None:
     first, second = (http.only({"a.example": 0.0}) for _ in range(2))
     await asyncio.gather(first.text("https://a.example/1"), second.text("https://a.example/2"))
     assert times[1] - times[0] >= 0.95
+
+
+async def test_there_is_a_pause_between_tries() -> None:
+    times: list[float] = []
+
+    def answer(_: httpx.Request) -> httpx.Response:
+        times.append(time.monotonic())
+        return httpx.Response(500)
+
+    http = Http(httpx.MockTransport(answer), pauses=(0.1, 0.2))
+    with pytest.raises(SourceError):
+        await http.only({"a.example": 0.0}).text("https://a.example/")
+    first, second = (later - earlier for earlier, later in pairwise(times))
+    assert first >= 0.095
+    assert second >= 0.195
+
+
+async def test_a_shorter_wait_does_not_replace_a_longer_one() -> None:
+    gate = client._Gate()
+    gate.block(3600)
+    gate.block(1)
+    with pytest.raises(SourceError, match="longer pause"):
+        await gate.turn()
+
+
+async def test_who_waits_already_also_keeps_to_a_new_wait() -> None:
+    gate = client._Gate()
+    gate.block(0.05)
+    started = time.monotonic()
+    waiting = asyncio.create_task(gate.turn())
+    await asyncio.sleep(0.01)
+    gate.block(0.3)
+    await waiting
+    assert time.monotonic() - started >= 0.3
+
+
+async def test_large_json_is_read_beside_other_work(monkeypatch: pytest.MonkeyPatch) -> None:
+    threads: list[bool] = []
+    real = json.loads
+
+    def loads(body: bytes) -> Any:
+        threads.append(threading.current_thread() is threading.main_thread())
+        return real(body)
+
+    monkeypatch.setattr(client.json, "loads", loads)
+    for size in (10, client.LARGE):
+        body = json.dumps("x" * size).encode()
+        answer = site(lambda _, body=body: httpx.Response(200, content=body))
+        assert await answer.json("https://a.example/") == "x" * size
+    assert threads == [True, False]
+    broken = site(lambda _: httpx.Response(200, content=b"[" * (client.LARGE + 1)))
+    with pytest.raises(SourceError, match="cannot be read"):
+        await broken.json("https://a.example/")
 
 
 @pytest.mark.parametrize("value", ["3600", "9" * 400, "date"])

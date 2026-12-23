@@ -55,24 +55,37 @@ request: SEC EDGAR filings, earnings dates and estimates, news, market prices.
 - **After an error,** what was stored before it stays. The answer then holds the error
   and no count.
 - **The last report** is the latest one that is past at the start of the run. A report
-  that is still to come does not count. Without one, the last 120 days count: a little
-  more than a quarter, since annual reports take longer.
+  that is still to come does not count. Documents count from two days before it, because
+  the report itself often comes minutes before the time in its event, or on the evening
+  before. Without a last report, the last 120 days count: a little more than a quarter,
+  since annual reports take longer.
 - **How much a run gets:** 240,000 bytes of filings and 60,000 bytes of news, titles and
   addresses included. The budget reserves a token for each byte, so this fits the default
   budget at up to about $5 per million tokens. Each kind has its own share, because the
   news of one week could otherwise push out every filing of a large company. Documents
   are taken whole or not at all. One that is too long is left out, and shorter, older
-  ones still get in.
+  ones still get in. Documents with the same time, such as the parts of a filing, are
+  taken in the order in which they were stored.
 - **No stored documents,** or only ones that are too long: the run is refused with 409.
 - **An edit is a changed text.** A new title or time alone is not one. Going back to an
-  earlier text is. The newest version dated before the run's start counts, and the
-  database refuses an edit with any date but that of its fetch.
-- **Not stored:** items without text, title or web address, and those dated before 2000
-  or after 2100, since some sources write 0 for a time they do not know.
-- **Hidden parts of a page** are dropped with its scripts. Agents read what people see.
+  earlier text is. The newest version dated before the run's start counts. The database
+  itself sets the time of each fetch, and refuses an edit with any other date or one that
+  skips a version.
+- **Not stored:** items without text, title or web address, those with an id that cannot
+  be stored, and those dated before 2000 or after 2100, since some sources write 0 for a
+  time they do not know. They are skipped with a line in the log.
+- **From HTML to text:**
+  - Hidden parts are dropped with the scripts. Agents read what people see.
+  - An empty table cell keeps its place, so that a figure stays under its period. Only
+    columns that are empty in the whole table are dropped. Cells over several rows
+    (`rowspan`) are not followed, so the row below one can be shifted.
+  - Raised and lowered text is set apart, such as `1,234 [1]` for a footnote.
 - **The daily collection** looks every hour for what is missing on this day (UTC), so a
   failure is tried again. A collection on request counts for the day as well. It is off
-  unless `COLLECT_DAILY` is true, which Docker Compose sets, so no test starts it.
+  unless `COLLECT_DAILY` is true, which Docker Compose sets, so no test starts it. Each
+  source has its own loop, so a slow one does not hold up the others.
+- **One collection at a time** for each source and company. A second one waits, since two
+  at once could store the older text last.
 - **Requests** ask for gzip only, are limited to 30 seconds and 25 MB after unpacking,
   and are tried three times. If a source asks for more than a minute of patience, the
   request fails at once and its host is left alone until then.
@@ -84,14 +97,17 @@ request: SEC EDGAR filings, earnings dates and estimates, news, market prices.
 1. Add its key to `Settings`, `.env.example` and `compose.yaml`.
 2. Write one class in `stockme/sources/`, based on `DocumentSource`, and list it in
    `SOURCES`. `MadeUp` in `tests/test_sources.py` is a complete example.
-   - `name`, `needs` (the variable without which it is off), `countries`, `daily`.
+   - `name`, `needs` (the variable without which it is off), `countries`, `daily`. With
+     `without_event`, the daily collection also covers companies without an event ahead,
+     for a source that finds such events.
    - `from_settings` returns None if `filled(settings.its_key)` is None. Otherwise it gets
      its access with `http.only({"host": seconds between requests}, headers)`. Keys go
      into headers, never into an address.
    - `fetch` yields a `Document` for each item published after `since`, as soon as it has
      it. It skips `known` ids only if their text can never change.
 3. HTML goes through `plain_text`, a mere date through `end_of_day`.
-4. Split what is longer than a run can take into parts with ids of their own.
+4. Split what is longer than a run can take into parts with ids of their own, and yield
+   them from first to last.
 5. If a limit covers several hosts, divide it between them. Connectors that name the
    same host share its limit by themselves.
 6. For anything but documents, base the class on `Source`, and bring a table and

@@ -12,7 +12,7 @@ import pytest
 from fastapi import FastAPI
 from httpx import ASGITransport, AsyncClient
 from pydantic import SecretStr
-from sqlalchemy import URL, text
+from sqlalchemy import URL, Date, cast, literal, text
 from sqlalchemy.exc import DBAPIError
 
 from stockme.config import Settings
@@ -27,6 +27,7 @@ from stockme.sources import (
     Site,
     Source,
     SourceError,
+    collector,
     end_of_day,
     filled,
     plain_text,
@@ -208,21 +209,51 @@ async def test_the_same_item_is_stored_once_and_an_edit_beside_it(enter: Enter) 
         assert datetime.fromisoformat(shown["published_at"]) == reverted.fetched_at
 
 
-async def store(world: World, number: int, at: str, version: int = 1, words: str = "x") -> None:
+async def store(
+    world: World, number: int, at: str, version: int = 1, words: str = "x", company: int = 1
+) -> None:
     async with world.app.state.sessions.begin() as session:
+        if version > 1:  # Otherwise the database would not take a date of our choice.
+            await session.execute(
+                text("ALTER TABLE source_documents DISABLE TRIGGER source_documents_date")
+            )
         await session.execute(
             text(
                 "INSERT INTO source_documents (company_id, source, source_id, version, kind, "
-                "title, url, text, published_at, fetched_at) VALUES (1, 'made-up', :id, :version, "
-                f"'news', :title, 'https://x.example', :words, {at}, {at})"
+                "title, url, text, published_at, fetched_at) VALUES (:company, 'made-up', :id, "
+                f":version, 'news', :title, 'https://x.example', :words, {at}, {at})"
             ),
             {
+                "company": company,
                 "id": str(number),
                 "version": version,
                 "title": f"{number}.{version}",
                 "words": words,
             },
         )
+        if version > 1:
+            await session.execute(
+                text("ALTER TABLE source_documents ENABLE ALWAYS TRIGGER source_documents_date")
+            )
+
+
+async def add_report(world: World, period: str, days: float, company: int = 1) -> int:
+    body = {
+        "period": period,
+        "report_at": (NOW + timedelta(days=days)).isoformat(),
+        "eps_basis": "ifrs",
+        "currency": "EUR",
+    }
+    response = await world.client.post(f"/api/companies/{company}/events", json=body)
+    assert response.status_code == 201, response.text
+    event_id: int = response.json()["id"]
+    return event_id
+
+
+async def titles(world: World, event_id: int) -> list[str]:
+    response = await world.run(event_id)
+    assert response.status_code == 202, response.text
+    return [document["title"] for document in response.json()["documents"]]
 
 
 async def test_an_edit_after_the_start_is_not_seen_early(enter: Enter) -> None:
@@ -251,24 +282,11 @@ async def test_only_documents_since_the_last_report_count(enter: Enter) -> None:
         event_id = await add_event(world.client)
         await store(world, 1, "now() - interval '119 days'")
         await store(world, 2, "now() - interval '121 days'")
-        titles = [d["title"] for d in (await world.run(event_id)).json()["documents"]]
-        assert titles == ["1.1"]  # Without an earlier report, 120 days.
+        assert await titles(world, event_id) == ["1.1"]  # Without an earlier report, 120 days.
 
-        async def add_report(period: str, days: float) -> int:
-            body = {
-                "period": period,
-                "report_at": (NOW + timedelta(days=days)).isoformat(),
-                "eps_basis": "ifrs",
-                "currency": "EUR",
-            }
-            response = await world.client.post("/api/companies/1/events", json=body)
-            event: int = response.json()["id"]
-            return event
-
-        await add_report("2026-Q2", -200)
-        run = (await world.run(event_id)).json()
-        assert [d["title"] for d in run["documents"]] == ["1.1", "2.1"]
-        await add_report("2026-Q4", -50)
+        await add_report(world, "2026-Q2", -200)
+        assert await titles(world, event_id) == ["1.1", "2.1"]
+        await add_report(world, "2026-Q4", -50)
         refused = await world.run(event_id)
         assert refused.status_code == 409
         assert "No stored document" in refused.json()["detail"]
@@ -276,8 +294,64 @@ async def test_only_documents_since_the_last_report_count(enter: Enter) -> None:
 
         # A report that is still to come has not published anything yet.
         await store(world, 3, "now() - interval '1 day'")
-        later = await add_report("2027-Q2", 120)
-        assert [d["title"] for d in (await world.run(later)).json()["documents"]] == ["3.1"]
+        later = await add_report(world, "2027-Q2", 120)
+        assert await titles(world, later) == ["3.1"]
+
+
+async def test_the_last_report_itself_counts(enter: Enter) -> None:
+    # Dated at the time of its event, minutes before it, the evening before, and too early.
+    async with enter() as world:
+        event_id = await add_event(world.client)
+        await add_report(world, "2026-Q4", -50)
+        reported = f"timestamptz '{(NOW - timedelta(days=50)).isoformat()}'"
+        for number, before in enumerate(("0 minutes", "5 minutes", "20 hours", "49 hours"), 1):
+            await store(world, number, f"{reported} - interval '{before}'")
+        assert await titles(world, event_id) == ["1.1", "2.1", "3.1"]
+
+
+async def test_a_run_gets_nothing_of_another_company(enter: Enter) -> None:
+    async with enter() as world:
+        first = await add_event(world.client)
+        body = {"name": "Other", "ticker": "OTH", "country": "DE"}
+        assert (await world.client.post("/api/companies", json=body)).json()["id"] == 2
+        second = await add_report(world, "2027-Q1", 20, company=2)
+        # The last reports: 60 days ago for the first company, 10 for the second.
+        await add_report(world, "2026-Q4", -60)
+        await add_report(world, "2026-Q4", -10, company=2)
+        for number, days in ((1, 5), (2, 30)):
+            await store(world, number, f"now() - interval '{days} days'", words="of the first")
+        # The same id at the same source, but about the other company.
+        await store(world, 1, "now() - interval '4 days'", company=2)
+        await store(world, 1, "now() - interval '3 days'", version=2, company=2)
+        await store(world, 3, "now() - interval '30 days'", company=2)
+        assert await titles(world, first) == ["1.1", "2.1"]
+        assert await titles(world, second) == ["1.2"]
+
+
+async def test_the_parts_of_a_filing_are_taken_from_the_front(enter: Enter) -> None:
+    async with enter() as world:
+        event_id = await add_event(world.client)
+        world.items += [item(n, kind="filing", html="x" * 70_000) for n in range(1, 6)]
+        assert await world.collected() == 5
+        run = (await world.run(event_id)).json()
+        assert [d["title"] for d in run["documents"]] == ["Item 1", "Item 2", "Item 3"]
+        assert [d["title"] for d in run["left_out"]] == ["Item 4", "Item 5"]
+
+
+async def test_the_start_of_a_run_is_read_from_the_database(
+    enter: Enter, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    class Wrong(datetime):
+        @classmethod
+        def now(cls, tz: Any = None) -> Self:
+            return cls(2001, 1, 1, tzinfo=tz)
+
+    async with enter() as world:
+        event_id = await add_event(world.client)
+        await store(world, 1, "now()")
+        monkeypatch.setattr("stockme.api.runs.datetime", Wrong)
+        run = (await world.run(event_id)).json()
+        assert datetime.fromisoformat(run["started_at"]) > NOW
 
 
 async def test_what_does_not_fit_is_left_out_and_named(enter: Enter) -> None:
@@ -340,20 +414,51 @@ async def test_stored_documents_never_change(enter: Enter, statement: str, repli
             assert error_code(caught.value) == ROW_NEVER_CHANGES
 
 
-async def test_an_edit_cannot_be_dated_back(enter: Enter) -> None:
+COPY = """
+    INSERT INTO source_documents (company_id, source, source_id, version, kind, title, url, text,
+        published_at, fetched_at)
+    SELECT company_id, source, source_id, {version}, kind, title, url, 'New', {published}, {fetched}
+    FROM source_documents
+"""
+LONG_AGO = "now() - interval '1 day'"
+
+
+@pytest.mark.parametrize("replica", [False, True])
+@pytest.mark.parametrize(
+    ("version", "published", "refusal"),
+    [
+        (2, LONG_AGO, "edit_date"),
+        (2, "now() + interval '1 day'", "edit_date"),
+        (3, "NULL", "without a gap"),
+        (0, LONG_AGO, "edit_date"),
+    ],
+)
+async def test_an_edit_cannot_be_dated_back_or_skip_a_version(
+    enter: Enter, version: int, published: str, refusal: str, replica: bool
+) -> None:
     async with enter() as world:
         await add_event(world.client)
         await store(world, 1, "now()")
-        with pytest.raises(DBAPIError, match="edit_date"):
-            async with world.app.state.sessions.begin() as session:
-                await session.execute(
-                    text(
-                        "INSERT INTO source_documents (company_id, source, source_id, version, "
-                        "kind, title, url, text, published_at) SELECT company_id, source, "
-                        "source_id, 2, kind, title, url, 'New', now() - interval '1 day' "
-                        "FROM source_documents"
-                    )
-                )
+        copy = COPY.format(version=version, published=published, fetched=LONG_AGO)
+        async with world.app.state.sessions() as session:
+            if replica:
+                await session.execute(text("SET session_replication_role = replica"))
+            with pytest.raises(DBAPIError, match=refusal):
+                await session.execute(text(copy))
+
+
+async def test_the_database_sets_the_time_of_the_fetch(enter: Enter) -> None:
+    async with enter() as world:
+        await add_event(world.client)
+        await store(world, 1, LONG_AGO)
+        async with world.app.state.sessions.begin() as session:
+            copy = COPY.format(version=2, published="NULL", fetched=LONG_AGO)
+            await session.execute(text(copy))
+        first, edit = await world.rows(
+            "SELECT published_at, fetched_at FROM source_documents ORDER BY version"
+        )
+        assert first.published_at < NOW < first.fetched_at
+        assert edit.published_at == edit.fetched_at > first.fetched_at
 
 
 async def test_items_that_make_no_sense_are_not_stored(enter: Enter) -> None:
@@ -365,9 +470,13 @@ async def test_items_that_make_no_sense_are_not_stored(enter: Enter) -> None:
             item(3, url="javascript:alert(1)"),
             item(4, title=" "),
             item(5, title="A\x00B\ud800 " + "x" * 400, html="C\x00D\ud800"),
+            item(6, title=None),
+            item(7, url=None),
+            *(item(8, id=bad) for bad in (None, 8, "", " ", "x" * 201, "a\x00", "a\ud800")),
+            item(9, id="x" * 200),
         ]
-        assert await world.collected() == 1
-        ((title, words),) = await world.rows("SELECT title, text FROM source_documents")
+        assert await world.collected() == 2
+        (title, words), _ = await world.rows("SELECT title, text FROM source_documents ORDER BY id")
         assert title.startswith("AB? x")
         assert len(title) == 300
         assert words == "CD?"
@@ -379,6 +488,90 @@ async def test_two_collections_at_once_store_everything_once(enter: Enter) -> No
         world.items += [item(number) for number in range(1, 11)]
         results = await asyncio.gather(*(world.collected() for _ in range(4)))
         assert sum(results) == 10
+
+
+async def test_a_slower_collection_does_not_put_older_text_on_top(
+    enter: Enter, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    reading = 0
+
+    async def slow_at_first(self: MadeUp, *_: Any) -> AsyncIterator[Document]:
+        nonlocal reading
+        reading += 1
+        words = f"Text {reading}"
+        await asyncio.sleep(0.2 if reading == 1 else 0)
+        yield Document("a", Kind.NEWS, "Title", "https://x.example", words, NOW)
+
+    monkeypatch.setattr(MadeUp, "fetch", slow_at_first)
+    async with enter() as world:
+        await add_event(world.client)
+        await asyncio.gather(world.collected(), world.collected())
+        rows = await world.rows("SELECT text FROM source_documents ORDER BY version")
+        assert [row.text for row in rows] == ["Text 1", "Text 2"]
+
+
+class Second(MadeUp):
+    name = "second"
+
+
+async def test_a_connector_is_told_what_is_stored_and_since_when_it_matters(
+    enter: Enter, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    told: dict[tuple[str, str], tuple[datetime, frozenset[str]]] = {}
+    real = MadeUp.fetch
+
+    def listen(
+        self: MadeUp, company: Company, since: datetime, known: frozenset[str]
+    ) -> AsyncIterator[Document]:
+        told[self.name, company.ticker] = since, known
+        return real(self, company, since, known)
+
+    monkeypatch.setattr(MadeUp, "fetch", listen)
+    async with enter(MadeUp, Second) as world:
+        await add_companies(world)
+        await store(world, 1, "now()")
+        await store(world, 1, "now()", version=2)
+        await store(world, 2, "now()")
+        await store(world, 3, "now()", company=3)
+        await world.collect(1)
+        await world.collect(3)
+    assert {key: known for key, (_, known) in told.items()} == {
+        ("made-up", "EXA"): {"1", "2"},
+        ("made-up", "OLD"): {"3"},
+        ("second", "EXA"): frozenset(),
+        ("second", "OLD"): frozenset(),
+    }
+    # No report is known for the first; the other reported five days ago.
+    assert NOW <= told["made-up", "EXA"][0] + timedelta(days=120) <= datetime.now(UTC)
+    assert told["made-up", "OLD"][0] == NOW - timedelta(days=7)
+
+
+async def test_sources_may_use_the_same_ids(enter: Enter) -> None:
+    async with enter(MadeUp, Second) as world:
+        await add_companies(world)
+        world.items.append(item())
+        assert [outcome["new"] for outcome in await world.collect(1)] == [1, 1]
+        world.items[0]["html"] = "Edited."
+        assert [outcome["new"] for outcome in await world.collect(2)] == [1, 1]
+        rows = await world.rows("SELECT version, published_at FROM source_documents")
+        assert {(row.version, row.published_at) for row in rows} == {(1, NOW - timedelta(days=1))}
+
+
+async def test_no_database_connection_is_held_while_a_source_works(
+    enter: Enter, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    held: list[int] = []
+
+    async def count(self: MadeUp, *_: Any) -> AsyncIterator[Document]:
+        for number in range(2):
+            held.append(world.app.state.sessions.kw["bind"].pool.checkedout())
+            yield Document(f"{number}", Kind.NEWS, "Title", "https://x.example", "x", NOW)
+
+    monkeypatch.setattr(MadeUp, "fetch", count)
+    async with enter() as world:
+        await add_event(world.client)
+        assert await world.collected() == 2
+    assert held == [0, 0]
 
 
 async def test_one_failing_source_does_not_stop_the_others(enter: Enter) -> None:
@@ -539,6 +732,61 @@ async def test_a_failed_day_is_tried_again(enter: Enter) -> None:
         assert len(world.requests) == before
 
 
+async def test_the_daily_collection_covers_what_a_source_asks_for(enter: Enter) -> None:
+    asked: dict[str, list[str]] = {"only-us": [], "finds-events": []}
+
+    class DailyUS(OnlyUS):
+        daily = True
+
+        async def collect(self, company: Company, sessions: SessionFactory) -> int:
+            asked[self.name].append(company.ticker)
+            return 0
+
+    class FindsEvents(DailyUS):
+        name = "finds-events"
+        without_event = True
+
+    async with enter(DailyUS, FindsEvents) as world:
+        await add_companies(world)
+        world.app.state.collector.start_daily()
+        await until(lambda: len(asked["finds-events"]) == 3 and len(asked["only-us"]) == 1)
+        await asyncio.sleep(0.05)
+    assert asked == {"only-us": ["US1"], "finds-events": ["US1", "OLD", "NEW"]}
+
+
+async def test_a_slow_source_does_not_hold_up_the_others(enter: Enter) -> None:
+    class Stuck(Broken):
+        daily = True
+
+        async def collect(self, company: Company, sessions: SessionFactory) -> int:
+            await asyncio.sleep(60)
+            return 0
+
+    async with enter(Stuck, MadeUp) as world:
+        await add_companies(world)
+        world.status = 403
+        world.app.state.collector.check_every = 0.02
+        world.app.state.collector.start_daily()
+        await until(lambda: asked_for(world).count("EXA") >= 3)
+
+
+async def test_work_past_midnight_counts_for_the_day_it_began(
+    enter: Enter, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    async def until_tomorrow(*_: Any) -> int:
+        monkeypatch.setattr(collector, "TODAY", cast(literal("2099-01-02"), Date))
+        return 0
+
+    monkeypatch.setattr(collector, "TODAY", cast(literal("2099-01-01"), Date))
+    monkeypatch.setattr(MadeUp, "collect", until_tomorrow)
+    async with enter() as world:
+        await add_event(world.client)
+        await world.collected()
+        assert [row.day for row in await world.rows("SELECT day FROM collected_days")] == [
+            date(2099, 1, 1)
+        ]
+
+
 async def test_the_daily_job_outlives_the_database(
     enter: Enter, server: URL, database: URL
 ) -> None:
@@ -569,6 +817,7 @@ async def test_shutdown_stops_a_collection_at_once(
             await add_companies(world)
             world.app.state.collector.start_daily()
             await begun.wait()
+    assert not [t for t in asyncio.all_tasks() if t.get_name().startswith("daily")]
     # The day is not marked, so the next start collects it.
     assert await world.rows("SELECT FROM collected_days") == []
     await world.app.state.sessions.kw["bind"].dispose()
@@ -584,3 +833,17 @@ async def test_shutdown_stops_a_collection_at_once(
 )
 def test_a_day_counts_from_its_end(day: date, zone: str, end: datetime) -> None:
     assert end_of_day(day, zone) == end
+
+
+async def test_the_connections_to_sources_are_closed_at_the_end(settings: Settings) -> None:
+    class Closing(httpx.MockTransport):
+        closed = False
+
+        async def aclose(self) -> None:
+            self.closed = True
+
+    transport = Closing(lambda _: httpx.Response(200))
+    app = create_app(settings, {}, Http(transport))
+    async with app.router.lifespan_context(app):
+        assert not transport.closed
+    assert transport.closed
