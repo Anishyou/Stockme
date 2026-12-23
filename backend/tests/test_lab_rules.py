@@ -53,6 +53,7 @@ class Locks:
         chance: float = 0.8,
         asked: Asked | None = None,
         in_time: bool = True,
+        reported: bool = True,
     ) -> int:
         number = len(self.forecasts) + 1
         self.forecasts.append(
@@ -67,6 +68,7 @@ class Locks:
                 mean=chance / 4,
                 locked_at=START - timedelta(days=30) + timedelta(seconds=number),
                 locked_in_time=in_time,
+                reported=reported,
             )
         )
         return number
@@ -106,6 +108,7 @@ def test_every_forecast_is_scored_or_left_out_for_one_reason() -> None:
     locks.add(A, 2, in_time=False)
     locks.add(A, 2, in_time=False)
     locks.add(A, 3)
+    locks.add(A, 6, reported=False)
     locks.add(A, 4, asked=eps("1", ("adjusted", "EUR")))
     locks.add(A, 5, asked=eps("1", ("ifrs", "USD")))
     locks.add(B, 1, 0.6)
@@ -115,10 +118,11 @@ def test_every_forecast_is_scored_or_left_out_for_one_reason() -> None:
     assert own.left_out == {
         LeftOut.NOT_FIRST_RUN: 2,
         LeftOut.LOCKED_LATE: 1,
-        LeftOut.NO_RESULT: 1,
+        LeftOut.RESULT_MISSING: 1,
+        LeftOut.NOT_REPORTED_YET: 1,
         LeftOut.DOES_NOT_MATCH: 2,
     }
-    assert len(own.scored) + own.left_out.total() == 7
+    assert len(own.scored) + own.left_out.total() == 8
     # Another version has its own first run.
     assert counted[B.key].scored[1].forecast.median == 0.6
 
@@ -275,6 +279,17 @@ def test_a_models_first_answer_counts_and_the_lower_seat() -> None:
     assert (board.shared_events, board.not_ranked_because is None) == (1, False)
     means = {e.model: (e.forecasts, e.mean_brier) for e in board.entries}
     assert means == {"x": (1, pytest.approx(0.1**2)), "y": (1, pytest.approx(0.6**2))}
+
+
+def test_a_model_answers_by_the_lock_and_not_by_the_version() -> None:
+    locks = Locks()
+    locks.add(A, 1)
+    earlier = locks.add(B, 2)
+    later = locks.add(A, 2)
+    answers = [JudgeAnswer(1, "x", 1.0), JudgeAnswer(earlier, "x", 0.9)]
+    answers.append(JudgeAnswer(later, "x", 0.1))
+    ranking = rank_models(locks.records([result(1), result(2)]), answers, ())
+    assert ranking.board.entries[0].mean_brier == pytest.approx(0.1**2 / 2)
 
 
 def test_the_leaderboard_ranks_named_models_and_skips_different_estimates() -> None:

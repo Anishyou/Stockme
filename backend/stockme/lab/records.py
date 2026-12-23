@@ -5,7 +5,7 @@ from dataclasses import dataclass
 from datetime import datetime
 from decimal import Decimal
 
-from sqlalchemy import func, select
+from sqlalchemy import String, func, select, type_coerce
 from sqlalchemy.dialects.postgresql import JSONB, distinct_on
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -63,6 +63,7 @@ class LockedForecast:
     mean: float
     locked_at: datetime
     locked_in_time: bool
+    reported: bool  # The report time has passed.
 
 
 @dataclass(frozen=True, slots=True)
@@ -98,14 +99,8 @@ def version_key(lineup_id: int, prompt_version: str) -> str:
     return f"{lineup_id}:{prompt_version}"
 
 
-# The prompt version stands with the calls. All calls of a run share one, because no run
-# outlives the process that started it.
-RUN_PROMPTS = (
-    select(
-        AgentCall.run_id,
-        func.min(AgentCall.prompt_version).label("prompt_version"),
-        func.coalesce(func.sum(AgentCall.cost_usd), 0).label("cost_usd"),
-    )
+RUN_COSTS = (
+    select(AgentCall.run_id, func.sum(AgentCall.cost_usd).label("cost_usd"))
     .group_by(AgentCall.run_id)
     .subquery()
 )
@@ -125,18 +120,19 @@ async def load_records(session: AsyncSession, question: Question) -> Records:
 
 
 async def _versions(session: AsyncSession) -> list[Version]:
-    # Runs that ended before their first call used no prompt, so they belong to no version.
+    # The version comes from the run, which cannot change, and never from its calls.
     rows = await session.execute(
         select(
             Run.lineup_id,
             Lineup.name,
-            RUN_PROMPTS.c.prompt_version,
+            type_coerce(Run.prompt_version, String),  # Never empty here, see the filter.
             func.count(),
-            func.sum(RUN_PROMPTS.c.cost_usd),
+            func.coalesce(func.sum(RUN_COSTS.c.cost_usd), 0),
         )
         .join(Lineup, Lineup.id == Run.lineup_id)
-        .join(RUN_PROMPTS, RUN_PROMPTS.c.run_id == Run.id)
-        .group_by(Run.lineup_id, Lineup.name, RUN_PROMPTS.c.prompt_version)
+        .outerjoin(RUN_COSTS, RUN_COSTS.c.run_id == Run.id)
+        .where(Run.prompt_version.is_not(None))
+        .group_by(Run.lineup_id, Lineup.name, Run.prompt_version)
         .order_by(func.min(Run.id).desc())
     )
     return [Version(*row) for row in rows]
@@ -148,7 +144,7 @@ async def _forecasts(session: AsyncSession, question: Question) -> list[LockedFo
             Forecast.id,
             Forecast.event_id,
             Run.lineup_id,
-            RUN_PROMPTS.c.prompt_version,
+            Run.prompt_version,
             Forecast.median,
             Forecast.geometric_mean,
             Forecast.mean,
@@ -158,11 +154,11 @@ async def _forecasts(session: AsyncSession, question: Question) -> list[LockedFo
             Forecast.locked_at,
             # The report time as it stands now, like `locked_in_time` everywhere else.
             (Forecast.locked_at < EarningsEvent.report_at).label("in_time"),
+            (EarningsEvent.report_at <= func.now()).label("reported"),
         )
         .join(Run, Run.id == Forecast.run_id)
-        .join(RUN_PROMPTS, RUN_PROMPTS.c.run_id == Run.id)
         .join(EarningsEvent, EarningsEvent.id == Forecast.event_id)
-        .where(Forecast.question == question)
+        .where(Forecast.question == question, Run.prompt_version.is_not(None))
         .order_by(Forecast.locked_at, Forecast.id)
     )
     if question == Question.BEATS_INDEX:
@@ -187,6 +183,7 @@ async def _forecasts(session: AsyncSession, question: Question) -> list[LockedFo
             mean=float(row.mean),
             locked_at=row.locked_at,
             locked_in_time=row.in_time,
+            reported=row.reported,
         )
         for row in await session.execute(query)
     ]

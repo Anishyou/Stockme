@@ -2,6 +2,7 @@
 
 import asyncio
 from datetime import UTC, datetime, timedelta
+from decimal import Decimal
 from typing import Any
 
 import pytest
@@ -23,6 +24,7 @@ from stockme.db import (
 from tests.helpers import (
     EPS_RESULT,
     INDEX_RESULT,
+    ScriptedFake,
     add_event,
     add_result,
     report_is_out,
@@ -228,6 +230,43 @@ async def test_a_reported_event_cannot_move_into_the_future(
     assert (await client.patch(url, json={"report_at": earlier})).status_code == 200
 
 
+async def test_a_correction_keeps_the_index_of_what_it_corrects(
+    client: AsyncClient, sessions: SessionFactory, reported: int
+) -> None:
+    await add_result(client, reported, INDEX_RESULT)
+    async with sessions.begin() as session:
+        await session.execute(text("UPDATE companies SET country = 'US'"))
+    corrected = await add_result(client, reported, {**INDEX_RESULT, "reason": "A typo"})
+    assert (corrected["number"], corrected["index_name"]) == (2, "DAX")
+
+
+async def test_what_is_not_a_number_is_refused(
+    client: AsyncClient, sessions: SessionFactory, reported: int
+) -> None:
+    index = (
+        "INSERT INTO results (event_id, question, share_change_pct, index_change_pct, "
+        "index_name, source_url) SELECT id, 'beats_index', {}, {}, 'DAX', 'x' FROM earnings_events"
+    )
+    async with sessions() as session:
+        for statement in (
+            FIRST.replace("2, 'ifrs'", "'NaN', 'ifrs'"),
+            index.format("'NaN'", 1),
+            index.format(1, "'NaN'"),
+        ):
+            assert await refusal(session, statement) == "23514"  # check constraint
+            endless = statement.replace("NaN", "Infinity")
+            assert await refusal(session, endless) == "22003"  # out of range
+        await session.execute(text("UPDATE earnings_events SET eps_estimate = 'NaN'"))
+        await session.commit()
+
+    url = f"/api/events/{reported}/results"
+    response = await client.post(url, json=EPS_RESULT)
+    assert response.status_code == 409
+    assert "Correct the event first" in response.json()["detail"]
+    await client.patch(f"/api/events/{reported}", json={"eps_estimate": "1.45"})
+    assert (await client.post(url, json=EPS_RESULT)).status_code == 201
+
+
 async def test_of_two_people_at_once_only_one_is_first(client: AsyncClient, reported: int) -> None:
     url = f"/api/events/{reported}/results"
     answers = await asyncio.gather(*(client.post(url, json=EPS_RESULT) for _ in range(6)))
@@ -290,8 +329,9 @@ async def test_a_correction_needs_something_to_correct(
 
 
 async def test_the_runs_of_an_event_are_listed_newest_first(
-    client: AsyncClient, app: FastAPI
+    client: AsyncClient, app: FastAPI, fake: ScriptedFake
 ) -> None:
+    fake.highest, fake.cost = Decimal("0.05"), Decimal("0.01")
     event_id = await add_event(client)
     url = f"/api/events/{event_id}/runs"
     assert (await client.get(url)).json() == []
@@ -303,6 +343,7 @@ async def test_the_runs_of_an_event_are_listed_newest_first(
     listed = (await client.get(url)).json()
     assert [run["id"] for run in listed] == [run["id"] for run in reversed(runs)]
     full = (await client.get(f"/api/runs/{runs[-1]['id']}")).json()
+    assert Decimal(listed[0]["spent_usd"]) == Decimal("0.02")
     assert listed[0].items() <= {**full, "lineup_name": "Test"}.items()
     page = (await client.get(url, params={"limit": 1, "offset": 1})).json()
     assert page == listed[1:2]

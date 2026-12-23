@@ -10,7 +10,9 @@ from fastapi import FastAPI
 from httpx import AsyncClient
 from sqlalchemy import event, text
 
+from stockme.lab import records
 from tests.helpers import (
+    COPY_RUN,
     EPS_RESULT,
     INDEX_RESULT,
     ScriptedFake,
@@ -23,7 +25,13 @@ from tests.helpers import (
     verdict,
 )
 
-NOTHING_LEFT_OUT = {"not_first_run": 0, "locked_late": 0, "no_result": 0, "does_not_match": 0}
+NOTHING_LEFT_OUT = {
+    "not_first_run": 0,
+    "locked_late": 0,
+    "not_reported_yet": 0,
+    "result_missing": 0,
+    "does_not_match": 0,
+}
 
 
 async def run(client: AsyncClient, app: FastAPI, event_id: int, lineup_id: int) -> dict[str, Any]:
@@ -55,10 +63,12 @@ async def test_from_a_run_to_the_scoreboard(
 
     waiting = await ask(client, "scoreboard")
     assert waiting["events_with_result"] == 0
-    assert waiting["versions"][0]["left_out"] == {**NOTHING_LEFT_OUT, "no_result": 1}
+    assert waiting["versions"][0]["left_out"] == {**NOTHING_LEFT_OUT, "not_reported_yet": 1}
     assert waiting["versions"][0]["mean_brier"] is None
 
     await report_is_out(app, event_id)
+    overdue = (await ask(client, "scoreboard"))["versions"][0]["left_out"]
+    assert overdue == {**NOTHING_LEFT_OUT, "result_missing": 1}
     await add_result(client, event_id, EPS_RESULT)  # 1.50 against 1.45: a yes.
     await add_result(client, event_id, {**INDEX_RESULT, "share_change_pct": "-0.4"})  # A no.
 
@@ -132,7 +142,8 @@ async def test_late_repeated_and_mismatched_forecasts_are_left_out_and_counted(
     assert row["left_out"] == {
         "not_first_run": 1,
         "locked_late": 1,
-        "no_result": 0,
+        "not_reported_yet": 0,
+        "result_missing": 0,
         "does_not_match": 1,
     }
     calibration = await ask(client, "calibration", version=row["version"])
@@ -140,16 +151,22 @@ async def test_late_repeated_and_mismatched_forecasts_are_left_out_and_counted(
     assert calibration["version"]["left_out"] == row["left_out"]
 
 
-async def add_event_of(client: AsyncClient, number: int, basis: str = "ifrs") -> int:
+async def add_event_of(
+    client: AsyncClient,
+    number: int,
+    basis: str = "ifrs",
+    currency: str = "EUR",
+    country: str = "DE",
+) -> int:
     """An event of its own company."""
-    company = {"name": f"Company {number}", "ticker": f"C{number}", "country": "DE"}
+    company = {"name": f"Company {number}", "ticker": f"C{number}", "country": country}
     company_id = (await client.post("/api/companies", json=company)).json()["id"]
     body = {
         "period": "2027-Q1",
         "report_at": "2090-01-01T00:00:00Z",
         "eps_estimate": "1.45",
         "eps_basis": basis,
-        "currency": "EUR",
+        "currency": currency,
     }
     created = await client.post(f"/api/companies/{company_id}/events", json=body)
     event_id: int = created.json()["id"]
@@ -167,6 +184,131 @@ async def test_a_result_about_another_index_scores_nothing(
     assert (await add_result(client, event_id, INDEX_RESULT))["index_name"] == "S&P 500"
     [row] = (await ask(client, "scoreboard", "beats_index"))["versions"]
     assert row["left_out"] == {**NOTHING_LEFT_OUT, "does_not_match": 1}
+
+
+@pytest.mark.parametrize(
+    "attack",
+    [
+        "UPDATE agent_calls SET prompt_version = '0'",
+        "INSERT INTO agent_calls (run_id, agent_id, prompt_version, reserved_usd, cost_usd) "
+        "SELECT run_id, agent_id, '0', 0, 0 FROM agent_calls",
+    ],
+)
+async def test_a_forecast_stays_with_its_version(
+    client: AsyncClient, app: FastAPI, attack: str
+) -> None:
+    event_id = await add_event(client)
+    await run(client, app, event_id, await add_lineup(client, "judge"))
+    await report_is_out(app, event_id)
+    await add_result(client, event_id, EPS_RESULT)
+    before = await ask(client, "scoreboard")
+    async with app.state.sessions.begin() as session:
+        await session.execute(text(attack))
+    assert await ask(client, "scoreboard") == before
+
+
+async def test_new_prompts_make_a_new_version(
+    client: AsyncClient, app: FastAPI, fake: ScriptedFake, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    chances = iter([0.6, 0.9])
+    fake.answer = lambda _, __: verdict(p := next(chances), 1 - p)
+    event_id = await add_event(client)
+    lineup_id = await add_lineup(client, "judge")
+    await run(client, app, event_id, lineup_id)
+    monkeypatch.setattr("stockme.api.runs.PROMPT_VERSION", "2")
+    await run(client, app, event_id, lineup_id)
+    await report_is_out(app, event_id)
+    await add_result(client, event_id, EPS_RESULT)
+
+    rows = (await ask(client, "scoreboard"))["versions"]
+    assert [(r["version"], r["events"], r["mean_brier"]["median"]) for r in rows] == [
+        (f"{lineup_id}:2", 1, pytest.approx(0.1**2)),
+        (f"{lineup_id}:1", 1, pytest.approx(0.4**2)),
+    ]
+    assert all(r["left_out"] == NOTHING_LEFT_OUT for r in rows)
+
+
+async def test_the_first_forecast_is_the_first_to_lock_and_not_the_lowest_number(
+    client: AsyncClient, app: FastAPI
+) -> None:
+    event_id = await add_event(client)
+    await run(client, app, event_id, await add_lineup(client, "judge"))
+    async with app.state.sessions.begin() as session:
+        run_id = await session.scalar(
+            text(
+                COPY_RUN.replace("(event_id,", "(prompt_version, event_id,").replace(
+                    "SELECT ", "SELECT '1', "
+                )
+            )
+        )
+        await session.execute(
+            text(
+                "INSERT INTO forecasts (id, run_id, event_id, question, median, geometric_mean, "
+                "mean, eps_estimate, eps_basis, currency, report_at, statement, digest) "
+                "SELECT -1, :run, event_id, question, 0.123456, mean, mean, eps_estimate, "
+                "eps_basis, currency, report_at, statement, digest "
+                "FROM forecasts WHERE question = 'eps_beat'"
+            ),
+            {"run": run_id},
+        )
+    await report_is_out(app, event_id)
+    await add_result(client, event_id, EPS_RESULT)
+    [row] = (await ask(client, "scoreboard"))["versions"]
+    assert (row["events"], row["left_out"]["not_first_run"]) == (1, 1)
+    assert row["mean_brier"]["median"] != pytest.approx((1 - 0.123456) ** 2)
+
+
+async def test_reports_in_two_countries_are_two_seasons(client: AsyncClient, app: FastAPI) -> None:
+    lineup_id = await add_lineup(client, "judge")
+    for number, country in enumerate(("DE", "US")):
+        event_id = await add_event_of(client, number, country=country)
+        await run(client, app, event_id, lineup_id)
+        await report_is_out(app, event_id)
+        await add_result(client, event_id, EPS_RESULT)
+    [row] = (await ask(client, "scoreboard"))["versions"]
+    comparison = row["base_rate"]["comparison"]
+    assert (comparison["shared_events"], comparison["clusters"]) == (2, 2)
+    # Neither country learned from the other: 50% for both.
+    assert row["base_rate"]["mean_brier"] == pytest.approx(0.25)
+
+
+@pytest.mark.parametrize(
+    ("basis", "currency", "share"),
+    [("ifrs", "EUR", 6 / 11), ("adjusted", "EUR", 0.5), ("ifrs", "USD", 0.5)],
+)
+async def test_the_base_rate_learns_only_if_the_events_own_estimate_fits(
+    client: AsyncClient, app: FastAPI, basis: str, currency: str, share: float
+) -> None:
+    unforecast = await add_event_of(client, 1, basis, currency)
+    await report_is_out(app, unforecast, timedelta(hours=1))
+    await add_result(client, unforecast, EPS_RESULT)
+    event_id = await add_event_of(client, 2)
+    await run(client, app, event_id, await add_lineup(client, "judge"))
+    await report_is_out(app, event_id)
+    await add_result(client, event_id, EPS_RESULT)
+    [row] = (await ask(client, "scoreboard"))["versions"]
+    assert row["base_rate"]["mean_brier"] == pytest.approx((1 - share) ** 2)
+
+
+@pytest.mark.parametrize("page", ["scoreboard", "leaderboard"])
+async def test_an_answer_shows_one_moment(
+    client: AsyncClient, app: FastAPI, monkeypatch: pytest.MonkeyPatch, page: str
+) -> None:
+    """A result that is recorded between two queries is not half in the answer."""
+    event_id = await add_event(client)
+    await run(client, app, event_id, await add_lineup(client, "judge"))
+    await report_is_out(app, event_id)
+    before = await ask(client, page)
+    read_results = records._results
+
+    async def record_first(*args: Any) -> Any:
+        monkeypatch.undo()
+        await add_result(client, event_id, EPS_RESULT)
+        return await read_results(*args)
+
+    monkeypatch.setattr(records, "_results", record_first)
+    assert await ask(client, page) == before
+    assert await ask(client, page) != before
 
 
 async def test_empty_data_gives_empty_answers(client: AsyncClient, app: FastAPI) -> None:
@@ -256,8 +398,9 @@ YEARS = """
     INSERT INTO lineups (name) VALUES ('Good'), ('Plain');
     INSERT INTO lineup_agents (lineup_id, position, role, model)
     SELECT id, 1, 'judge', 'fake:' || lower(name) FROM lineups;
-    INSERT INTO runs (event_id, lineup_id, status, budget_usd, eps_basis, currency, started_at)
-    SELECT e.id, l.id, 'done', 1, 'gaap', 'USD', e.report_at - interval '1 day'
+    INSERT INTO runs (event_id, lineup_id, prompt_version, status, budget_usd, eps_basis,
+        currency, started_at)
+    SELECT e.id, l.id, '1', 'done', 1, 'gaap', 'USD', e.report_at - interval '1 day'
     FROM earnings_events e, lineups l;
     INSERT INTO run_agents (run_id, agent_id, state)
     SELECT r.id, a.id, 'done' FROM runs r JOIN lineup_agents a USING (lineup_id);

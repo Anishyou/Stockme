@@ -40,6 +40,10 @@ BEGIN
     END IF;
 
     NEW.number := coalesce(latest.number, 0) + 1;
+    -- A correction is about the same index, even if the company has moved since.
+    IF NEW.question = 'beats_index' AND latest.id IS NOT NULL THEN
+        NEW.index_name := latest.index_name;
+    END IF;
     -- The base rate is asked about the estimate of the moment when the first result
     -- was recorded. Corrections carry it on, whatever the event says by then.
     IF NEW.question <> 'eps_beat' THEN
@@ -47,6 +51,10 @@ BEGIN
         NEW.event_eps_basis := NULL;
         NEW.event_currency := NULL;
     ELSIF latest.id IS NULL THEN
+        IF event.eps_estimate = 'NaN' THEN
+            RAISE EXCEPTION 'The estimate of the event is not a number'
+                USING ERRCODE = 'SM054';
+        END IF;
         NEW.event_eps_estimate := event.eps_estimate;
         NEW.event_eps_basis := event.eps_basis;
         NEW.event_currency := event.currency;
@@ -107,7 +115,22 @@ TRIGGERS = [
 ]
 
 
+def add_prompt_version() -> None:
+    """Puts the prompt version where it is protected. Rows in agent_calls can be added and
+    changed, so a forecast could move to another version once its result is known."""
+    op.add_column("runs", sa.Column("prompt_version", sa.String(20)))
+    # The trigger refuses every change of a run's terms, this one included. The new
+    # column has locked the table, so nobody else can use the gap.
+    op.execute("ALTER TABLE runs DISABLE TRIGGER runs_keep_terms")
+    op.execute(
+        "UPDATE runs SET prompt_version = "
+        "(SELECT min(prompt_version) FROM agent_calls WHERE run_id = runs.id)"
+    )
+    op.execute("ALTER TABLE runs ENABLE ALWAYS TRIGGER runs_keep_terms")
+
+
 def upgrade() -> None:
+    add_prompt_version()
     op.create_table(
         "results",
         sa.Column("id", sa.Integer, sa.Identity(), primary_key=True),
@@ -143,6 +166,11 @@ def upgrade() -> None:
             "ELSE num_nulls(share_change_pct, index_change_pct, index_name) = 0 "
             "AND num_nonnulls(reported_eps, eps_basis, currency) = 0 END",
             name="facts",
+        ),
+        # Postgres stores NaN in any numeric column, but nothing can be compared with it.
+        sa.CheckConstraint(
+            "'NaN' NOT IN (reported_eps, share_change_pct, index_change_pct, event_eps_estimate)",
+            name="numbers",
         ),
         sa.CheckConstraint("(number = 1) = (reason IS NULL)", name="reason"),
     )

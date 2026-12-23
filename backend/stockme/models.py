@@ -134,6 +134,10 @@ class Result(Base):
             "AND num_nonnulls(reported_eps, eps_basis, currency) = 0 END",
             name="facts",
         ),
+        CheckConstraint(
+            "'NaN' NOT IN (reported_eps, share_change_pct, index_change_pct, event_eps_estimate)",
+            name="numbers",
+        ),
         CheckConstraint("(number = 1) = (reason IS NULL)", name="reason"),
     )
 
@@ -198,6 +202,9 @@ class Run(Base):
     id: Mapped[int] = mapped_column(Identity(), primary_key=True)
     event_id: Mapped[int] = mapped_column(ForeignKey("earnings_events.id"))
     lineup_id: Mapped[int] = mapped_column(ForeignKey("lineups.id"))
+    # Which prompts its agents are given. Empty for runs from before this was kept that
+    # never called a model.
+    prompt_version: Mapped[str | None] = mapped_column(String(20))
     status: Mapped[str] = mapped_column(String(10))
     error: Mapped[str | None] = mapped_column(Text)
     budget_usd: Mapped[Decimal] = mapped_column(Numeric(14, 8))

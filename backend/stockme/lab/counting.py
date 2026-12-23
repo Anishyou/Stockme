@@ -14,7 +14,9 @@ class LeftOut(StrEnum):
 
     NOT_FIRST_RUN = "not_first_run"
     LOCKED_LATE = "locked_late"
-    NO_RESULT = "no_result"
+    NOT_REPORTED_YET = "not_reported_yet"
+    # Overdue. Many of these may mean that only welcome results were recorded.
+    RESULT_MISSING = "result_missing"
     # The result is on another basis, in another currency or about another index.
     DOES_NOT_MATCH = "does_not_match"
 
@@ -85,5 +87,5 @@ def _judge(
         return LeftOut.LOCKED_LATE
     result = results.get(forecast.event_id)
     if result is None:
-        return LeftOut.NO_RESULT
+        return LeftOut.RESULT_MISSING if forecast.reported else LeftOut.NOT_REPORTED_YET
     return reported_event(result, forecast.asked) or LeftOut.DOES_NOT_MATCH

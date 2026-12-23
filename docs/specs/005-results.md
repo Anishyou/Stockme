@@ -26,8 +26,9 @@ each version is. The maths exists in `stockme/evaluation/`; this connects it.
 - A **version** is a lineup together with the prompt version its run used.
 - If a version ran more than once on an event, the first forecast to lock counts, for
   each question. This is fixed here, before any result is known.
-- Whatever is left out is counted by reason and shown: no result yet, locked late,
-  not the first run, basis or currency does not match.
+- Whatever is left out is counted by reason and shown: not reported yet, result missing
+  although the report is out, locked late, not the first run, basis or currency does not
+  match.
 
 ## The Lab
 All per question. Pure calculation runs outside the event loop.
@@ -71,10 +72,12 @@ All per question. Pure calculation runs outside the event loop.
   whatever an insert says.
 - **The index.** A `beats_index` result keeps the name of the home index at that moment.
   A forecast made for another index, as its statement says, is not scored. It is counted
-  with the other results that do not match.
+  with the other results that do not match. A correction keeps the index of the result
+  that it corrects, even if the company has moved since.
 - **One reason each.** A forecast that is left out is counted under the first that fits:
-  not the first run, locked late, no result yet, does not match. So scored and left out
-  add up to all forecasts.
+  not the first run, locked late, not reported yet, result missing, does not match. So
+  scored and left out add up to all forecasts. A growing number of missing results may
+  mean that only welcome ones were recorded.
 - **The first forecast is never replaced.** If it was late or does not match the result,
   a later run of that version does not step in.
 - **What a judge's first counting forecast is.** The first one that is scored, over all
@@ -85,12 +88,23 @@ All per question. Pure calculation runs outside the event loop.
   where its forecast is scored. An event without an estimate, or with a result on another
   basis, teaches nothing about `eps_beat`.
 - **Model cost** is that of all runs of a version, also failed and repeated ones, and for
-  both questions together, because the calls answer both. Runs that ended before their
-  first call belong to no version.
+  both questions together, because the calls answer both.
+- **The prompt version is kept with the run**, whose terms the database protects. The
+  calls also name it, but rows can be added to them, so they do not decide anything.
+  Runs from before migration 0003 took it from their calls. Those that never called a
+  model have none and belong to no version.
+- **Not a number.** Postgres can store NaN in numeric columns. Results refuse it, since
+  nothing can be compared with it and a result can never be removed.
 - **Further results.** With a measured spread it is the estimate of `results_needed` for
   the difference seen so far. Before that only the least that is needed is given, and the
   note says so.
 - **The scoreboard is not a ranking**, because versions are scored on different events.
   It lists the newest version first.
-- **Not protected:** the prompt version stands with the calls of a run, and raw SQL can
-  still change those. The country is the company's current one.
+- **The country** of a season is the company's current one.
+
+## Known gaps
+- After a result, the report time can still be corrected within the past. That can move
+  a forecast between scored and locked late, and nothing records the change.
+- The report time is taken as entered. A run on an old quarter with an invented report
+  time in the future would be scored like a real one, although the model may know the
+  result. So replays and debugging use a separate database, never the real one.

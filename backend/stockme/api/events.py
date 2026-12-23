@@ -7,6 +7,7 @@ from sqlalchemy.orm import joinedload
 from stockme.api.companies import Limit, Offset
 from stockme.api.event_schemas import EventRunOut, ResultIn, ResultOut
 from stockme.db import (
+    ESTIMATE_NOT_A_NUMBER,
     NOTHING_TO_CORRECT,
     REPORT_NOT_OUT_YET,
     RESULT_EXISTS,
@@ -23,6 +24,7 @@ REFUSALS = {
     RESULT_EXISTS: "This question has a result already. To correct it, give a reason",
     NOTHING_TO_CORRECT: "This question has no result yet, so there is nothing to correct. "
     "Leave out the reason",
+    ESTIMATE_NOT_A_NUMBER: "The estimate of this event is not a number. Correct the event first",
 }
 
 
@@ -40,6 +42,7 @@ async def add_result(event_id: int, body: ResultIn, session: Session) -> ResultO
     result = Result(event_id=event.id, **body.model_dump(exclude={"source_url"}))
     result.source_url = str(body.source_url)
     if body.question == Question.BEATS_INDEX:
+        # For the first result. A trigger gives a correction the index of what it corrects.
         result.index_name = event.company.home_index
     session.add(result)
     try:

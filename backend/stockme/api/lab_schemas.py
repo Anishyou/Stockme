@@ -14,7 +14,8 @@ class LeftOutOut(_Out):
 
     not_first_run: int = Field(description="The version had locked an earlier forecast")
     locked_late: int = Field(description="The report turned out to be earlier than the lock")
-    no_result: int
+    not_reported_yet: int
+    result_missing: int = Field(description="The report is out, but nobody recorded its result")
     does_not_match: int = Field(
         description="The result has another basis, currency or index than the forecast"
     )
@@ -59,7 +60,7 @@ class BaseRateOut(_Out):
 
 
 class ScoreboardRowOut(VersionOut):
-    runs: int = Field(description="All runs that called a model, also failed and repeated ones")
+    runs: int = Field(description="All runs, also failed and repeated ones")
     cost_usd: Plain = Field(
         description="Of all these runs, for both questions together. "
         "Calls with an unclear cost count with everything reserved for them"
