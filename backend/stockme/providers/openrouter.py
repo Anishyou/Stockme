@@ -2,9 +2,7 @@ import asyncio
 import json
 import time
 from dataclasses import dataclass
-from datetime import UTC, datetime
 from decimal import Decimal, InvalidOperation
-from email.utils import parsedate_to_datetime
 from typing import Any, Self
 
 import httpx
@@ -12,6 +10,7 @@ from pydantic import SecretStr
 
 from stockme.config import Settings
 from stockme.providers.base import Offer, Prompt, Provider, ProviderError, Reply
+from stockme.retries import retry_after
 
 URL = "https://openrouter.ai/api/v1"
 PRICES_LAST = 3600.0
@@ -193,7 +192,7 @@ def _read_terms(name: str, model: dict[str, Any] | None) -> Terms:
 
 def _refusal(response: httpx.Response) -> ProviderError:
     status = response.status_code
-    wait = _wait(response.headers.get("retry-after"))
+    wait = retry_after(response.headers.get("retry-after"))
     # A 402 with a waiting time only means that too much is in flight.
     retry = status in (408, 429) or status >= 500 or (status == 402 and wait is not None)
     # Refused before any model ran. After any other failure a model may have run.
@@ -245,16 +244,3 @@ def _cost(usage: Any) -> Decimal | None:
     if isinstance(cost, bool) or not isinstance(cost, int | float) or not 0 <= cost < 10_000:
         return None
     return Decimal(str(cost))
-
-
-def _wait(header: str | None) -> float | None:
-    """Retry-After holds either seconds or a date."""
-    if header is None:
-        return None
-    if header.strip().isdecimal():
-        return float(header)
-    try:
-        at = parsedate_to_datetime(header)
-    except ValueError:
-        return None
-    return max(0.0, (at.replace(tzinfo=at.tzinfo or UTC) - datetime.now(UTC)).total_seconds())

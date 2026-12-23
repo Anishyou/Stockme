@@ -1,0 +1,124 @@
+import asyncio
+import logging
+import traceback
+from collections.abc import Sequence
+from dataclasses import dataclass
+from datetime import date
+
+from sqlalchemy import Date, cast, func, select
+from sqlalchemy.dialects.postgresql import insert
+
+from stockme.db import SessionFactory
+from stockme.models import Company, EarningsEvent
+from stockme.sources.base import Source
+from stockme.sources.client import SourceError
+from stockme.sources.models import CollectedDay
+
+log = logging.getLogger(__name__)
+
+TIME_LIMIT = 600.0  # For one source and one company.
+CHECK_EVERY = 3600.0
+TIME_TO_CLOSE = 2.0  # The runs in flight need the rest of the time that Docker gives.
+
+# By the database's clock, like everything that depends on time.
+TODAY = cast(func.timezone("UTC", func.clock_timestamp()), Date)
+
+
+@dataclass(frozen=True)
+class Outcome:
+    """Either what is new or what went wrong."""
+
+    source: str
+    new: int | None = None
+    error: str | None = None
+
+
+class Collector:
+    """Collects from all usable sources, on request and once a day.
+
+    One process is assumed, as with runs. A second one would only do the work twice.
+    """
+
+    def __init__(self, sources: Sequence[Source], sessions: SessionFactory) -> None:
+        self.sources = sources
+        self.time_limit = TIME_LIMIT
+        self.check_every = CHECK_EVERY
+        self._sessions = sessions
+        self._daily: asyncio.Task[None] | None = None
+
+    def start_daily(self) -> None:
+        self._daily = asyncio.create_task(self._work_daily(), name="daily collection")
+
+    async def close(self) -> None:
+        """A day that was not finished is not marked, so the next start collects it again."""
+        if self._daily:
+            self._daily.cancel()
+            await asyncio.wait([self._daily], timeout=TIME_TO_CLOSE)
+
+    async def collect(self, company: Company) -> list[Outcome]:
+        """All sources for this company at the same time. An empty list if none covers it."""
+        covering = [s for s in self.sources if company.country in s.countries]
+        return await asyncio.gather(*(self._collect(source, company) for source in covering))
+
+    async def _collect(self, source: Source, company: Company) -> Outcome:
+        """Never fails, whatever the source does, so that others are not affected."""
+        try:
+            async with asyncio.timeout(self.time_limit):
+                # Read first, so that work past midnight does not count for the new day.
+                async with self._sessions() as session:
+                    today = (await session.scalars(select(TODAY))).one()
+                new = await source.collect(company, self._sessions)
+                await self._remember(source, company, today)
+            return Outcome(source.name, new=new)
+        except SourceError as problem:
+            error = str(problem)
+        except TimeoutError:
+            error = f"Not finished within {self.time_limit:.0f} seconds. What was stored stays"
+        except Exception as fault:
+            _log_without_message(f"Collecting {source.name} for company {company.id}", fault)
+            error = "Something went wrong inside the service. Its log says more"
+        log.warning("%s, company %s: %s", source.name, company.id, error)
+        return Outcome(source.name, error=error)
+
+    async def _remember(self, source: Source, company: Company, day: date) -> None:
+        done = insert(CollectedDay).values(source=source.name, company_id=company.id, day=day)
+        async with self._sessions.begin() as session:
+            await session.execute(done.on_conflict_do_nothing())
+
+    async def _work_daily(self) -> None:
+        """Looks every hour for what is still missing today, so failures are tried again."""
+        while True:
+            await asyncio.gather(*(self._catch_up(s) for s in self.sources if s.daily))
+            await asyncio.sleep(self.check_every)
+
+    async def _catch_up(self, source: Source) -> None:
+        try:
+            for company in await self._missing_today(source):
+                await self._collect(source, company)
+        except Exception as fault:  # Such as a database that is away.
+            _log_without_message(f"The daily collection of {source.name}", fault)
+
+    async def _missing_today(self, source: Source) -> Sequence[Company]:
+        has_event_ahead = Company.events.any(EarningsEvent.report_at > func.clock_timestamp())
+        collected = (
+            select(CollectedDay)
+            .where(
+                CollectedDay.source == source.name,
+                CollectedDay.company_id == Company.id,
+                CollectedDay.day == TODAY,
+            )
+            .exists()
+        )
+        async with self._sessions() as session:
+            companies = await session.scalars(
+                select(Company)
+                .where(Company.country.in_(source.countries), has_event_ahead, ~collected)
+                .order_by(Company.id)
+            )
+            return companies.all()
+
+
+def _log_without_message(what: str, fault: Exception) -> None:
+    """Where it happened, but not the message: that can hold what a source wrote."""
+    where = "".join(traceback.format_tb(fault.__traceback__))
+    log.error("%s failed with %s\n%s", what, type(fault).__name__, where)

@@ -5,6 +5,7 @@ import uuid
 from collections.abc import AsyncIterator, Iterator
 from pathlib import Path
 
+import httpx
 import pytest
 from alembic import command
 from alembic.config import Config
@@ -18,6 +19,16 @@ from stockme.main import create_app
 from tests.helpers import ScriptedFake
 
 BACKEND = Path(__file__).parent.parent
+
+
+@pytest.fixture(autouse=True)
+def no_network(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Whatever a test forgets to replace fails instead of reaching the internet."""
+
+    async def refuse(_: httpx.AsyncHTTPTransport, request: httpx.Request) -> httpx.Response:
+        raise AssertionError(f"A test tried to reach {request.url.host}")
+
+    monkeypatch.setattr(httpx.AsyncHTTPTransport, "handle_async_request", refuse)
 
 
 def run_on_server(server: URL, statement: str) -> None:
@@ -56,7 +67,9 @@ def database(server: URL, template: str) -> Iterator[URL]:
 
 @pytest.fixture
 def settings(database: URL) -> Settings:
-    return Settings(database_url=SecretStr(database.render_as_string(hide_password=False)))
+    return Settings(
+        database_url=SecretStr(database.render_as_string(hide_password=False)), collect_daily=False
+    )
 
 
 @pytest.fixture
