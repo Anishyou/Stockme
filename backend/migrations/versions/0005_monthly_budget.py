@@ -8,11 +8,30 @@ down_revision = "0002"
 branch_labels = None
 depends_on = None
 
+# refuse_change is from 0002. ALWAYS: also in replica mode, as there.
+TRIGGERS = """
+CREATE FUNCTION date_budget_limit() RETURNS trigger
+LANGUAGE plpgsql SET search_path = public, pg_temp AS $$
+BEGIN
+    NEW.set_at := clock_timestamp();
+    RETURN NEW;
+END $$;
+
+CREATE TRIGGER budget_limits_set_at BEFORE INSERT ON budget_limits
+FOR EACH ROW EXECUTE FUNCTION date_budget_limit();
+ALTER TABLE budget_limits ENABLE ALWAYS TRIGGER budget_limits_set_at;
+
+CREATE TRIGGER budget_limits_never_change
+BEFORE UPDATE OR DELETE OR TRUNCATE ON budget_limits
+FOR EACH STATEMENT EXECUTE FUNCTION refuse_change();
+ALTER TABLE budget_limits ENABLE ALWAYS TRIGGER budget_limits_never_change;
+"""
+
 
 def upgrade() -> None:
     op.create_table(
         "budget_limits",
-        sa.Column("id", sa.Integer, sa.Identity(), primary_key=True),
+        sa.Column("id", sa.Integer, sa.Identity(always=True), primary_key=True),
         sa.Column("limit_usd", sa.Numeric(10, 2), nullable=False),
         sa.Column(
             "set_at",
@@ -22,10 +41,4 @@ def upgrade() -> None:
         ),
         sa.CheckConstraint("limit_usd >= 0", name="limit_usd"),
     )
-    # The function is from 0002. ALWAYS: also in replica mode, as there.
-    op.execute(
-        "CREATE TRIGGER budget_limits_never_change "
-        "BEFORE UPDATE OR DELETE OR TRUNCATE ON budget_limits "
-        "FOR EACH STATEMENT EXECUTE FUNCTION refuse_change()"
-    )
-    op.execute("ALTER TABLE budget_limits ENABLE ALWAYS TRIGGER budget_limits_never_change")
+    op.execute(TRIGGERS)

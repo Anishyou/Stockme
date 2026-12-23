@@ -36,12 +36,13 @@ service keeps to it. `RUN_BUDGET_USD` stays the limit of a single run.
   money back that the run then spends in the new month, so until it ends that money
   counts in both.
 - **Two starts at once** queue for a lock in the database, held until the run is
-  written. Free lineups do not queue. A run also cannot end in the middle of booking a
+  written. Free lineups do not queue. A new limit queues too: once it is confirmed, no
+  run starts by the old one, and the answer includes the runs that just did. A run also cannot end in the middle of booking a
   call, since its money could be given to another run at that moment.
 - **A call that costs more than was reserved** counts with its real cost. Only
   this can take the month past a limit that nobody lowered.
 - **Nothing is left** is shown as 0, also when the limit was lowered below what is
   already taken, and while no limit is set.
 - **The history of limits** is in the table `budget_limits`, where triggers refuse any
-  change. There is no endpoint for it yet, because no screen shows it.
+  change and set the time from the database's clock. There is no endpoint for it yet, because no screen shows it.
 - **A refused start** answers 409. A run with a smaller budget may still fit.

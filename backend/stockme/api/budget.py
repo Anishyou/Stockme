@@ -8,7 +8,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from stockme.api.runs import CurrentRunner
 from stockme.api.schemas import Plain
 from stockme.db import Session
-from stockme.forecasting.monthly import read_month
+from stockme.forecasting.monthly import read_month, wait_for_turn
 from stockme.models import BudgetLimit
 
 router = APIRouter(tags=["budget"])
@@ -45,6 +45,8 @@ async def show_budget(session: Session, runner: CurrentRunner) -> BudgetOut:
 @router.put("/budget")
 async def set_budget(body: BudgetIn, session: Session, runner: CurrentRunner) -> BudgetOut:
     """Applies to runs that start from now on. Open runs keep the budget they have."""
+    # A start that still goes by the old limit is written first, so the answer includes it.
+    await wait_for_turn(session)
     session.add(BudgetLimit(limit_usd=body.limit_usd))
     await session.commit()
     return await show_budget(session, runner)

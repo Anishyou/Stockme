@@ -11,7 +11,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from stockme.models import AgentCall, BudgetLimit, LineupAgent, Run, RunStatus
 from stockme.providers import Providers, split_model
 
-# Any number will do, as long as nothing else locks the same one.
+# Taken to start a paid run and to change the limit. Any number will do, as long as
+# nothing else locks the same one.
 STARTING_A_PAID_RUN = 10_010
 
 
@@ -33,6 +34,11 @@ def month_of(moment: datetime) -> tuple[datetime, datetime]:
     """The first moment of its month and of the next one, in UTC."""
     start = moment.astimezone(UTC).replace(day=1, hour=0, minute=0, second=0, microsecond=0)
     return start, (start + timedelta(days=32)).replace(day=1)
+
+
+async def wait_for_turn(session: AsyncSession) -> None:
+    """Paid starts and new limits go one by one. The turn lasts until the transaction ends."""
+    await session.execute(select(func.pg_advisory_xact_lock(STARTING_A_PAID_RUN)))
 
 
 async def read_month(session: AsyncSession, providers: Providers) -> Month:
@@ -83,12 +89,12 @@ async def refuse_run(
 ) -> str | None:
     """Why a run may not start now, or None if its whole budget still fits.
 
-    Holds a lock until the transaction ends, so the run has to be written in the same
-    one. The next start then sees it, and two cannot both take the last dollar.
+    The run has to be written in the same transaction. The next start then sees it, and
+    two cannot both take the last dollar.
     """
     if all(providers[split_model(model)[0]].free for model in models):
         return None
-    await session.execute(select(func.pg_advisory_xact_lock(STARTING_A_PAID_RUN)))
+    await wait_for_turn(session)
     month = await read_month(session, providers)
     if not month.limit:
         return (

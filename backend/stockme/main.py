@@ -34,7 +34,11 @@ async def explain_bad_input(_: Request, error: Exception) -> Response:
 
 def create_app(settings: Settings | None = None, providers: Providers | None = None) -> FastAPI:
     settings = settings or get_settings()
-    engine = create_async_engine(settings.sqlalchemy_url(), pool_pre_ping=True)
+    # Whoever waits for a lock must then see what the one before has written. A database
+    # can have a stricter level as its default, which would show the state before the wait.
+    engine = create_async_engine(
+        settings.sqlalchemy_url(), pool_pre_ping=True, isolation_level="READ COMMITTED"
+    )
     sessions = async_sessionmaker(engine, expire_on_commit=False)
     runner = Runner(
         Tools(

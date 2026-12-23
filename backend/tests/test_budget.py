@@ -10,18 +10,18 @@ from typing import Any
 import pytest
 from fastapi import FastAPI
 from httpx import AsyncClient, Response
-from sqlalchemy import text
+from sqlalchemy import URL, text
 from sqlalchemy.exc import DBAPIError
 
 from stockme.config import Settings
 from stockme.db import ROW_NEVER_CHANGES, SessionFactory, error_code
 from stockme.forecasting.budget import Budget
 from stockme.forecasting.calls import Caller
-from stockme.forecasting.monthly import STARTING_A_PAID_RUN, month_of
+from stockme.forecasting.monthly import month_of, wait_for_turn
 from stockme.forecasting.plan import RunStopped, load_plan
 from stockme.main import create_app
 from stockme.providers import PROVIDERS
-from tests.helpers import PaidFake, ScriptedFake, add_event, document
+from tests.helpers import COPY_RUN, PaidFake, ScriptedFake, add_event, document
 
 PAID = "openrouter:vendor/model"
 LAST_MONTH = "date_trunc('month', now(), 'UTC') - interval '1 microsecond'"
@@ -188,6 +188,27 @@ async def test_an_open_run_counts_in_full(
     assert await money(client) == (Decimal("0.40"), 0, Decimal("3.10"))
 
 
+async def test_an_open_run_counts_if_only_one_of_its_agents_is_paid(
+    client: AsyncClient, paid: PaidFake
+) -> None:
+    await set_limit(client, "2")
+    paid.delay = 60
+    await started(client, await add_event(client), "fake:steady", PAID)
+    await in_flight(paid, 1)
+    assert await money(client) == (Decimal("0.50"), Decimal("1.50"), 0)
+
+
+async def test_an_open_run_from_last_month_counts(
+    client: AsyncClient, app: FastAPI, sessions: SessionFactory
+) -> None:
+    await set_limit(client, "3")
+    await end(app, await started(client, await add_event(client)))
+    copy = COPY_RUN.replace("currency, started_at\n", f"currency, {LAST_MONTH}\n")
+    assert LAST_MONTH in copy
+    await change(sessions, copy)
+    assert await money(client) == (Decimal("0.20"), 1, Decimal("1.80"))
+
+
 async def test_an_open_free_run_takes_nothing(
     client: AsyncClient, app: FastAPI, fake: ScriptedFake
 ) -> None:
@@ -239,18 +260,36 @@ async def test_a_run_over_its_budget_does_not_hide_what_others_may_spend(
     assert await money(client) == (Decimal("3.50"), Decimal("1.50"), 5)
 
 
+@pytest.mark.parametrize("default", ["read committed", "repeatable read"])
 async def test_two_starts_at_once_cannot_take_the_same_money(
-    client: AsyncClient, app: FastAPI, sessions: SessionFactory
+    client: AsyncClient, app: FastAPI, sessions: SessionFactory, database: URL, default: str
 ) -> None:
+    await change(
+        sessions,
+        f"ALTER DATABASE {database.database} SET default_transaction_isolation = '{default}'",
+    )
+    await sessions.kw["bind"].dispose()  # New connections take the new default.
     event_id = await add_event(client)
     await set_limit(client, "3")
     async with sessions.begin() as session:
-        await session.execute(text(f"SELECT pg_advisory_xact_lock({STARTING_A_PAID_RUN})"))
+        await wait_for_turn(session)
         both = asyncio.gather(*(start(client, event_id) for _ in range(2)))
         await waiting_for_a_lock(sessions, 2)
         # A free lineup does not have to queue.
         await end(app, await started(client, event_id, "fake:steady"))
     assert sorted(response.status_code for response in await both) == [202, 409]
+
+
+async def test_a_transaction_can_still_ask_for_a_stricter_level(sessions: SessionFactory) -> None:
+    level = text("SHOW transaction_isolation")
+    async with sessions() as session:
+        assert await session.scalar(level) == "read committed"
+        await session.rollback()
+        await session.connection(execution_options={"isolation_level": "REPEATABLE READ"})
+        assert await session.scalar(level) == "repeatable read"
+        await session.rollback()
+        await session.execute(text("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ"))
+        assert await session.scalar(level) == "repeatable read"
 
 
 async def test_many_starts_at_once_keep_to_the_limit(client: AsyncClient, paid: PaidFake) -> None:
@@ -338,6 +377,78 @@ async def test_a_lower_limit_only_stops_new_runs(
     go_on.set()
     await end(app, run_id)
     assert (await client.get(f"/api/runs/{run_id}")).json()["status"] == "done"
+
+
+async def test_a_new_limit_waits_for_a_start_that_goes_by_the_old_one(
+    client: AsyncClient, app: FastAPI, sessions: SessionFactory
+) -> None:
+    await set_limit(client, "5")
+    await end(app, await started(client, await add_event(client)))
+    async with sessions.begin() as session:
+        await wait_for_turn(session)
+        await session.execute(text(COPY_RUN))
+        lowering = asyncio.create_task(client.put("/api/budget", json={"limit_usd": "0"}))
+        await waiting_for_a_lock(sessions, 1)
+    assert Decimal((await lowering).json()["open_runs_usd"]) == 1
+
+
+@pytest.mark.parametrize(("cost", "spent_before"), [("0.20", "0"), ("0.50", "0"), ("3", "3")])
+async def test_money_is_only_free_again_once_the_database_says_so(
+    client: AsyncClient,
+    app: FastAPI,
+    sessions: SessionFactory,
+    paid: PaidFake,
+    monkeypatch: pytest.MonkeyPatch,
+    cost: str,
+    spent_before: str,
+) -> None:
+    await set_limit(client, "2")
+    paid.delay = 60
+    run_id = await started(client, await add_event(client))
+    await in_flight(paid, 1)
+    plan = await load_plan(sessions, run_id)
+    caller = Caller(run_id, app.state.runner.tools, Budget(plan.budget_usd))
+    before = []
+
+    async def fail(self: Caller, call_id: int, **results: Any) -> None:
+        before.append(self.budget.spent)
+        raise ConnectionError("The database is away")
+
+    monkeypatch.setattr(Caller, "_close", fail)
+    paid.delay, paid.cost = 0, Decimal(cost)
+    with pytest.raises(ConnectionError):
+        await caller._attempt(plan.agents[0], paid, "vendor/model", paid.prompts[0])
+    assert before == [Decimal(spent_before)]
+    # It is settled in any case, or the other calls would wait for ever.
+    assert (caller.budget.spent, caller.budget.held) == (Decimal(cost), 0)
+    monkeypatch.undo()
+
+
+@pytest.mark.parametrize("replica", [False, True])
+async def test_an_insert_cannot_choose_the_time_or_number_of_a_limit(
+    client: AsyncClient, sessions: SessionFactory, replica: bool
+) -> None:
+    before = datetime.now(UTC) - timedelta(minutes=1)
+    async with sessions() as session:
+        if replica:
+            await session.execute(text("SET session_replication_role = replica"))
+            await session.commit()
+        with pytest.raises(DBAPIError):
+            await session.execute(
+                text("INSERT INTO budget_limits (id, limit_usd) VALUES (2147483647, 9)")
+            )
+        await session.rollback()
+        set_at = await session.scalar(
+            text(
+                "INSERT INTO budget_limits (limit_usd, set_at) VALUES (9, '2020-01-01') "
+                "RETURNING set_at"
+            )
+        )
+        await session.commit()
+        await session.execute(text("RESET session_replication_role"))
+    assert set_at is not None
+    assert set_at > before
+    await set_limit(client, "3")
 
 
 @pytest.mark.parametrize("replica", [False, True])
