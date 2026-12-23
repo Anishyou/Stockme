@@ -1,0 +1,322 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Stockme landing page</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Sora:wght@300;400;600;700&family=Inter:wght@400;500;600&display=swap">
+<style>
+body{margin:0;background:#07080c}
+a{color:#f3efe6}a:hover{color:#ffffff}
+canvas{display:block}
+button:focus-visible,a:focus-visible{outline:2px solid #ffffff;outline-offset:3px}
+@keyframes wipe{from{transform:scaleX(0)}}
+@keyframes land{from{opacity:0;transform:translate(-50%,-26px)}}
+@media (prefers-reduced-motion:reduce){*{animation:none!important}}
+</style>
+</helmet>
+<div style="background: #07080c; color: #f3efe6; font-family: Inter, system-ui, sans-serif; font-size: 17px; line-height: 1.55; overflow: hidden">
+
+<section style="position: relative; min-height: 900px; display: flex; flex-direction: column; overflow: hidden">
+<canvas ref="{{ sceneRef }}" role="img" aria-label="Ten agents circle a glass sphere where warm and cold evidence collide. When the forecast is locked, five judges give their answers, the outer ones fade, and the sphere turns solid at 69 percent." style="position: absolute; inset: 0; width: 100%; height: 100%"></canvas>
+<header style="position: relative; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 16px; padding: 28px clamp(20px, 5vw, 72px)">
+<div style="font-family: Sora, Inter, sans-serif; font-weight: 700; font-size: 22px">Stockme</div>
+<nav style="display: flex; flex-wrap: wrap; gap: 28px; font-size: 15px">
+<a href="#how" style="text-decoration: none; padding: 12px 0">How it works</a>
+<a href="#record" style="text-decoration: none; padding: 12px 0">Track record</a>
+<a href="Next.dc.html" style="text-decoration: none; padding: 12px 0">Coming next</a>
+</nav>
+</header>
+<div style="position: relative; flex: 1; display: flex; align-items: flex-end; padding: 0 clamp(20px, 5vw, 72px) 72px; pointer-events: none">
+<div style="max-width: 540px; display: flex; flex-direction: column; gap: 22px; pointer-events: auto">
+<h1 style="margin: 0; font-family: Sora, Inter, sans-serif; font-weight: 600; font-size: clamp(40px, 5.2vw, 72px); line-height: 1.02; letter-spacing: -0.03em; text-wrap: balance">Watch AI argue about earnings</h1>
+<p style="margin: 0; max-width: 450px; font-size: 19px; color: #d5d0c6">Agents fight over one question: will this company beat expectations? Their answer is locked before the report. Then we keep score.</p>
+<div style="display: flex; flex-wrap: wrap; align-items: center; gap: 14px">
+<a href="Run.dc.html" style="display: flex; align-items: center; min-height: 52px; padding: 0 28px; border-radius: 26px; background: #f3efe6; color: #14120e; font-weight: 600; font-size: 16px; text-decoration: none">Open the app</a>
+<button type="button" onClick="{{ lock }}" style="min-height: 52px; padding: 0 26px; border: 1px solid #7a7784; border-radius: 26px; background: rgba(7,8,12,0.6); color: #f3efe6; font: 600 16px Inter, sans-serif; cursor: pointer">{{ lockLabel }}</button>
+<button type="button" onClick="{{ addAgent }}" style="min-height: 52px; padding: 0 8px; border: 0; background: transparent; color: #f3efe6; font: 500 16px Inter, sans-serif; text-decoration: underline; text-underline-offset: 5px; cursor: pointer">{{ addLabel }}</button>
+</div>
+<p aria-live="polite" style="margin: 0; min-height: 24px; font-size: 15px; color: #c4bfb6">{{ status }}</p>
+</div>
+</div>
+</section>
+
+<section id="how" ref="{{ howRef }}" style="padding: 100px clamp(20px, 5vw, 72px) 100px; background: #0d0f16">
+<div style="max-width: 1240px; margin: 0 auto; display: flex; flex-direction: column; gap: 44px">
+<div style="display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 20px">
+<div style="max-width: 720px"><h2 style="margin: 0; font-family: Sora, Inter, sans-serif; font-weight: 600; font-size: clamp(30px, 3.4vw, 46px); line-height: 1.1; letter-spacing: -0.02em; text-wrap: balance">Four moves, and no way to cheat</h2><p style="margin: 14px 0 0; color: #d5d0c6">Now playing: {{ f.name }}. Sample data.</p></div>
+<button type="button" onClick="{{ togglePause }}" style="min-height: 46px; padding: 0 22px; border: 1px solid #7a7784; border-radius: 23px; background: transparent; color: #f3efe6; font: 600 15px Inter, sans-serif; cursor: pointer">{{ pauseLabel }}</button>
+</div>
+<div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(min(260px, 100%), 1fr)); gap: 36px 20px">
+
+<div style="display: flex; flex-direction: column; gap: 16px">
+<div aria-hidden="true" style="position: relative; height: 270px; box-sizing: border-box; padding: 24px 22px; border-radius: 18px; background: {{ f.bg1 }}; overflow: hidden; transition: background 400ms">
+<div style="display: flex; flex-direction: column; gap: 11px">
+<sc-for list="{{ f.lines }}" as="l" hint-placeholder-count="7"><span style="position: relative; display: block; height: {{ l.h }}; width: {{ l.w }}; background: #343849"><span style="position: absolute; inset: 0; background: #f3efe6; transform: scaleX({{ l.on }}); transform-origin: left; transition: transform 520ms cubic-bezier(.2,.8,.2,1) {{ l.d }}"></span></span></sc-for>
+</div>
+<div style="position: absolute; left: 22px; right: 22px; bottom: 22px; padding: 12px 14px; border-radius: 12px; background: #f3efe6; color: #14120e; font-weight: 600; font-size: 15px; opacity: {{ f.claims }}; transform: {{ f.claimsT }}; transition: opacity 260ms, transform 420ms cubic-bezier(.2,.8,.2,1)">15 claims, all with a source</div>
+</div>
+<span style="display: block; height: 3px; background: #2b2e3c"><span style="display: block; height: 3px; background: #f3efe6; transform: scaleX({{ f.p1 }}); transform-origin: left; transition: transform 850ms linear"></span></span>
+<div><h3 style="margin: 0; font: 600 21px Sora, Inter, sans-serif">Read</h3><p style="margin: 8px 0 0; color: #c4bfb6">Analysts read company reports, news and estimates.</p></div>
+</div>
+
+<div style="display: flex; flex-direction: column; gap: 16px">
+<div aria-hidden="true" style="height: 270px; box-sizing: border-box; padding: 20px; border-radius: 18px; background: {{ f.bg2 }}; overflow: hidden; display: flex; flex-direction: column; justify-content: center; gap: 10px; transition: background 400ms">
+<sc-for list="{{ f.talk }}" as="t" hint-placeholder-count="4"><span style="align-self: {{ t.side }}; max-width: 84%; padding: 11px 15px; border-radius: 14px; background: {{ t.c }}; color: {{ t.ink }}; font-weight: 600; font-size: 15px; line-height: 1.3; opacity: {{ t.o }}; transform: {{ t.t }}; transition: opacity 260ms, transform 440ms cubic-bezier(.2,.8,.2,1)">{{ t.text }}</span></sc-for>
+</div>
+<span style="display: block; height: 3px; background: #2b2e3c"><span style="display: block; height: 3px; background: #f3efe6; transform: scaleX({{ f.p2 }}); transform-origin: left; transition: transform 850ms linear"></span></span>
+<div><h3 style="margin: 0; font: 600 21px Sora, Inter, sans-serif">Argue</h3><p style="margin: 8px 0 0; color: #c4bfb6">Bull in orange, bear in blue. Each builds its strongest case.</p></div>
+</div>
+
+<div style="display: flex; flex-direction: column; gap: 16px">
+<div aria-hidden="true" style="position: relative; height: 270px; border-radius: 18px; background: {{ f.bg3 }}; overflow: hidden; transition: background 400ms">
+<span style="position: absolute; left: 24px; right: 24px; top: 134px; height: 2px; background: #474a5a; opacity: {{ f.axis }}; transition: opacity 300ms"></span>
+<sc-for list="{{ f.dots }}" as="d" hint-placeholder-count="5"><span style="position: absolute; left: {{ d.x }}; top: 135px; width: 38px; height: 38px; margin: -19px 0 0 -19px; border-radius: 50%; background: {{ d.c }}; color: {{ d.ink }}; display: flex; align-items: center; justify-content: center; font: 600 13px Inter, sans-serif; opacity: {{ d.o }}; transform: {{ d.t }}; transition: opacity 300ms {{ d.w }}, transform 560ms cubic-bezier(.2,.8,.2,1) {{ d.w }}, background 260ms">{{ d.v }}</span></sc-for>
+<span style="position: absolute; left: 50%; top: 135px; width: 172px; height: 172px; margin: -86px 0 0 -86px; border-radius: 50%; background: radial-gradient(circle at 32% 24%, #fffdf7 0%, #f3ead9 34%, #d8c8ae 68%, #8f7c62 100%); color: #1a150d; display: flex; flex-direction: column; align-items: center; justify-content: center; opacity: {{ f.ball }}; transform: {{ f.ballT }}; transition: opacity 200ms, transform 480ms cubic-bezier(.2,.8,.2,1)"><span style="font: 600 52px/1 Sora, Inter, sans-serif; letter-spacing: -0.04em">{{ f.med }}</span><span style="margin-top: 4px; font-size: 14px; font-weight: 600">Locked</span></span>
+</div>
+<span style="display: block; height: 3px; background: #2b2e3c"><span style="display: block; height: 3px; background: #f3efe6; transform: scaleX({{ f.p3 }}); transform-origin: left; transition: transform 850ms linear"></span></span>
+<div><h3 style="margin: 0; font: 600 21px Sora, Inter, sans-serif">Lock</h3><p style="margin: 8px 0 0; color: #c4bfb6">Five judges answer alone. The middle answer is locked.</p></div>
+</div>
+
+<div style="display: flex; flex-direction: column; gap: 16px">
+<div aria-hidden="true" style="position: relative; height: 270px; box-sizing: border-box; padding: 24px 22px; border-radius: 18px; background: {{ f.bg4 }}; overflow: hidden; transition: background 400ms">
+<div style="display: flex; flex-direction: column; gap: 10px; opacity: {{ f.rep }}; transform: {{ f.repT }}; transition: opacity 260ms, transform 440ms cubic-bezier(.2,.8,.2,1)">
+<div style="display: flex; justify-content: space-between; font-size: 16px; color: #d5d0c6"><span>Estimate</span><span>{{ f.est }}</span></div>
+<div style="display: flex; justify-content: space-between; font-size: 20px; font-weight: 600"><span>Reported</span><span>{{ f.act }}</span></div>
+</div>
+<span style="position: absolute; left: 36px; right: 36px; top: 151px; height: 2px; background: #474a5a; opacity: {{ f.rep }}; transition: opacity 300ms"></span>
+<div style="position: absolute; left: 36px; right: 36px; top: 152px">
+<span style="position: absolute; left: {{ f.gl }}; width: {{ f.gw }}; top: -4px; height: 8px; background: {{ f.gc }}; transform-origin: {{ f.go }}; transform: scaleX({{ f.gap }}); transition: transform 460ms cubic-bezier(.2,.8,.2,1) 260ms"></span>
+<span style="position: absolute; left: {{ f.mx }}; top: -19px; width: 38px; height: 38px; margin-left: -19px; border-radius: 50%; background: #f3efe6; color: #14120e; display: flex; align-items: center; justify-content: center; font: 600 13px Inter, sans-serif; opacity: {{ f.rep }}; transition: opacity 300ms">{{ f.med }}</span>
+<span style="position: absolute; left: {{ f.end }}; top: -14px; width: 28px; height: 28px; margin-left: -14px; box-sizing: border-box; border: 3px solid #f3efe6; border-radius: 50%; background: #0d0f16; opacity: {{ f.gap }}; transform: {{ f.ringT }}; transition: opacity 200ms, transform 420ms cubic-bezier(.2,.8,.2,1)"></span>
+</div>
+<div style="position: absolute; left: 22px; right: 22px; bottom: 22px; font: 600 19px/1.25 Sora, Inter, sans-serif; opacity: {{ f.ver }}; transform: {{ f.verT }}; transition: opacity 260ms, transform 420ms cubic-bezier(.2,.8,.2,1)">{{ f.verdict }}</div>
+</div>
+<span style="display: block; height: 3px; background: #2b2e3c"><span style="display: block; height: 3px; background: #f3efe6; transform: scaleX({{ f.p4 }}); transform-origin: left; transition: transform 850ms linear"></span></span>
+<div><h3 style="margin: 0; font: 600 21px Sora, Inter, sans-serif">Score</h3><p style="margin: 8px 0 0; color: #c4bfb6">The real number comes out. Wrong calls stay on the page.</p></div>
+</div>
+</div>
+</div>
+</section>
+
+<section id="record" ref="{{ recRef }}" style="padding: 100px clamp(20px, 5vw, 72px) 110px">
+<div style="max-width: 1240px; margin: 0 auto; display: flex; flex-direction: column; gap: 30px">
+<div style="display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 20px">
+<h2 style="margin: 0; max-width: 640px; font-family: Sora, Inter, sans-serif; font-weight: 600; font-size: clamp(30px, 3.4vw, 46px); line-height: 1.1; letter-spacing: -0.02em; text-wrap: balance">Wrong calls stand next to right ones</h2>
+<p style="margin: 0; color: #c4bfb6; font-size: 15px">Sample data. Real results start in spring 2027.</p>
+</div>
+<sc-for list="{{ calls }}" as="c" hint-placeholder-count="4">
+<article style="display: grid; grid-template-columns: repeat(auto-fit, minmax(min(280px, 100%), 1fr)); align-items: center; gap: 10px 48px; padding: 26px 0; border-top: 1px solid #2b2e3c">
+<div><h3 style="margin: 0; font: 600 20px Sora, Inter, sans-serif">{{ c.name }}</h3><p style="margin: 4px 0 0; color: #d5d0c6">{{ c.text }} <strong style="color: #ffffff">{{ c.verdict }}</strong></p></div>
+<div role="img" aria-label="{{ c.label }}" style="position: relative; height: 64px; margin: 0 20px">
+<span style="position: absolute; left: 0; right: 0; top: 23px; height: 2px; background: #474a5a"></span>
+<span style="position: absolute; left: {{ c.gapL }}; width: {{ c.gapW }}; top: 20px; height: 8px; background: {{ c.gapC }}; transform-origin: {{ c.org }}; animation: {{ c.a2 }}"></span>
+<span style="position: absolute; left: {{ c.x }}; top: 4px; transform: translateX(-50%); min-width: 40px; height: 40px; border-radius: 20px; background: #f3efe6; color: #14120e; display: flex; align-items: center; justify-content: center; font: 600 14px Inter, sans-serif; animation: {{ c.a1 }}">{{ c.p }}</span>
+<span style="position: absolute; left: {{ c.end }}; top: 10px; width: 28px; height: 28px; box-sizing: border-box; border: 3px solid #f3efe6; border-radius: 50%; transform: translateX(-50%); background: #07080c; animation: {{ c.a3 }}"></span>
+<span style="position: absolute; left: -20px; top: 44px; font-size: 13px; color: #b5b0a8">Miss</span><span style="position: absolute; right: -20px; top: 44px; font-size: 13px; color: #b5b0a8">Beat</span>
+</div>
+</article>
+</sc-for>
+<p style="margin: 0; color: #c4bfb6; font-size: 15px">The filled dot is what we said. The ring is what happened. The bar between them is our error.</p>
+<a href="Next.dc.html" style="align-self: flex-start; display: flex; align-items: center; min-height: 52px; margin-top: 18px; padding: 0 26px; border: 1px solid #7a7784; border-radius: 26px; font-weight: 600; font-size: 16px; text-decoration: none">See what’s coming next</a>
+</div>
+</section>
+
+<footer style="display: flex; flex-wrap: wrap; justify-content: space-between; gap: 16px; padding: 32px clamp(20px, 5vw, 72px) 44px; border-top: 1px solid #262833; font-size: 14px; color: #b5b0a8">
+<span>Research project. Not investment advice.</span>
+<a href="https://github.com/Anishyou/Stockme">Code on GitHub</a>
+</footer>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"judges":{"editor":"range","min":1,"max":25,"step":2,"default":5,"section":"Scene"},"autoplay":{"editor":"boolean","default":true,"section":"Scene"},"$preview":{"width":1440,"height":2700}}'>
+class Component extends DCLogic {
+  constructor(props) {
+    super(props);
+    this.sample = 0; this.state = { ui: 'open', extra: 0, tries: 0, rec: false, beat: 0, paused: false };
+    this.sceneRef = (el) => { if (el) this.start(el); else this.stop(); };
+    this.howRef = (el) => {
+      clearInterval(this.metro); if (!el) return;
+      if (matchMedia('(prefers-reduced-motion: reduce)').matches) { this.setState({ beat: 15 }); return; }
+      let on = !window.IntersectionObserver;
+      if (!on) { this.hio = new IntersectionObserver((es) => { on = es[es.length - 1].isIntersecting; }, { threshold: 0.15 }); this.hio.observe(el); }
+      this.metro = setInterval(() => { if (on && !this.state.paused) this.setState({ beat: this.state.beat + 1 }); }, 850);
+    };
+    this.recRef = (el) => this.watch(el, 'rec');
+  }
+  watch(el, key) {
+    if (!el || !window.IntersectionObserver) return;
+    const io = new IntersectionObserver((es) => { if (es.some((e) => e.isIntersecting)) { io.disconnect(); this.setState({ [key]: true }); } }, { threshold: 0.12 });
+    io.observe(el);
+  }
+  count() { return Math.min(40, (Number(this.props.judges) || 5) + this.state.extra); }
+  answers() {
+    const n = this.count(), low = this.sample === 1; if (n === 5) return low ? [36, 27, 42, 31, 34] : [70, 58, 72, 64, 69];
+    const r = (k) => { const x = Math.sin(k * 91.7) * 43758.5453; return x - Math.floor(x); };
+    return Array.from({ length: n }, (_, i) => Math.round((low ? 34 : 66) + (r(i + 3) - 0.5) * 32));
+  }
+  median() { const v = [...this.answers()].sort((a, b) => a - b), m = v.length >> 1; return v.length % 2 ? v[m] : Math.round((v[m - 1] + v[m]) / 2); }
+  stop() { this.alive = false; cancelAnimationFrame(this.raf); clearTimeout(this.auto); clearInterval(this.metro); if (this.hio) this.hio.disconnect(); if (this.ro) this.ro.disconnect(); if (this.io) this.io.disconnect(); }
+  componentWillUnmount() { this.stop(); }
+  makeGlass() {
+    const c = document.createElement('canvas'); c.width = c.height = 420;
+    const g = c.getContext('webgl', { premultipliedAlpha: true, antialias: false }); if (!g) return null;
+    const fs = `precision highp float;varying vec2 p;uniform float t,amp,lev,shell,ag;
+float h(vec3 q){q=fract(q*.3183099+.1);q*=17.;return fract(q.x*q.y*q.z*(q.x+q.y+q.z));}
+float n3(vec3 x){vec3 i=floor(x),f=fract(x);f=f*f*(3.-2.*f);return mix(mix(mix(h(i),h(i+vec3(1,0,0)),f.x),mix(h(i+vec3(0,1,0)),h(i+vec3(1,1,0)),f.x),f.y),mix(mix(h(i+vec3(0,0,1)),h(i+vec3(1,0,1)),f.x),mix(h(i+vec3(0,1,1)),h(i+vec3(1,1,1)),f.x),f.y),f.z);}
+float fb(vec3 q){return n3(q)*.55+n3(q*2.1+3.7)*.29+n3(q*4.3+9.1)*.16;}
+void main(){float r2=dot(p,p);if(r2>1.){gl_FragColor=vec4(0);return;}
+float z0=sqrt(1.-r2);vec3 n=vec3(p,z0),W=vec3(1.,.55,.16),C=vec3(.26,.72,1.),col=vec3(.022,.024,.04);
+float cs=cos(t*.22),sn=sin(t*.22);
+for(int i=0;i<8;i++){float z=z0*(1.-2.*(float(i)+.5)/8.);vec3 q=vec3(p.x*cs-z*sn,p.y,p.x*sn+z*cs);
+float w=fb(q*2.1+vec3(0.,-t*.32,t*.16))-.5,d=q.y-lev+amp*w*2.1,e=exp(-abs(d)*(15.-5.*ag));
+float v=smoothstep(.5,.8,fb(q*3.4+vec3(t*.12,t*.2,0.)));
+vec3 c=mix(W,C,smoothstep(-.1,.1,d));col+=c*(.012+.17*e+.07*v*amp)*(1.+.6*ag);}
+float fr=pow(1.-z0,2.6);col+=mix(W,C,smoothstep(-.7,.7,p.y))*fr*.85;
+vec3 L=normalize(vec3(-.45,.62,.64)),H=normalize(L+vec3(0,0,1));float sp=pow(max(dot(n,H),0.),70.);col+=sp*.55;
+float k=p.y>lev?(p.y-lev)/max(.02,1.-lev):(lev-p.y)/max(.02,1.+lev);
+float m=1.-smoothstep(shell*1.06-.03,shell*1.06,k);if(shell<=0.)m=0.;
+float df=max(dot(n,L),0.);vec3 S=mix(vec3(.62,.5,.38),vec3(.985,.955,.9),.18+.86*df)*(.62+.42*df)+sp*.3;
+S*=1.-.5*(1.-smoothstep(.004,.013,abs(p.y-lev)))*step(.98,shell);
+float rim=shell<1.?exp(-abs(k-shell)*22.)*step(.001,shell):0.;
+col=mix(col,S,m)+vec3(1.,.95,.86)*rim*.9;
+float a=1.-smoothstep(.985,1.,sqrt(r2));gl_FragColor=vec4(col*a,a);}`;
+    const sh = (k, s) => { const o = g.createShader(k); g.shaderSource(o, s); g.compileShader(o); return o; };
+    const pr = g.createProgram(); g.attachShader(pr, sh(g.VERTEX_SHADER, 'attribute vec2 a;varying vec2 p;void main(){p=a;gl_Position=vec4(a,0,1);}')); g.attachShader(pr, sh(g.FRAGMENT_SHADER, fs)); g.linkProgram(pr);
+    if (!g.getProgramParameter(pr, g.LINK_STATUS)) return null;
+    g.useProgram(pr); g.bindBuffer(g.ARRAY_BUFFER, g.createBuffer()); g.bufferData(g.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), g.STATIC_DRAW);
+    const loc = g.getAttribLocation(pr, 'a'); g.enableVertexAttribArray(loc); g.vertexAttribPointer(loc, 2, g.FLOAT, false, 0, 0);
+    const u = {}; ['t', 'amp', 'lev', 'shell', 'ag'].forEach((k) => { u[k] = g.getUniformLocation(pr, k); });
+    return { canvas: c, draw: (o) => { for (const k in u) g.uniform1f(u[k], o[k]); g.drawArrays(g.TRIANGLES, 0, 3); } };
+  }
+  start(cv) {
+    if (this.alive) return; this.alive = true;
+    const g = cv.getContext('2d'), calm = matchMedia('(prefers-reduced-motion: reduce)'), glass = this.makeGlass();
+    let W = 0, H = 0, last = 0, orbit = 4.2, clock = 0, px = 0, py = 0, tx = 0, ty = 0, seen = true;
+    const clamp = (x) => Math.max(0, Math.min(1, x)), out = (x) => 1 - Math.pow(1 - clamp(x), 3), io = (x) => { x = clamp(x); return x < 0.5 ? 4 * x * x * x : 1 - Math.pow(-2 * x + 2, 3) / 2; };
+    const rnd = (n) => { const x = Math.sin(n * 127.1) * 43758.5453; return x - Math.floor(x); };
+    const stars = Array.from({ length: 200 }, (_, i) => ({ x: rnd(i + 1), y: rnd(i + 301), r: 0.4 + rnd(i + 601) * 1.2, a: 0.15 + rnd(i + 901) * 0.5 }));
+    const glow = (c) => { const k = document.createElement('canvas'); k.width = k.height = 128; const q = k.getContext('2d'), r = q.createRadialGradient(64, 64, 0, 64, 64, 64); r.addColorStop(0, c + 'ff'); r.addColorStop(0.15, c + 'b0'); r.addColorStop(0.42, c + '30'); r.addColorStop(1, c + '00'); q.fillStyle = r; q.fillRect(0, 0, 128, 128); return k; };
+    const paint = { warm: ['#ff9d3c', '#ffe0bd'], cold: ['#5cc8ff', '#d9f2ff'], pale: ['#f3efe6', '#ffffff'] }, halo = {}; for (const k in paint) halo[k] = glow(paint[k][0]);
+    const team = [['Filings', 'pale'], ['Bull', 'warm'], ['News', 'pale'], ['Bear', 'cold'], ['Numbers', 'pale']];
+    const born = {}; this.throws = []; this.run = null;
+    this.begin = (instant) => { if (calm.matches || instant) this.run = { t0: -1e9 }; else this.run = { t0: performance.now() }; this.wake(); };
+    this.reset = () => { this.run = null; this.throws = []; this.wake(); };
+    this.throwOne = () => { this.throws.push({ t0: performance.now(), a: rnd(performance.now()) * 1.6 - 2.4, kind: this.throws.length % 2 ? 'cold' : 'warm' }); this.wake(); };
+    const size = () => { const d = Math.min(2, window.devicePixelRatio || 1); W = cv.clientWidth; H = cv.clientHeight; cv.width = Math.max(1, W * d); cv.height = Math.max(1, H * d); g.setTransform(d, 0, 0, d, 0, 0); };
+    const shard = (x, y, s, spin, kind, a) => { const c = Math.cos(spin), q = Math.sin(spin * 1.3); g.globalAlpha = a; g.fillStyle = paint[kind][1]; g.beginPath(); g.moveTo(x - s * c, y - s * 0.5); g.lineTo(x + s * 0.3, y - s * q); g.lineTo(x + s * c, y + s * 0.5); g.lineTo(x - s * 0.3, y + s * q); g.closePath(); g.fill(); g.globalAlpha = 1; };
+    const frame = (now) => {
+      const narrow = W < 800, n = this.count(), ans = this.answers(), med = this.median();
+      const s = this.run ? (now - this.run.t0) / 1000 : -1, pairs = Math.max(1, Math.floor((n - 1) / 2));
+      const FLY = 0.35, step = Math.min(0.11, 0.9 / n), LAND = FLY + 0.75 + step * n, each = Math.min(0.24, 0.9 / pairs), CUT = LAND + 0.35, SNAP = CUT + each * pairs + 0.25, DONE = SNAP + 0.95;
+      const ag = s < 0 ? 0 : clamp(s / 0.3) * (1 - clamp((s - SNAP) / 0.1)), snap = s < 0 ? 0 : clamp((s - SNAP) / 0.12), shell = s < 0 ? 0 : io((s - SNAP - 0.14) / 0.7);
+      const cx = narrow ? W * 0.46 : W * 0.68, cy = narrow ? H * 0.29 : H * 0.47, R = Math.min(W * (narrow ? 0.44 : 0.3), H * 0.45), core = R * 0.46;
+      g.globalCompositeOperation = 'source-over'; g.fillStyle = '#07080c'; g.fillRect(0, 0, W, H);
+      g.fillStyle = '#f3efe6'; for (const q of stars) { g.globalAlpha = q.a; g.beginPath(); g.arc(q.x * W - px * 30 * q.r, q.y * H - py * 30 * q.r, q.r, 0, 7); g.fill(); } g.globalAlpha = 1;
+      g.globalCompositeOperation = 'lighter'; const dim = 1 - 0.55 * shell;
+      g.globalAlpha = 0.34 * dim; g.drawImage(halo.warm, cx - R * 1.5, cy - R * 0.8, R * 3, R * 3);
+      g.globalAlpha = 0.28 * dim; g.drawImage(halo.cold, cx - R * 1.5, cy - R * 2.2, R * 3, R * 3); g.globalAlpha = 1;
+      const tilts = [0.34, -0.42, 0.95], sp = [0.32, -0.24, 0.18];
+      const at = (ring, a) => { const rr = R * (0.76 + ring * 0.17), T = tilts[ring], x0 = Math.cos(a) * rr, z0 = Math.sin(a) * rr, y = z0 * Math.sin(T) * 0.62, x = x0 * Math.cos(T * 0.35) - y * 0.25, z = z0 * Math.cos(T), k = 1 / (1 - z / (R * 3.6)); return { x: cx + x * k + px * z * 0.55, y: cy + y * k + py * z * 0.55, z, k }; };
+      g.lineWidth = 1; for (let r = 0; r < 3; r++) { g.beginPath(); for (let i = 0; i <= 90; i++) { const q = at(r, i / 90 * Math.PI * 2); i ? g.lineTo(q.x, q.y) : g.moveTo(q.x, q.y); } g.strokeStyle = 'rgba(243,239,230,0.13)'; g.stroke(); }
+      const ax = cx + core * (narrow ? 1.5 : 1.55), A = narrow ? core * 1.7 : Math.min(H * 0.4, core * 2.05, cy - 118), yOf = (p) => cy + A - p / 100 * A * 2, yIn = (p) => cy + core - p / 100 * core * 2, order = ans.map((p, i) => [p, i]).sort((a, b) => a[0] - b[0]).map((q) => q[1]);
+      const list = [];
+      team.forEach(([name, kind], i) => list.push({ ...at(i % 3, i * 2.399 + orbit * sp[i % 3]), kind, name, s: 1 }));
+      for (let j = 0; j < n; j++) {
+        const i = j + 5, q = at(i % 3, i * 2.399 + orbit * sp[i % 3]); if (born[j] === undefined) born[j] = j < 5 || calm.matches ? -1e9 : now;
+        const b = out((now - born[j]) / 1200); q.x = W + 60 + (q.x - W - 60) * b;
+        const f = s < 0 ? 0 : io((s - FLY - step * j) / 0.75), rank = order.indexOf(j), depth = Math.min(rank, n - 1 - rank);
+        const mid = n % 2 ? rank === (n - 1) / 2 : (rank === n / 2 || rank === n / 2 - 1), cut = mid || s < 0 ? 0 : out((s - CUT - each * depth) / 0.2);
+        const slot = mid && n % 2 === 0 ? ans[j] + (med - ans[j]) * io((s - SNAP + 0.3) / 0.25) : ans[j];
+        list.push({ x: q.x + (ax + (n > 9 ? ((rank % 3) - 1) * 12 : 0) * (mid ? 0 : 1) - q.x) * f, y: q.y + (yOf(slot) - q.y) * f, z: f > 0.5 ? 1 : q.z, k: q.k, kind: 'pale', s: 0.72, f, cut, mid, p: ans[j], side: rank % 2 ? -1 : 1 });
+      }
+      if (s > FLY) { const a = clamp((s - FLY) / 0.4) * (1 - 0.75 * shell); g.strokeStyle = 'rgba(243,239,230,' + 0.4 * a + ')'; g.beginPath(); g.moveTo(ax, cy - A); g.lineTo(ax, cy + A); g.stroke(); g.fillStyle = 'rgba(243,239,230,' + 0.8 * a + ')'; g.font = '500 13px Inter, sans-serif'; g.textAlign = 'center'; g.fillText('Sure beat', ax, cy - A - 14); g.fillText('Sure miss', ax, cy + A + 22); }
+      const orb = (o) => {
+        const e = (24 * o.k) * o.s * (narrow ? 0.72 : 1) * (1 - 0.45 * (o.cut || 0)), dx = o.x - cx, dy = o.y - cy, dl = Math.hypot(dx, dy) || 1;
+        const al = (o.name && s > 0 ? 1 - 0.68 * clamp((s - 0.2) / 0.5) : 1) * (1 - 0.82 * (o.cut || 0)) * (1 - shell * clamp((core * 1.25 - dl) / (core * 0.2))); if (al <= 0.01) return;
+        if (o.name && dl > core && shell < 1) { const ex = cx + dx / dl * core, ey = cy + dy / dl * core, mx = (o.x + ex) / 2 + dy * 0.12, my = (o.y + ey) / 2 - dx * 0.12;
+          g.globalAlpha = 0.22 * (1 - shell); g.strokeStyle = paint[o.kind][0]; g.beginPath(); g.moveTo(o.x, o.y); g.quadraticCurveTo(mx, my, ex, ey); g.stroke(); g.globalAlpha = 1;
+          const m = o.kind === 'pale' ? 3 : 7; for (let j = 0; j < m; j++) { const u = (clock * 0.3 + j / m + rnd(j + o.name.length)) % 1, v = 1 - u; shard(v * v * o.x + 2 * v * u * mx + u * u * ex, v * v * o.y + 2 * v * u * my + u * u * ey, (o.kind === 'pale' ? 3.2 : 5.5) * (narrow ? 0.7 : 1), clock * 3 + j * 2, o.kind, Math.sin(u * Math.PI) * 0.95 * (1 - snap)); } }
+        g.globalAlpha = al; g.drawImage(halo[o.kind], o.x - e * 1.7, o.y - e * 1.7, e * 3.4, e * 3.4); g.fillStyle = paint[o.kind][1]; g.beginPath(); g.arc(o.x, o.y, e * 0.27, 0, 7); g.fill();
+        if (o.name && !narrow) { g.globalAlpha = 0.85 * (1 - 0.4 * shell) * al; g.font = '500 13px Inter, sans-serif'; g.textAlign = 'center'; g.fillStyle = '#f3efe6'; g.fillText(o.name, o.x, o.y + 30); }
+        if (o.f > 0.98 && n <= 9 && (!narrow || o.mid)) { g.globalAlpha = al * (o.mid ? 1 : 0.9); g.font = (o.mid ? '600 ' : '500 ') + '14px Inter, sans-serif'; g.textAlign = o.side > 0 ? 'left' : 'right'; g.fillStyle = '#f3efe6'; g.fillText(o.p + '%', ax + 20 * o.side, yOf(o.p) + 5); }
+        g.globalAlpha = 1;
+      };
+      list.filter((o) => o.z < 0).sort((a, b) => a.z - b.z).forEach(orb);
+      const lev0 = Math.sin(clock * 0.7) * 0.16, target = med / 50 - 1, lev = lev0 + (target - lev0) * snap;
+      g.globalCompositeOperation = 'source-over';
+      if (glass) { glass.draw({ t: clock, amp: 1 - snap, lev, shell, ag }); g.drawImage(glass.canvas, cx - core, cy - core, core * 2, core * 2); }
+      else { const b = g.createLinearGradient(0, cy - core, 0, cy + core), l = clamp((1 - lev) / 2); if (shell >= 1) { b.addColorStop(0, '#fff8ec'); b.addColorStop(1, '#b7a78e'); } else { b.addColorStop(0, '#0e2c3d'); b.addColorStop(clamp(l - 0.05), '#2a7fa8'); b.addColorStop(clamp(l + 0.05), '#b86a1f'); b.addColorStop(1, '#2b1708'); } g.fillStyle = b; g.beginPath(); g.arc(cx, cy, core, 0, 7); g.fill(); }
+      if (s > SNAP - 0.18 && shell < 1) { const u = out((s - SNAP + 0.18) / 0.18); g.strokeStyle = '#fffaf0'; g.lineWidth = 2; g.beginPath(); const y1 = yIn(med), x1 = cx + Math.sqrt(Math.max(0, core * core - (y1 - cy) * (y1 - cy))), v = clamp(u * 2), w = clamp(u * 2 - 1); g.moveTo(ax, yOf(med)); g.lineTo(ax + (x1 - ax) * v, yOf(med) + (y1 - yOf(med)) * v); if (w > 0) g.lineTo(x1 - (x1 - cx) * 2 * w, y1); g.stroke(); }
+      g.textAlign = 'center'; g.textBaseline = 'middle';
+      if (snap < 1) { const sz = Math.round(core * 0.19); g.globalAlpha = 1 - snap; g.fillStyle = 'rgba(7,8,12,0.55)'; g.font = '600 ' + sz + 'px Sora, Inter, sans-serif'; const w = g.measureText('Will it beat?').width + sz * 1.7; g.beginPath(); g.roundRect(cx - w / 2, cy - sz * 1.05, w, sz * 2.1, sz * 1.05); g.fill(); g.fillStyle = '#ffffff'; g.fillText('Will it beat?', cx, cy + 1); g.globalAlpha = 1; }
+      if (shell > 0.35) { g.globalAlpha = clamp((shell - 0.35) / 0.25); g.fillStyle = '#1a150d'; g.font = '600 ' + Math.round(core * 0.6) + 'px Sora, Inter, sans-serif'; g.fillText(med + '%', cx, cy + core * 0.1); g.font = '500 ' + Math.max(12, Math.round(core * 0.115)) + 'px Inter, sans-serif'; g.fillText('chance of a beat', cx, cy + core * 0.52); g.globalAlpha = 1; }
+      g.textBaseline = 'alphabetic'; g.globalCompositeOperation = 'lighter';
+      list.filter((o) => o.z >= 0).sort((a, b) => a.z - b.z).forEach(orb);
+      this.throws = this.throws.filter((q) => now - q.t0 < 1100);
+      for (const q of this.throws) { const u = (now - q.t0) / 1000, ex = cx + Math.cos(q.a) * core, ey = cy + Math.sin(q.a) * core, fx = cx + Math.cos(q.a) * R * 2, fy = cy + Math.sin(q.a) * R * 2; if (u < 0.3) { const e = u / 0.3; shard(fx + (ex - fx) * e, fy + (ey - fy) * e, 12, u * 9, q.kind, 1); } else { const e = out((u - 0.3) / 0.8), c = q.a + 0.9; shard(ex + Math.cos(c) * R * 1.4 * e, ey + Math.sin(c) * R * 1.4 * e, 12 * (1 - e * 0.5), u * 9, q.kind, 1 - e); } }
+      g.globalCompositeOperation = 'source-over';
+      if (s >= DONE && this.state.ui !== 'locked') { this.setState({ ui: 'locked' }); this.soon(6500); }
+      return s >= DONE;
+    };
+    const loop = (now) => {
+      this.raf = 0; if (!this.alive || !seen || this.state.paused) return;
+      const dt = Math.min(0.05, (now - last) / 1000 || 0); last = now;
+      const s = this.run ? (now - this.run.t0) / 1000 : -1, slow = s < 0 ? 1 : Math.max(0, 1 - s / 2.2);
+      if (!calm.matches) { orbit += dt * slow; clock += dt * (s < 0 ? 1 : s < 3.4 ? 1.9 : 0); px += (tx - px) * 0.06; py += (ty - py) * 0.06; }
+      const still = frame(now), settled = Math.abs(tx - px) + Math.abs(ty - py) < 0.002 && !this.throws.length;
+      if (calm.matches || (still && settled)) return;
+      this.raf = requestAnimationFrame(loop);
+    };
+    this.wake = () => { if (!this.raf && this.alive && seen) this.raf = requestAnimationFrame(loop); };
+    cv.parentElement.addEventListener('pointermove', (e) => { if (calm.matches || e.pointerType === 'touch') return; const b = cv.getBoundingClientRect(); tx = (e.clientX - b.left) / b.width - 0.5; ty = (e.clientY - b.top) / b.height - 0.5; this.wake(); });
+    this.ro = new ResizeObserver(() => { size(); if (W) frame(performance.now()); this.wake(); }); this.ro.observe(cv);
+    if (window.IntersectionObserver) { this.io = new IntersectionObserver((es) => { seen = es[es.length - 1].isIntersecting; this.wake(); }); this.io.observe(cv); }
+    calm.addEventListener('change', () => this.wake());
+    size(); this.wake();
+    if (calm.matches) this.lockNow(true);
+    else if (this.props.autoplay !== false) this.auto = setTimeout(() => { if (this.state.ui === 'open' && seen) this.lockNow(); }, 4200);
+    if (document.fonts) document.fonts.ready.then(() => this.wake());
+  }
+  lockNow(instant) { clearTimeout(this.auto); this.setState({ ui: instant ? 'locked' : 'stopping' }); if (this.begin) this.begin(instant); }
+  soon(ms) { clearTimeout(this.auto); if (this.state.paused || this.props.autoplay === false || matchMedia('(prefers-reduced-motion: reduce)').matches) return; this.auto = setTimeout(() => this.again(), ms); }
+  again() { this.sample ^= 1; this.reset(); this.setState({ ui: 'open', tries: 0, extra: 0 }); clearTimeout(this.auto); if (!this.state.paused) this.auto = setTimeout(() => { if (this.state.ui === 'open') this.lockNow(); }, 4200); }
+  flow() {
+    const S = [
+      { name: 'Sample Software', talk: ['Orders grew 9%', 'The estimate is already high', 'Beat in 6 of the last 8', 'The outlook got vaguer'], j: [58, 64, 69, 70, 72], est: '€1.45', act: '€1.52', beat: true, verdict: 'It beat. Right call.' },
+      { name: 'Sample Motors', talk: ['Prices held up', 'Fewer new orders', 'Costs came down', 'Weak sales in China'], j: [62, 68, 71, 74, 80], est: '€2.10', act: '€1.94', beat: false, verdict: 'It missed. Wrong call, and it stays here.' }
+    ], N = 18, b = this.state.beat, x = S[Math.floor(b / N) % 2], t = b % N, med = x.j[2], up = (n) => t >= n && t < N - 1, show = (n) => up(n) ? 1 : 0, lift = (n, d) => up(n) ? 'none' : d;
+    const part = (from, to) => String(Math.max(0, Math.min(1, t === N - 1 ? 0 : (t - from + 1) / (to - from + 1)))), hot = (from, to) => t >= from && t <= to ? '#1f2331' : '#151822', end = x.beat ? 100 : 0;
+    return {
+      name: x.name, bg1: hot(0, 2), bg2: hot(3, 6), bg3: hot(7, 10), bg4: hot(11, 16), p1: part(0, 2), p2: part(3, 6), p3: part(7, 10), p4: part(11, 14),
+      lines: [['82%', 0], ['94%', 1], ['70%', 0], ['58%', 2], ['88%', 0], ['76%', 2]].map(([w, n], i) => ({ w, h: n ? '15px' : '8px', on: n && up(n - 1) ? 1 : 0, d: (n === 2 ? i * 40 : 120) + 'ms' })),
+      claims: show(2), claimsT: lift(2, 'translateY(26px)'),
+      talk: x.talk.map((text, i) => ({ text, side: i % 2 ? 'flex-end' : 'flex-start', c: i % 2 ? '#5cc8ff' : '#ff9d3c', ink: i % 2 ? '#04141d' : '#1a0f03', o: show(3 + i), t: lift(3 + i, 'translateX(' + (i % 2 ? 60 : -60) + 'px)') })),
+      axis: up(7) && !up(10) ? 1 : 0,
+      dots: x.j.map((v, i) => { const depth = Math.min(i, 4 - i), gone = up(8) && (depth === 0 || (up(9) && depth === 1)), mid = i === 2; return { v, x: 12 + i * 19 + '%', c: mid && up(9) ? '#f3efe6' : '#4a4e63', ink: mid && up(9) ? '#14120e' : '#ffffff', o: !up(7) || up(10) ? 0 : gone ? 0.25 : 1, t: !up(7) ? 'translateY(-150px)' : gone ? 'scale(.55)' : mid && up(9) ? 'scale(1.35)' : 'none', w: t === 7 ? i * 90 + 'ms' : '0ms' }; }),
+      ball: show(10), ballT: lift(10, 'scale(.3)'), med: med + '%',
+      rep: show(11), repT: lift(11, 'translateY(-26px)'), est: x.est, act: x.act, mx: med + '%', end: end + '%', gl: Math.min(med, end) + '%', gw: Math.abs(end - med) + '%', go: x.beat ? 'left' : 'right', gc: x.beat ? '#6b6e80' : '#f3efe6', gap: show(12), ringT: lift(12, 'translateY(-60px)'), ver: show(13), verT: lift(13, 'translateY(16px)'), verdict: x.verdict
+    };
+  }
+  componentDidUpdate() { if (this.wake) this.wake(); }
+  renderVals() {
+    const { ui, rec, tries, paused } = this.state, who = this.sample ? 'Sample Chemicals' : 'Sample Software', b = (n, ms, d) => rec ? n + ' ' + ms + 'ms cubic-bezier(.2,.8,.2,1) ' + d + 'ms both' : 'none';
+    const call = (name, p, beat, i) => { const e = beat ? 100 : 0, right = (p >= 50) === beat; return { name, p: p + '%', x: p + '%', end: e + '%', gapL: Math.min(p, e) + '%', gapW: Math.abs(p - e) + '%', gapC: right ? '#6b6e80' : '#f3efe6', org: beat ? 'left' : 'right', text: 'We said ' + p + '%. It ' + (beat ? 'beat.' : 'missed.'), verdict: right ? (Math.abs(p - 50) < 8 ? 'Barely right.' : 'Right call.') : 'Wrong call.', label: name + ': forecast ' + p + ' percent, result ' + (beat ? 'beat' : 'miss'), a1: b('land', 500, i * 120), a3: b('land', 420, 620 + i * 120), a2: b('wipe', 420, 900 + i * 120) }; };
+    return {
+      sceneRef: this.sceneRef, howRef: this.howRef, recRef: this.recRef,
+      f: this.flow(), pauseLabel: paused ? 'Play the loops' : 'Pause the loops', togglePause: () => { const p = !paused; clearTimeout(this.auto); this.setState({ paused: p }); if (!p) setTimeout(() => { if (this.wake) this.wake(); this.soon(ui === 'locked' ? 1500 : 5000); }, 0); },
+      lock: () => { if (paused) this.setState({ paused: false }); if (ui === 'open') this.lockNow(); else { this.reset(); this.setState({ ui: 'open', tries: 0 }); clearTimeout(this.auto); this.auto = setTimeout(() => this.lockNow(), 1400); } },
+      lockLabel: ui === 'open' ? 'Lock the forecast' : 'Replay',
+      addAgent: () => { if (ui === 'open') this.setState({ extra: this.state.extra + 1 }); else { this.throwOne(); this.setState({ tries: tries + 1 }); this.soon(6500); } },
+      addLabel: ui === 'open' ? 'Add a judge' : 'Throw in late news',
+      status: ui === 'open' ? (5 + this.count()) + ' agents are arguing about ' + who : ui === 'stopping' ? 'The judges are answering' : tries ? 'Too late. A locked forecast can’t be changed.' : who + ' is locked. The middle answer counts.',
+      calls: [call('Sample Software', 78, true, 0), call('Sample Motors', 71, false, 1), call('Sample Chemicals', 34, false, 2), call('Sample Retail', 55, true, 3)]
+    };
+  }
+}
+</script>
+</body>
+</html>

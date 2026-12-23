@@ -1,0 +1,136 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Report: one company</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Sora:wght@400;600;700&family=Inter:wght@400;500;600&display=swap">
+<style>
+body{margin:0;background:#07080c}
+a{color:#f3efe6}a:hover{color:#ffffff}
+button:focus-visible,a:focus-visible{outline:2px solid #ffffff;outline-offset:2px}
+@keyframes left{from{opacity:0;transform:translateX(-28px)}}
+@keyframes right{from{opacity:0;transform:translateX(28px)}}
+@keyframes settle{from{opacity:0;transform:translate(-50%,-22px)}}
+@keyframes arrive{from{opacity:0;transform:scale(.72) translateY(30px)}}
+@keyframes strike{from{background-size:0% 2px}}
+@keyframes mark{from{background-size:0% 100%}}
+@keyframes rise{from{opacity:0;transform:translateY(16px)}}
+@keyframes wipe{from{transform:scaleX(0)}}
+@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+</style>
+</helmet>
+<div style="min-height: 100vh; box-sizing: border-box; background: #07080c; color: #f3efe6; font: 400 16px/1.55 Inter, system-ui, sans-serif; overflow: hidden">
+
+<header style="display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px 28px; padding: 14px 24px; border-bottom: 1px solid #232633; font-size: 15px">
+<div style="display: flex; flex-wrap: wrap; align-items: center; gap: 28px">
+<a href="Main.dc.html" style="font: 700 19px Sora, Inter, sans-serif; text-decoration: none">Stockme</a>
+<nav style="display: flex; gap: 4px">
+<a href="Run.dc.html" style="display: flex; align-items: center; min-height: 44px; padding: 0 18px; border-radius: 22px; color: #d5d0c6; font-weight: 500; text-decoration: none">Run</a>
+<a href="Lab.dc.html" style="display: flex; align-items: center; min-height: 44px; padding: 0 18px; border-radius: 22px; color: #d5d0c6; font-weight: 500; text-decoration: none">Lab</a>
+</nav>
+</div>
+<span style="color: #c4bfb6">Sample data</span>
+</header>
+
+<section style="max-width: 1320px; margin: 0 auto; box-sizing: border-box; padding: 52px clamp(16px, 4vw, 48px) 56px; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 44px 72px">
+<div style="flex: 1 1 440px; display: flex; flex-direction: column; gap: 18px">
+<div role="group" aria-label="Point in time" style="align-self: flex-start; display: flex; flex-wrap: wrap; gap: 6px; padding: 5px; border-radius: 28px; background: #161924">
+<sc-for list="{{ times }}" as="t" hint-placeholder-count="2"><button type="button" onClick="{{ t.pick }}" aria-pressed="{{ t.on }}" style="min-height: 44px; padding: 0 18px; border: 0; border-radius: 22px; background: {{ t.bg }}; color: {{ t.ink }}; font: 600 14px Inter, sans-serif; cursor: pointer; transition: background 200ms, color 200ms">{{ t.name }}</button></sc-for>
+</div>
+<h1 style="margin: 0; font: 600 clamp(34px, 4vw, 56px)/1.04 Sora, Inter, sans-serif; letter-spacing: -0.03em; text-wrap: balance">{{ title }}</h1>
+<p style="margin: 0; max-width: 560px; font-size: 18px; color: #d5d0c6">{{ lead }}</p>
+<p style="margin: 0; color: #c4bfb6">Second question: will the stock beat the DAX in the first session? <strong style="color: #f3efe6">{{ second }}</strong></p>
+</div>
+<div style="flex: 0 1 380px; display: flex; flex-direction: column; align-items: center; gap: 26px">
+<div style="width: 268px; height: 268px; border-radius: 50%; background: radial-gradient(circle at 32% 24%, #fffdf7 0%, #f3ead9 34%, #d8c8ae 68%, #8f7c62 100%); color: #1a150d; display: flex; flex-direction: column; align-items: center; justify-content: center; animation: arrive 520ms cubic-bezier(.2,.8,.2,1) both">
+<span style="font: 600 86px/0.95 Sora, Inter, sans-serif; letter-spacing: -0.05em">69%</span>
+<span style="margin-top: 8px; font-weight: 500">likely to beat</span>
+</div>
+<div style="width: 100%">
+<div role="img" aria-label="Judges answered 58, 64, 69, 70 and 72 percent. The middle answer is 69." style="position: relative; height: 62px; margin: 0 10px">
+<span style="position: absolute; left: 0; right: 0; top: 17px; height: 2px; background: #474a5a"></span>
+<sc-for list="{{ judges }}" as="j" hint-placeholder-count="5"><span style="position: absolute; left: {{ j.x }}; top: {{ j.y }}; width: {{ j.d }}; height: {{ j.d }}; transform: translateX(-50%); border-radius: 50%; background: {{ j.c }}; animation: {{ j.a }}"></span><span style="position: absolute; left: {{ j.x }}; top: {{ j.ly }}; transform: translateX(-50%); font-size: 13px; color: {{ j.ink }}">{{ j.v }}</span></sc-for>
+</div>
+<p style="margin: 6px 0 0; text-align: center; font-size: 14px; color: #c4bfb6">Five judges on a scale from 50% to 80%. Locked 21 April, 18:04.</p>
+</div>
+</div>
+</section>
+
+<sc-if value="{{ after }}" hint-placeholder-val="{{ false }}">
+<section style="background: #f3efe6; color: #14120e">
+<div style="max-width: 1320px; margin: 0 auto; box-sizing: border-box; padding: 40px clamp(16px, 4vw, 48px) 44px; display: grid; grid-template-columns: repeat(auto-fit, minmax(min(320px, 100%), 1fr)); gap: 32px 72px; animation: rise 420ms cubic-bezier(.2,.8,.2,1) both">
+<div><h2 style="margin: 0; font: 600 28px Sora, Inter, sans-serif">It beat, by 7 cents</h2>
+<div style="margin-top: 20px; display: flex; flex-direction: column; gap: 12px">
+<div style="display: grid; grid-template-columns: 76px minmax(0, 1fr) 60px; align-items: center; gap: 12px"><span>Estimate</span><span style="height: 22px; width: 90%; background: #b9b1a2; transform-origin: left; animation: wipe 500ms cubic-bezier(.2,.8,.2,1) 200ms both"></span><strong>€1.45</strong></div>
+<div style="display: grid; grid-template-columns: 76px minmax(0, 1fr) 60px; align-items: center; gap: 12px"><span>Reported</span><span style="height: 22px; width: 94.3%; background: #14120e; transform-origin: left; animation: wipe 500ms cubic-bezier(.2,.8,.2,1) 420ms both"></span><strong>€1.52</strong></div>
+</div></div>
+<div><h2 style="margin: 0; font: 600 28px Sora, Inter, sans-serif">Post-mortem</h2><p style="margin: 16px 0 0">Right call. The bull’s point about orders explained most of the beat. The bear’s point about the weaker dollar was true, but smaller than expected.</p><p style="margin: 10px 0 0">The stock still fell 1.2% against the DAX, so the second forecast was close and landed on the wrong side.</p></div>
+</div>
+</section>
+</sc-if>
+
+<section ref="{{ argRef }}" style="background: #0d0f16">
+<div style="max-width: 1320px; margin: 0 auto; box-sizing: border-box; padding: 60px clamp(16px, 4vw, 48px) 68px; display: grid; grid-template-columns: repeat(auto-fit, minmax(min(360px, 100%), 1fr)); gap: 48px 72px">
+<sc-for list="{{ sides }}" as="s" hint-placeholder-count="2">
+<div style="display: flex; flex-direction: column; gap: 6px">
+<h2 style="margin: 0 0 12px; font: 600 44px/1 Sora, Inter, sans-serif; letter-spacing: -0.03em; color: {{ s.c }}">{{ s.name }}</h2>
+<sc-for list="{{ s.claims }}" as="e" hint-placeholder-count="3">
+<div style="border-top: 1px solid #2b2e3c; animation: {{ e.a }}">
+<button type="button" onClick="{{ e.flip }}" aria-expanded="{{ e.open }}" style="width: 100%; min-height: 64px; padding: 14px 0; border: 0; background: transparent; color: #f3efe6; text-align: left; font: 600 18px/1.35 Inter, sans-serif; cursor: pointer; display: flex; align-items: center; justify-content: space-between; gap: 18px"><span>{{ e.claim }}</span><svg viewBox="0 0 20 20" width="20" height="20" aria-hidden="true" style="flex: none; transform: {{ e.turn }}; transition: transform 240ms"><path d="M10 3v14M3 10h14" stroke="{{ s.c }}" stroke-width="2.4" stroke-linecap="round"></path></svg></button>
+<div style="display: grid; grid-template-rows: {{ e.rows }}; transition: grid-template-rows 240ms cubic-bezier(.2,.8,.2,1)"><div style="overflow: hidden; min-height: 0"><p style="margin: 0 0 6px; color: #d5d0c6">{{ e.quote }}</p><p style="margin: 0 0 18px; font-size: 14px; color: #b5b0a8">{{ e.source }}</p></div></div>
+</div>
+</sc-for>
+</div>
+</sc-for>
+</div>
+</section>
+
+<section ref="{{ chgRef }}" style="max-width: 1320px; margin: 0 auto; box-sizing: border-box; padding: 68px clamp(16px, 4vw, 48px) 84px; display: flex; flex-direction: column; gap: 28px">
+<div style="display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 18px">
+<div><h2 style="margin: 0; font: 600 32px/1.15 Sora, Inter, sans-serif; letter-spacing: -0.02em">What changed since last quarter</h2><p style="margin: 8px 0 0; color: #c4bfb6">Old wording on the left, new wording on the right.</p></div>
+<button type="button" onClick="{{ again }}" style="min-height: 44px; padding: 0 20px; border: 1px solid #7a7784; border-radius: 22px; background: transparent; color: #f3efe6; font: 600 14px Inter, sans-serif; cursor: pointer">Show the changes again</button>
+</div>
+<sc-for list="{{ changes }}" as="c" hint-placeholder-count="3">
+<article style="display: grid; grid-template-columns: repeat(auto-fit, minmax(min(260px, 100%), 1fr)); gap: 16px 40px; padding: 26px 0; border-top: 1px solid #2b2e3c">
+<div><h3 style="margin: 0; font: 600 19px Sora, Inter, sans-serif">{{ c.title }}</h3><p style="margin: 6px 0 0; color: #c4bfb6">{{ c.kind }}</p></div>
+<p style="margin: 0; font-size: 18px; color: #c4bfb6">{{ c.b1 }}<span style="background-image: linear-gradient(#f3efe6, #f3efe6); background-repeat: no-repeat; background-position: 0 56%; background-size: 100% 2px; animation: {{ c.strike }}">{{ c.b2 }}</span>{{ c.b3 }}</p>
+<p style="margin: 0; font-size: 18px; font-weight: 500">{{ c.a1 }}<span style="background-image: linear-gradient(#4a4e63, #4a4e63); background-repeat: no-repeat; background-size: 100% 100%; animation: {{ c.mark }}">{{ c.a2 }}</span>{{ c.a3 }}</p>
+</article>
+</sc-for>
+</section>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":1700}}'>
+class Component extends DCLogic {
+  constructor(props) { super(props); this.state = { after: false, open: 'b0', arg: false, chg: 0 }; this.argRef = (el) => this.watch(el, () => ({ arg: true })); this.chgRef = (el) => this.watch(el, () => ({ chg: 1 })); }
+  watch(el, change) { if (!el || !window.IntersectionObserver) return; const io = new IntersectionObserver((es) => { if (es.some((e) => e.isIntersecting)) { io.disconnect(); this.setState(change()); } }, { threshold: 0.15 }); io.observe(el); }
+  renderVals() {
+    const { after, open, arg, chg } = this.state;
+    const bull = [['Orders grew faster than last quarter', '“Order intake rose 9% year on year, after 6% in the previous quarter.”', 'Interim report, page 6'], ['It beat in 6 of the last 8 quarters', 'Counted from past results. This is also the starting point that every judge gets.', 'Base rate for this company'], ['Two analysts raised their estimates this month', 'The estimate moved from €1.41 to €1.45 in four weeks.', 'Estimate history']];
+    const bear = [['The estimate already assumes a strong quarter', 'At €1.45, it is the highest estimate in two years.', 'Estimate history'], ['The growth target is now less precise', '“We expect revenue to grow in the high single digits.”', 'Interim report, page 14'], ['A weaker dollar lowers reported revenue', 'The euro gained 3% against the dollar over the quarter.', 'Exchange rates, last 3 months']];
+    const claims = (list, k, from, off) => list.map(([claim, quote, source], i) => { const id = k + i, on = open === id; return { claim, quote, source, open: on, rows: on ? '1fr' : '0fr', turn: on ? 'rotate(45deg)' : 'none', flip: () => this.setState({ open: on ? '' : id }), a: arg ? from + ' 320ms cubic-bezier(.2,.8,.2,1) ' + (i * 220 + off) + 'ms both' : 'none' }; });
+    const set = (after) => () => this.setState({ after });
+    return {
+      argRef: this.argRef, chgRef: this.chgRef, after, again: () => { this.setState({ chg: 0 }); setTimeout(() => this.setState({ chg: 1 }), 60); },
+      times: [['Before the report', false], ['After the report', true]].map(([name, v]) => ({ name, on: after === v, bg: after === v ? '#f3efe6' : 'transparent', ink: after === v ? '#14120e' : '#d5d0c6', pick: set(v) })),
+      title: after ? 'We said 69%. Example AG beat. Right call.' : 'Example AG will probably beat, but the market may shrug',
+      lead: after ? 'The forecast below is exactly as it was locked. Only the result is new.' : 'The case for a beat is a little stronger. All five judges leaned the same way, but none was sure.',
+      second: after ? 'We said 52%. It fell behind.' : '52%, close to a coin flip.',
+      judges: [58, 64, 70, 72, 69].map((v, i) => { const mid = v === 69; return { v: v, x: (v - 50) / 30 * 100 + '%', d: mid ? '26px' : '14px', y: mid ? '5px' : '11px', ly: mid ? '36px' : v === 70 ? '-14px' : '34px', c: mid ? '#f3efe6' : '#6b6e80', ink: mid ? '#ffffff' : '#b5b0a8', a: 'settle 400ms cubic-bezier(.2,.8,.2,1) ' + (420 + i * 90) + 'ms both' }; }),
+      sides: [{ name: 'Bull', c: '#ff9d3c', claims: claims(bull, 'a', 'left', 0) }, { name: 'Bear', c: '#5cc8ff', claims: claims(bear, 'b', 'right', 110) }],
+      changes: [
+        { kind: 'Outlook', title: 'Growth target softened', b1: 'We expect revenue to grow by ', b2: 'at least 8%', b3: '.', a1: 'We expect revenue to grow ', a2: 'in the high single digits', a3: '.' },
+        { kind: 'New risk', title: 'One large customer', b1: 'Not mentioned.', b2: '', b3: '', a1: '', a2: 'A single customer now accounts for more than 10% of orders.', a3: '' },
+        { kind: 'Dropped promise', title: 'Share buyback', b1: '', b2: 'We plan to complete the buyback this year.', b3: '', a1: 'Not mentioned.', a2: '', a3: '' }
+      ].map((c, i) => ({ ...c, strike: chg ? 'strike 380ms ease-out ' + (300 + i * 520) + 'ms both' : 'none', mark: chg ? 'mark 420ms ease-out ' + (640 + i * 520) + 'ms both' : 'none' }))
+    };
+  }
+}
+</script>
+</body>
+</html>

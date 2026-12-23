@@ -1,0 +1,121 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Stockme: coming next</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Sora:wght@400;600;700&family=Inter:wght@400;500;600&display=swap">
+<style>
+body{margin:0;background:#07080c}
+a{color:#f3efe6}a:hover{color:#ffffff}
+button:focus-visible,a:focus-visible{outline:2px solid #ffffff;outline-offset:3px}
+.flip{order:0}@media (min-width:980px){.flip{order:2}}
+@media (prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</helmet>
+<div style="background: #07080c; color: #f3efe6; font: 400 17px/1.55 Inter, system-ui, sans-serif; overflow: hidden">
+
+<header style="display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 16px; padding: 28px clamp(20px, 5vw, 72px)">
+<a href="Main.dc.html" style="font: 700 22px Sora, Inter, sans-serif; text-decoration: none">Stockme</a>
+<nav style="display: flex; flex-wrap: wrap; align-items: center; gap: 28px; font-size: 15px"><a href="Main.dc.html" style="text-decoration: none; padding: 12px 0">Home</a><a href="Run.dc.html" style="text-decoration: none; padding: 12px 0">Open the app</a></nav>
+</header>
+
+<section style="padding: 64px clamp(20px, 5vw, 72px) 76px">
+<div style="max-width: 1240px; margin: 0 auto; display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 28px">
+<div style="max-width: 760px"><h1 style="margin: 0; font: 600 clamp(42px, 5.6vw, 78px)/1 Sora, Inter, sans-serif; letter-spacing: -0.035em; text-wrap: balance">What it learns to do next</h1><p style="margin: 22px 0 0; max-width: 560px; font-size: 19px; color: #d5d0c6">Five things in the works. Each preview runs on sample data.</p></div>
+<button type="button" onClick="{{ toggle }}" style="min-height: 48px; padding: 0 24px; border: 1px solid #7a7784; border-radius: 24px; background: transparent; color: #f3efe6; font: 600 15px Inter, sans-serif; cursor: pointer">{{ pauseLabel }}</button>
+</div>
+</section>
+
+<section ref="{{ r0 }}" style="padding: 64px clamp(20px, 5vw, 72px); background: #0d0f16">
+<div style="max-width: 1240px; margin: 0 auto; display: grid; grid-template-columns: repeat(auto-fit, minmax(min(400px, 100%), 1fr)); align-items: center; gap: 36px 72px">
+<div><p style="margin: 0; color: #c4bfb6">Planned for version 1</p><h2 style="margin: 8px 0 0; font: 600 clamp(28px, 3vw, 40px)/1.1 Sora, Inter, sans-serif; letter-spacing: -0.02em">Which AI forecasts best?</h2><p style="margin: 16px 0 0; color: #d5d0c6">Every judge runs on its own model, so each result is also a race between models. There’s no ranking until all of them have forecast the same 30 events.</p></div>
+<div role="img" aria-label="Four models change places as more results arrive." style="position: relative; height: 340px; border-radius: 22px; background: #171a25; overflow: hidden">
+<div style="position: absolute; left: 26px; right: 26px; top: 20px; display: flex; justify-content: space-between; font-size: 15px; color: #d5d0c6"><span>{{ race.title }}</span><span style="font-weight: 600; font-variant-numeric: tabular-nums">{{ race.n }} results</span></div>
+<sc-for list="{{ race.rows }}" as="m" hint-placeholder-count="4"><div style="position: absolute; left: 26px; right: 26px; top: 64px; height: 54px; box-sizing: border-box; padding: 0 18px; border-radius: 14px; background: {{ m.bg }}; color: {{ m.ink }}; display: flex; align-items: center; justify-content: space-between; opacity: {{ m.o }}; transform: {{ m.t }}; transition: transform 640ms cubic-bezier(.3,.8,.2,1), background 400ms, color 400ms, opacity 400ms"><span style="font: 600 18px Sora, Inter, sans-serif">{{ m.name }}</span><span style="font-variant-numeric: tabular-nums; font-weight: 600">{{ m.s }}</span></div></sc-for>
+</div>
+</div>
+</section>
+
+<section ref="{{ r1 }}" style="padding: 64px clamp(20px, 5vw, 72px)">
+<div style="max-width: 1240px; margin: 0 auto; display: grid; grid-template-columns: repeat(auto-fit, minmax(min(400px, 100%), 1fr)); align-items: center; gap: 36px 72px">
+<div class="flip"><p style="margin: 0; color: #c4bfb6">Planned for version 1</p><h2 style="margin: 8px 0 0; font: 600 clamp(28px, 3vw, 40px)/1.1 Sora, Inter, sans-serif; letter-spacing: -0.02em">It notices what they stopped saying</h2><p style="margin: 16px 0 0; color: #d5d0c6">Each new report is compared with the last one, line by line. Softer promises and new risks go straight to the bull and the bear.</p></div>
+<div role="img" aria-label="An old sentence is struck out and the changed words in the new one are highlighted." style="height: 340px; box-sizing: border-box; padding: 34px 32px; border-radius: 22px; background: #171a25; display: flex; flex-direction: column; justify-content: center; gap: 22px">
+<p style="margin: 0; font-size: 20px; line-height: 1.45; color: #c4bfb6">{{ d.a }}<span style="background-image: linear-gradient(#f3efe6, #f3efe6); background-repeat: no-repeat; background-position: 0 56%; background-size: {{ d.cut }} 2px; transition: background-size 480ms ease-out">{{ d.b }}</span>{{ d.c }}</p>
+<p style="margin: 0; font-size: 20px; line-height: 1.45; font-weight: 600; opacity: {{ d.newO }}; transform: {{ d.newT }}; transition: opacity 280ms, transform 460ms cubic-bezier(.2,.8,.2,1)">{{ d.e }}<span style="background-image: linear-gradient(#4a4e63, #4a4e63); background-repeat: no-repeat; background-size: {{ d.mark }} 100%; transition: background-size 480ms ease-out">{{ d.f }}</span>{{ d.g }}</p>
+<span style="align-self: flex-start; padding: 10px 16px; border-radius: 20px; background: {{ d.to }}; color: {{ d.toInk }}; font-weight: 600; font-size: 15px; opacity: {{ d.tagO }}; transform: {{ d.tagT }}; transition: opacity 240ms, transform 460ms cubic-bezier(.2,.8,.2,1)">{{ d.tag }}</span>
+</div>
+</div>
+</section>
+
+<section ref="{{ r2 }}" style="padding: 64px clamp(20px, 5vw, 72px); background: #0d0f16">
+<div style="max-width: 1240px; margin: 0 auto; display: grid; grid-template-columns: repeat(auto-fit, minmax(min(400px, 100%), 1fr)); align-items: center; gap: 36px 72px">
+<div><p style="margin: 0; color: #c4bfb6">Planned for version 1</p><h2 style="margin: 8px 0 0; font: 600 clamp(28px, 3vw, 40px)/1.1 Sora, Inter, sans-serif; letter-spacing: -0.02em">Every wrong call gets an explanation</h2><p style="margin: 16px 0 0; color: #d5d0c6">After each result, an agent works out what the team missed. Its idea is only tested if you say so, and only kept if it helps.</p></div>
+<div role="img" aria-label="A forecast of 71 percent turns out wrong. The cause is found and becomes an idea to test." style="position: relative; height: 340px; box-sizing: border-box; border-radius: 22px; background: #171a25; overflow: hidden">
+<div style="position: absolute; left: 60px; right: 60px; top: 70px"><span style="position: absolute; left: 0; right: 0; top: -1px; height: 2px; background: #474a5a"></span><span style="position: absolute; left: 0; width: 71%; top: -4px; height: 8px; background: #f3efe6; transform-origin: right; transform: scaleX({{ m.gap }}); transition: transform 520ms cubic-bezier(.2,.8,.2,1)"></span><span style="position: absolute; left: 71%; top: -22px; width: 44px; height: 44px; margin-left: -22px; border-radius: 50%; background: #f3efe6; color: #14120e; display: flex; align-items: center; justify-content: center; font-weight: 600; font-size: 14px">71%</span><span style="position: absolute; left: 0; top: -15px; width: 30px; height: 30px; margin-left: -15px; box-sizing: border-box; border: 3px solid #f3efe6; border-radius: 50%; background: #171a25; opacity: {{ m.gap }}; transform: {{ m.ring }}; transition: opacity 200ms, transform 460ms cubic-bezier(.2,.8,.2,1)"></span></div>
+<div style="position: absolute; left: 32px; right: 32px; top: 128px; display: flex; flex-wrap: wrap; gap: 10px"><sc-for list="{{ m.chips }}" as="c" hint-placeholder-count="3"><span style="padding: 9px 14px; border-radius: 18px; background: {{ c.bg }}; color: {{ c.ink }}; font-weight: 600; font-size: 15px; opacity: {{ c.o }}; transform: {{ c.t }}; transition: opacity 260ms {{ c.w }}, transform 420ms cubic-bezier(.2,.8,.2,1) {{ c.w }}, background 300ms, color 300ms">{{ c.text }}</span></sc-for></div>
+<div style="position: absolute; left: 32px; right: 32px; bottom: 28px; padding: 16px 18px; border-radius: 14px; background: #f3efe6; color: #14120e; opacity: {{ m.idea }}; transform: {{ m.ideaT }}; transition: opacity 260ms, transform 520ms cubic-bezier(.2,.8,.2,1)"><strong>Idea for the Lab</strong><br>Give the numbers analyst order data from China.</div>
+</div>
+</div>
+</section>
+
+<section ref="{{ r3 }}" style="padding: 64px clamp(20px, 5vw, 72px)">
+<div style="max-width: 1240px; margin: 0 auto; display: grid; grid-template-columns: repeat(auto-fit, minmax(min(400px, 100%), 1fr)); align-items: center; gap: 36px 72px">
+<div class="flip"><p style="margin: 0; color: #c4bfb6">After version 1</p><h2 style="margin: 8px 0 0; font: 600 clamp(28px, 3vw, 40px)/1.1 Sora, Inter, sans-serif; letter-spacing: -0.02em">From 20 stocks to every stock on Scalable</h2><p style="margin: 16px 0 0; color: #d5d0c6">It starts with 10 US and 10 German companies, grows to 100, and then researches any stock you ask for.</p></div>
+<div role="img" aria-label="A field of dots lights up: first 20 stocks, then 100, then more than 8,000." style="position: relative; height: 340px; border-radius: 22px; background: #171a25; overflow: hidden">
+<div style="position: absolute; left: 28px; top: 28px; width: 504px; max-width: calc(100% - 56px); height: 190px; overflow: hidden"><div style="position: absolute; left: 0; top: 0; width: 504px; height: 190px; background-image: radial-gradient(circle, #343849 0 3.6px, transparent 4.2px); background-size: 14px 14px"></div><div style="position: absolute; left: 0; top: 0; width: 504px; height: 190px; background-image: radial-gradient(circle, #f3efe6 0 3.6px, transparent 4.2px); background-size: 14px 14px; clip-path: {{ g.clip }}; transition: clip-path 800ms cubic-bezier(.6,0,.2,1)"></div></div>
+<div style="position: absolute; left: 28px; right: 28px; bottom: 26px; display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 16px"><span style="font: 600 54px/1 Sora, Inter, sans-serif; letter-spacing: -0.04em">{{ g.n }}</span><span style="color: #d5d0c6">{{ g.text }}</span></div>
+</div>
+</div>
+</section>
+
+<section ref="{{ r4 }}" style="padding: 64px clamp(20px, 5vw, 72px) 84px; background: #0d0f16">
+<div style="max-width: 1240px; margin: 0 auto; display: grid; grid-template-columns: repeat(auto-fit, minmax(min(400px, 100%), 1fr)); align-items: center; gap: 36px 72px">
+<div><p style="margin: 0; color: #c4bfb6">Only if the track record earns it</p><h2 style="margin: 8px 0 0; font: 600 clamp(28px, 3vw, 40px)/1.1 Sora, Inter, sans-serif; letter-spacing: -0.02em">Orders that wait for your yes</h2><p style="margin: 16px 0 0; color: #d5d0c6">Until all four conditions are met, everything stays on paper. After that, it can prepare an order at Scalable Capital. It can never place one alone.</p></div>
+<div role="img" aria-label="Four conditions are ticked one by one. Then an order appears and waits for approval." style="position: relative; height: 340px; border-radius: 22px; background: #171a25; overflow: hidden">
+<div style="position: absolute; left: 30px; right: 30px; top: 26px; display: flex; flex-direction: column; gap: 9px; opacity: {{ o.listO }}; transition: opacity 300ms"><sc-for list="{{ o.checks }}" as="c" hint-placeholder-count="4"><span style="display: flex; align-items: center; gap: 14px; font-size: 16px; color: {{ c.ink }}; transition: color 300ms"><span style="flex: none; width: 24px; height: 24px; box-sizing: border-box; border: 2px solid {{ c.line }}; border-radius: 50%; background: {{ c.bg }}; display: flex; align-items: center; justify-content: center; transition: background 260ms, border-color 260ms"><svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true" style="opacity: {{ c.o }}"><path d="M3 8.5l3.2 3L13 4.8" fill="none" stroke="#14120e" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"></path></svg></span>{{ c.text }}</span></sc-for></div>
+<div style="position: absolute; left: 30px; right: 30px; bottom: 26px; box-sizing: border-box; padding: 18px 20px; border-radius: 16px; background: #f3efe6; color: #14120e; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; opacity: {{ o.cardO }}; transform: {{ o.cardT }}; transition: opacity 260ms, transform 540ms cubic-bezier(.2,.8,.2,1)"><span><strong style="font: 600 19px Sora, Inter, sans-serif">Buy 3 Example AG</strong><br>About €146, {{ o.state }}</span><span style="min-height: 46px; box-sizing: border-box; padding: 0 22px; border-radius: 23px; background: {{ o.btn }}; color: {{ o.btnInk }}; display: flex; align-items: center; font-weight: 600; transform: {{ o.press }}; transition: transform 180ms, background 260ms, color 260ms">{{ o.label }}</span></div>
+</div>
+</div>
+</section>
+
+<footer style="display: flex; flex-wrap: wrap; justify-content: space-between; gap: 16px; padding: 32px clamp(20px, 5vw, 72px) 44px; font-size: 14px; color: #b5b0a8"><span>Research project. Not investment advice. Plans can change.</span><a href="https://github.com/Anishyou/Stockme">Follow the work on GitHub</a></footer>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":2820}}'>
+class Component extends DCLogic {
+  constructor(props) {
+    super(props); this.state = { t: [0, 0, 0, 0, 0], paused: false }; this.on = [false, false, false, false, false]; this.els = [];
+    this.refs5 = this.on.map((_, i) => (el) => { this.els[i] = el; if (el) this.start(); });
+  }
+  start() {
+    if (this.metro || this.els.filter(Boolean).length < 5) return;
+    if (matchMedia('(prefers-reduced-motion: reduce)').matches) { this.metro = -1; this.setState({ t: [6, 5, 5, 6, 6] }); return; }
+    if (window.IntersectionObserver) { this.io = new IntersectionObserver((es) => es.forEach((e) => { this.on[this.els.indexOf(e.target)] = e.isIntersecting; }), { threshold: 0.35 }); this.els.forEach((el) => this.io.observe(el)); } else this.on.fill(true);
+    this.metro = setInterval(() => { if (!this.state.paused && this.on.some(Boolean)) this.setState({ t: this.state.t.map((v, i) => this.on[i] ? v + 1 : v) }); }, 950);
+  }
+  componentWillUnmount() { clearInterval(this.metro); if (this.io) this.io.disconnect(); }
+  renderVals() {
+    const [t0, t1, t2, t3, t4] = this.state.t, { paused } = this.state, two = (v, n) => [v % n, Math.floor(v / n) % 2];
+    const steps = [[12, .204, .19, .197, .211], [18, .196, .193, .2, .205], [24, .192, .197, .191, .203], [30, .189, .196, .186, .2], [36, .183, .194, .187, .198], [42, .183, .19, .178, .204], [48, .181, .191, .177, .199], [54, .179, .188, .18, .197]];
+    const st = steps[t0 % 10 < 8 ? t0 % 10 : 7], open = st[0] >= 30, sorted = st.slice(1).map((v, i) => [v, i]).sort((a, b) => a[0] - b[0]).map((x) => x[1]);
+    const [b, w] = two(t1, 8), D = w ? { a: '', b: 'We plan to complete the buyback this year.', c: '', e: '', f: 'The buyback is not mentioned.', g: '', tag: 'Dropped promise, sent to the bear', to: '#5cc8ff', ink: '#04141d' } : { a: 'We expect revenue to grow by ', b: 'at least 8%', c: '.', e: 'We expect revenue to grow ', f: 'in the high single digits', g: '.', tag: 'Softer outlook, sent to the bear', to: '#5cc8ff', ink: '#04141d' };
+    const y = (v, at, end) => v >= at && v < end, c = t2 % 9, q = t3 % 9, k = t4 % 11, size = q < 3 ? 0 : q < 5 ? 1 : 2;
+    return {
+      r0: this.refs5[0], r1: this.refs5[1], r2: this.refs5[2], r3: this.refs5[3], r4: this.refs5[4],
+      pauseLabel: paused ? 'Play the previews' : 'Pause the previews', toggle: () => this.setState({ paused: !paused }),
+      race: { n: st[0], title: open ? 'Average error, lower is better' : 'Too early to rank', rows: ['A', 'B', 'C', 'D'].map((n, i) => { const at = open ? sorted.indexOf(i) : i, first = open && at === 0; return { name: 'Model ' + n, s: open ? st[i + 1].toFixed(3) : 'waiting', t: 'translateY(' + at * 64 + 'px)', bg: first ? '#f3efe6' : '#262a3a', ink: first ? '#14120e' : '#f3efe6', o: open ? 1 : 0.6 }; }) },
+      d: { ...D, cut: y(b, 1, 7) ? '100%' : '0%', newO: y(b, 2, 7) ? 1 : 0, newT: y(b, 2, 7) ? 'none' : 'translateY(18px)', mark: y(b, 3, 7) ? '100%' : '0%', tagO: y(b, 4, 7) ? 1 : 0, tagT: y(b, 4, 7) ? 'none' : 'translateX(-30px)', toInk: D.ink },
+      m: { gap: y(c, 1, 8) ? 1 : 0, ring: y(c, 1, 8) ? 'none' : 'translateY(-46px)', idea: y(c, 4, 8) ? 1 : 0, ideaT: y(c, 4, 8) ? 'none' : 'translateY(60px)', chips: ['Prices held up', 'Costs came down', 'Weak sales in China'].map((text, i) => { const found = i === 2 && y(c, 3, 8); return { text, w: c === 2 ? i * 120 + 'ms' : '0ms', o: y(c, 2, 8) ? (y(c, 3, 8) && i < 2 ? 0.45 : 1) : 0, t: y(c, 2, 8) ? 'none' : 'translateY(16px)', bg: found ? '#f3efe6' : '#2c3040', ink: found ? '#14120e' : '#f3efe6' }; }) },
+      g: { n: ['20', '100', '8,000+'][size], text: ['10 US and 10 German', 'across both countries', 'any stock on Scalable, on request'][size], clip: ['inset(0 490px 176px 0)', 'inset(0 406px 176px 0)', 'inset(0 0px 0px 0)'][size] },
+      o: { listO: k >= 6 && k < 10 ? 0.6 : 1, checks: ['200 scored live forecasts', 'Clearly better than both baselines', 'Paper portfolio ahead of an index fund', 'A fixed loss limit'].map((text, i) => { const on = k > i && k < 10; return { text, ink: on ? '#ffffff' : '#c4bfb6', line: on ? '#f3efe6' : '#6b6e80', bg: on ? '#f3efe6' : 'transparent', o: on ? 1 : 0 }; }), cardO: y(k, 5, 10) ? 1 : 0, cardT: y(k, 5, 10) ? 'none' : 'translateY(70px)', press: k === 7 ? 'scale(.92)' : 'none', label: k >= 8 ? 'Approved' : 'Approve', state: k >= 8 ? 'approved by you' : 'waiting for you', btn: k >= 8 ? '#cfc7b6' : '#14120e', btnInk: k >= 8 ? '#14120e' : '#f3efe6' }
+    };
+  }
+}
+</script>
+</body>
+</html>
