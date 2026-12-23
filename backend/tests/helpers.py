@@ -5,7 +5,9 @@ from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 from typing import Any
 
+from fastapi import FastAPI
 from httpx import AsyncClient
+from sqlalchemy import text
 
 from stockme.providers import Fake, Offer, Prompt, Reply
 
@@ -114,3 +116,34 @@ async def start_run(
     assert response.status_code == 202, response.text
     run: dict[str, Any] = response.json()
     return run
+
+
+EPS_RESULT = {
+    "question": "eps_beat",
+    "reported_eps": "1.5000",
+    "eps_basis": "ifrs",
+    "currency": "EUR",
+    "source_url": "https://example.com/results",
+}
+INDEX_RESULT = {
+    "question": "beats_index",
+    "share_change_pct": "3.25",
+    "index_change_pct": "-0.4",
+    "source_url": "https://example.com/prices",
+}
+
+
+async def report_is_out(app: FastAPI, event_id: int, ago: timedelta = timedelta(0)) -> None:
+    """Moves the report to this moment, so that forecasts locked just before stay in time."""
+    async with app.state.sessions.begin() as session:
+        await session.execute(
+            text("UPDATE earnings_events SET report_at = clock_timestamp() - :ago WHERE id = :id"),
+            {"ago": ago, "id": event_id},
+        )
+
+
+async def add_result(client: AsyncClient, event_id: int, body: dict[str, Any]) -> dict[str, Any]:
+    response = await client.post(f"/api/events/{event_id}/results", json=body)
+    assert response.status_code == 201, response.text
+    result: dict[str, Any] = response.json()
+    return result

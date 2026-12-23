@@ -5,6 +5,7 @@ from enum import StrEnum
 from sqlalchemy import (
     CheckConstraint,
     DateTime,
+    FetchedValue,
     ForeignKey,
     ForeignKeyConstraint,
     Identity,
@@ -111,6 +112,55 @@ class EarningsEvent(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
     company: Mapped[Company] = relationship(back_populates="events")
+
+
+class Result(Base):
+    """What happened after a report: facts, never a yes or no.
+
+    Rows never change. A correction is another row with the next number and a reason,
+    and the highest number counts.
+    """
+
+    __tablename__ = "results"
+    __table_args__ = (
+        UniqueConstraint("event_id", "question", "number", name="uq_results_event_question_number"),
+        one_of("question", Question),
+        one_of("eps_basis", EpsBasis),
+        CheckConstraint(
+            "CASE question WHEN 'eps_beat' "
+            "THEN num_nulls(reported_eps, eps_basis, currency) = 0 "
+            "AND num_nonnulls(share_change_pct, index_change_pct, index_name) = 0 "
+            "ELSE num_nulls(share_change_pct, index_change_pct, index_name) = 0 "
+            "AND num_nonnulls(reported_eps, eps_basis, currency) = 0 END",
+            name="facts",
+        ),
+        CheckConstraint("(number = 1) = (reason IS NULL)", name="reason"),
+    )
+
+    id: Mapped[int] = mapped_column(Identity(), primary_key=True)
+    event_id: Mapped[int] = mapped_column(ForeignKey("earnings_events.id"))
+    question: Mapped[str] = mapped_column(String(20))
+    # Set by a trigger, like the time and the estimate of the event below.
+    number: Mapped[int] = mapped_column(server_default=FetchedValue())
+    # For eps_beat.
+    reported_eps: Mapped[Decimal | None] = mapped_column(Numeric(14, 4))
+    eps_basis: Mapped[str | None] = mapped_column(String(10))
+    currency: Mapped[str | None] = mapped_column(String(3))
+    # For beats_index.
+    share_change_pct: Mapped[Decimal | None] = mapped_column(Numeric(10, 4))
+    index_change_pct: Mapped[Decimal | None] = mapped_column(Numeric(10, 4))
+    index_name: Mapped[str | None] = mapped_column(String(20))
+    # What the event said when its first result was recorded. Only the base rate uses it.
+    event_eps_estimate: Mapped[Decimal | None] = mapped_column(
+        Numeric(14, 4), server_default=FetchedValue()
+    )
+    event_eps_basis: Mapped[str | None] = mapped_column(String(10), server_default=FetchedValue())
+    event_currency: Mapped[str | None] = mapped_column(String(3), server_default=FetchedValue())
+    source_url: Mapped[str] = mapped_column(Text)
+    reason: Mapped[str | None] = mapped_column(Text)
+    recorded_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.clock_timestamp()
+    )
 
 
 class Lineup(Base):
