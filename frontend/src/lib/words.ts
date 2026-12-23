@@ -1,0 +1,10 @@
+/** "1 judge", "5 judges" */
+export function count(size: number, one: string, many = `${one}s`): string {
+  return `${size} ${size === 1 ? one : many}`;
+}
+
+/** "a", "a and b", "a, b and c" */
+export function list(items: string[]): string {
+  if (items.length < 2) return items.join("");
+  return `${items.slice(0, -1).join(", ")} and ${items.at(-1) ?? ""}`;
+}
