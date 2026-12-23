@@ -11,7 +11,7 @@ from sqlalchemy.exc import DataError
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
-from stockme.api import companies, health, lineups, runs
+from stockme.api import chat, companies, health, lineups, runs
 from stockme.config import Settings, get_settings
 from stockme.forecasting.calls import Tools
 from stockme.forecasting.runner import Runner
@@ -36,10 +36,11 @@ def create_app(settings: Settings | None = None, providers: Providers | None = N
     settings = settings or get_settings()
     engine = create_async_engine(settings.sqlalchemy_url(), pool_pre_ping=True)
     sessions = async_sessionmaker(engine, expire_on_commit=False)
+    providers = usable_providers(settings) if providers is None else providers
     runner = Runner(
         Tools(
             sessions=sessions,
-            providers=usable_providers(settings) if providers is None else providers,
+            providers=providers,
             slots=asyncio.Semaphore(settings.max_parallel_calls),
         )
     )
@@ -57,6 +58,7 @@ def create_app(settings: Settings | None = None, providers: Providers | None = N
     app.state.settings = settings
     app.state.sessions = sessions
     app.state.runner = runner
+    app.state.desk = chat.open_desk(settings, sessions, providers)
     app.add_middleware(
         CORSMiddleware,
         allow_origins=[settings.frontend_origin],
@@ -73,6 +75,7 @@ def create_app(settings: Settings | None = None, providers: Providers | None = N
     api.include_router(companies.router)
     api.include_router(lineups.router)
     api.include_router(runs.router)
+    api.include_router(chat.router)
     app.include_router(api)
     return app
 
