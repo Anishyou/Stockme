@@ -40,3 +40,11 @@ class Budget:
         self.spent += cost
         self._settled.set()
         self._settled = asyncio.Event()
+
+    def check(self) -> None:
+        """A call can still cost more than its provider promised. Then nothing counts any more."""
+        if self.spent > self.limit:
+            raise RunStopped(
+                f"${self.spent:.4f} is spent, more than the budget of ${self.limit:.4f}, because "
+                "a call cost more than the listed prices allow"
+            )

@@ -7,7 +7,7 @@ from typing import Any
 
 from httpx import AsyncClient
 
-from stockme.providers import Fake, Prompt, Reply
+from stockme.providers import Fake, Offer, Prompt, Reply
 
 ALL_ROLES = ("filings", "news", "numbers", "bull", "bear", "judge", "judge", "judge")
 YESTERDAY = (datetime.now(UTC) - timedelta(days=1)).isoformat()
@@ -32,6 +32,7 @@ class ScriptedFake(Fake):
         self.highest = Decimal(0)
         self.cost: Decimal | None = Decimal(0)
         self.delay = 0.0
+        self.price_delay = 0.0
         self.answer: Callable[[Prompt, int], Any] = lambda prompt, number: None
         self.prompts: list[Prompt] = []
         self.active = 0
@@ -39,10 +40,11 @@ class ScriptedFake(Fake):
         self.paid = Decimal(0)
         self.most_at_risk = Decimal(0)
 
-    async def ceiling(self, model: str, prompt: Prompt) -> Decimal:
-        return self.highest
+    async def offer(self, model: str, prompt: Prompt) -> Offer:
+        await asyncio.sleep(self.price_delay)
+        return Offer(self.highest)
 
-    async def ask(self, model: str, prompt: Prompt) -> Reply:
+    async def ask(self, model: str, prompt: Prompt, offer: Offer) -> Reply:
         self.prompts.append(prompt)
         self.active += 1
         self.most_active = max(self.most_active, self.active)
@@ -52,7 +54,7 @@ class ScriptedFake(Fake):
             if asyncio.iscoroutine(answer):
                 answer = await answer
             await asyncio.sleep(self.delay)
-            text = answer or (await super().ask(model, prompt)).text
+            text = answer or (await super().ask(model, prompt, offer)).text
             self.paid += self.cost or 0
             return Reply(text, self.cost)
         finally:

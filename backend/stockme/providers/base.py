@@ -22,6 +22,15 @@ class Prompt:
 
 
 @dataclass(frozen=True)
+class Offer:
+    """What one call can cost at most, in USD. The budget relies on it."""
+
+    ceiling_usd: Decimal
+    # Whatever the provider needs to hold the call to that, such as its prices.
+    terms: Any = None
+
+
+@dataclass(frozen=True)
 class Reply:
     text: str
     cost_usd: Decimal | None  # None: the provider did not say.
@@ -60,11 +69,11 @@ class Provider(ABC):
         """None when the key is missing."""
 
     @abstractmethod
-    async def ceiling(self, model: str, prompt: Prompt) -> Decimal:
-        """The most that this call can cost, in USD. The budget relies on it."""
+    async def offer(self, model: str, prompt: Prompt) -> Offer: ...
 
     @abstractmethod
-    async def ask(self, model: str, prompt: Prompt) -> Reply: ...
+    async def ask(self, model: str, prompt: Prompt, offer: Offer) -> Reply:
+        """Must not cost more than the offer, even if prices have risen since."""
 
     async def close(self) -> None:
         return None

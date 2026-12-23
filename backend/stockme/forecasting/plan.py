@@ -65,6 +65,7 @@ class Case:
 @dataclass(frozen=True)
 class Plan:
     run_id: int
+    lineup_id: int
     budget_usd: Decimal
     case: Case
     agents: tuple[Agent, ...]
@@ -86,6 +87,7 @@ async def load_plan(sessions: SessionFactory, run_id: int) -> Plan:
     company = run.event.company
     return Plan(
         run_id=run.id,
+        lineup_id=run.lineup_id,
         budget_usd=run.budget_usd,
         case=Case(
             company=company.name,

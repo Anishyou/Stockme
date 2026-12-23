@@ -1,7 +1,7 @@
 from collections.abc import Mapping
 
 from stockme.config import Settings
-from stockme.providers.base import Prompt, Provider, ProviderError, Reply
+from stockme.providers.base import Offer, Prompt, Provider, ProviderError, Reply
 from stockme.providers.fake import Fake
 from stockme.providers.openrouter import OpenRouter
 
@@ -25,6 +25,7 @@ def usable_providers(settings: Settings) -> dict[str, Provider]:
 __all__ = [
     "PROVIDERS",
     "Fake",
+    "Offer",
     "OpenRouter",
     "Prompt",
     "Provider",

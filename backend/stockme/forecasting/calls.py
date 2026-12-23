@@ -94,7 +94,13 @@ class Caller:
 
     async def _attempt(self, agent: Agent, provider: Provider, model: str, prompt: Prompt) -> str:
         """One request. Whatever happens to it, its money is settled and its record closed."""
-        reserved = usd(await provider.ceiling(model, prompt))
+        try:
+            async with asyncio.timeout(self.tools.time_limit):
+                offer = await provider.offer(model, prompt)
+        except TimeoutError:
+            problem = f"No price came within {self.tools.time_limit:.0f} seconds"
+            raise ProviderError(problem, cost_usd=Decimal(0), retry=True) from None
+        reserved = usd(offer.ceiling_usd)
         await self.budget.reserve(reserved)
         try:
             call_id = await self._open(agent, reserved)
@@ -104,18 +110,17 @@ class Caller:
 
         started = time.monotonic()
         output: str | None = None
-        problem: str | None = "The run ended before the answer came"
+        error: str | None = "The run ended before the answer came"
         cost: Decimal | None = None
         try:
             async with asyncio.timeout(self.tools.time_limit):
-                reply = await provider.ask(model, prompt)
-            output, problem, cost = storable(reply.text), None, reply.cost_usd
-            return output
+                reply = await provider.ask(model, prompt, offer)
+            output, error, cost = storable(reply.text), None, reply.cost_usd
         except TimeoutError:
-            problem = f"No answer came within {self.tools.time_limit:.0f} seconds"
-            raise ProviderError(problem, cost_usd=None, retry=True) from None
-        except ProviderError as error:
-            problem, cost = str(error), error.cost_usd
+            error = f"No answer came within {self.tools.time_limit:.0f} seconds"
+            raise ProviderError(error, cost_usd=None, retry=True) from None
+        except ProviderError as failure:
+            error, cost = str(failure), failure.cost_usd
             raise
         finally:
             # Without a price, the call may have cost anything up to its ceiling.
@@ -126,11 +131,13 @@ class Caller:
                     call_id,
                     duration_ms=round((time.monotonic() - started) * 1000),
                     output=output,
-                    error=problem,
+                    error=error,
                     cost_usd=charged,
                     cost_known=cost is not None,
                 )
             )
+        self.budget.check()
+        return output
 
     async def _open(self, agent: Agent, reserved: Decimal) -> int:
         """Records the call before it is sent, unless the run has no more use for it."""

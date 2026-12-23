@@ -1,7 +1,8 @@
 import asyncio
 import hashlib
 import json
-from collections.abc import Callable
+from collections.abc import AsyncIterator, Callable
+from contextlib import asynccontextmanager
 from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 from decimal import Decimal
@@ -11,13 +12,14 @@ import pytest
 from fastapi import FastAPI
 from httpx import ASGITransport, AsyncClient
 from pydantic import SecretStr
-from sqlalchemy import text
+from sqlalchemy import URL, text
 
 from stockme.config import Settings
 from stockme.forecasting.calls import finish
 from stockme.forecasting.combine import combine, reconcile
 from stockme.main import create_app
 from stockme.providers import Prompt, ProviderError
+from tests.conftest import run_on_server
 from tests.helpers import (
     ALL_ROLES,
     CLAIMS,
@@ -88,7 +90,7 @@ async def test_from_request_to_locked_forecast(
     assert run["agents"][0]["claims"][0]["document"] == run["documents"][0]["name"]
     assert [f["question"] for f in run["forecasts"]] == ["eps_beat", "beats_index"]
     for forecast in run["forecasts"]:
-        check_proof(forecast)
+        check_proof(forecast, run)
         assert forecast["locked_in_time"]
         assert len(forecast["votes"]) == 3
         # Anybody can repeat the maths from the votes alone.
@@ -99,7 +101,7 @@ async def test_from_request_to_locked_forecast(
         assert Decimal(forecast["mean"]) == again.mean
 
 
-def check_proof(forecast: dict[str, Any]) -> None:
+def check_proof(forecast: dict[str, Any], run: dict[str, Any]) -> None:
     """The digest covers what the API shows, and follows from it."""
     statement = forecast["statement"]
     assert hashlib.sha256(statement.encode()).hexdigest() == forecast["digest"]
@@ -109,9 +111,11 @@ def check_proof(forecast: dict[str, Any]) -> None:
     assert datetime.fromisoformat(proven["report_at"]) == datetime.fromisoformat(
         forecast["report_at"]
     )
-    assert [{k: v for k, v in vote.items() if k != "model"} for vote in proven["votes"]] == (
-        forecast["votes"]
-    )
+    assert proven["votes"] == forecast["votes"]
+    assert proven["lineup"] == {
+        "id": run["lineup_id"],
+        "agents": [{k: agent[k] for k in ("position", "role", "model")} for agent in run["agents"]],
+    }
     assert len(proven["salt"]) == 64
     canonical = json.dumps(proven, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
     assert canonical == statement
@@ -219,6 +223,18 @@ async def test_sixty_judges_stop_at_the_budget(
     assert len(fake.prompts) == 10
 
 
+@pytest.mark.parametrize("judges", [1, 8])
+async def test_a_call_dearer_than_its_limit_ends_the_run(
+    client: AsyncClient, app: FastAPI, fake: ScriptedFake, judges: int
+) -> None:
+    fake.highest, fake.cost = Decimal("0.02"), Decimal("0.25")
+    event_id = await add_event(client)
+    run = await start_run(client, event_id, *["judge"] * judges, budget_usd="0.20")
+    run = await finished(client, app, run)
+    assert run["status"] == "failed"
+    assert "more than the budget" in run["error"]
+
+
 async def test_failed_calls_are_repeated_and_count_in_full(
     client: AsyncClient, app: FastAPI, fake: ScriptedFake
 ) -> None:
@@ -277,6 +293,29 @@ async def test_a_silent_model_runs_into_the_time_limit(
     run = await finished(client, app, await start_run(client, await add_event(client), "judge"))
     assert "No answer came" in run["error"]
     assert Decimal(run["spent_usd"]) == Decimal("0.15")
+
+
+async def test_a_silent_price_list_runs_into_the_time_limit(
+    client: AsyncClient, app: FastAPI, fake: ScriptedFake
+) -> None:
+    app.state.runner.tools = replace(app.state.runner.tools, time_limit=0.02)
+    fake.price_delay = 60
+    run = await finished(client, app, await start_run(client, await add_event(client), "judge"))
+    assert "No price came" in run["error"]
+    assert Decimal(run["spent_usd"]) == 0
+
+
+async def test_all_judges_share_one_copy_of_the_material(
+    client: AsyncClient, app: FastAPI, fake: ScriptedFake
+) -> None:
+    run = await start_run(client, await add_event(client), "news", "bull", *["judge"] * 10)
+    await finished(client, app, run)
+    judges = [prompt for prompt in fake.prompts if is_judge(prompt)]
+    assert len({id(prompt.user) for prompt in judges}) == 1
+    # What one stage has read could be repeated in its claims, so the next stage
+    # gets fences with another mark.
+    marks = {prompt.user.split("<<<DATA ")[1][:16] for prompt in fake.prompts}
+    assert len(marks) == 3
 
 
 async def test_a_fault_of_our_own_ends_the_run_without_details(
@@ -457,6 +496,56 @@ async def finished_first(client: AsyncClient, app: FastAPI, fake: ScriptedFake) 
     run = await finished(client, app, await start_run(client, await add_event(client), "judge"))
     fake.delay = delay
     return run
+
+
+@asynccontextmanager
+async def outage(server: URL, database: URL) -> AsyncIterator[None]:
+    """Cuts all connections and refuses new ones, like a restart of Postgres."""
+    name = database.database
+
+    async def order(statement: str) -> None:
+        await asyncio.to_thread(run_on_server, server, statement)
+
+    await order(f"ALTER DATABASE {name} ALLOW_CONNECTIONS false")
+    await order(f"SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE datname = '{name}'")
+    try:
+        yield
+    finally:
+        await order(f"ALTER DATABASE {name} ALLOW_CONNECTIONS true")
+
+
+async def test_a_run_ends_even_if_the_database_was_away(
+    client: AsyncClient, app: FastAPI, fake: ScriptedFake, server: URL, database: URL
+) -> None:
+    fake.highest, fake.delay = Decimal("0.05"), 0.3
+    run = await start_run(client, await add_event(client), "judge", "judge")
+    await in_flight(fake, 2)
+    async with outage(server, database):
+        await asyncio.sleep(1)
+    run = await finished(client, app, run)
+    assert run["status"] == "failed"
+    assert Decimal(run["spent_usd"]) == Decimal("0.10")
+
+
+async def test_shutdown_does_not_wait_for_the_database(
+    client: AsyncClient,
+    app: FastAPI,
+    settings: Settings,
+    fake: ScriptedFake,
+    server: URL,
+    database: URL,
+) -> None:
+    fake.delay = 60
+    run = await start_run(client, await add_event(client), "judge")
+    await in_flight(fake, 1)
+    async with outage(server, database), asyncio.timeout(10):
+        await app.state.runner.close()
+    assert fake.active == 0
+    # The next start ends what this one had to leave open.
+    assert (await client.get(f"/api/runs/{run['id']}")).json()["status"] == "running"
+    restarted = create_app(settings, {})
+    async with restarted.router.lifespan_context(restarted):
+        assert (await finished(client, app, run))["status"] == "failed"
 
 
 async def test_shutdown_closes_the_runs_in_flight(settings: Settings, fake: ScriptedFake) -> None:

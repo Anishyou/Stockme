@@ -4,7 +4,7 @@ from decimal import Decimal
 from typing import Any, Self
 
 from stockme.config import Settings
-from stockme.providers.base import Prompt, Provider, Reply
+from stockme.providers.base import Offer, Prompt, Provider, Reply
 
 
 class Fake(Provider):
@@ -16,10 +16,10 @@ class Fake(Provider):
     def from_settings(cls, settings: Settings) -> Self:
         return cls()
 
-    async def ceiling(self, model: str, prompt: Prompt) -> Decimal:
-        return Decimal(0)
+    async def offer(self, model: str, prompt: Prompt) -> Offer:
+        return Offer(Decimal(0))
 
-    async def ask(self, model: str, prompt: Prompt) -> Reply:
+    async def ask(self, model: str, prompt: Prompt, offer: Offer) -> Reply:
         return Reply(json.dumps(_fill(prompt.schema, model)), Decimal(0))
 
 

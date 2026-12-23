@@ -1,7 +1,9 @@
 # 002 Forecast engine
 
 **Goal:** a lineup of agents researches one earnings event and leaves a forecast
-that nobody can change, not even with direct access to the database.
+that the service never changes and that Postgres refuses to change by ordinary SQL.
+Whoever controls the database can get around that. The proof against them is the
+forecast's digest, published before the report.
 
 ## Lineups
 - A lineup has any number of agents. Roles: `filings`, `news`, `numbers`, `bull`,
@@ -74,8 +76,13 @@ that nobody can change, not even with direct access to the database.
   scored against the estimate in the forecast, never the one in the event. If the
   report time is corrected to before the lock, `locked_in_time` turns false and the
   forecast must not be scored.
-- **No way back.** Once the report time has passed, an event that agents have
-  worked on cannot be moved into the future again, because its result may be known.
+- **What stays once agents have worked on an event:** its company and period, and
+  everything a run was asked to do. Runs, their documents, agents and calls cannot
+  be deleted. Once its report time has passed, the event cannot move into the future
+  again, because its result may be known.
+- **Companies may change** their name, ticker and country. The statement of each
+  forecast holds the ones it was made for, with the index to beat, so score against
+  those.
 - **Who reads what.** Analysts read the documents. The others read the analysts'
   claims, or the documents if there are no claims. Judges also read bull and bear.
 - **Unclear cost counts in full.** A call that timed out, broke off or was cancelled
@@ -84,9 +91,24 @@ that nobody can change, not even with direct access to the database.
   output, at the model's highest listed price, which is also sent as the price cap.
   Long documents for an expensive model can therefore be refused although the real
   cost would fit. Calls wait while others may still give money back.
+- **A call that costs more than was reserved** ends the run without a forecast once
+  the budget is exceeded.
+- **No web search.** It is switched off in every request, since agents may only read
+  the documents of their run. Models that always search are refused: those that list
+  a price for web search and also take `web_search_options`. The price alone says
+  nothing, because current models of Anthropic, OpenAI and Google list one too. A
+  model that searches without either sign can slip through. Its answer is thrown away
+  if it shows a search, but one that hides it would count.
 - **The digest** covers `statement`, the exact text that the API returns. It holds
-  the votes and the salt, so it stays private until the report.
-- **The triggers** also work when a session switches ordinary triggers off, and also
-  protect lineups, since votes refer to them. The owner of the tables can still
-  remove a trigger. Only a digest published before the report proves that nobody did.
+  the lineup, the votes and the salt, so it stays private until the report.
+- **What the triggers stop:** every ordinary change, also in a session that switches
+  ordinary triggers off (replica mode), and a transaction that waits past the report
+  before it commits.
+- **What they do not stop:** somebody with raw SQL access can ask for the deadline
+  check early (`SET CONSTRAINTS ALL IMMEDIATE`) and commit after the report. The
+  owner of the tables can drop a trigger or rewrite a column with `ALTER TABLE`. A
+  rewritten column no longer fits the statement, which still holds the original. A
+  forecast is proven only if its digest was published before the report.
+- **The database goes away.** A run that loses it fails, and is marked so when the
+  database is back, or at the next start.
 - **One process** runs the API. A second one would end the first one's runs at start.

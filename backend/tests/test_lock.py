@@ -1,6 +1,7 @@
 """The lock against somebody with direct access to the database."""
 
 import asyncio
+import json
 from typing import Any
 
 import pytest
@@ -66,6 +67,31 @@ async def refusal(session: AsyncSession, statement: str, **values: Any) -> str |
         "INSERT INTO votes SELECT * FROM votes ON CONFLICT (forecast_id, agent_id) "
         "DO UPDATE SET yes = 1",
         "UPDATE lineup_agents SET model = 'fake:other'",
+        "INSERT INTO lineup_agents (lineup_id, position, role, model) "
+        "SELECT id, 99, 'judge', 'fake:added' FROM lineups",
+        # What gives a forecast its meaning.
+        "UPDATE runs SET id = id + 1",
+        "UPDATE runs SET event_id = event_id + 1",
+        "UPDATE runs SET lineup_id = lineup_id + 1",
+        "UPDATE runs SET eps_estimate = 0.01",
+        "UPDATE runs SET eps_basis = 'gaap'",
+        "UPDATE runs SET currency = 'USD'",
+        "UPDATE runs SET budget_usd = 1",
+        "UPDATE runs SET started_at = started_at - interval '1 day'",
+        "UPDATE run_documents SET text = 'Something else'",
+        "UPDATE earnings_events SET id = id + 1",
+        "UPDATE earnings_events SET company_id = company_id + 1",
+        "UPDATE earnings_events SET period = '2027-Q2'",
+        "UPDATE companies SET id = id + 1",
+        # What a forecast refers to, and the record of how it came about.
+        "DELETE FROM runs",
+        "DELETE FROM run_agents",
+        "DELETE FROM run_documents",
+        "DELETE FROM agent_calls",
+        "TRUNCATE run_documents",
+        "TRUNCATE agent_calls",
+        "DELETE FROM earnings_events",
+        "DELETE FROM companies",
         "TRUNCATE runs CASCADE",
         "TRUNCATE earnings_events CASCADE",
         "TRUNCATE companies CASCADE",
@@ -87,12 +113,26 @@ async def test_nothing_locked_can_change(
     assert (await client.get(f"/api/runs/{locked['id']}")).json() == locked
 
 
-@pytest.mark.parametrize("table", ["runs", "earnings_events", "companies"])
-async def test_parents_of_a_forecast_cannot_be_deleted(
-    sessions: SessionFactory, locked: dict[str, Any], table: str
+async def test_an_event_without_runs_is_still_free(
+    client: AsyncClient, sessions: SessionFactory
 ) -> None:
-    async with sessions() as session:
-        assert await refusal(session, f"DELETE FROM {table}") == "23503"  # foreign key
+    await add_event(client)
+    async with sessions.begin() as session:
+        await session.execute(text("UPDATE earnings_events SET period = '2027-Q2'"))
+        await session.execute(text("DELETE FROM earnings_events"))
+        await session.execute(text("DELETE FROM companies"))
+
+
+async def test_the_statement_remembers_a_company_that_changed_its_name(
+    client: AsyncClient, sessions: SessionFactory, locked: dict[str, Any]
+) -> None:
+    async with sessions.begin() as session:
+        await session.execute(text("UPDATE companies SET name = 'New', ticker = 'NEW'"))
+    after = (await client.get(f"/api/runs/{locked['id']}")).json()
+    assert after == locked
+    for forecast in after["forecasts"]:
+        proven = json.loads(forecast["statement"])
+        assert (proven["company"], proven["ticker"]) == ("Example AG", "EXA")
 
 
 async def copy_run(session: AsyncSession) -> int:

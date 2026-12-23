@@ -13,7 +13,7 @@ from pydantic import SecretStr
 
 from stockme.config import Settings
 from stockme.main import create_app
-from stockme.providers import OpenRouter, Prompt, ProviderError, usable_providers
+from stockme.providers import Offer, OpenRouter, Prompt, ProviderError, Reply, usable_providers
 from tests.helpers import add_event, start_run
 
 KEY = "sk-or-very-secret"
@@ -40,9 +40,13 @@ def openrouter(answer: Handler, model: dict[str, Any] | None = None, key: str = 
     return OpenRouter(SecretStr(key), httpx.MockTransport(handle))
 
 
+async def ask(provider: OpenRouter) -> Reply:
+    return await provider.ask(MODEL, PROMPT, await provider.offer(MODEL, PROMPT))
+
+
 async def failure(answer: Handler, **options: Any) -> ProviderError:
     with pytest.raises(ProviderError) as caught:
-        await openrouter(answer, **options).ask(MODEL, PROMPT)
+        await ask(openrouter(answer, **options))
     assert KEY not in str(caught.value)
     return caught.value
 
@@ -57,7 +61,7 @@ async def test_a_request_asks_for_the_schema_and_caps_the_price() -> None:
     # The price depends on the hour here, so the dearer one has to count.
     model = listed(request="0.001", overrides=[{"utc_start": 800, "completion": "0.000008"}])
     provider = openrouter(answer, model)
-    reply = await provider.ask(MODEL, PROMPT)
+    reply = await ask(provider)
     assert (reply.text, reply.cost_usd) == ('{"claims": []}', Decimal("0.0123"))
 
     body = json.loads(seen[0].content)
@@ -74,7 +78,7 @@ async def test_a_request_asks_for_the_schema_and_caps_the_price() -> None:
     # At least one token for each byte, the full output, and the fee.
     text = len("Be brief.Größe?".encode())
     lowest = text * Decimal("0.000001") + 1000 * Decimal("0.000008") + Decimal("0.001")
-    assert await provider.ceiling(MODEL, PROMPT) >= lowest
+    assert (await provider.offer(MODEL, PROMPT)).ceiling_usd >= lowest
 
 
 async def test_the_output_limit_follows_the_model() -> None:
@@ -85,22 +89,86 @@ async def test_the_output_limit_follows_the_model() -> None:
         return answered()
 
     small = {**listed(), "top_provider": {"max_completion_tokens": 400}}
-    await openrouter(answer, small).ask(MODEL, PROMPT)
-    await openrouter(answer).ask(MODEL, PROMPT)
+    await ask(openrouter(answer, small))
+    await ask(openrouter(answer))
     assert limits == [400, 1000]
 
 
-async def test_prices_are_read_once_for_many_calls() -> None:
+@pytest.mark.parametrize("status", [200, 500])
+async def test_agents_that_wait_for_prices_share_one_read(status: int) -> None:
     reads = 0
 
-    def handle(request: httpx.Request) -> httpx.Response:
+    async def handle(request: httpx.Request) -> httpx.Response:
         nonlocal reads
         reads += 1
-        return httpx.Response(200, json={"data": [listed()]})
+        await asyncio.sleep(0.01)
+        return httpx.Response(status, json={"data": [listed()]})
 
     provider = OpenRouter(SecretStr(KEY), httpx.MockTransport(handle))
-    await asyncio.gather(*(provider.ceiling(MODEL, PROMPT) for _ in range(20)))
+    waiting = [asyncio.create_task(provider.offer(MODEL, PROMPT)) for _ in range(20)]
+    await asyncio.sleep(0)
+    waiting[0].cancel()  # The others still get their answer.
+    results = await asyncio.gather(*waiting, return_exceptions=True)
+    assert isinstance(results[0], asyncio.CancelledError)
+    expected = Offer if status == 200 else ProviderError
+    assert all(isinstance(result, expected) for result in results[1:])
     assert reads == 1
+
+
+async def test_a_price_rise_does_not_lift_the_cap_of_a_reserved_call() -> None:
+    price, caps = "0.000002", []
+
+    def handle(request: httpx.Request) -> httpx.Response:
+        if request.url.path.endswith("/models"):
+            return httpx.Response(200, json={"data": [listed(completion=price)]})
+        caps.append(json.loads(request.content)["provider"]["max_price"]["completion"])
+        return answered()
+
+    provider = OpenRouter(SecretStr(KEY), httpx.MockTransport(handle))
+    offer = await provider.offer(MODEL, PROMPT)
+    price, provider._models_read_at = "0.00002", None
+    assert (await provider.offer(MODEL, PROMPT)).ceiling_usd > offer.ceiling_usd
+    await provider.ask(MODEL, PROMPT, offer)
+    assert caps == [2.0]
+
+
+async def test_web_search_is_switched_off() -> None:
+    def answer(request: httpx.Request) -> httpx.Response:
+        assert json.loads(request.content)["plugins"] == [{"id": "web", "enabled": False}]
+        return answered()
+
+    await ask(openrouter(answer))
+
+
+async def test_a_model_that_always_searches_is_refused() -> None:
+    # As OpenRouter lists perplexity/sonar.
+    searcher = {**listed(web_search="0.005"), "supported_parameters": ["web_search_options"]}
+    error = await failure(lambda _: pytest.fail("must not be called"), model=searcher)
+    assert "searches the web" in str(error)
+    assert error.cost_usd == 0
+
+
+async def test_a_price_for_web_search_alone_does_not_rule_a_model_out() -> None:
+    # As OpenRouter lists current models of Anthropic, OpenAI and Google. They
+    # only search when a request asks for it, which ours never does.
+    able = {**listed(web_search="0.01"), "supported_parameters": ["tools", "response_format"]}
+    assert (await ask(openrouter(lambda _: answered("{}"), able))).text == "{}"
+
+
+@pytest.mark.parametrize(
+    "trace",
+    [
+        {"usage": {"cost": 0.02, "server_tool_use_details": {"web_search_requests": 1}}},
+        {
+            "usage": {"cost": 0.02},
+            "choices": [{"message": {"content": "{}", "annotations": [{"type": "url_citation"}]}}],
+        },
+    ],
+)
+async def test_an_answer_that_used_the_web_does_not_count(trace: dict[str, Any]) -> None:
+    error = await failure(lambda _: answered(**trace))
+    assert "searched the web" in str(error)
+    assert (error.retry, error.cost_usd) == (False, Decimal("0.02"))
 
 
 @pytest.mark.parametrize(
@@ -175,11 +243,11 @@ async def test_a_page_instead_of_json_is_an_error() -> None:
 )
 async def test_cost_is_taken_only_if_it_makes_sense(cost: Any, read: Decimal | None) -> None:
     provider = openrouter(lambda _: answered(usage={"cost": cost}))
-    assert (await provider.ask(MODEL, PROMPT)).cost_usd == read
+    assert (await ask(provider)).cost_usd == read
 
 
 async def test_an_answer_without_text_is_left_to_the_caller() -> None:
-    assert (await openrouter(lambda _: answered(None)).ask(MODEL, PROMPT)).text == ""
+    assert (await ask(openrouter(lambda _: answered(None)))).text == ""
 
 
 def failing(error: Exception) -> Handler:
@@ -198,7 +266,7 @@ async def test_broken_connections() -> None:
 
 async def test_the_key_stays_out_of_logs_and_errors(caplog: pytest.LogCaptureFixture) -> None:
     with caplog.at_level(logging.DEBUG):
-        await openrouter(lambda _: answered()).ask(MODEL, PROMPT)
+        await ask(openrouter(lambda _: answered()))
         # What httpx really says when a key holds a line break.
         quoting = httpx.LocalProtocolError(f"Illegal header value b'Bearer {KEY}'")
         error = await failure(failing(quoting))

@@ -1,8 +1,10 @@
 import asyncio
 import logging
 from collections.abc import Sequence
+from contextlib import suppress
 
 from sqlalchemy import ColumnElement, func, select, update
+from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import InstrumentedAttribute
 
 from stockme.db import SessionFactory
@@ -16,6 +18,9 @@ from stockme.models import AgentCall, AgentState, Run, RunAgent, RunStatus
 log = logging.getLogger(__name__)
 
 INTERRUPTED = "The service stopped during this run"
+FIRST_PAUSE = 0.5
+LONGEST_PAUSE = 30.0
+TIME_TO_CLOSE = 5.0  # Docker kills a container ten seconds after asking it to stop.
 
 
 class Runner:
@@ -28,6 +33,7 @@ class Runner:
     def __init__(self, tools: Tools) -> None:
         self.tools = tools
         self._tasks: dict[int, asyncio.Task[None]] = {}
+        self._closing = asyncio.Event()
 
     async def recover(self) -> None:
         """Ends all runs that are still open without a task. They cannot be picked up again."""
@@ -47,15 +53,21 @@ class Runner:
         self._cancel([run_id])
         await self.wait(run_id)
         # A task that was cancelled before its first step has not tidied up.
-        await end_runs(self.tools.sessions, INTERRUPTED, run_id)
+        await self._end(run_id, INTERRUPTED)
 
     async def close(self) -> None:
+        """Ends all runs, unless the database is away. Then the next start does it."""
+        self._closing.set()
         self._cancel(list(self._tasks))
-        if self._tasks:
-            await asyncio.wait(list(self._tasks.values()))
+        try:
+            async with asyncio.timeout(TIME_TO_CLOSE):
+                if self._tasks:
+                    await asyncio.wait(list(self._tasks.values()))
+                await self.recover()
+        except (SQLAlchemyError, OSError):  # A timeout is an OSError as well.
+            log.warning("The database is away, so the next start has to end the open runs")
         for provider in self.tools.providers.values():
             await provider.close()
-        await self.recover()
 
     def _cancel(self, run_ids: Sequence[int]) -> None:
         for run_id in run_ids:
@@ -76,7 +88,21 @@ class Runner:
             log.exception("Run %s failed", run_id)
             error = "Something went wrong inside the service. Its log says more"
         finally:
-            await finish(end_runs(self.tools.sessions, error, run_id))
+            await finish(self._end(run_id, error))
+
+    async def _end(self, run_id: int, error: str) -> None:
+        """Keeps trying while the database is away. Otherwise the run would look open for ever."""
+        pause = FIRST_PAUSE
+        while True:
+            try:
+                return await end_runs(self.tools.sessions, error, run_id)
+            except (SQLAlchemyError, OSError):
+                log.warning("Run %s could not be ended yet", run_id, exc_info=True)
+            if self._closing.is_set():
+                return
+            with suppress(TimeoutError):
+                await asyncio.wait_for(self._closing.wait(), pause)
+            pause = min(pause * 2, LONGEST_PAUSE)
 
 
 async def end_runs(sessions: SessionFactory, error: str, run_id: int | None = None) -> None:

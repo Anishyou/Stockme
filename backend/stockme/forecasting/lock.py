@@ -114,10 +114,16 @@ def write_statement(
         "median": _chance(combined.median),
         "geometric_mean": _chance(combined.geometric_mean),
         "mean": _chance(combined.mean),
+        "lineup": {
+            "id": plan.lineup_id,
+            "agents": [
+                {"position": agent.position, "role": agent.role, "model": agent.model}
+                for agent in plan.agents
+            ],
+        },
         "votes": [
             {
                 "agent": judge.position,
-                "model": judge.model,
                 "yes": _chance(vote.yes),
                 "no": _chance(vote.no),
                 "probability": _chance(vote.probability),

@@ -5,6 +5,7 @@ import json
 import re
 import secrets
 from collections.abc import Sequence
+from dataclasses import dataclass
 from datetime import UTC, datetime
 from typing import Any
 
@@ -55,20 +56,33 @@ JUDGE_RULES = (
 )
 
 
-def build_prompt(
-    role: Role,
-    case: Case,
-    documents: Sequence[Document],
-    claims: Sequence[Claim],
-    *,
-    full_text: bool,
-) -> Prompt:
+@dataclass(frozen=True)
+class Material:
+    """What all agents of one stage read. It can be megabytes, so they share one copy."""
+
+    case: Case
+    names: tuple[str, ...]  # The documents that a claim can refer to.
+    mark: str
+    text: str
+
+
+def gather_material(
+    case: Case, documents: Sequence[Document], claims: Sequence[Claim], *, full_text: bool
+) -> Material:
     """Without full_text, the documents are only seen through the claims made from them."""
-    # New for every prompt: nobody who writes a document can know it.
+    # New for every stage: nobody who wrote a document or an earlier claim can know it.
     mark = secrets.token_hex(8)
+    sources = {document.name: document for document in documents}
+    blocks = [_fence(mark, _describe_document(d)) for d in documents] if full_text else []
+    blocks += [_fence(mark, _describe_claim(claim, sources[claim.document])) for claim in claims]
+    text = "\n\n".join([_describe_case(case), *(blocks or ["There is no material."])])
+    return Material(case, tuple(sources), mark, text)
+
+
+def build_prompt(role: Role, material: Material) -> Prompt:
     judging = role is Role.JUDGE
-    names = [document.name for document in documents]
-    schema = verdict_schema(case.questions) if judging else claims_schema(names)
+    schema = verdict_schema(material.case.questions) if judging else claims_schema(material.names)
+    mark = material.mark
     system = "\n\n".join(
         [
             TASKS[role],
@@ -83,13 +97,9 @@ def build_prompt(
             f"Answer only with JSON that fits this schema:\n{json.dumps(schema)}",
         ]
     )
-    sources = {document.name: document for document in documents}
-    blocks = [_fence(mark, _describe_document(d)) for d in documents] if full_text else []
-    blocks += [_fence(mark, _describe_claim(claim, sources[claim.document])) for claim in claims]
-    user = "\n\n".join([_describe_case(case), *(blocks or ["There is no material."])])
     return Prompt(
         system=system,
-        user=user,
+        user=material.text,
         schema_name="verdict" if judging else "claims",
         schema=schema,
         max_output_tokens=MAX_OUTPUT_TOKENS,
