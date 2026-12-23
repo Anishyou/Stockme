@@ -7,7 +7,7 @@ Everything a new session needs to continue. Update this file when a milestone en
 | Part | State |
 |---|---|
 | 001 Foundation | Merged. API, Postgres, Docker, checks on every pull request |
-| 002 Forecast engine | Built, 160 tests. [Pull request 2](https://github.com/Anishyou/Stockme/pull/2) |
+| 002 Forecast engine | Merged after review, 215 tests |
 | 003 Scoring maths | Built, 107 tests. [Pull request 3](https://github.com/Anishyou/Stockme/pull/3) |
 | Mockups, 5 screens | In `docs/design/m1/`. **Waiting for the owner's approval** |
 | Frontend | Not started, on purpose: approval comes first |
@@ -56,5 +56,7 @@ Everything a new session needs to continue. Update this file when a milestone en
 - Scoring must skip forecasts with `locked_in_time: false` and use the estimate stored
   in the forecast.
 - There is no endpoint that lists the runs of an event. The frontend will need one.
+- Web search is off for all models. One that searches without showing it could still
+  slip through, so prefer models without built-in search.
 - Only one API process may run: a second would end the first one's runs at start-up.
 - The base rate starts at 50%, worth 10 events. The owner has not confirmed this.
