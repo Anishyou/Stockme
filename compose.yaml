@@ -31,5 +31,14 @@ services:
       - "127.0.0.1:8000:8000"
     restart: unless-stopped
 
+  web:
+    build: ./frontend
+    depends_on:
+      api:
+        condition: service_healthy
+    ports:
+      - "127.0.0.1:8080:8080"
+    restart: unless-stopped
+
 volumes:
   db:
