@@ -1,0 +1,173 @@
+import asyncio
+import time
+from collections.abc import Callable, Coroutine
+from dataclasses import dataclass
+from decimal import Decimal
+from typing import Any
+
+from sqlalchemy import func, select, update
+
+from stockme.db import SessionFactory
+from stockme.forecasting.answers import BadAnswer, storable
+from stockme.forecasting.budget import Budget, usd
+from stockme.forecasting.plan import Agent, RunStopped
+from stockme.forecasting.prompts import PROMPT_VERSION
+from stockme.models import AgentCall, AgentState, EarningsEvent, Run, RunAgent, RunStatus
+from stockme.providers import Prompt, Provider, ProviderError, Providers, split_model
+
+ANSWERS = 2  # An answer that is not valid is asked for once more.
+LONGEST_WAIT = 60.0
+TOO_LATE = "The report time passed before the forecast could be locked"
+
+
+async def finish[T](work: Coroutine[Any, Any, T]) -> T:
+    """Lets a write run to its end even if this task is cancelled meanwhile."""
+    task = asyncio.ensure_future(work)
+    try:
+        return await asyncio.shield(task)
+    except asyncio.CancelledError:
+        await asyncio.wait([task])
+        raise
+
+
+@dataclass(frozen=True)
+class Tools:
+    """What all runs of this process share."""
+
+    sessions: SessionFactory
+    providers: Providers
+    slots: asyncio.Semaphore
+    time_limit: float = 180.0
+    # A failed request is repeated after each of these, or after the wait that the
+    # provider names. So there are three attempts for one answer.
+    pauses: tuple[float, ...] = (1.0, 4.0)
+
+
+class Caller:
+    """Sends the requests of one run.
+
+    No database session is open while a model works, since that can take minutes
+    and there are fewer connections than calls.
+    """
+
+    def __init__(self, run_id: int, tools: Tools, budget: Budget) -> None:
+        self.run_id = run_id
+        self.tools = tools
+        self.budget = budget
+
+    async def ask[T](self, agent: Agent, prompt: Prompt, read: Callable[[str], T]) -> T:
+        for _ in range(ANSWERS):
+            text = await self._answer(agent, prompt)
+            try:
+                return read(text)
+            except BadAnswer:
+                continue
+        await self.record(agent, AgentState.FAILED)
+        raise RunStopped(f"{agent} gave {ANSWERS} answers that do not fit what was asked for")
+
+    async def record(self, agent: Agent, state: AgentState, **results: Any) -> None:
+        async with self.tools.sessions.begin() as session:
+            await session.execute(
+                update(RunAgent)
+                .where(RunAgent.run_id == self.run_id, RunAgent.agent_id == agent.id)
+                .values(state=state, **results)
+            )
+
+    async def _answer(self, agent: Agent, prompt: Prompt) -> str:
+        provider_name, model = split_model(agent.model)
+        provider = self.tools.providers[provider_name]
+        # The slot is kept while waiting to try again: a provider that asks for
+        # a break should not get another call in its place.
+        async with self.tools.slots:
+            pauses = iter(self.tools.pauses)
+            while True:
+                try:
+                    return await self._attempt(agent, provider, model, prompt)
+                except ProviderError as error:
+                    pause = next(pauses, None)
+                    if pause is not None and error.wait is not None:
+                        pause = error.wait
+                    if not error.retry or pause is None or pause > LONGEST_WAIT:
+                        await self.record(agent, AgentState.FAILED)
+                        raise RunStopped(f"{agent}: {error}") from None
+                await asyncio.sleep(pause)
+
+    async def _attempt(self, agent: Agent, provider: Provider, model: str, prompt: Prompt) -> str:
+        """One request. Whatever happens to it, its money is settled and its record closed."""
+        try:
+            async with asyncio.timeout(self.tools.time_limit):
+                offer = await provider.offer(model, prompt)
+        except TimeoutError:
+            problem = f"No price came within {self.tools.time_limit:.0f} seconds"
+            raise ProviderError(problem, cost_usd=Decimal(0), retry=True) from None
+        reserved = usd(offer.ceiling_usd)
+        await self.budget.reserve(reserved)
+        try:
+            call_id = await self._open(agent, reserved)
+        except BaseException:
+            self.budget.settle(reserved, Decimal(0))  # Nothing was sent.
+            raise
+
+        started = time.monotonic()
+        output: str | None = None
+        error: str | None = "The run ended before the answer came"
+        cost: Decimal | None = None
+        try:
+            async with asyncio.timeout(self.tools.time_limit):
+                reply = await provider.ask(model, prompt, offer)
+            output, error, cost = storable(reply.text), None, reply.cost_usd
+        except TimeoutError:
+            error = f"No answer came within {self.tools.time_limit:.0f} seconds"
+            raise ProviderError(error, cost_usd=None, retry=True) from None
+        except ProviderError as failure:
+            error, cost = str(failure), failure.cost_usd
+            raise
+        finally:
+            # Without a price, the call may have cost anything up to its ceiling.
+            charged = reserved if cost is None else usd(cost)
+            self.budget.settle(reserved, charged)
+            await finish(
+                self._close(
+                    call_id,
+                    duration_ms=round((time.monotonic() - started) * 1000),
+                    output=output,
+                    error=error,
+                    cost_usd=charged,
+                    cost_known=cost is not None,
+                )
+            )
+        self.budget.check()
+        return output
+
+    async def _open(self, agent: Agent, reserved: Decimal) -> int:
+        """Records the call before it is sent, unless the run has no more use for it."""
+        async with self.tools.sessions.begin() as session:
+            status, in_time = (
+                await session.execute(
+                    select(Run.status, EarningsEvent.report_at > func.clock_timestamp())
+                    .join(Run.event)
+                    .where(Run.id == self.run_id)
+                )
+            ).one()
+            if status != RunStatus.RUNNING:
+                raise RunStopped("The run was ended while it was working")
+            if not in_time:
+                raise RunStopped(TOO_LATE)
+            call = AgentCall(
+                run_id=self.run_id,
+                agent_id=agent.id,
+                prompt_version=PROMPT_VERSION,
+                reserved_usd=reserved,
+            )
+            session.add(call)
+            await session.execute(
+                update(RunAgent)
+                .where(RunAgent.run_id == self.run_id, RunAgent.agent_id == agent.id)
+                .values(state=AgentState.WORKING)
+            )
+            await session.flush()
+            return call.id
+
+    async def _close(self, call_id: int, **results: Any) -> None:
+        async with self.tools.sessions.begin() as session:
+            await session.execute(update(AgentCall).where(AgentCall.id == call_id).values(results))

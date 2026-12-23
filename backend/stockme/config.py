@@ -1,6 +1,7 @@
+from decimal import Decimal
 from functools import lru_cache
 
-from pydantic import SecretStr
+from pydantic import Field, SecretStr
 from pydantic_settings import BaseSettings, SettingsConfigDict
 from sqlalchemy import URL, make_url
 
@@ -24,6 +25,11 @@ class Settings(BaseSettings):
     # Set as JSON, such as ["localhost","127.0.0.1"].
     allowed_hosts: list[str] = ["localhost", "127.0.0.1"]
     frontend_origin: str = "http://localhost:5173"
+
+    openrouter_api_key: SecretStr | None = None
+    run_budget_usd: Decimal = Field(default=Decimal("2.00"), gt=0, max_digits=8, decimal_places=2)
+    # Shared by all runs, because the limits of a provider are shared too.
+    max_parallel_calls: int = Field(default=8, ge=1)
 
     def sqlalchemy_url(self) -> URL:
         if self.database_url is not None:

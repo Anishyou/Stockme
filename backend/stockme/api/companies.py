@@ -3,11 +3,11 @@ from typing import Annotated
 
 from fastapi import APIRouter, HTTPException, Query
 from sqlalchemy import select
-from sqlalchemy.exc import IntegrityError
+from sqlalchemy.exc import DBAPIError, IntegrityError
 from sqlalchemy.orm import joinedload
 
 from stockme.api.schemas import CompanyIn, CompanyOut, EventIn, EventOut, EventPatch
-from stockme.db import Session
+from stockme.db import REPORT_CANNOT_REOPEN, Session, error_code
 from stockme.models import Company, Country, EarningsEvent
 
 router = APIRouter(tags=["companies"])
@@ -74,5 +74,14 @@ async def change_event(event_id: int, body: EventPatch, session: Session) -> Eve
         raise HTTPException(404, "No event with this id")
     for field, value in body.model_dump(exclude_unset=True).items():
         setattr(event, field, value)
-    await session.commit()
+    try:
+        await session.commit()
+    except DBAPIError as error:
+        if error_code(error) != REPORT_CANNOT_REOPEN:
+            raise
+        raise HTTPException(
+            409,
+            "The report time has passed and agents have worked on this event, "
+            "so it cannot move into the future",
+        ) from error
     return EventOut.model_validate(event)
