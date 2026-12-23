@@ -1,0 +1,113 @@
+from datetime import UTC, datetime, timedelta
+from typing import Any
+
+import pytest
+from httpx import AsyncClient
+
+SAMPLE = {"name": "Example AG", "ticker": "exa", "country": "DE", "isin": "DE0001234567"}
+
+
+def event(**changes: Any) -> dict[str, Any]:
+    return {
+        "period": "2027-Q1",
+        "report_at": "2027-04-22T07:00:00+02:00",
+        "eps_estimate": "1.4500",
+        "eps_basis": "ifrs",
+        "currency": "EUR",
+        **changes,
+    }
+
+
+async def add_company(client: AsyncClient, **changes: Any) -> int:
+    response = await client.post("/api/companies", json={**SAMPLE, **changes})
+    assert response.status_code == 201, response.text
+    company_id: int = response.json()["id"]
+    return company_id
+
+
+async def test_company_gets_its_home_index(client: AsyncClient) -> None:
+    await add_company(client)
+    await add_company(client, name="Sample Inc", ticker="SMP", country="US", isin=None)
+    companies = (await client.get("/api/companies")).json()
+    assert [(c["ticker"], c["home_index"]) for c in companies] == [
+        ("EXA", "DAX"),
+        ("SMP", "S&P 500"),
+    ]
+    only_us = (await client.get("/api/companies", params={"country": "US"})).json()
+    assert [c["ticker"] for c in only_us] == ["SMP"]
+
+
+async def test_same_ticker_is_refused_only_within_a_country(client: AsyncClient) -> None:
+    await add_company(client)
+    duplicate = await client.post("/api/companies", json={**SAMPLE, "isin": None})
+    assert duplicate.status_code == 409
+    await add_company(client, country="US", isin=None)
+
+
+@pytest.mark.parametrize(
+    "bad",
+    [{"country": "FR"}, {"ticker": "A B"}, {"name": "  "}, {"isin": "123"}, {"surprise": 1}],
+)
+async def test_bad_company_is_refused(client: AsyncClient, bad: dict[str, Any]) -> None:
+    assert (await client.post("/api/companies", json={**SAMPLE, **bad})).status_code == 422
+
+
+async def test_event_keeps_the_moment_across_time_zones(client: AsyncClient) -> None:
+    company_id = await add_company(client)
+    created = await client.post(f"/api/companies/{company_id}/events", json=event())
+    assert created.status_code == 201
+    stored = (await client.get("/api/events")).json()[0]
+    assert datetime.fromisoformat(stored["report_at"]) == datetime(2027, 4, 22, 5, tzinfo=UTC)
+    assert stored["eps_estimate"] == "1.4500"
+    assert stored["company"]["ticker"] == "EXA"
+
+
+@pytest.mark.parametrize(
+    "bad",
+    [
+        {"report_at": "2027-04-22T07:00:00"},
+        {"period": "Q1 2027"},
+        {"eps_basis": "whatever"},
+        {"eps_estimate": "1.23456"},
+        {"eps_estimate": "NaN"},
+        {"currency": "EURO"},
+    ],
+)
+async def test_bad_event_is_refused(client: AsyncClient, bad: dict[str, Any]) -> None:
+    company_id = await add_company(client)
+    response = await client.post(f"/api/companies/{company_id}/events", json=event(**bad))
+    assert response.status_code == 422
+
+
+async def test_event_needs_a_company_and_a_free_period(client: AsyncClient) -> None:
+    assert (await client.post("/api/companies/999/events", json=event())).status_code == 404
+    company_id = await add_company(client)
+    url = f"/api/companies/{company_id}/events"
+    assert (await client.post(url, json=event())).status_code == 201
+    assert (await client.post(url, json=event())).status_code == 409
+
+
+async def test_upcoming_leaves_out_past_reports(client: AsyncClient) -> None:
+    company_id = await add_company(client)
+    url = f"/api/companies/{company_id}/events"
+    now = datetime.now(UTC)
+    for period, at in {"2026-Q3": now - timedelta(1), "2026-Q4": now + timedelta(1)}.items():
+        await client.post(url, json=event(period=period, report_at=at.isoformat()))
+    upcoming = (await client.get("/api/events", params={"upcoming": True})).json()
+    assert [e["period"] for e in upcoming] == ["2026-Q4"]
+
+
+async def test_patch_changes_only_what_is_sent(client: AsyncClient) -> None:
+    company_id = await add_company(client)
+    created = (await client.post(f"/api/companies/{company_id}/events", json=event())).json()
+    url = f"/api/events/{created['id']}"
+
+    moved = await client.patch(url, json={"report_at": "2027-04-23T05:00:00Z"})
+    assert moved.json()["eps_estimate"] == "1.4500"
+    cleared = await client.patch(url, json={"eps_estimate": None})
+    assert cleared.json()["eps_estimate"] is None
+    assert cleared.json()["report_at"].startswith("2027-04-23")
+
+    assert (await client.patch(url, json={"report_at": None})).status_code == 422
+    assert (await client.patch(url, json={"period": "2027-Q2"})).status_code == 422
+    assert (await client.patch("/api/events/999", json={})).status_code == 404

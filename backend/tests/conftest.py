@@ -1,0 +1,71 @@
+"""Every test gets its own database, copied from one that ran the migrations."""
+
+import os
+import uuid
+from collections.abc import AsyncIterator, Iterator
+from pathlib import Path
+
+import pytest
+from alembic import command
+from alembic.config import Config
+from fastapi import FastAPI
+from httpx import ASGITransport, AsyncClient
+from pydantic import SecretStr
+from sqlalchemy import URL, create_engine, make_url, text
+
+from stockme.config import Settings
+from stockme.main import create_app
+
+BACKEND = Path(__file__).parent.parent
+
+
+def run_on_server(server: URL, statement: str) -> None:
+    engine = create_engine(server, isolation_level="AUTOCOMMIT")
+    with engine.connect() as connection:
+        connection.execute(text(statement))
+    engine.dispose()
+
+
+@pytest.fixture(scope="session")
+def server() -> URL:
+    url = os.environ.get("TEST_DATABASE_URL")
+    if not url:
+        pytest.exit("Set TEST_DATABASE_URL to a Postgres server, see CLAUDE.md", returncode=2)
+    return make_url(url)
+
+
+@pytest.fixture(scope="session")
+def template(server: URL) -> Iterator[str]:
+    name = f"stockme_template_{uuid.uuid4().hex[:12]}"
+    run_on_server(server, f"CREATE DATABASE {name}")
+    config = Config(BACKEND / "alembic.ini")
+    config.attributes.update(url=server.set(database=name), configure_logger=False)
+    command.upgrade(config, "head")
+    yield name
+    run_on_server(server, f"DROP DATABASE {name} WITH (FORCE)")
+
+
+@pytest.fixture
+def database(server: URL, template: str) -> Iterator[URL]:
+    name = f"stockme_test_{uuid.uuid4().hex[:12]}"
+    run_on_server(server, f"CREATE DATABASE {name} TEMPLATE {template}")
+    yield server.set(database=name)
+    run_on_server(server, f"DROP DATABASE {name} WITH (FORCE)")
+
+
+@pytest.fixture
+def settings(database: URL) -> Settings:
+    return Settings(database_url=SecretStr(database.render_as_string(hide_password=False)))
+
+
+@pytest.fixture
+async def app(settings: Settings) -> AsyncIterator[FastAPI]:
+    app = create_app(settings)
+    async with app.router.lifespan_context(app):
+        yield app
+
+
+@pytest.fixture
+async def client(app: FastAPI) -> AsyncIterator[AsyncClient]:
+    async with AsyncClient(transport=ASGITransport(app), base_url="http://localhost") as client:
+        yield client
