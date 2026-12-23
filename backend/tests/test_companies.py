@@ -46,7 +46,15 @@ async def test_same_ticker_is_refused_only_within_a_country(client: AsyncClient)
 
 @pytest.mark.parametrize(
     "bad",
-    [{"country": "FR"}, {"ticker": "A B"}, {"name": "  "}, {"isin": "123"}, {"surprise": 1}],
+    [
+        {"country": "FR"},
+        {"ticker": "A B"},
+        {"name": "  "},
+        {"name": "a\x00b"},
+        {"isin": "123"},
+        {"isin": "DE000123456\u0667"},
+        {"surprise": 1},
+    ],
 )
 async def test_bad_company_is_refused(client: AsyncClient, bad: dict[str, Any]) -> None:
     assert (await client.post("/api/companies", json={**SAMPLE, **bad})).status_code == 422
@@ -66,7 +74,12 @@ async def test_event_keeps_the_moment_across_time_zones(client: AsyncClient) -> 
     "bad",
     [
         {"report_at": "2027-04-22T07:00:00"},
+        {"report_at": "9999-12-31T23:59:59-05:00"},
+        {"report_at": "0001-01-01T00:00:00+02:00"},
+        {"report_at": 20270422},
+        {"report_at": "20270422"},
         {"period": "Q1 2027"},
+        {"period": "20\u0662\u0667-Q1"},
         {"eps_basis": "whatever"},
         {"eps_estimate": "1.23456"},
         {"eps_estimate": "NaN"},
@@ -111,3 +124,13 @@ async def test_patch_changes_only_what_is_sent(client: AsyncClient) -> None:
     assert (await client.patch(url, json={"report_at": None})).status_code == 422
     assert (await client.patch(url, json={"period": "2027-Q2"})).status_code == 422
     assert (await client.patch("/api/events/999", json={})).status_code == 404
+
+
+async def test_values_beyond_the_database_are_refused(client: AsyncClient) -> None:
+    assert (await client.patch("/api/events/99999999999", json={})).status_code == 422
+    assert (await client.get("/api/events", params={"offset": 10**20})).status_code == 422
+    broken = rb'{"name": "\ud800", "ticker": "X", "country": "US"}'
+    response = await client.post(
+        "/api/companies", content=broken, headers={"content-type": "application/json"}
+    )
+    assert response.status_code == 422

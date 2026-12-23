@@ -2,7 +2,7 @@ from alembic.autogenerate import compare_metadata
 from alembic.migration import MigrationContext
 from httpx import ASGITransport, AsyncClient
 from pydantic import SecretStr
-from sqlalchemy import URL, create_engine
+from sqlalchemy import URL, Engine, create_engine, text
 
 from stockme import models  # noqa: F401
 from stockme.config import Settings
@@ -49,12 +49,30 @@ async def test_other_websites_cannot_write(client: AsyncClient) -> None:
     assert simple.status_code == 422
 
 
+def checks(engine: Engine) -> dict[str, str]:
+    query = text(
+        "SELECT conname, pg_get_constraintdef(oid) FROM pg_constraint "
+        "WHERE contype = 'c' AND connamespace = 'public'::regnamespace"
+    )
+    with engine.connect() as connection:
+        return {name: definition for name, definition in connection.execute(query)}
+
+
 def test_migrations_match_the_models(database: URL) -> None:
     engine = create_engine(database)
     with engine.connect() as connection:
         differences = compare_metadata(MigrationContext.configure(connection), Base.metadata)
-    engine.dispose()
     assert differences == []
+
+    # Alembic does not compare CHECK constraints, so do that against a fresh copy.
+    migrated = checks(engine)
+    with engine.begin() as connection:
+        connection.execute(text("DROP SCHEMA public CASCADE"))
+        connection.execute(text("CREATE SCHEMA public"))
+        Base.metadata.create_all(connection)
+    assert migrated
+    assert migrated == checks(engine)
+    engine.dispose()
 
 
 def test_password_with_special_characters_survives() -> None:
