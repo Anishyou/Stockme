@@ -9,6 +9,7 @@ from sqlalchemy.orm import defer, joinedload, selectinload
 from stockme.api.schemas import DocumentOut, ForecastOut, RunAgentOut, RunIn, RunOut, VoteOut
 from stockme.config import Settings
 from stockme.db import Session
+from stockme.forecasting.monthly import refuse_run
 from stockme.forecasting.runner import Runner
 from stockme.models import (
     AgentCall,
@@ -80,6 +81,9 @@ async def start_run(
             f"document {', '.join(late)}",
         )
 
+    models = {agent.model for agent in lineup.agents}
+    if refusal := await refuse_run(session, models, budget, runner.tools.providers):
+        raise HTTPException(409, refusal)
     run = Run(
         event_id=event.id,
         lineup_id=lineup.id,

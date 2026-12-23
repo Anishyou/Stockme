@@ -147,6 +147,9 @@ class Caller:
                     select(Run.status, EarningsEvent.report_at > func.clock_timestamp())
                     .join(Run.event)
                     .where(Run.id == self.run_id)
+                    # The run cannot end until this call is written. Otherwise a new run
+                    # could be given the money of this one just before it is spent.
+                    .with_for_update(read=True, of=Run)
                 )
             ).one()
             if status != RunStatus.RUNNING:

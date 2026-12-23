@@ -24,6 +24,8 @@ COPY_RUN = """
 class ScriptedFake(Fake):
     """The fake provider with a price and a delay, which writes down what it was asked.
 
+    It still calls itself free, so its runs need no monthly budget. PaidFake does not.
+
     `answer` may take over a call: it gets the prompt and the number of the call,
     and returns a text, raises an error, or returns None to leave it to the fake.
     """
@@ -59,6 +61,10 @@ class ScriptedFake(Fake):
             return Reply(text, self.cost)
         finally:
             self.active -= 1
+
+
+class PaidFake(ScriptedFake):
+    free = False
 
 
 def is_judge(prompt: Prompt) -> bool:

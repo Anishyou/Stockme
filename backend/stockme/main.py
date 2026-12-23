@@ -11,7 +11,7 @@ from sqlalchemy.exc import DataError
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
-from stockme.api import companies, health, lineups, runs
+from stockme.api import budget, companies, health, lineups, runs
 from stockme.config import Settings, get_settings
 from stockme.forecasting.calls import Tools
 from stockme.forecasting.runner import Runner
@@ -60,7 +60,7 @@ def create_app(settings: Settings | None = None, providers: Providers | None = N
     app.add_middleware(
         CORSMiddleware,
         allow_origins=[settings.frontend_origin],
-        allow_methods=["GET", "POST", "PATCH", "DELETE"],
+        allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE"],
         allow_headers=["content-type"],
     )
     app.add_middleware(TrustedHostMiddleware, allowed_hosts=settings.allowed_hosts)
@@ -73,6 +73,7 @@ def create_app(settings: Settings | None = None, providers: Providers | None = N
     api.include_router(companies.router)
     api.include_router(lineups.router)
     api.include_router(runs.router)
+    api.include_router(budget.router)
     app.include_router(api)
     return app
 
