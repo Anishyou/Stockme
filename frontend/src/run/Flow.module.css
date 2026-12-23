@@ -1,0 +1,40 @@
+.flow {
+  display: flex;
+  flex-direction: column;
+}
+
+/* What loops stands still while nobody can see it. */
+.paused {
+  --loops: paused;
+}
+
+.still * {
+  animation: none !important;
+  transition: none !important;
+}
+
+.analysts,
+.debaters {
+  display: grid;
+  gap: 16px;
+}
+
+.analysts {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+.debaters {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+/* The middle answer falls through here into the result. */
+.gap {
+  height: 30px;
+}
+
+@media (max-width: 600px) {
+  .analysts,
+  .debaters {
+    gap: 10px;
+  }
+}

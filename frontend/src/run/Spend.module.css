@@ -1,0 +1,25 @@
+.spend {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+
+.text {
+  font-variant-numeric: tabular-nums;
+}
+
+.bar {
+  width: 120px;
+  height: 8px;
+  overflow: hidden;
+  border-radius: 4px;
+  background: var(--line);
+}
+
+.bar span {
+  display: block;
+  height: 8px;
+  background: var(--cream);
+  transform-origin: left;
+  transition: transform 300ms linear;
+}

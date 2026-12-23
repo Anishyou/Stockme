@@ -1,0 +1,38 @@
+.runs {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding-top: 22px;
+  border-top: 1px solid var(--line);
+}
+
+.runs h2 {
+  font-size: 17px;
+}
+
+.runs ul {
+  max-height: 420px;
+  overflow-y: auto;
+}
+
+.runs li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  min-height: 52px;
+  padding: 6px 0;
+  border-top: 1px solid var(--line);
+  overflow-wrap: anywhere;
+}
+
+.shown {
+  flex: none;
+  color: var(--text-4);
+}
+
+.name {
+  display: block;
+  font-size: 14px;
+  color: var(--text-4);
+}

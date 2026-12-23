@@ -1,0 +1,41 @@
+import type { Role } from "../api/types";
+import css from "./AnalystCard.module.css";
+import { modelsText, type Group } from "./group";
+import { NAMES } from "./lineup";
+import { claimsText, groupState } from "./progress";
+
+export function AnalystCard({
+  group: { role, agents, ran },
+  selected,
+  onSelect,
+}: {
+  group: Group;
+  selected: boolean;
+  onSelect: (role: Role) => void;
+}) {
+  const absent = agents.length === 0;
+  const state = ran ? groupState(ran) : { busy: false, done: false, text: absent ? "Left out" : "Ready" };
+  const text = absent
+    ? "Not in this lineup"
+    : ran && state.done
+      ? claimsText(ran)
+      : modelsText(agents);
+  const looks = [css.card, absent && css.absent, state.done && css.done].filter(Boolean);
+  return (
+    <button
+      type="button"
+      className={looks.join(" ")}
+      aria-pressed={selected}
+      onClick={() => {
+        onSelect(role);
+      }}
+    >
+      <span className={css.top}>
+        <span className={css.name}>{NAMES[role]}</span>
+        <span className={css.state}>{state.text}</span>
+      </span>
+      <span className={css.text}>{text}</span>
+      {state.busy && <span className={css.scan} />}
+    </button>
+  );
+}

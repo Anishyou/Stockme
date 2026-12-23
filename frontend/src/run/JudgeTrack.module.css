@@ -1,0 +1,97 @@
+.track {
+  position: relative;
+  margin: 0 18px;
+  transition: height 400ms var(--ease-out);
+}
+
+.line {
+  position: absolute;
+  right: 0;
+  bottom: 24px;
+  left: 0;
+  height: 2px;
+  background: var(--line-field);
+}
+
+/* As wide as the track, so that moving by 69% puts the dot at 69%. */
+.place {
+  position: absolute;
+  bottom: 25px;
+  left: 0;
+  width: 100%;
+  height: 0;
+  pointer-events: none;
+  transition:
+    transform 620ms var(--ease-out),
+    opacity 220ms;
+}
+
+.faint {
+  opacity: 0.3;
+}
+
+.falling {
+  opacity: 0;
+  transition:
+    transform 330ms var(--ease-fall),
+    opacity 1ms 330ms;
+}
+
+.dot {
+  position: absolute;
+  bottom: calc(var(--size) / -2);
+  left: calc(var(--size) / -2);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: var(--size);
+  height: var(--size);
+  border: 2px solid var(--dot-line);
+  border-radius: 50%;
+  color: var(--bright);
+  font: 600 13px/1 var(--body);
+  transition:
+    transform 220ms,
+    background 220ms,
+    border-color 220ms,
+    color 220ms;
+}
+
+.spoken {
+  border-color: transparent;
+  background: var(--dot);
+}
+
+.shown {
+  border-color: transparent;
+}
+
+.out {
+  transform: scale(0.55);
+}
+
+.winner {
+  background: var(--cream);
+  color: var(--ink);
+  transform: scale(1.18);
+}
+
+.end {
+  position: absolute;
+  bottom: -4px;
+  font-size: 13px;
+  color: var(--text-4);
+}
+
+.low {
+  left: -18px;
+}
+
+.half {
+  left: 50%;
+  transform: translateX(-50%);
+}
+
+.high {
+  right: -18px;
+}

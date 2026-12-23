@@ -1,0 +1,97 @@
+import type { Agent, Role } from "../api/types";
+import { count, list } from "../lib/words";
+
+export const ANALYSTS = ["filings", "news", "numbers"] as const satisfies Role[];
+export const DEBATERS = ["bull", "bear"] as const satisfies Role[];
+export type Analyst = (typeof ANALYSTS)[number];
+export type Debater = (typeof DEBATERS)[number];
+
+/** The order in which they work, and in which a lineup is saved. */
+export const ROLES: Role[] = [...ANALYSTS, ...DEBATERS, "judge"];
+
+export const NAMES: Record<Role, string> = {
+  filings: "Filings",
+  news: "News",
+  numbers: "Numbers",
+  bull: "Bull",
+  bear: "Bear",
+  judge: "Judges",
+};
+
+export const JOBS: Record<Role, string> = {
+  filings: "Reads the latest company reports",
+  news: "Finds what changed since the last quarter",
+  numbers: "Compares trends with the estimates",
+  bull: "Builds the strongest case for a beat",
+  bear: "Builds the strongest case against a beat",
+  judge: "Each answers alone, without seeing the others or any market price",
+};
+
+/** More than this makes the page slow to draw. The chat and the API take any number. */
+export const MOST_BY_HAND = 999;
+
+const FREE_MODELS: Record<Role, string[]> = {
+  filings: ["fake:steady"],
+  news: ["fake:steady"],
+  numbers: ["fake:steady"],
+  bull: ["fake:steady"],
+  bear: ["fake:steady"],
+  judge: ["fake:one", "fake:two", "fake:three", "fake:four", "fake:five"],
+};
+
+export const DEFAULT_AGENTS: Agent[] = ROLES.flatMap((role) =>
+  FREE_MODELS[role].map((model) => ({ role, model })),
+);
+
+export const agentsOf = <T extends Agent>(agents: T[], role: Role) =>
+  agents.filter((agent) => agent.role === role);
+
+const distinct = (items: string[]) => [...new Set(items)];
+
+export const modelsOf = (agents: Agent[]) => distinct(agents.map((agent) => agent.model));
+
+export const inOrder = (agents: Agent[]) => ROLES.flatMap((role) => agentsOf(agents, role));
+
+const withRole = (agents: Agent[], role: Role, models: string[]) =>
+  inOrder([
+    ...agents.filter((agent) => agent.role !== role),
+    ...models.map((model) => ({ role, model })),
+  ]);
+
+/** New agents take the models of their group in turn. A lineup keeps at least one judge. */
+export function setCount(agents: Agent[], role: Role, wanted: number): Agent[] {
+  const models = agentsOf(agents, role).map((agent) => agent.model);
+  const rota = models.length > 0 ? distinct(models) : FREE_MODELS[role];
+  const size = Math.min(MOST_BY_HAND, Math.max(role === "judge" ? 1 : 0, Math.trunc(wanted)));
+  const next = Array.from({ length: size }, (_, i) => models[i] ?? rota[i % rota.length] ?? "");
+  return withRole(agents, role, next);
+}
+
+/** For every agent of a role, or only for the one at this place in its group. */
+export function setModel(agents: Agent[], role: Role, model: string, place?: number): Agent[] {
+  const models = agentsOf(agents, role).map((agent, i) =>
+    place === undefined || place === i ? model : agent.model,
+  );
+  return withRole(agents, role, models);
+}
+
+export const isFake = (model: string) => model.startsWith("fake:");
+
+/** "openrouter:vendor/model" is shown as "model". Fake models stay recognisable. */
+export const shortModel = (model: string) =>
+  isFake(model) ? model : (model.replace(/^[a-z0-9]+:/, "").split("/").at(-1) ?? model);
+
+/** "3 analysts, a bull, a bear and 5 judges" */
+export function describe(agents: Agent[]): string {
+  const size = (role: Role) => agentsOf(agents, role).length;
+  const analysts = ANALYSTS.reduce((sum, role) => sum + size(role), 0);
+  const one = (role: Debater) =>
+    size(role) === 1 ? `a ${role}` : size(role) > 1 ? count(size(role), role) : "";
+  return list(
+    [
+      analysts > 0 ? count(analysts, "analyst") : "",
+      ...DEBATERS.map(one),
+      count(size("judge"), "judge"),
+    ].filter(Boolean),
+  );
+}

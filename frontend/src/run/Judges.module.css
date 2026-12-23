@@ -1,0 +1,57 @@
+.judges {
+  position: relative;
+  z-index: 2;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 18px 20px 20px;
+  border: 1px solid var(--line-card);
+  border-radius: var(--radius-card);
+  background: var(--card);
+}
+
+.selected {
+  border-color: var(--cream);
+}
+
+.top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.title {
+  display: flex;
+  flex: 1 1 150px;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 12px;
+  min-height: 44px;
+  padding: 8px 0;
+  border: 0;
+  background: transparent;
+  text-align: left;
+}
+
+.title:hover .name {
+  text-decoration: underline;
+  text-decoration-color: var(--line-outline);
+  text-underline-offset: 5px;
+}
+
+.name {
+  font: 600 18px var(--display);
+}
+
+.text {
+  color: var(--text-3);
+}
+
+.controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}

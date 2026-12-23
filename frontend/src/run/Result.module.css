@@ -1,0 +1,65 @@
+.result {
+  position: relative;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 22px;
+  min-height: 116px;
+  padding: 24px;
+  overflow: hidden;
+  border-radius: var(--radius-card);
+  background: var(--card);
+  color: var(--text-2);
+}
+
+.locked {
+  color: var(--ink);
+  transition: color 200ms 180ms;
+}
+
+/* Cream spreads from the spot where the middle answer landed. */
+.fill {
+  position: absolute;
+  inset: 0;
+  background: var(--cream);
+  clip-path: circle(0% at var(--at) 0%);
+}
+
+.locked .fill {
+  clip-path: circle(150% at var(--at) 0%);
+  transition: clip-path 620ms var(--ease-fill);
+}
+
+.number {
+  position: relative;
+  font: 600 64px/1 var(--display);
+  letter-spacing: -0.04em;
+  animation: stamp 260ms var(--ease-out) both;
+}
+
+.text {
+  position: relative;
+  max-width: 560px;
+  overflow-wrap: anywhere;
+}
+
+.locked .text {
+  flex: 1 1 260px;
+}
+
+.headline {
+  color: var(--cream);
+  font: 600 17px var(--display);
+}
+
+.note {
+  margin-top: 4px;
+  font-weight: 600;
+}
+
+@keyframes stamp {
+  from {
+    opacity: 0;
+    transform: scale(1.25);
+  }
+}

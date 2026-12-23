@@ -1,0 +1,104 @@
+import type { Role, Run, RunAgent } from "../api/types";
+import { percent, usd } from "../lib/decimal";
+import { count } from "../lib/words";
+import { ANALYSTS, DEBATERS, agentsOf } from "./lineup";
+
+/** Where a run stands. "ready" is a draft that has not started. */
+export type Stage = "ready" | "read" | "argue" | "judge" | "locked" | "stopped";
+
+const all = (run: Run, roles: readonly Role[]) =>
+  run.agents.filter((agent) => roles.includes(agent.role));
+
+const finished = (agents: RunAgent[]) => agents.every((agent) => agent.state === "done");
+
+export function stageOf(run: Run | null): Stage {
+  if (!run) return "ready";
+  if (run.status === "done") return "locked";
+  if (run.status !== "running") return "stopped";
+  if (!finished(all(run, ANALYSTS))) return "read";
+  if (!finished(all(run, DEBATERS))) return "argue";
+  return "judge";
+}
+
+export interface GroupState {
+  busy: boolean;
+  done: boolean;
+  text: string;
+}
+
+const WORKING: Record<Role, string> = {
+  filings: "Reading",
+  news: "Reading",
+  numbers: "Reading",
+  bull: "Arguing",
+  bear: "Arguing",
+  judge: "Judging",
+};
+
+/** One word for a whole group, however many agents it has. */
+export function groupState(agents: RunAgent[]): GroupState {
+  const having = (state: RunAgent["state"]) => agents.filter((a) => a.state === state).length;
+  const [first] = agents;
+  if (!first) return { busy: false, done: false, text: "Left out" };
+  const done = having("done");
+  if (done === agents.length) return { busy: false, done: true, text: "Done" };
+  if (having("failed") > 0) return { busy: false, done: false, text: "Failed" };
+  if (having("stopped") > 0) return { busy: false, done: false, text: "Stopped" };
+  const busy = having("working") > 0 || done > 0;
+  const word = busy ? WORKING[first.role] : "Waiting";
+  return {
+    busy,
+    done: false,
+    text: agents.length > 1 && busy ? `${done} of ${agents.length} done` : word,
+  };
+}
+
+export const claimsOf = (agents: RunAgent[]) => agents.flatMap((agent) => agent.claims);
+
+/** "6 claims from 2 documents" */
+export function claimsText(agents: RunAgent[]): string {
+  const claims = claimsOf(agents);
+  if (claims.length === 0) return "Found nothing it could back with a source";
+  const sources = new Set(claims.map((claim) => claim.document)).size;
+  return `${count(claims.length, "claim")} from ${count(sources, "document")}`;
+}
+
+export interface Note {
+  id: string;
+  text: string;
+}
+
+/** What the chat says about a run. Worked out from the run, so it is the same after a reload. */
+export function narrate(run: Run, revealed: boolean): Note[] {
+  const notes: Note[] = [];
+  const say = (what: string, text: string) => notes.push({ id: `run-${run.id}-${what}`, text });
+  const analysts = all(run, ANALYSTS);
+  const debaters = all(run, DEBATERS);
+  const judges = agentsOf(run.agents, "judge");
+  const begun = (agents: RunAgent[]) =>
+    agents.some((agent) => agent.state === "working" || agent.state === "done");
+  const running = run.status === "running";
+
+  if (analysts.length > 0) say("read", "The analysts are reading.");
+  if (begun(debaters) || (running && finished(analysts) && debaters.length > 0)) {
+    const claims = claimsOf(analysts).length;
+    const found = claims > 0 ? `${count(claims, "claim")}, each with a source. ` : "";
+    say("argue", `${found}Now the argument.`);
+  }
+  if (begun(judges) || (running && finished(analysts) && finished(debaters))) {
+    say(
+      "judge",
+      judges.length === 1
+        ? "The judge is weighing it up."
+        : `${count(judges.length, "judge")} answer now, each alone.`,
+    );
+  }
+  const [forecast] = run.forecasts;
+  if (run.status === "done" && forecast && revealed) {
+    say("lock", `Locked at ${percent(forecast.median)}%. Nothing can change it now.`);
+  }
+  const cost = `It cost ${usd(run.spent_usd)}.`;
+  if (run.status === "failed") say("end", `The run failed, so there is no forecast. ${cost}`);
+  if (run.status === "cancelled") say("end", `You cancelled the run. ${cost}`);
+  return notes;
+}

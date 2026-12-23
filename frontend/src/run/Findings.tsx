@@ -1,0 +1,104 @@
+import { useState } from "react";
+import type { Run, RunAgent } from "../api/types";
+import { showDate } from "../lib/dates";
+import { percent, usd } from "../lib/decimal";
+import { count } from "../lib/words";
+import { Button } from "../ui/Button";
+import { ExternalLink } from "../ui/ExternalLink";
+import css from "./Findings.module.css";
+import { isFake } from "./lineup";
+import { groupState } from "./progress";
+
+const FIRST = 10;
+
+/** What each agent of a step said, with the source of every claim. */
+export function Findings({
+  agents,
+  run,
+  revealed,
+}: {
+  agents: RunAgent[];
+  run: Run;
+  revealed: boolean;
+}) {
+  const [all, setAll] = useState(false);
+  const shown = all ? agents : agents.slice(0, FIRST);
+  return (
+    <div className={css.findings}>
+      <ul className={css.agents}>
+        {shown.map((agent, i) => (
+          <li key={agent.position}>
+            <p className={css.agent}>
+              <strong>{agents.length > 1 ? `Agent ${i + 1}` : "Agent"}</strong> {agent.model},{" "}
+              {groupState([agent]).text.toLowerCase()}
+              {agent.calls > 0 && `, ${isFake(agent.model) ? "free" : usd(agent.cost_usd)}`}
+            </p>
+            {agent.role === "judge" ? (
+              <Verdict agent={agent} run={run} revealed={revealed} />
+            ) : (
+              <Claims agent={agent} run={run} />
+            )}
+          </li>
+        ))}
+      </ul>
+      {agents.length > shown.length && (
+        <Button
+          look="quiet"
+          onClick={() => {
+            setAll(true);
+          }}
+        >
+          Show all {agents.length}
+        </Button>
+      )}
+    </div>
+  );
+}
+
+function Claims({ agent, run }: { agent: RunAgent; run: Run }) {
+  return (
+    <>
+      <ul className={css.claims}>
+        {agent.claims.map((claim, i) => {
+          const source = run.documents.find((document) => document.name === claim.document);
+          return (
+            <li key={i}>
+              <span>{claim.text}</span>
+              {source && (
+                <span className={css.source}>
+                  Source: <ExternalLink address={source.url}>{source.title}</ExternalLink>,{" "}
+                  {showDate(source.published_at)}
+                </span>
+              )}
+            </li>
+          );
+        })}
+      </ul>
+      {agent.claims_dropped > 0 && (
+        <p className={css.source}>
+          {count(agent.claims_dropped, "claim")} left out, because no source was named.
+        </p>
+      )}
+    </>
+  );
+}
+
+/** A reason can name the number, so it waits for the lock as well. */
+function Verdict({ agent, run, revealed }: { agent: RunAgent; run: Run; revealed: boolean }) {
+  if (!revealed) {
+    return <p className={css.source}>What this judge says stays hidden until the lock.</p>;
+  }
+  const answers = run.forecasts.flatMap((forecast) => {
+    const vote = forecast.votes.find((v) => v.agent === agent.position);
+    const what = forecast.question === "eps_beat" ? "to beat the estimate" : "to beat the index";
+    return vote ? `${percent(vote.probability)}% ${what}` : [];
+  });
+  return (
+    <div className={css.claims}>
+      <div>
+        <strong>{answers.join(", ")}</strong>
+        {agent.reason && <span className={css.reason}>{agent.reason}</span>}
+      </div>
+    </div>
+  );
+}
