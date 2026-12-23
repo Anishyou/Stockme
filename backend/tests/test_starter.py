@@ -24,16 +24,20 @@ def test_the_list_is_even_and_would_pass_the_api() -> None:
 
 
 async def test_adding_twice_keeps_what_is_there(client: AsyncClient, database: URL) -> None:
-    own = {"name": "My SAP", "ticker": "SAP", "country": "DE"}
-    assert (await client.post("/api/companies", json=own)).status_code == 201
+    same_ticker = {"name": "My SAP", "ticker": "SAP", "country": "DE"}
+    same_isin = {"name": "My BASF", "ticker": "BASF", "country": "DE", "isin": "DE000BASF111"}
+    for own in (same_ticker, same_isin):
+        assert (await client.post("/api/companies", json=own)).status_code == 201
 
     engine = create_async_engine(database)
     try:
-        assert len(await add_starters(engine)) == 19
+        assert len(await add_starters(engine)) == 18
         assert await add_starters(engine) == []
     finally:
         await engine.dispose()
 
     companies = (await client.get("/api/companies")).json()
     assert len(companies) == 20
-    assert [c["name"] for c in companies if c["ticker"] == "SAP"] == ["My SAP"]
+    names = {c["name"] for c in companies}
+    assert {"My SAP", "My BASF"} <= names
+    assert not {"SAP", "BASF"} & names

@@ -10,7 +10,7 @@ Everything a new session needs to continue. Update this file when a milestone en
 | 002 Forecast engine | Merged after review, 215 tests |
 | 003 Scoring maths | Merged after review, 132 tests. Not connected to the API yet |
 | Mockups, 5 screens | In `docs/design/m1/`. Approved on 23 December 2026, for now |
-| Frontend | Started with Run, see `docs/specs/008-frontend-run.md` |
+| Frontend | Being built, Run first |
 
 ## Decided by the owner
 - One user, no login. The part that starts runs stays on the owner's machine; only
@@ -23,8 +23,9 @@ Everything a new session needs to continue. Update this file when a milestone en
 - Extra features: model leaderboard, what-changed detector, automatic post-mortem.
 - TypeScript frontend, Python backend, Postgres, Docker.
 - Look: dark and cinematic, with motion that explains.
-- The first 20 companies are chosen, see `docs/specs/009-companies.md`.
-- The monthly budget is set in the interface, see `docs/specs/010-monthly-budget.md`.
+- The monthly budget for models is set in the interface.
+- The choice of the first 20 companies was left to the builder, see
+  `docs/specs/009-companies.md`. They may still change before the first season.
 
 ## Rules that must hold
 1. A forecast is locked before the report and can never change, not even in the database.

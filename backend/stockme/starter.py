@@ -14,15 +14,15 @@ from stockme.models import Company, Country
 COMPANIES = (
     ("Microsoft", "MSFT", Country.US, "US5949181045"),
     ("SAP", "SAP", Country.DE, "DE0007164600"),
-    ("Emerson Electric", "EMR", Country.US, "US2910111044"),
-    ("Siemens", "SIE", Country.DE, "DE0007236101"),
+    ("United Parcel Service", "UPS", Country.US, "US9113121068"),
+    ("DHL", "DHL", Country.DE, "DE0005552004"),
     ("General Motors", "GM", Country.US, "US37045V1008"),
     ("Mercedes-Benz Group", "MBG", Country.DE, "DE0007100000"),
     ("Texas Instruments", "TXN", Country.US, "US8825081040"),
     ("Infineon", "IFX", Country.DE, "DE0006231004"),
     ("Dow", "DOW", Country.US, "US2605571031"),
     ("BASF", "BAS", Country.DE, "DE000BASF111"),
-    ("Johnson & Johnson", "JNJ", Country.US, "US4781601046"),
+    ("Pfizer", "PFE", Country.US, "US7170811035"),
     ("Bayer", "BAYN", Country.DE, "DE000BAY0017"),
     ("Verizon", "VZ", Country.US, "US92343V1044"),
     ("Deutsche Telekom", "DTE", Country.DE, "DE0005557508"),
@@ -30,7 +30,7 @@ COMPANIES = (
     ("Allianz", "ALV", Country.DE, "DE0008404005"),
     ("JPMorgan Chase", "JPM", Country.US, "US46625H1005"),
     ("Deutsche Bank", "DBK", Country.DE, "DE0005140008"),
-    ("Nike", "NKE", Country.US, "US6541061031"),
+    ("Columbia Sportswear", "COLM", Country.US, "US1985161066"),
     ("adidas", "ADS", Country.DE, "DE000A1EWWW0"),
 )
 
