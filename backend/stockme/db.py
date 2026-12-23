@@ -3,6 +3,7 @@ from typing import Annotated
 
 from fastapi import Depends, Request
 from sqlalchemy import MetaData
+from sqlalchemy.exc import DBAPIError
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 from sqlalchemy.orm import DeclarativeBase
 
@@ -30,3 +31,14 @@ async def get_session(request: Request) -> AsyncIterator[AsyncSession]:
 
 
 Session = Annotated[AsyncSession, Depends(get_session)]
+
+
+# Raised by the triggers in migration 0002.
+REPORT_TIME_PASSED = "SM001"
+REPORT_CANNOT_REOPEN = "SM002"
+ROW_NEVER_CHANGES = "SM003"
+WRONG_REPORT_TIME = "SM004"
+
+
+def error_code(error: DBAPIError) -> str | None:
+    return getattr(error.orig, "sqlstate", None)
