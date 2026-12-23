@@ -19,8 +19,8 @@ left the choice to the builder on 23 December 2026.
 ## Why these
 - One pair per sector, so that a difference between the countries is less likely to be a
   difference between sectors.
-- Large and followed by many analysts, so an estimate should exist every quarter.
-- All report in the same weeks, because their quarters end with the calendar's.
+- Followed by analysts, so an estimate should exist every quarter.
+- All report within the same season, because their quarters end with the calendar's.
 - No split planned for the first season, as far as known in December 2026, since it is
   then unclear which EPS an estimate means. This rules out Siemens, which plans to spin
   off part of Healthineers on 30 April 2027, and Johnson & Johnson, which is separating
