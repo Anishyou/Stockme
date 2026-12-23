@@ -18,7 +18,7 @@ Continue building Stockme in this repository. Read `CLAUDE.md`, then
 1. **Prove the stack here.** `cp .env.example .env`, `docker compose up --build --wait`,
    open `/api/health`, then the backend checks from `CLAUDE.md`. If something cannot
    run, say exactly what and stop before building on it.
-2. **Finish open pull requests** listed in the handover, if any.
+2. **Check for open pull requests** and finish them first, if any.
 3. **Results and Lab API** (`005-results`). Record the outcome of an event against the
    estimate stored in the forecast, never the current one. Wire up
    `stockme/evaluation/`: scoreboard, calibration, leaderboard, base rate.

@@ -8,7 +8,7 @@ Everything a new session needs to continue. Update this file when a milestone en
 |---|---|
 | 001 Foundation | Merged. API, Postgres, Docker, checks on every pull request |
 | 002 Forecast engine | Merged after review, 215 tests |
-| 003 Scoring maths | Built, 107 tests. [Pull request 3](https://github.com/Anishyou/Stockme/pull/3) |
+| 003 Scoring maths | Merged after review, 132 tests. Not connected to the API yet |
 | Mockups, 5 screens | In `docs/design/m1/`. **Waiting for the owner's approval** |
 | Frontend | Not started, on purpose: approval comes first |
 
@@ -59,4 +59,7 @@ Everything a new session needs to continue. Update this file when a milestone en
 - Web search is off for all models. One that searches without showing it could still
   slip through, so prefer models without built-in search.
 - Only one API process may run: a second would end the first one's runs at start-up.
+- With only 30 events and nearly certain outcomes, the comparison interval is too
+  narrow (right 84% of the time instead of 95%). US companies often beat, so treat
+  early comparisons with care or raise the minimum. From 150 events it holds.
 - The base rate starts at 50%, worth 10 events. The owner has not confirmed this.
