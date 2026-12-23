@@ -3,13 +3,12 @@
 from stockme.evaluation.benchmark import DEFAULT_PRIOR, Prior, base_rate
 from stockme.evaluation.comparison import (
     Comparison,
-    ResultsEstimate,
     Verdict,
     compare,
-    results_needed,
 )
 from stockme.evaluation.events import Forecast, ReportedEvent
 from stockme.evaluation.intervals import Interval
+from stockme.evaluation.planning import ResultsEstimate, results_needed
 from stockme.evaluation.ranking import (
     Leaderboard,
     LeaderboardEntry,

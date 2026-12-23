@@ -1,12 +1,12 @@
 import random
+from datetime import UTC, datetime, timedelta
 from math import sqrt
 from random import Random
-from typing import Any
 
 import pytest
 from samples import always, event, season, seasons
 
-from stockme.evaluation import Forecast, ReportedEvent, Verdict, compare, results_needed
+from stockme.evaluation import Forecast, ReportedEvent, Verdict, compare
 from stockme.evaluation.intervals import bootstrap_standard_error, t_critical
 
 # "Always 90%" against "always 50%". On a yes the difference is 0.01 - 0.25 = -0.24,
@@ -50,6 +50,45 @@ def test_seasons_count_by_their_events() -> None:
     events = seasons((20, 0), (10, 0), (5, 5))
     result = compare(always(0.9, events), always(0.5, events))
     assert result.mean_difference == pytest.approx(-0.14)
+
+
+def test_unequal_seasons_count_as_fewer() -> None:
+    # Three quarters with 400 American and 20 German reports: six clusters, but the
+    # small ones say little. (3 * 420)^2 / (3 * 400^2 + 3 * 20^2) = 3.299, so the
+    # interval uses Student's t for 3 - 1 = 2 degrees, 4.3027, and not 2.571 for 5.
+    american = seasons((330, 70), (350, 50), (340, 60))
+    german = [e for i, yes in enumerate((15, 18, 16)) for e in season(4 + i, yes, 20 - yes)]
+    events = american + german
+    result = compare(always(0.9, events), always(0.5, events))
+    assert (result.clusters, result.effective_clusters) == (6, pytest.approx(3.299, abs=0.001))
+    assert result.interval is not None and result.spread is not None
+    reach = (result.interval.high - result.interval.low) / 2
+    assert reach / (result.spread / sqrt(1260)) == pytest.approx(4.3027, abs=0.001)
+
+
+def test_one_huge_season_still_leaves_a_very_wide_interval() -> None:
+    # 520^2 / (500^2 + 2 * 10^2) = 1.08. The count never falls below 2: one degree, 12.706.
+    events = seasons((400, 100), (9, 1), (7, 3))
+    result = compare(always(0.6, events), always(0.5, events))
+    assert result.interval is not None and result.spread is not None
+    reach = (result.interval.high - result.interval.low) / 2
+    assert reach / (result.spread / sqrt(520)) == pytest.approx(12.706, abs=0.001)
+
+
+def test_interval_stays_within_what_brier_scores_allow() -> None:
+    # Always sure of yes against always sure of no: -1, 0 and 1 in the three seasons.
+    # Mean 0, standard error 1 / sqrt(3), reach 2.48, but no difference is beyond 1.
+    events = seasons((10, 0), (5, 5), (0, 10))
+    interval = compare(always(1, events), always(0, events)).interval
+    assert interval is not None
+    assert (interval.low, interval.high) == (-1, 1)
+
+
+def test_clusters_are_quarters_not_days() -> None:
+    at = datetime(2027, 1, 1, tzinfo=UTC)
+    events = [event(i, i % 3 > 0, at=at + timedelta(days=i)) for i in range(270)]
+    # 1 January plus 269 days is 27 September: three quarters.
+    assert compare(always(0.9, events), always(0.5, events)).clusters == 3
 
 
 def test_only_shared_events_count() -> None:
@@ -102,6 +141,22 @@ def test_seasons_without_any_spread_do_not_give_certainty() -> None:
     assert "exactly the same difference" in (result.no_interval_because or "")
 
 
+def test_differences_that_cancel_do_not_give_certainty() -> None:
+    # 7 yes and 3 no: 7 * -0.24 + 3 * 0.56 = 0 in every season. The versions still
+    # disagree on every event, so an interval from 0 to 0 would claim too much.
+    events = seasons((7, 3), (7, 3), (7, 3))
+    result = compare(always(0.9, events), always(0.5, events))
+    assert (result.verdict, result.interval) == (Verdict.NOT_ENOUGH_DATA, None)
+    assert "exactly the same difference" in (result.no_interval_because or "")
+
+
+def test_a_tiny_difference_without_spread_is_not_called_none() -> None:
+    # 0.1^2 - 0.099^2 = 0.0002 on every event.
+    events = seasons((10, 0), (10, 0), (10, 0))
+    result = compare(always(0.9, events), always(0.901, events))
+    assert (result.verdict, result.interval) == (Verdict.NOT_ENOUGH_DATA, None)
+
+
 def test_a_version_does_not_differ_from_itself() -> None:
     events = seasons((10, 0), (5, 5), (8, 2))
     # 0.1 + 0.2 is 0.30000000000000004: rounding must not decide a verdict.
@@ -111,17 +166,29 @@ def test_a_version_does_not_differ_from_itself() -> None:
     assert (result.interval.low, result.interval.high) == (0, 0)
 
 
+def jackknife_error(sums: list[float], counts: list[int]) -> float:
+    """Another method to check against: leave out one season and see how far the mean moves."""
+    total, events, clusters = sum(sums), sum(counts), len(sums)
+    without = [(total - s) / (events - n) for s, n in zip(sums, counts, strict=True)]
+    return sqrt((clusters - 1) / clusters * sum((m - total / events) ** 2 for m in without))
+
+
 def test_a_dominating_season_does_not_hide_its_own_uncertainty() -> None:
-    # Checked against another method, the jackknife: leave out one season at a time
-    # and see how far the mean moves. One season holds 300 of 495 events. The two
-    # agree to about 11% here. Without the correction for large clusters the
-    # bootstrap would report only 55% of the jackknife's error.
+    # One season holds 300 of 495 events. Without the correction for large clusters
+    # the bootstrap would report only 40% of the jackknife's error.
     counts = [300] + [5] * 39
     sums = [300 * 0.3] + [5 * 0.1 * (-1) ** i for i in range(39)]
-    mean = sum(sums) / 495
-    without = [(sum(sums) - s) / (495 - n) for s, n in zip(sums, counts, strict=True)]
-    jackknife = sqrt(39 / 40 * sum((m - mean) ** 2 for m in without))
-    assert bootstrap_standard_error(sums, counts, seed=1) == pytest.approx(jackknife, rel=0.15)
+    expected = jackknife_error(sums, counts)
+    assert bootstrap_standard_error(sums, counts, seed=1) == pytest.approx(expected, rel=0.05)
+
+
+def test_tiny_seasons_do_not_blow_up_the_error() -> None:
+    # Always 60% against always 50%: 0.16 - 0.25 = -0.09 on a yes, 0.11 on a no.
+    # Three seasons of 150 events, then one German event for each of them.
+    counts = [150, 150, 150, 1, 1, 1]
+    sums = [-0.09 * yes + 0.11 * (150 - yes) for yes in (120, 115, 110)] + [-0.09, 0.11, 0.11]
+    expected = jackknife_error(sums, counts)
+    assert bootstrap_standard_error(sums, counts, seed=1) == pytest.approx(expected, rel=0.05)
 
 
 def noisy_versions(rng: Random) -> tuple[list[Forecast], list[Forecast]]:
@@ -159,8 +226,26 @@ def test_bad_input_is_refused() -> None:
         compare([], good)
     with pytest.raises(ValueError, match="The second version has more than one forecast"):
         compare(good, good + good[:1])
-    with pytest.raises(ValueError, match="Event 2 has a different result"):
-        compare(good, always(0.5, [event(1), event(2, False)]))
+
+
+@pytest.mark.parametrize(
+    "conflicting",
+    [
+        event(2, False),
+        event(2, country="DE"),
+        event(2, at=datetime(2027, 2, 1, 0, 1, tzinfo=UTC)),
+    ],
+    ids=["result", "country", "time"],
+)
+def test_two_descriptions_of_one_event_are_refused(conflicting: ReportedEvent) -> None:
+    with pytest.raises(ValueError, match="Event 2 has a different result, country or time"):
+        compare(always(0.5, [event(1), event(2)]), always(0.5, [event(1), conflicting]))
+
+
+def test_the_seed_decides_the_redraws() -> None:
+    first, second = noisy_versions(Random(6))  # noqa: S311
+    assert compare(first, second, seed=1) == compare(first, second, seed=1)
+    assert compare(first, second, seed=1) != compare(first, second, seed=2)
 
 
 def simulated_coverage(sizes: dict[str, int], quarters: int, repeats: int) -> float:
@@ -193,8 +278,8 @@ def simulated_coverage(sizes: dict[str, int], quarters: int, repeats: int) -> fl
 
 @pytest.mark.parametrize(
     ("sizes", "quarters"),
-    [({"US": 10}, 3), ({"US": 40, "DE": 10}, 3)],
-    ids=["three small seasons", "six seasons of unequal size"],
+    [({"US": 10}, 3), ({"US": 100, "DE": 5}, 3)],
+    ids=["three small seasons", "six seasons of very unequal size"],
 )
 def test_interval_holds_the_truth_about_as_often_as_it_claims(
     sizes: dict[str, int], quarters: int
@@ -203,30 +288,23 @@ def test_interval_holds_the_truth_about_as_often_as_it_claims(
 
 
 @pytest.mark.parametrize(
-    ("degrees", "printed"),
-    [(1, 12.706), (2, 4.303), (3, 3.182), (5, 2.571), (10, 2.228), (30, 2.042), (120, 1.980)],
+    ("degrees", "confidence", "printed"),
+    [
+        (1, 0.95, 12.706),
+        (2, 0.95, 4.303),
+        (3, 0.95, 3.182),
+        (10, 0.95, 2.228),
+        (30, 0.95, 2.042),
+        (120, 0.95, 1.980),
+        (5, 0.99, 4.032),
+        (1, 0.999, 636.619),
+        (2, 0.60, 1.061),
+        (10, 0.60, 0.879),
+    ],
 )
-def test_t_matches_the_printed_table(degrees: int, printed: float) -> None:
-    assert t_critical(degrees) == pytest.approx(printed, abs=0.0006)
+def test_t_matches_the_printed_table(degrees: int, confidence: float, printed: float) -> None:
+    assert t_critical(degrees, confidence) == pytest.approx(printed, abs=0.0006)
 
 
-def test_results_needed() -> None:
-    # The normal quantiles 1.95996 (95%, two sides) and 0.84162 (80% power) add up to
-    # 2.80158, squared 7.8489. With spread 0.5 and difference 0.1: 7.8489 * 25 = 196.2.
-    plan = results_needed(0.1, 0.5, events_so_far=50)
-    assert (plan.estimated_total, plan.estimated_more, plan.power) == (197, 147, 0.8)
-    assert plan.note.startswith("Estimate for a true difference of 0.1 and a spread of 0.5")
-    # 7.8489 * (0.2 / 0.05)^2 = 125.6, whichever side is better.
-    assert results_needed(-0.05, 0.2).estimated_total == 126
-    assert results_needed(0.05, 0.2, events_so_far=500).estimated_more == 0
-    # 7.8489 * (0.1 / 0.5)^2 = 0.3, but no verdict is given before 30 events.
-    assert results_needed(0.5, 0.1).estimated_total == 30
-
-
-@pytest.mark.parametrize(
-    "bad",
-    [(0, 0.2), (1.1, 0.2), (float("nan"), 0.2), (0.1, 0), (0.1, float("nan")), (0.1, 0.2, -1)],
-)
-def test_impossible_plan_is_refused(bad: Any) -> None:
-    with pytest.raises(ValueError, match=r"must be|cannot be"):
-        results_needed(*bad)
+def test_t_for_very_many_seasons_is_the_normal_value() -> None:
+    assert t_critical(10**9, 0.95) == pytest.approx(1.960, abs=0.003)

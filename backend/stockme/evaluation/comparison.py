@@ -1,11 +1,10 @@
-"""Is one version better than another, and how many results would show it?"""
+"""Is one version better than another?"""
 
 from collections import defaultdict
 from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
 from enum import StrEnum
-from math import ceil, fsum, isfinite, sqrt
-from statistics import NormalDist
+from math import fsum, sqrt
 
 from stockme.evaluation.events import (
     Forecast,
@@ -18,16 +17,21 @@ from stockme.evaluation.intervals import (
     CONFIDENCE,
     Interval,
     bootstrap_standard_error,
+    degrees_of_freedom,
+    effective_clusters,
     t_critical,
 )
 from stockme.evaluation.scores import forecast_score
 
 DEFAULT_SEED = 2027
+# Counts actual seasons, however small. Two seasons cannot show whether one of
+# them is unusual. Three of very unequal size can, but are worth fewer, and pay
+# for it with a wider interval (see degrees_of_freedom) instead of being refused.
 MIN_CLUSTERS = 3
 # In simulations with 3 to 15 events, "95%" intervals held the truth in only 73%
-# to 92% of cases. From about 30 events on they do what they claim.
+# to 92% of cases. With 30 events it was mostly 93% to 96%, but as low as 84%
+# when 94% of the outcomes were a yes. 30 is a minimum, not a guarantee.
 MIN_EVENTS = 30
-POWER = 0.8
 ROUNDING = 1e-12
 
 
@@ -44,27 +48,19 @@ class Verdict(StrEnum):
 class Comparison:
     """`mean_difference` is first minus second. Below zero, the first is better.
 
-    `spread` is the standard error times the square root of the events. It
-    includes the effect of clusters, so it is the right input for `results_needed`.
+    `effective_clusters` is how many equally large clusters would say as much: six
+    seasons of which three are tiny are worth about three. `spread` is the standard
+    error times the square root of the events, so it includes the effect of clusters.
     """
 
     verdict: Verdict
     shared_events: int
     clusters: int
+    effective_clusters: float
     mean_difference: float | None
     interval: Interval | None
     no_interval_because: str | None
     spread: float | None
-
-
-@dataclass(frozen=True, slots=True)
-class ResultsEstimate:
-    """A rough plan, not a promise. `note` says what it assumes and belongs next to it."""
-
-    estimated_total: int
-    estimated_more: int
-    power: float
-    note: str
 
 
 def compare(
@@ -77,7 +73,11 @@ def compare(
 
 
 def compare_on(
-    events: Sequence[ReportedEvent], first: ForecastsByEvent, second: ForecastsByEvent, seed: int
+    events: Sequence[ReportedEvent],
+    first: ForecastsByEvent,
+    second: ForecastsByEvent,
+    seed: int,
+    confidence: float = CONFIDENCE,
 ) -> Comparison:
     by_cluster: defaultdict[str, list[float]] = defaultdict(list)
     for event in events:
@@ -86,16 +86,25 @@ def compare_on(
     # Sorted, so that the same seed redraws the same clusters for any input order.
     clusters = [by_cluster[name] for name in sorted(by_cluster)]
     sums = [fsum(cluster) for cluster in clusters]
+    counts = [len(cluster) for cluster in clusters]
+    effective = effective_clusters(counts) if events else 0.0
     mean = fsum(sums) / len(events) if events else None
 
     interval = spread = None
     because = too_little_data(len(events), len(clusters))
     if mean is not None and because is None:
-        error = bootstrap_standard_error(sums, [len(c) for c in clusters], seed)
-        interval = _interval(mean, error, len(clusters))
-        if interval is not None:
+        error = bootstrap_standard_error(sums, counts, seed)
+        if all(abs(d) < ROUNDING for cluster in clusters for d in cluster):
+            # The versions say the same about every event.
+            interval, spread = Interval(low=0.0, high=0.0), 0.0
+        elif error >= ROUNDING:
+            reach = t_critical(degrees_of_freedom(effective), confidence) * error
+            # A difference between two Brier scores cannot be beyond -1 or 1.
+            interval = Interval(low=max(mean - reach, -1.0), high=min(mean + reach, 1.0))
             spread = error * sqrt(len(events))
         else:
+            # An interval would shrink to a point and claim certainty, even if
+            # that point is zero because the differences happen to cancel.
             because = (
                 "Every season shows exactly the same difference, "
                 "so its uncertainty cannot be measured yet"
@@ -104,6 +113,7 @@ def compare_on(
         verdict=_verdict(interval),
         shared_events=len(events),
         clusters=len(clusters),
+        effective_clusters=effective,
         mean_difference=mean,
         interval=interval,
         no_interval_because=because,
@@ -124,49 +134,9 @@ def too_little_data(events: int, clusters: int) -> str | None:
     return None
 
 
-def _interval(mean: float, error: float, clusters: int) -> Interval | None:
-    if error < ROUNDING:
-        # Without any spread the interval would shrink to a point and claim
-        # certainty. That is right only for two versions that say the same.
-        return Interval(low=0.0, high=0.0) if abs(mean) < ROUNDING else None
-    reach = t_critical(clusters - 1) * error
-    # A difference between two Brier scores cannot be beyond -1 or 1.
-    return Interval(low=max(mean - reach, -1.0), high=min(mean + reach, 1.0))
-
-
 def _verdict(interval: Interval | None) -> Verdict:
     if interval is None:
         return Verdict.NOT_ENOUGH_DATA
     if interval.includes_zero:
         return Verdict.NO_CLEAR_DIFFERENCE
     return Verdict.FIRST_BETTER if interval.high < 0 else Verdict.SECOND_BETTER
-
-
-def results_needed(
-    true_difference: float, spread: float, events_so_far: int = 0
-) -> ResultsEstimate:
-    """Estimate how many shared events show a true difference in 80% of cases.
-
-    Take `spread` from a `Comparison`, so that it includes the clusters.
-    """
-    if not 1e-6 <= abs(true_difference) <= 1:
-        raise ValueError(
-            f"The true difference must be between 0.000001 and 1 in size, got {true_difference}"
-        )
-    if not (isfinite(spread) and spread > 0):
-        raise ValueError(f"The spread must be a number above 0, got {spread}")
-    if events_so_far < 0:
-        raise ValueError(f"The events so far cannot be negative, got {events_so_far}")
-    normal = NormalDist()
-    reach = normal.inv_cdf((1 + CONFIDENCE) / 2) + normal.inv_cdf(POWER)
-    total = max(ceil((reach * spread / true_difference) ** 2), MIN_EVENTS)
-    return ResultsEstimate(
-        estimated_total=total,
-        estimated_more=max(total - events_so_far, 0),
-        power=POWER,
-        note=(
-            f"Estimate for a true difference of {abs(true_difference):g} and a spread of "
-            f"{spread:g}. New results must come from new seasons as well, and with few "
-            "seasons more are needed"
-        ),
-    )

@@ -3,17 +3,20 @@ from random import Random
 import pytest
 from samples import always, event, season, seasons
 
-from stockme.evaluation import Forecast, Standing, leaderboard
+from stockme.evaluation import Forecast, ReportedEvent, Standing, leaderboard
 
 
 def test_leader_tie_and_loser() -> None:
     # 29 yes and 1 no, in seasons of 10.
     # Always 90%: (29 * 0.01 + 0.81) / 30 = 1.10 / 30. Always 80%: (29 * 0.04 + 0.64) / 30
     # = 1.80 / 30. Always 50%: 0.25.
+    # Three models make three pairs, so each interval covers 1 - 0.05 / 3 = 98.33%.
+    # Student's t for 2 degrees is then 0.98333 * sqrt(2 / (1 - 0.98333^2)) = 7.6488.
     # 80% against 90%: 0.03 on a yes, -0.17 on the no. The seasons give 0.03, 0.03, 0.01:
-    # mean 0.02333, standard error 0.0066667, reach 4.3027 * 0.0066667 = 0.02868, so the
-    # interval goes from -0.0054 to 0.0520 and includes zero: tied.
-    # 50% against 90%: 0.21333 with a reach of 0.11474 (see test_comparison): behind.
+    # mean 0.02333, standard error 0.0066667, reach 0.05099, so the interval goes from
+    # -0.0277 to 0.0743 and includes zero: tied.
+    # 50% against 90%: mean 0.21333, standard error 0.026667 (see test_comparison),
+    # reach 0.20397, from 0.0094 to 0.4173: behind.
     events = seasons((10, 0), (10, 0), (9, 1))
     unshared = always(0.0, season(9, yes=5))
     board = leaderboard(
@@ -35,10 +38,43 @@ def test_leader_tie_and_loser() -> None:
     assert calm.mean_brier == pytest.approx(0.06)
     assert calm.behind_leader_by == pytest.approx(0.70 / 30)
     assert calm.interval is not None
-    assert calm.interval.low == pytest.approx(-0.0054, abs=0.0015)
-    assert calm.interval.high == pytest.approx(0.0520, abs=0.0015)
+    assert calm.interval.low == pytest.approx(-0.0277, abs=0.003)
+    assert calm.interval.high == pytest.approx(0.0743, abs=0.003)
     assert coin.behind_leader_by == pytest.approx(0.64 / 3)
-    assert coin.interval is not None and coin.interval.low > 0
+    assert coin.interval is not None
+    assert coin.interval.low == pytest.approx(0.0094, abs=0.008)
+    assert coin.interval.high == pytest.approx(0.4173, abs=0.008)
+
+
+def test_equally_good_models_are_rarely_called_behind() -> None:
+    # Ten models see the true chance of a yes with the same amount of error. With
+    # plain 95% intervals about half of these boards called some model behind.
+    rng = Random(8)  # noqa: S311
+    boards_with_a_loser = 0
+    for _ in range(200):
+        chances = [rng.uniform(0.3, 0.8) for _ in range(60)]
+        events = [
+            ReportedEvent(e.id, e.country, e.reported_at, rng.random() < chance)
+            for chance, e in zip(chances, seasons(*[(10, 0)] * 6), strict=True)
+        ]
+        board = leaderboard(
+            {
+                f"model {i}": [
+                    Forecast(e, chance + rng.uniform(-0.2, 0.2))
+                    for chance, e in zip(chances, events, strict=True)
+                ]
+                for i in range(10)
+            }
+        )
+        boards_with_a_loser += any(e.standing is Standing.BEHIND_LEADER for e in board.entries)
+    assert boards_with_a_loser / 200 <= 0.05
+
+
+def test_the_seed_reaches_the_intervals() -> None:
+    events = seasons((10, 0), (5, 5), (8, 2))
+    models = {"a": always(0.9, events), "b": always(0.5, events)}
+    assert leaderboard(models, seed=1) == leaderboard(models, seed=1)
+    assert leaderboard(models, seed=1) != leaderboard(models, seed=2)
 
 
 @pytest.mark.parametrize(

@@ -1,13 +1,20 @@
-"""Which model is best, judged only on events that every listed model forecast."""
+"""Which model is best, judged only on events that every listed model forecast.
+
+The leader is picked because its score is low, and part of that is luck. Among
+many equally good models the luckiest and the unluckiest easily look different.
+So the intervals here are wider than in a plain comparison: with a Bonferroni
+correction for every possible pair of models, all of them together hold the truth
+in about 95% of cases. The more models are listed, the harder it is to be behind.
+"""
 
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
 from enum import StrEnum
-from math import fsum
+from math import comb, fsum
 
 from stockme.evaluation.comparison import DEFAULT_SEED, Verdict, compare_on, too_little_data
 from stockme.evaluation.events import Forecast, index_by_event, shared_events
-from stockme.evaluation.intervals import Interval
+from stockme.evaluation.intervals import CONFIDENCE, Interval
 from stockme.evaluation.scores import forecast_score
 
 
@@ -31,7 +38,8 @@ STANDINGS = {
 class LeaderboardEntry:
     """`mean_brier` covers the shared events only, `forecasts` counts all of the model's own.
 
-    `behind_leader_by` and its interval are empty for the leader and without a ranking.
+    `behind_leader_by` and `interval` are empty for the leader and without a ranking. The
+    interval is wider than 95% on its own: 95% is the share for the whole leaderboard.
     """
 
     model: str
@@ -72,6 +80,10 @@ def leaderboard(
     because = too_little_data(len(events), clusters)
     order = list(models) if because else sorted(models, key=lambda name: (means[name], name))
 
+    # Every pair counts, not only those with the leader: any model could have led.
+    pairs = max(comb(len(models), 2), 1)
+    confidence = 1 - (1 - CONFIDENCE) / pairs
+
     entries = []
     for name in order:
         rank, standing, comparison = None, Standing.NOT_ENOUGH_DATA, None
@@ -81,7 +93,7 @@ def leaderboard(
             if name == order[0]:
                 standing = Standing.LEADER
             else:
-                comparison = compare_on(events, models[name], models[order[0]], seed)
+                comparison = compare_on(events, models[name], models[order[0]], seed, confidence)
                 standing = STANDINGS[comparison.verdict]
         entries.append(
             LeaderboardEntry(
