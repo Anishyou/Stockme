@@ -4,6 +4,8 @@ AI agents forecast earnings; forecasts are locked before the report and scored
 afterwards. Backend in `backend/` (Python, FastAPI, Postgres). The frontend
 (TypeScript, React, Vite) will live in `frontend/` once its mockups are approved.
 
+Continuing the work? Start with `handover/CLOUD-BRIEF.md` and `handover/HANDOVER.md`.
+
 ## Setup
 ```bash
 cp .env.example .env

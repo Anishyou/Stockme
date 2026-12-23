@@ -1,0 +1,145 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Lab: test and improve</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Sora:wght@400;600;700&family=Inter:wght@400;500;600&display=swap">
+<style>
+body{margin:0;background:#07080c}
+a{color:#f3efe6}a:hover{color:#ffffff}
+button:focus-visible,a:focus-visible{outline:2px solid #ffffff;outline-offset:2px}
+.t{border-collapse:separate;border-spacing:0;overflow:clip}
+.t th,.t td{padding:14px 12px 14px 0;border-bottom:1px solid #2b2e3c;text-align:left}
+.t tbody tr:last-child th,.t tbody tr:last-child td{border-bottom:0}
+@keyframes grow{from{transform:scaleX(0)}}
+@keyframes row{from{opacity:0;transform:translateY(-22px)}}
+@keyframes lit{0%{opacity:0}100%{opacity:1}}
+@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+</style>
+</helmet>
+<div style="min-height: 100vh; box-sizing: border-box; background: #07080c; color: #f3efe6; font: 400 15px/1.5 Inter, system-ui, sans-serif">
+
+<header style="display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px 28px; padding: 14px 24px; border-bottom: 1px solid #232633">
+<div style="display: flex; flex-wrap: wrap; align-items: center; gap: 28px">
+<a href="Main.dc.html" style="font: 700 19px Sora, Inter, sans-serif; text-decoration: none">Stockme</a>
+<nav style="display: flex; gap: 4px">
+<a href="Run.dc.html" style="display: flex; align-items: center; min-height: 44px; padding: 0 18px; border-radius: 22px; color: #d5d0c6; font-weight: 500; text-decoration: none">Run</a>
+<a href="Lab.dc.html" aria-current="page" style="display: flex; align-items: center; min-height: 44px; padding: 0 18px; border-radius: 22px; background: #2b2e3c; color: #ffffff; font-weight: 600; text-decoration: none">Lab</a>
+</nav>
+</div>
+<span style="color: #c4bfb6">Sample data</span>
+</header>
+
+<main style="max-width: 1320px; margin: 0 auto; box-sizing: border-box; padding: 40px clamp(16px, 4vw, 48px) 64px; display: flex; flex-direction: column; gap: 48px">
+
+<div style="display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 24px">
+<div style="max-width: 680px"><h1 style="margin: 0; font: 600 clamp(30px, 3.4vw, 44px)/1.1 Sora, Inter, sans-serif; letter-spacing: -0.03em">{{ headline }}</h1><p style="margin: 14px 0 0; font-size: 17px; color: #d5d0c6">{{ verdict }}</p></div>
+<div role="group" aria-label="Which results" style="display: flex; flex-wrap: wrap; gap: 6px; padding: 5px; border-radius: 28px; background: #161924">
+<sc-for list="{{ tabs }}" as="t" hint-placeholder-count="3"><button type="button" onClick="{{ t.pick }}" aria-pressed="{{ t.on }}" style="min-height: 44px; padding: 0 18px; border: 0; border-radius: 22px; background: {{ t.bg }}; color: {{ t.ink }}; font: 600 14px Inter, sans-serif; cursor: pointer; transition: background 200ms, color 200ms">{{ t.name }}</button></sc-for>
+</div>
+</div>
+
+<div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(min(420px, 100%), 1fr)); gap: 24px">
+<section style="padding: 28px; border-radius: 22px; background: #12141d; display: flex; flex-direction: column; gap: 20px">
+<div><h2 style="margin: 0; font: 600 20px Sora, Inter, sans-serif">Average error, and how sure we are of it</h2><p style="margin: 4px 0 0; color: #c4bfb6">Brier score on the same {{ events }} events. Further left is better.</p></div>
+<div style="position: relative; display: flex; flex-direction: column">
+<div aria-hidden="true" style="position: absolute; left: 124px; right: 52px; top: 0; height: 88px"><span style="position: absolute; left: {{ band.x }}; width: {{ band.w }}; top: 0; bottom: 0; background: #262a3a; transition: left 500ms cubic-bezier(.2,.8,.2,1), width 500ms cubic-bezier(.2,.8,.2,1); animation: lit 400ms 900ms both"></span></div>
+<sc-for list="{{ rows }}" as="r" hint-placeholder-count="5">
+<div style="position: relative; display: grid; grid-template-columns: 112px minmax(0, 1fr) 40px; align-items: center; gap: 12px; height: 44px; animation: {{ r.enter }}">
+<span style="font-weight: {{ r.w }}; line-height: 1.2">{{ r.name }}</span>
+<span role="img" aria-label="{{ r.label }}" style="position: relative; display: block; height: 44px">
+<span style="position: absolute; left: {{ r.lo }}; width: {{ r.range }}; top: 20px; height: 4px; border-radius: 2px; background: {{ r.line }}; transform-origin: {{ r.org }}; transition: left 500ms cubic-bezier(.2,.8,.2,1), width 500ms cubic-bezier(.2,.8,.2,1); animation: grow 600ms cubic-bezier(.2,.8,.2,1) 250ms both"></span>
+<span style="position: absolute; left: {{ r.x }}; top: 13px; width: 18px; height: 18px; box-sizing: border-box; margin-left: -9px; border-radius: 50%; background: {{ r.c }}; border: 2px solid {{ r.edge }}; transition: left 500ms cubic-bezier(.2,.8,.2,1)"></span>
+</span>
+<span style="text-align: right; font-weight: 600; font-variant-numeric: tabular-nums">{{ r.v }}</span>
+</div>
+</sc-for>
+</div>
+<p style="margin: 0; color: #c4bfb6">{{ overlap }}</p>
+</section>
+
+<section ref="{{ calRef }}" style="padding: 28px; border-radius: 22px; background: #12141d; display: flex; flex-direction: column; gap: 20px">
+<div><h2 style="margin: 0; font: 600 20px Sora, Inter, sans-serif">When it says 70%, does it happen 70%?</h2><p style="margin: 4px 0 0; color: #c4bfb6">Dots start at what we claimed and move to what happened. The gap is the error.</p></div>
+<div role="img" aria-label="{{ calLabel }}" style="position: relative; height: 270px; margin: 0 8px 26px 40px; border-left: 1px solid #5a5d6e; border-bottom: 1px solid #5a5d6e">
+<svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true" style="position: absolute; inset: 0; width: 100%; height: 100%"><path d="M0 100L100 0" stroke="#8f8a98" stroke-dasharray="4 5" vector-effect="non-scaling-stroke"></path></svg>
+<sc-for list="{{ calib }}" as="c" hint-placeholder-count="5"><span style="position: absolute; left: {{ c.x }}; bottom: {{ c.gb }}; height: {{ c.gh }}; width: 2px; margin-left: -1px; background: #8f8a98; transition: height 600ms cubic-bezier(.2,.8,.2,1) {{ c.wait }}, bottom 600ms cubic-bezier(.2,.8,.2,1) {{ c.wait }}, left 500ms cubic-bezier(.2,.8,.2,1)"></span><span style="position: absolute; left: {{ c.x }}; bottom: {{ c.y }}; width: {{ c.d }}; height: {{ c.d }}; transform: translate(-50%, 50%); border-radius: 50%; background: #f3efe6; transition: bottom 600ms cubic-bezier(.2,.8,.2,1) {{ c.wait }}, left 500ms cubic-bezier(.2,.8,.2,1)"></span></sc-for>
+<span style="position: absolute; left: -40px; top: -8px; font-size: 13px; color: #b5b0a8">100%</span>
+<span style="position: absolute; left: -28px; bottom: -6px; font-size: 13px; color: #b5b0a8">0%</span>
+<span style="position: absolute; left: 0; bottom: -28px; font-size: 13px; color: #b5b0a8">We said 0%</span>
+<span style="position: absolute; right: 0; bottom: -28px; font-size: 13px; color: #b5b0a8">We said 100%</span>
+</div>
+</section>
+</div>
+
+<div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(min(420px, 100%), 1fr)); gap: 48px 56px">
+<section style="display: flex; flex-direction: column; gap: 16px">
+<div><h2 style="margin: 0; font: 600 24px Sora, Inter, sans-serif">Model leaderboard</h2><p style="margin: 4px 0 0; color: #c4bfb6">Ranked on events that every model forecast.</p></div>
+<div style="overflow-x: auto">
+<table class="t" style="width: 100%; min-width: 340px; font-variant-numeric: tabular-nums">
+<thead><tr><th scope="col" style="width: 40%; color: #b5b0a8; font-weight: 500">Model</th><th scope="col" style="width: 22%; color: #b5b0a8; font-weight: 500">Error</th><th scope="col" style="width: 18%; color: #b5b0a8; font-weight: 500">Events</th><th scope="col" style="width: 20%; color: #b5b0a8; font-weight: 500">Cost each</th></tr></thead>
+<tbody>
+<sc-for list="{{ models }}" as="m" hint-placeholder-count="4"><tr><th scope="row" style="font: 600 17px Sora, Inter, sans-serif">{{ m.name }}</th><td>{{ m.err }}</td><td>{{ m.n }}</td><td>{{ m.cost }}</td></tr></sc-for>
+</tbody>
+</table>
+</div>
+<p style="margin: 0; color: #c4bfb6">{{ rankNote }}</p>
+</section>
+
+<section style="display: flex; flex-direction: column; gap: 16px">
+<div><h2 style="margin: 0; font: 600 24px Sora, Inter, sans-serif">What our wrong calls have in common</h2><p style="margin: 4px 0 0; color: #c4bfb6">From the automatic post-mortems. Testing a change adds it to the error chart.</p></div>
+<sc-for list="{{ ideas }}" as="i" hint-placeholder-count="2">
+<article style="padding: 20px 22px; border-radius: 18px; background: #12141d; display: flex; flex-direction: column; gap: 14px">
+<div><h3 style="margin: 0; font: 600 17px Sora, Inter, sans-serif">{{ i.title }}</h3><p style="margin: 6px 0 0; color: #d5d0c6">{{ i.text }}</p></div>
+<div style="display: flex; flex-wrap: wrap; align-items: center; gap: 10px; min-height: 44px">
+<sc-if value="{{ i.open }}" hint-placeholder-val="{{ true }}">
+<button type="button" onClick="{{ i.yes }}" style="min-height: 44px; padding: 0 20px; border: 0; border-radius: 22px; background: #f3efe6; color: #14120e; font: 600 14px Inter, sans-serif; cursor: pointer">Test this change</button>
+<button type="button" onClick="{{ i.no }}" style="min-height: 44px; padding: 0 20px; border: 1px solid #7a7784; border-radius: 22px; background: transparent; color: #f3efe6; font: 600 14px Inter, sans-serif; cursor: pointer">Drop it</button>
+</sc-if>
+<sc-if value="{{ i.closed }}" hint-placeholder-val="{{ false }}"><strong>{{ i.done }}</strong><button type="button" onClick="{{ i.undo }}" style="min-height: 44px; padding: 0 12px; border: 0; background: transparent; color: inherit; font: 500 14px Inter, sans-serif; text-decoration: underline; cursor: pointer">Undo</button></sc-if>
+</div>
+</article>
+</sc-for>
+</section>
+</div>
+</main>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":1320}}'>
+class Component extends DCLogic {
+  constructor(props) {
+    super(props); this.state = { tab: 'Live earnings', ideas: ['open', 'open'], cal: true };
+    this.calRef = (el) => { if (!el || !window.IntersectionObserver) return; this.setState({ cal: false }); const io = new IntersectionObserver((es) => { if (es.some((e) => e.isIntersecting)) { io.disconnect(); this.t = setTimeout(() => this.setState({ cal: true }), 500); } }, { threshold: 0.3 }); io.observe(el); };
+  }
+  componentWillUnmount() { clearTimeout(this.t); }
+  renderVals() {
+    const data = {
+      'Live earnings': { n: 42, ax: [0.1, 0.26], s: [[0.181, 0.05], [0.176, 0.049], [0.189, 0.052], [0.198, 0.05], [0.172, 0.047]], h: 'The new version may be better. It isn’t proven.', v: '0.176 against 0.181 after 42 results, and the crowd on Polymarket is still ahead of both. About 200 results are needed.', o: 'The shaded area is where the current team and the new version overlap. While it is this wide, either could be better.', c: [[22, 25, 14], [41, 38, 20], [58, 60, 28], [72, 66, 32], [86, 77, 22]], m: [['C', 0.178, 0.06], ['A', 0.183, 0.04], ['B', 0.19, 0.01], ['D', 0.204, 0.02]], r: 'All four are too close to call.' },
+      'Weekly practice': { n: 160, ax: [0.23, 0.27], s: [[0.248, 0.008], [0.247, 0.008], [0.251, 0.008], [0.25, 0.001]], h: 'Weekly moves are close to a coin flip', v: 'Good for finding bugs. No version is clearly better than the base rate.', o: 'Almost complete overlap: no difference between the versions here.', c: [[38, 45, 18], [46, 48, 32], [54, 51, 34], [62, 53, 20]], m: [['A', 0.247, 0.02], ['C', 0.248, 0.03], ['B', 0.25, 0.01], ['D', 0.252, 0.01]], r: 'No model stands out.' },
+      'Past quarters': { n: 120, ax: [0.08, 0.24], s: [[0.142, 0.03], [0.131, 0.029], [0.15, 0.031], [0.196, 0.03]], h: 'Past quarters look too good to be true', v: 'The models may already know these results, so they never count.', o: 'Use this tab to catch mistakes, not to choose a winner.', c: [[12, 6, 24], [30, 22, 18], [55, 58, 18], [74, 84, 28], [90, 97, 30]], m: [['C', 0.128, 0.06], ['A', 0.134, 0.04], ['D', 0.149, 0.02], ['B', 0.156, 0.01]], r: 'Not a real ranking: some models may remember the answers.' }
+    };
+    const d = data[this.state.tab], names = ['Current team', 'New version', 'Single agent', 'Base rate', 'Polymarket'], at = (v) => (v - d.ax[0]) / (d.ax[1] - d.ax[0]) * 100, cal = this.state.cal;
+    const set = (k, v) => this.setState({ ideas: this.state.ideas.map((x, i) => i === k ? v : x) });
+    const rows = d.s.map(([v, e], i) => ({ name: names[i], v: v.toFixed(3), x: at(v) + '%', lo: at(v - e) + '%', range: at(v + e) - at(v - e) + '%', w: i < 2 ? 600 : 400, c: i === 0 ? '#f3efe6' : i === 1 ? '#12141d' : '#6b6e80', edge: i < 2 ? '#f3efe6' : '#6b6e80', line: i < 2 ? '#a19da6' : '#474a5a', org: 'center', enter: 'none', label: names[i] + ': error ' + v + ', range ' + (v - e).toFixed(3) + ' to ' + (v + e).toFixed(3) }));
+    const short = ['Hidden last result', 'Exchange rates'];
+    this.state.ideas.forEach((s, k) => { if (s === 'yes') rows.push({ name: short[k], v: '–', x: '50%', lo: '0%', range: '100%', w: 400, c: '#12141d', edge: '#6b6e80', line: '#262a3a', org: 'center', enter: 'row 320ms cubic-bezier(.2,.8,.2,1) both', label: short[k] + ': no results yet' }); });
+    const [a, b] = d.s, lo = Math.max(a[0] - a[1], b[0] - b[1]), hi = Math.min(a[0] + a[1], b[0] + b[1]);
+    return {
+      calRef: this.calRef, headline: d.h, verdict: d.v, events: d.n, rows, overlap: d.o, band: { x: at(lo) + '%', w: at(hi) - at(lo) + '%' }, rankNote: d.r,
+      tabs: Object.keys(data).map((n) => ({ name: n, on: n === this.state.tab, bg: n === this.state.tab ? '#f3efe6' : 'transparent', ink: n === this.state.tab ? '#14120e' : '#d5d0c6', pick: () => this.setState({ tab: n }) })),
+      calib: d.c.map(([x, y, s], i) => ({ x: x + '%', y: (cal ? y : x) + '%', gb: (cal ? Math.min(x, y) : x) + '%', gh: (cal ? Math.abs(x - y) : 0) + '%', d: s + 'px', wait: i * 80 + 'ms' })), calLabel: 'Calibration: ' + d.c.map(([x, y]) => 'said ' + x + ' percent, happened ' + y + ' percent').join('; '),
+      models: d.m.map(([n, e, c]) => ({ name: 'Model ' + n, err: e.toFixed(3), n: d.n, cost: '$' + c.toFixed(2) })),
+      ideas: [
+        { title: 'Too sure after a strong last quarter', text: 'In 5 of 9 wrong calls, the bull leaned on the previous beat. Idea: hide the last result from the bull.' },
+        { title: 'Currency effects were ignored', text: 'In 3 of 9 wrong calls, a weaker dollar explained the gap. Idea: give the numbers analyst exchange rates.' }
+      ].map((x, k) => { const s = this.state.ideas[k]; return { ...x, open: s === 'open', closed: s !== 'open', done: s === 'yes' ? 'Added. 0 results yet.' : 'Dropped.', yes: () => set(k, 'yes'), no: () => set(k, 'no'), undo: () => set(k, 'open') }; })
+    };
+  }
+}
+</script>
+</body>
+</html>

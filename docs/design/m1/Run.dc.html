@@ -1,0 +1,214 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Run: chat and live flow</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Sora:wght@400;600;700&family=Inter:wght@400;500;600&display=swap">
+<style>
+body{margin:0;background:#07080c}
+a{color:#f3efe6}a:hover{color:#ffffff}
+input::placeholder{color:#a19da6}
+button:focus-visible,input:focus-visible,select:focus-visible,a:focus-visible{outline:2px solid #ffffff;outline-offset:2px}
+.phone{display:none}@media (max-width:900px){.chat{order:2}.phone{display:block}}
+@keyframes say{from{opacity:0;transform:translateY(14px)}}
+@keyframes left{from{opacity:0;transform:translateX(-26px)}}
+@keyframes right{from{opacity:0;transform:translateX(26px)}}
+@keyframes scan{from{transform:translateX(-100%)}to{transform:translateX(320%)}}
+@keyframes run{from{stroke-dashoffset:26}to{stroke-dashoffset:-1000}}
+@keyframes stamp{from{opacity:0;transform:scale(1.25)}}
+@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+</style>
+</helmet>
+<div style="min-height: 100vh; box-sizing: border-box; display: flex; flex-direction: column; background: #07080c; color: #f3efe6; font: 400 15px/1.5 Inter, system-ui, sans-serif">
+
+<header style="display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px 28px; padding: 14px 24px; border-bottom: 1px solid #232633">
+<div style="display: flex; flex-wrap: wrap; align-items: center; gap: 28px">
+<a href="Main.dc.html" style="font: 700 19px Sora, Inter, sans-serif; text-decoration: none">Stockme</a>
+<nav style="display: flex; gap: 4px">
+<a href="Run.dc.html" aria-current="page" style="display: flex; align-items: center; min-height: 44px; padding: 0 18px; border-radius: 22px; background: #2b2e3c; color: #ffffff; font-weight: 600; text-decoration: none">Run</a>
+<a href="Lab.dc.html" style="display: flex; align-items: center; min-height: 44px; padding: 0 18px; border-radius: 22px; color: #d5d0c6; font-weight: 500; text-decoration: none">Lab</a>
+</nav>
+</div>
+<div style="display: flex; align-items: center; gap: 14px; color: #c4bfb6">
+<span style="font-variant-numeric: tabular-nums">Spent {{ spent }} of $2.00</span>
+<span style="display: block; width: 120px; height: 8px; border-radius: 4px; background: #232633; overflow: hidden"><span style="display: block; height: 8px; width: 120px; transform-origin: left; transform: scaleX({{ spentPct }}); background: #f3efe6; transition: transform 300ms linear"></span></span>
+</div>
+</header>
+
+<div style="flex: 1; display: flex; flex-wrap: wrap; align-items: stretch">
+
+<aside class="chat" style="flex: 1 1 320px; max-width: 100%; box-sizing: border-box; display: flex; flex-direction: column; justify-content: space-between; gap: 20px; padding: 24px; background: #0d0f16">
+<div aria-live="polite" style="display: flex; flex-direction: column; gap: 12px">
+<h2 style="margin: 0; font: 600 17px Sora, Inter, sans-serif">Chat</h2>
+<sc-for list="{{ messages }}" as="m" hint-placeholder-count="2">
+<div style="align-self: {{ m.side }}; max-width: 88%; box-sizing: border-box; padding: 11px 16px; border-radius: 16px; background: {{ m.bg }}; color: {{ m.ink }}; animation: {{ m.anim }}">{{ m.text }}</div>
+</sc-for>
+<sc-if value="{{ canStart }}" hint-placeholder-val="{{ true }}">
+<button type="button" onClick="{{ start }}" style="align-self: flex-start; min-height: 48px; padding: 0 26px; border: 0; border-radius: 24px; background: #f3efe6; color: #14120e; font: 600 15px Inter, sans-serif; cursor: pointer">{{ startLabel }}</button>
+</sc-if>
+</div>
+<form onSubmit="{{ send }}" style="display: flex; flex-direction: column; gap: 10px">
+<label for="ask" style="font-size: 14px; color: #b5b0a8">Try "use 9 judges" or "start"</label>
+<div style="display: flex; gap: 8px">
+<input id="ask" value="{{ draft }}" onChange="{{ type }}" autocomplete="off" placeholder="Tell it what to do" style="flex: 1; min-width: 0; min-height: 48px; box-sizing: border-box; padding: 0 16px; border: 1px solid #474a5a; border-radius: 24px; background: #07080c; color: #f3efe6; font: 400 16px Inter, sans-serif">
+<button type="submit" aria-label="Send" style="width: 48px; height: 48px; flex: none; border: 0; border-radius: 24px; background: #2b2e3c; color: #ffffff; cursor: pointer"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 19V5M6 11l6-6 6 6"></path></svg></button>
+</div>
+</form>
+</aside>
+
+<main style="flex: 999 1 600px; min-width: 0; box-sizing: border-box; padding: 28px clamp(16px, 3vw, 44px) 40px; display: flex; flex-direction: column; gap: 24px">
+<div style="display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 12px">
+<div>
+<h1 style="margin: 0; font: 600 30px/1.15 Sora, Inter, sans-serif; letter-spacing: -0.02em">Example AG, before earnings</h1>
+<p style="margin: 6px 0 0; color: #c4bfb6">Will earnings per share beat the estimate? Sample data.</p>
+</div>
+<div style="display: flex; align-items: center; gap: 14px"><strong>{{ phaseText }}</strong><sc-if value="{{ canStart }}" hint-placeholder-val="{{ true }}"><button class="phone" type="button" onClick="{{ start }}" style="min-height: 44px; padding: 0 20px; border: 1px solid #7a7784; border-radius: 22px; background: transparent; color: #f3efe6; font: 600 14px Inter, sans-serif; cursor: pointer">{{ startLabel }}</button></sc-if></div>
+</div>
+
+<div ref="{{ flowRef }}" style="display: flex; flex-direction: column">
+<div style="display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px">
+<sc-for list="{{ analysts }}" as="s" hint-placeholder-count="3">
+<button type="button" onClick="{{ s.pick }}" aria-pressed="{{ s.on }}" style="position: relative; overflow: hidden; min-height: 108px; min-width: 0; padding: 15px; border: 1px solid {{ s.line }}; border-radius: 18px; background: {{ s.bg }}; color: #f3efe6; text-align: left; font: 400 14px/1.4 Inter, sans-serif; cursor: pointer; display: flex; flex-direction: column; justify-content: space-between; gap: 8px; transition: background 250ms, border-color 250ms">
+<span style="display: flex; flex-wrap: wrap; justify-content: space-between; gap: 2px 8px"><span style="font: 600 16px Sora, Inter, sans-serif">{{ s.name }}</span><span style="color: #c4bfb6">{{ s.state }}</span></span>
+<span style="color: #d5d0c6">{{ s.found }}</span>
+<sc-if value="{{ s.busy }}" hint-placeholder-val="{{ false }}"><span style="position: absolute; left: 0; bottom: 0; width: 34%; height: 3px; background: #f3efe6; animation: scan 1100ms linear infinite"></span></sc-if>
+</button>
+</sc-for>
+</div>
+<svg viewBox="{{ box }}" aria-hidden="true" style="display: block; width: 100%; height: 40px"><path d="{{ wire1 }}" fill="none" stroke="#3a3e50"></path><path d="{{ pulse1 }}" fill="none" stroke="#ffffff" stroke-width="3" stroke-linecap="round" stroke-dasharray="26 2000" stroke-dashoffset="26" style="animation: {{ pulseA }}"></path></svg>
+<div style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px">
+<sc-for list="{{ sides }}" as="s" hint-placeholder-count="2">
+<button type="button" onClick="{{ s.pick }}" aria-pressed="{{ s.on }}" style="min-height: 176px; min-width: 0; padding: 16px 18px; border: 2px solid {{ s.line }}; border-radius: 18px; background: {{ s.bg }}; color: {{ s.ink }}; text-align: left; font: 400 14px/1.4 Inter, sans-serif; cursor: pointer; display: flex; flex-direction: column; gap: 10px; transition: background 250ms, color 250ms">
+<span style="display: flex; flex-wrap: wrap; justify-content: space-between; gap: 2px 8px"><span style="font: 600 20px Sora, Inter, sans-serif">{{ s.name }}</span><span>{{ s.state }}</span></span>
+<sc-if value="{{ s.waiting }}" hint-placeholder-val="{{ true }}"><span style="color: #d5d0c6">{{ s.job }}</span></sc-if>
+<sc-for list="{{ s.claims }}" as="c" hint-placeholder-count="0"><span style="padding: 8px 12px; border-radius: 10px; background: {{ s.chip }}; font-weight: 500; animation: {{ s.enter }}">{{ c }}</span></sc-for>
+</button>
+</sc-for>
+</div>
+<svg viewBox="{{ box }}" aria-hidden="true" style="display: block; width: 100%; height: 40px"><path d="{{ wire2 }}" fill="none" stroke="#3a3e50"></path><path d="{{ pulseL }}" fill="none" stroke="#ff9d3c" stroke-width="3" stroke-linecap="round" stroke-dasharray="26 2000" stroke-dashoffset="26" style="animation: {{ pulseB }}"></path><path d="{{ pulseR }}" fill="none" stroke="#5cc8ff" stroke-width="3" stroke-linecap="round" stroke-dasharray="26 2000" stroke-dashoffset="26" style="animation: {{ pulseB }}"></path></svg>
+<section aria-label="Judges" style="position: relative; z-index: 2; padding: 18px 20px 20px; border: 1px solid #2b2e3c; border-radius: 18px; background: #12141d; display: flex; flex-direction: column; gap: 14px">
+<div style="display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px">
+<div style="display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px"><h2 style="margin: 0; font: 600 18px Sora, Inter, sans-serif">{{ judgeTitle }}</h2><span style="color: #c4bfb6">{{ judgeText }}</span></div>
+<div style="display: flex; align-items: center; gap: 8px">
+<button type="button" onClick="{{ fewer }}" aria-label="One judge fewer" style="width: 44px; height: 44px; border: 1px solid #5a5d6e; border-radius: 22px; background: transparent; color: #f3efe6; font: 500 22px/1 Inter, sans-serif; cursor: pointer">−</button>
+<button type="button" onClick="{{ more }}" aria-label="One judge more" style="width: 44px; height: 44px; border: 1px solid #5a5d6e; border-radius: 22px; background: transparent; color: #f3efe6; font: 500 22px/1 Inter, sans-serif; cursor: pointer">+</button>
+</div>
+</div>
+<div role="img" aria-label="{{ spreadLabel }}" style="position: relative; height: {{ trackH }}; margin: 0 18px">
+<div style="position: absolute; left: 0; right: 0; bottom: 24px; height: 2px; background: #474a5a"></div>
+<sc-for list="{{ dots }}" as="d" hint-placeholder-count="5">
+<span style="position: absolute; left: 0; bottom: 25px; width: 100%; height: 0; transform: {{ d.t }}; transition: {{ d.tr }}; opacity: {{ d.o }}; pointer-events: none"><span style="position: absolute; left: {{ d.off }}; bottom: {{ d.off }}; width: {{ d.d }}; height: {{ d.d }}; box-sizing: border-box; border: 2px solid {{ d.line }}; border-radius: 50%; background: {{ d.bg }}; color: {{ d.ink }}; display: flex; align-items: center; justify-content: center; font: 600 13px/1 Inter, sans-serif; transform: scale({{ d.s }}); transition: transform 220ms, background 220ms, color 220ms">{{ d.v }}</span></span>
+</sc-for>
+<span style="position: absolute; left: -18px; bottom: -4px; font-size: 13px; color: #b5b0a8">Sure miss</span>
+<span style="position: absolute; left: 50%; bottom: -4px; transform: translateX(-50%); font-size: 13px; color: #b5b0a8">50%</span>
+<span style="position: absolute; right: -18px; bottom: -4px; font-size: 13px; color: #b5b0a8">Sure beat</span>
+</div>
+</section>
+<div aria-hidden="true" style="height: 30px"></div>
+<section aria-label="Result" aria-live="polite" style="position: relative; overflow: hidden; min-height: 116px; box-sizing: border-box; padding: 24px; border-radius: 18px; background: #12141d; color: {{ resInk }}; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 14px 28px; transition: color 200ms 180ms">
+<div aria-hidden="true" style="position: absolute; inset: 0; background: #f3efe6; clip-path: {{ clip }}; transition: {{ clipT }}"></div>
+<div style="position: relative; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 22px">
+<sc-if value="{{ done }}" hint-placeholder-val="{{ false }}"><span style="font: 600 64px/1 Sora, Inter, sans-serif; letter-spacing: -0.04em; animation: stamp 260ms cubic-bezier(.2,.8,.2,1) both">{{ result }}</span></sc-if>
+<span style="max-width: 340px">{{ resultText }}</span>
+</div>
+<sc-if value="{{ done }}" hint-placeholder-val="{{ false }}">
+<a href="Report.dc.html" style="position: relative; display: flex; align-items: center; min-height: 48px; padding: 0 24px; border-radius: 24px; background: #14120e; color: #f3efe6; font-weight: 600; text-decoration: none">Read the report</a>
+</sc-if>
+</section>
+</div>
+
+<section aria-label="Selected step" style="display: flex; flex-wrap: wrap; align-items: flex-end; gap: 16px 24px; padding-top: 22px; border-top: 1px solid #232633">
+<div style="flex: 1 1 200px"><h2 style="margin: 0; font: 600 17px Sora, Inter, sans-serif">{{ selName }}</h2><p style="margin: 4px 0 0; color: #c4bfb6">{{ selJob }}</p></div>
+<div style="display: flex; flex-direction: column; gap: 6px"><label for="model" style="font-size: 14px; color: #b5b0a8">Model</label>
+<select id="model" value="{{ selModel }}" onChange="{{ setModel }}" style="min-height: 46px; min-width: 200px; padding: 0 14px; border: 1px solid #474a5a; border-radius: 12px; background: #12141d; color: #f3efe6; font: 500 15px Inter, sans-serif"><option>Model A</option><option>Model B</option><option>Model C</option><option>Model D</option></select></div>
+</section>
+</main>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":1160}}'>
+class Component extends DCLogic {
+  constructor(props) {
+    super(props);
+    this.key = 2; this.timers = [];
+    this.state = { judges: 5, sel: 'Filings', draft: '', W: 960, stage: 'idle', read: 0, turns: 0, talk: '', answered: 0, cut: 0, drop: false, done: false, at: '',
+      models: { Filings: 'Model A', News: 'Model A', Numbers: 'Model B', Bull: 'Model B', Bear: 'Model C' },
+      messages: [{ id: 0, me: true, text: 'Research Example AG before it reports. Use 5 judges.' }, { id: 1, me: false, text: '10 agents are ready: 3 analysts, a bull, a bear and 5 judges. Estimated cost $0.42.' }] };
+    this.flowRef = (el) => { if (this.ro) this.ro.disconnect(); if (el && window.ResizeObserver) { this.ro = new ResizeObserver((e) => { const w = Math.round(e[0].contentRect.width); if (w && w !== this.state.W) this.setState({ W: w }); }); this.ro.observe(el); } };
+  }
+  componentWillUnmount() { this.clear(); if (this.ro) this.ro.disconnect(); }
+  clear() { this.timers.forEach(clearTimeout); this.timers = []; }
+  later(ms, change) { this.timers.push(setTimeout(() => this.setState(typeof change === 'function' ? change() : change), ms)); }
+  values(n) {
+    if (n === 5) return [70, 58, 72, 64, 69];
+    const r = (k) => { const x = Math.sin(k * 91.7) * 43758.5453; return x - Math.floor(x); };
+    return Array.from({ length: n }, (_, i) => Math.round(66 + (r(i + 3) - 0.5) * 32));
+  }
+  median(v) { const s = [...v].sort((a, b) => a - b), m = s.length >> 1; return s.length % 2 ? s[m] : Math.round((s[m - 1] + s[m]) / 2); }
+  say(me, text) { return { id: this.key++, me, text, fresh: true }; }
+  talkTo(...m) { return [...this.state.messages, ...m].slice(-7); }
+  blank() { return { stage: 'idle', read: 0, turns: 0, talk: '', answered: 0, cut: 0, drop: false, done: false }; }
+  begin(extra) {
+    this.clear(); const n = this.state.judges, v = this.values(n), med = this.median(v), quick = matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const lock = () => { const d = new Date(); return { ...this.blank(), stage: 'locked', read: 3, turns: 4, answered: n, cut: 99, drop: true, done: true, at: String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0'), messages: this.talkTo(this.say(false, 'Locked at ' + med + '%. Nothing can change it now.')) }; };
+    if (quick) { this.setState({ messages: this.talkTo(...extra) }); this.later(50, lock); return; }
+    this.setState({ ...this.blank(), stage: 'read', messages: this.talkTo(...extra, this.say(false, 'The analysts are reading.')) });
+    this.later(1000, { read: 1 }); this.later(1700, { read: 2 }); this.later(2500, { read: 3 });
+    this.later(3000, () => ({ stage: 'argue', talk: 'Bull', turns: 1, messages: this.talkTo(this.say(false, 'All claims have sources. Now the argument.')) }));
+    this.later(4300, { talk: 'Bear', turns: 2 }); this.later(5600, { talk: 'Bull', turns: 3 }); this.later(6900, { talk: 'Bear', turns: 4 });
+    const J = 8300, gap = Math.min(260, 1500 / n); this.later(J, { stage: 'judge', talk: '' });
+    for (let i = 1; i <= n; i++) this.later(J + 500 + gap * i, { answered: i });
+    const C = J + 500 + gap * n + 1100, pairs = Math.floor((n - 1) / 2), each = Math.min(300, 1500 / Math.max(1, pairs));
+    for (let i = 1; i <= pairs; i++) this.later(C + each * i, { cut: i });
+    const D = C + each * pairs + 420; this.later(D, { drop: true }); this.later(D + 330, lock);
+  }
+  resize(n, extra) {
+    const j = Math.max(1, Math.min(99, n)); this.clear();
+    this.setState({ ...this.blank(), judges: j, messages: extra ? this.talkTo(...extra, this.say(false, (5 + j) + ' agents are ready, ' + j + (j === 1 ? ' judge' : ' judges') + '. Estimated cost $' + (0.22 + j * 0.04).toFixed(2) + '.')) : this.state.messages });
+  }
+  renderVals() {
+    const S = this.state, { judges, sel, models, W, stage } = S, v = this.values(judges), med = this.median(v), idle = stage === 'idle', TW = Math.max(200, W - 78);
+    const seen = (x) => ['idle', 'read', 'argue', 'judge', 'locked'].indexOf(stage) >= x, pick = (n) => () => this.setState({ sel: n });
+    const facts = { Filings: '6 claims from 2 reports', News: '5 claims from 9 articles', Numbers: '4 claims from estimates' };
+    const said = { Bull: ['Orders grew faster than last quarter', 'It beat in 6 of the last 8 quarters'], Bear: ['The estimate already assumes a strong quarter', 'The growth target is now less precise'] };
+    const jobs = { Filings: 'Reads the latest company reports', News: 'Finds what changed since the last quarter', Numbers: 'Compares trends with the estimates', Bull: 'Builds the strongest case for a beat', Bear: 'Builds the strongest case against a beat' };
+    const side = (n, c, dark, k) => { const on = S.talk === n, m = n === 'Bull' ? Math.ceil(S.turns / 2) : Math.floor(S.turns / 2); return { name: n, on: sel === n, pick: pick(n), line: sel === n ? '#f3efe6' : c, bg: on ? c : dark, ink: on ? k : '#f3efe6', chip: on ? 'rgba(255,255,255,0.32)' : 'rgba(255,255,255,0.09)', state: idle || stage === 'read' ? models[n] : on ? 'Speaking' : stage === 'argue' ? 'Listening' : 'Done', claims: said[n].slice(0, m), waiting: m === 0, job: jobs[n] + '.', enter: (n === 'Bull' ? 'left' : 'right') + ' 300ms cubic-bezier(.2,.8,.2,1) both' }; };
+    // Judges stack upward when their answers are closer together than one dot is wide.
+    const big = judges <= 15, D = big ? 36 : 14, order = v.map((p, i) => [p, i]).sort((a, b) => a[0] - b[0]), lane = {}, tops = [];
+    order.forEach(([p, i]) => { let l = 0; while (tops[l] !== undefined && (p - tops[l]) / 100 * TW < D + 2) l++; tops[l] = p; lane[i] = l; });
+    const lanes = tops.length, H = 26 + D + (lanes - 1) * (D + 3) + D + 22;
+    const dots = v.map((p, i) => {
+      const come = i < S.answered, rank = order.findIndex((o) => o[1] === i), depth = Math.min(rank, judges - 1 - rank), pairs = Math.floor((judges - 1) / 2), mid = depth >= pairs, gone = S.cut > depth && !mid;
+      const x = come ? (mid && S.cut >= pairs && S.cut > 0 && judges % 2 === 0 ? med : p) : (i + 0.5) / judges * 100, y = come ? D / 2 + lane[i] * (D + 3) : H - 26 - D / 2;
+      const win = mid && S.cut >= pairs && (S.cut > 0 || S.drop || S.done), fall = S.drop && mid;
+      return { v: big && come ? p : '', d: D + 'px', off: -D / 2 + 'px', t: 'translate(' + x + '%, ' + (fall ? 86 : -y) + 'px)', tr: fall ? 'transform 330ms cubic-bezier(.5,0,.9,.5), opacity 1ms 330ms' : 'transform 620ms cubic-bezier(.2,.8,.2,1), opacity 220ms', o: fall ? 0 : gone ? 0.3 : 1, s: gone ? 0.55 : win ? 1.18 : 1, line: come ? 'transparent' : '#8f8a98', bg: win ? '#f3efe6' : come ? '#4a4e63' : 'transparent', ink: win ? '#14120e' : '#ffffff' };
+    });
+    const X = (f) => Math.round(W * f), c = (a, b) => 'M' + X(a) + ' 0C' + X(a) + ' 24 ' + X(b) + ' 16 ' + X(b) + ' 40', cost = 0.22 + judges * 0.04;
+    const part = idle ? 0 : stage === 'locked' ? 1 : (S.read * 0.04 + S.turns * 0.025 + S.answered * 0.04) / cost, clip = med + '%';
+    return {
+      flowRef: this.flowRef, messages: S.messages.map((m) => ({ ...m, side: m.me ? 'flex-end' : 'flex-start', bg: m.me ? '#f3efe6' : '#1b1e2a', ink: m.me ? '#14120e' : '#f3efe6', anim: m.fresh ? 'say 280ms cubic-bezier(.2,.8,.2,1) both' : 'none' })),
+      draft: S.draft, type: (e) => this.setState({ draft: e.target.value }),
+      send: (e) => { e.preventDefault(); const t = S.draft.trim(); if (!t) return; const me = [this.say(true, t)], num = t.match(/(\d+)\s*judge/i); this.setState({ draft: '' }); if (num) this.resize(Number(num[1]), me); else if (/\bstart|\brun\b|\bgo\b/i.test(t)) this.begin(me); else this.setState({ messages: this.talkTo(...me, this.say(false, 'In this mockup I understand "use 9 judges" and "start".')) }); },
+      canStart: idle || S.done, startLabel: S.done ? 'Run it again' : 'Start the run', start: () => this.begin([]), fewer: () => this.resize(judges - 1), more: () => this.resize(judges + 1),
+      analysts: ['Filings', 'News', 'Numbers'].map((n, i) => { const fin = S.read > i, busy = stage === 'read' && !fin; return { name: n, on: sel === n, pick: pick(n), busy, line: sel === n ? '#f3efe6' : '#2b2e3c', bg: fin ? '#1f2331' : '#12141d', state: fin ? 'Done' : busy ? 'Reading' : 'Ready', found: fin ? facts[n] : models[n] }; }),
+      sides: [side('Bull', '#ff9d3c', '#2c1d0d', '#1a0f03'), side('Bear', '#5cc8ff', '#0c2634', '#04141d')],
+      box: '0 0 ' + W + ' 40', wire1: [1 / 6, 0.5, 5 / 6].map((a) => c(a, 0.25) + c(a, 0.75)).join(''), pulse1: c(1 / 6, 0.25) + c(5 / 6, 0.75) + c(0.5, 0.25) + c(0.5, 0.75), wire2: c(0.25, 0.5) + c(0.75, 0.5), pulseL: c(0.25, 0.5), pulseR: c(0.75, 0.5),
+      pulseA: stage === 'argue' && S.turns === 1 ? 'run 900ms linear both' : 'none', pulseB: stage === 'judge' && S.answered === 0 ? 'run 900ms linear both' : 'none',
+      judgeTitle: judges + (judges === 1 ? ' judge' : ' judges'), judgeText: !seen(3) ? 'Each on a different model where possible' : S.done ? 'The middle answer counts' : S.cut ? 'Outer answers drop out in pairs' : S.answered < judges ? S.answered + ' of ' + judges + ' have answered' : 'All answers are in',
+      dots, trackH: H + 'px', spreadLabel: S.answered >= judges ? 'Judges range from ' + order[0][0] + ' to ' + order[judges - 1][0] + ' percent' : 'Waiting for the judges',
+      done: S.done, result: med + '%', resInk: S.done ? '#14120e' : '#d5d0c6', clip: 'circle(' + (S.done ? '150%' : '0%') + ' at ' + clip + ' 0%)', clipT: S.done ? 'clip-path 620ms cubic-bezier(.5,0,.2,1)' : 'none',
+      resultText: S.done ? 'likely to beat. The judges ranged from ' + order[0][0] + '% to ' + order[judges - 1][0] + '%. Locked at ' + S.at + '.' : 'The middle answer lands here once every judge has spoken.',
+      phaseText: { idle: 'Ready to start', read: 'Reading', argue: S.talk + ' is speaking', judge: 'Judging', locked: 'Locked at ' + S.at }[stage],
+      spent: '$' + (Math.min(1, part) * cost).toFixed(2), spentPct: String(Math.min(1, part * cost / 2)),
+      selName: sel, selJob: jobs[sel], selModel: models[sel], setModel: (e) => this.setState({ models: { ...models, [sel]: e.target.value } })
+    };
+  }
+}
+</script>
+</body>
+</html>
