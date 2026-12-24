@@ -128,7 +128,7 @@ export function AskForm({
             if (!asking && company && body) void send(company, body);
           }}
         >
-          {sources && !hasPrices(sources) && (
+          {sources && !hasPrices(sources) && !problem?.needsPrices && (
             <div className={css.notice}>
               <SwitchOn />
             </div>

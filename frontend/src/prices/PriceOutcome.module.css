@@ -19,6 +19,10 @@
   font-variant-numeric: tabular-nums;
 }
 
+.lab {
+  color: var(--ink);
+}
+
 /* From no to yes. Ours stands above it, the outside market's below. */
 .line {
   position: relative;

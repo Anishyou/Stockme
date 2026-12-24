@@ -25,7 +25,16 @@ import { usePrice } from "./usePrice";
 import { HORIZONS, about, ask, expectation, outcome, standing } from "./words";
 
 /** One question about a share price: the forecast before its day, and how close it was after it. */
-export function PricePage({ id, version: first }: { id: number; version: string | null }) {
+export function PricePage({
+  id,
+  version: first,
+  isNew,
+}: {
+  id: number;
+  version: string | null;
+  /** It was asked a moment ago, on the same page. */
+  isNew: boolean;
+}) {
   const [wanted, setWanted] = useState(first);
   const [looking, setLooking] = useState(false);
   const page = usePrice(id, wanted);
@@ -36,12 +45,12 @@ export function PricePage({ id, version: first }: { id: number; version: string 
     document.title = `${name} · Stockme`;
   }, [name]);
 
-  // Who comes from the form that asked the question lost their place with it.
+  // The form that asked the question is gone, and the place of the keyboard with it.
   const headline = useRef<HTMLHeadingElement>(null);
   const arrived = question !== undefined;
   useEffect(() => {
-    if (arrived && document.activeElement === document.body) headline.current?.focus();
-  }, [arrived]);
+    if (arrived && isNew) headline.current?.focus();
+  }, [arrived, isNew]);
 
   if (!data || !question || !state) {
     const missing = error?.status === 404;

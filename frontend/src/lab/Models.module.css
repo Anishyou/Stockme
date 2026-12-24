@@ -119,3 +119,10 @@ h2 + .lead {
 .chips button[aria-pressed="true"]::before {
   content: "✓ " / "";
 }
+
+/* "Questions" is a long word for a column on the smallest phones. */
+@media (max-width: 360px) {
+  .models :is(th, td) {
+    padding-right: 8px;
+  }
+}

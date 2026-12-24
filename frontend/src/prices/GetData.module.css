@@ -20,5 +20,5 @@
 .steps code {
   color: var(--cream);
   font: 500 14px/1.5 ui-monospace, "SF Mono", Menlo, Consolas, monospace;
-  overflow-wrap: anywhere;
+  white-space: nowrap;
 }

@@ -99,7 +99,7 @@ function Close({ forecast, market }: Pick<Props, "forecast" | "market">) {
         {call && <strong>{CALL[call]} </strong>}
         We were {away(forecast.median)} away from what happened
         {theirs && `, Polymarket ${away(theirs)}`}. One question proves little, so the{" "}
-        <a href="/lab">Lab</a> adds them up.
+        <a className={css.lab} href="/lab?question=closes_above">Lab</a> adds them up.
       </p>
     </div>
   );

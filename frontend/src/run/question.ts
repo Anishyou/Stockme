@@ -18,5 +18,5 @@ export function likely(question: Question, index: string, asked: AskedClose | nu
 export const ENDS: Record<Question, [string, string]> = {
   eps_beat: ["Sure miss", "Sure beat"],
   beats_index: ["Sure to trail", "Sure to lead"],
-  closes_above: ["Surely not above", "Surely above"],
+  closes_above: ["Surely not", "Surely above"],
 };

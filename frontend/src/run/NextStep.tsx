@@ -12,7 +12,10 @@ interface Props {
   onBudget: () => void;
 }
 
-const ANOTHER = "Another run starts as a new draft, with a new price.";
+const ANOTHER = {
+  earnings: "Another run starts as a new draft, with a new price.",
+  price: "Another run starts as a new draft, and its cost is worked out again.",
+};
 const TOO_LATE = {
   earnings: "The report time has passed, so this can no longer be forecast.",
   price: "The deadline of this question has passed, so it can no longer be forecast.",
@@ -27,7 +30,7 @@ export function NextStep({ screen, short = false, onAddDocument, onBudget }: Pro
   const missing = hurdles.filter((hurdle) => hurdle.kind !== "checking");
 
   const about = run ? (
-    <p>{ANOTHER}</p>
+    <p>{ANOTHER[screen.kind]}</p>
   ) : short ? (
     <p>{missing[0]?.text ?? costLine({ agents, check })}</p>
   ) : (

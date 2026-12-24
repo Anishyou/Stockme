@@ -8,8 +8,10 @@ import { PricePage } from "./PricePage";
 /** All questions about share prices, the form that asks a new one, or one of them. */
 export function PricesPage() {
   const [place, setPlace] = useState(readPlace);
+  const [isNew, setIsNew] = useState(false);
   useEffect(() => {
     const onBack = () => {
+      setIsNew(false);
       setPlace(readPlace());
     };
     window.addEventListener("popstate", onBack);
@@ -29,10 +31,11 @@ export function PricesPage() {
             window.history.pushState(null, "", questionLink(question));
             window.scrollTo(0, 0);
             setPlace(readPlace());
+            setIsNew(true);
           }}
         />
       ) : (
-        <PricePage key={place.question} id={place.question} version={place.version} />
+        <PricePage key={place.question} id={place.question} version={place.version} isNew={isNew} />
       )}
     </>
   );

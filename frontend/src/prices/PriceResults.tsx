@@ -65,7 +65,7 @@ function Entry({ result }: { result: PriceResult }) {
         </p>
       )}
       <p className={css.small}>
-        From {nameOf(result.source).replace(/ \(.*\)$/, "")}, recorded {showMoment(result.recorded_at)}
+        Source: {nameOf(result.source).replace(/ \(.*\)$/, "")}, recorded {showMoment(result.recorded_at)}
       </p>
     </>
   );
