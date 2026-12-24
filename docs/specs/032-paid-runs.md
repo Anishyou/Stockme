@@ -64,7 +64,8 @@ for, except the owner's decision in 4.
   shown by then. If it later names yet another time, the question is open again.
 - **A decision after the result** could be made to please the score. So `result_was_known` says
   whether a result was recorded here by then, or the source had one. This also covers the other
-  way to decide, a corrected report time.
+  way to decide, a changed report time, and taking a decision back: that leaves its date too, so
+  no forecast can be dropped after the result without a trace.
 - **The same agents** means the same roles and models in the same order, as the page compared
   them before. The newest such lineup is taken, with the name that it has. `POST /api/lineups`
   answers 200 for it, and 201 for a new one.

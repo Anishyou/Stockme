@@ -698,9 +698,11 @@ it("says openly that a time was chosen after the result, and takes it back", asy
   const api = open({ [REPORT]: kept, [CHANGE]: OUT });
   const said = await screen.findByText(/You kept the one here on 23 April/);
   expect(said).toHaveTextContent("A result was already known then, so this choice was not blind.");
-  api.set(REPORT, { ...OUT, earlier_report: earlier });
+  const back = decision({ refused_source_time: null, result_was_known: true });
+  api.set(REPORT, { ...OUT, earlier_report: earlier, time_decision: back });
   await user.click(screen.getByRole("button", { name: "Take this back" }));
   expect(await screen.findByRole("button", { name: "Keep the time here" })).toBeVisible();
+  expect(screen.getByText(/now it is open again/)).toHaveTextContent("not blind");
   expect(api.sent(CHANGE)).toEqual([{ refused_source_time: null }]);
 });
 
@@ -710,10 +712,10 @@ it("says a correction only if the result was known", async () => {
     time_decision: decision({ refused_source_time: null, result_was_known: known }),
   });
   open({ [REPORT]: corrected(true) });
-  expect(await screen.findByText(/You corrected the one here/)).toHaveTextContent("not blind");
+  expect(await screen.findByText(/You changed the one here/)).toHaveTextContent("not blind");
   expect(screen.queryByRole("button", { name: "Take this back" })).toBeNull();
   cleanup();
   open({ [REPORT]: corrected(false) });
   await screen.findByRole("region", { name: "Forecast" });
-  expect(screen.queryByText(/You corrected/)).toBeNull();
+  expect(screen.queryByText(/You changed/)).toBeNull();
 });

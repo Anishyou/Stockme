@@ -2248,7 +2248,7 @@ export interface components {
         TimeDecisionOut: {
             /**
              * Refused Source Time
-             * @description The time of the source that was refused, so ours stays. Null if ours was corrected instead. Sending null in PATCH takes the refusal back
+             * @description The time of the source that was refused, so ours stays. Null if ours was changed instead, or if the refusal was taken back, which null in PATCH does
              */
             refused_source_time: string | null;
             /**

@@ -233,7 +233,8 @@ async def _refuse_source_time(
     """Only what the source names now, so that nothing else can be stored. None goes back."""
     if source_time is None:
         if event.refused_source_time is not None:
-            event.refused_source_time = event.time_decided_at = None
+            event.refused_source_time = None
+            event.time_decided_at = await database_clock(session)
         return
     earlier = await find_earlier_report(session, event)
     if earlier is None and source_time == event.refused_source_time:
@@ -251,5 +252,5 @@ async def _note_correction(session: AsyncSession, event: EarningsEvent, *, was_o
         if was_open or event.refused_source_time is not None:
             event.refused_source_time = None
             event.time_decided_at = await database_clock(session)
-    elif event.refused_source_time is None:
-        event.time_decided_at = None
+    elif event.refused_source_time is None and (event.time_decided_at or not was_open):
+        event.time_decided_at = await database_clock(session)

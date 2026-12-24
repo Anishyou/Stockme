@@ -37,7 +37,9 @@ export function EarlierReport({ event, onCorrect, onDecided }: Props) {
           <p>
             {refused
               ? `The source named an earlier report time, ${showMoment(refused)}. You kept the one here ${showWhen(decision.decided_at)}.`
-              : `The source named an earlier report time. You corrected the one here ${showWhen(decision.decided_at)}.`}
+              : earlier
+                ? `You last decided about the report time ${showWhen(decision.decided_at)}, and now it is open again.`
+                : `The source named an earlier report time. You changed the one here ${showWhen(decision.decided_at)}.`}
             {decision.result_was_known && (
               <strong> A result was already known then, so this choice was not blind.</strong>
             )}

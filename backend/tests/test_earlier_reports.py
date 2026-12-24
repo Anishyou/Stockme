@@ -322,7 +322,8 @@ async def test_only_the_time_that_the_source_names_can_be_refused(
 
     # Going back.
     back = await page.patch(refused_source_time=None)
-    assert (back["time_decision"], back["earlier_report"] is None) == (None, False)
+    assert back["time_decision"]["refused_source_time"] is None
+    assert back["earlier_report"]
     assert await page.why(run_id) == {"time_disputed"}
 
 
@@ -363,7 +364,15 @@ async def test_a_decision_says_whether_the_result_was_known(
         await add_result(client, page.event_id, result)
     assert await page.decision() == decision  # It was not known then.
 
+    # Taking it back drops the forecast from the score, so that leaves a trace as well, which
+    # moving our time a little does not remove.
     await page.patch(refused_source_time=None)
+    for time in (ours, ours + timedelta(minutes=5), ours):
+        await page.patch(report_at=time.isoformat())
+        back = await page.decision()
+        assert back
+        assert (back["refused_source_time"], back["result_was_known"]) == (None, True)
+        assert await page.why(run_id) == {"time_disputed"}
     await page.patch(refused_source_time=source_time.isoformat())
     decision = await page.decision()
     assert decision
@@ -377,7 +386,10 @@ async def test_a_decision_says_whether_the_result_was_known(
     assert await page.why(run_id) == {"locked_late"}
     # Back again: the question is open.
     await page.patch(report_at=ours.isoformat())
-    assert (await page.decision(), await page.earlier() is None) == (None, False)
+    decision = await page.decision()
+    assert decision
+    assert decision["result_was_known"]
+    assert await page.earlier()
 
 
 async def test_it_is_said_before_the_report_as_well(client: AsyncClient, app: FastAPI) -> None:

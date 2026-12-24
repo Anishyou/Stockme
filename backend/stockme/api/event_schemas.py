@@ -71,7 +71,7 @@ class TimeDecisionOut(BaseModel):
 
     refused_source_time: datetime | None = Field(
         description="The time of the source that was refused, so ours stays. Null if ours was "
-        "corrected instead. Sending null in PATCH takes the refusal back"
+        "changed instead, or if the refusal was taken back, which null in PATCH does"
     )
     decided_at: datetime
     result_was_known: bool = Field(

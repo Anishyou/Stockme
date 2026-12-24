@@ -173,7 +173,7 @@ class EarningsEvent(Base):
     report_at_follows_source: Mapped[bool] = mapped_column(server_default=false())
     eps_estimate_follows_source: Mapped[bool] = mapped_column(server_default=false())
     # The source named an earlier time. Either the owner has refused it, which is here, or has
-    # corrected ours. The second is when that was.
+    # changed ours. The second is when that was, or when the owner took it back.
     refused_source_time: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     time_decided_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
