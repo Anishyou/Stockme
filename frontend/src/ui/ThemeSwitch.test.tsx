@@ -68,6 +68,32 @@ it("works without storage, until the page closes", async () => {
   expect(shown()).toEqual(DARK);
 });
 
+it("keeps what could not be stored, until the page closes", async () => {
+  load();
+  render(<ThemeSwitch />);
+  const full = vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => {
+    throw new DOMException("Full", "QuotaExceededError");
+  });
+  await userEvent.click(button("Dark"));
+  act(() => {
+    window.dispatchEvent(new Event("pageshow"));
+    window.dispatchEvent(new StorageEvent("storage", { key: "something else" }));
+  });
+  expect(shown()).toEqual(DARK);
+  // A later choice in another tab counts more.
+  full.mockRestore();
+  localStorage.setItem("stockme-theme", "light");
+  act(() => void window.dispatchEvent(new StorageEvent("storage", { key: "stockme-theme" })));
+  expect(shown()).toEqual(LIGHT);
+});
+
+it("looks again when the browser brings the page back", () => {
+  load();
+  localStorage.setItem("stockme-theme", "dark");
+  window.dispatchEvent(new Event("pageshow"));
+  expect(shown()).toEqual(DARK);
+});
+
 it("follows a change in another tab", async () => {
   load();
   render(<ThemeSwitch />);

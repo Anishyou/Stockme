@@ -31,9 +31,8 @@
   right: 8px;
   bottom: 6px;
   left: 8px;
-  height: 2px;
-  border-radius: 1px;
-  background: currentColor;
+  /* A line and no ground, because browsers with forced colours drop grounds. */
+  border-top: 2px solid;
   content: "";
 }
 
@@ -52,4 +51,10 @@
   stroke-width: 1.7;
   stroke-linecap: round;
   stroke-linejoin: round;
+}
+
+@media (max-width: 370px) {
+  .themes button {
+    width: 30px;
+  }
 }

@@ -16,19 +16,25 @@
     document.querySelector('meta[name="theme-color"]')?.setAttribute("content", BAR[theme]);
   }
 
-  /** Without storage the page stays as it is. */
+  /** What was chosen here but could not be stored. It lasts until the page closes. */
+  let unsaved = null;
+
   function remembered() {
+    if (unsaved) return unsaved;
     try {
       return localStorage.getItem(KEY) === "dark" ? "dark" : "light";
     } catch {
-      return document.documentElement.dataset.theme ?? "light";
+      return "light";
     }
   }
 
   const look = () => show(remembered());
   look();
   // Another tab has changed it, or the browser brings back a page from before the change.
-  window.addEventListener("storage", look);
+  window.addEventListener("storage", (event) => {
+    if (event.key === KEY) unsaved = null;
+    look();
+  });
   window.addEventListener("pageshow", look);
 
   window.addEventListener("stockme:theme", (event) => {
@@ -37,8 +43,9 @@
     show(theme);
     try {
       localStorage.setItem(KEY, theme);
+      unsaved = null;
     } catch {
-      // Then it lasts until the page closes.
+      unsaved = theme;
     }
   });
 })();

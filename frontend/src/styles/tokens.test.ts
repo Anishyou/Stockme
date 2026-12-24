@@ -9,7 +9,7 @@ const FILES = readdirSync("src", { recursive: true, encoding: "utf8" }).filter(
 );
 
 function colours(selector: string) {
-  const [, block = ""] = CSS.split(`${selector} {`)[1]?.match(/^([\s\S]*?)\n\}/) ?? [];
+  const [, block = ""] = CSS.split(`${selector} {`)[1]?.match(/^([\s\S]*?)\n\s*\}/) ?? [];
   const found = [...block.matchAll(/(--[\w-]+):\s*([^;]+);/g)];
   return Object.fromEntries(found.map(([, name = "", value = ""]) => [name, value]));
 }
@@ -27,6 +27,36 @@ it("keeps colours out of every other file", () => {
   const COLOUR = /#(?:[\da-f]{3,4}|[\da-f]{6}|[\da-f]{8})\b|\b(?:rgb|hsl|hwb|lab|lch|oklab|oklch|color)a?\(\s*[\d.]/i;
   expect(FILES.filter((name) => name.endsWith(".css")).length).toBeGreaterThan(40);
   expect(FILES.filter((name) => COLOUR.test(read(`src/${name}`)))).toEqual([]);
+});
+
+/** The browser knows which words are colours: "white" is one, "nowrap" is none. "background" is also a property that moves. */
+function isColour(word: string) {
+  const { style } = document.createElement("i");
+  style.color = word;
+  return style.color !== "" && !/^(background|currentcolor|transparent|inherit|initial|unset|revert|revert-layer)$/i.test(word);
+}
+
+it("keeps the names of colours out as well", () => {
+  expect(["white", "RebeccaPurple", "nowrap", "currentColor"].map(isColour)).toEqual([true, true, false, false]);
+  const named = FILES.flatMap((name) => {
+    const text = read(`src/${name}`).replace(/\/\*[\s\S]*?\*\//g, "");
+    const values = name.endsWith(".css")
+      ? [...text.matchAll(/[\w-]+:([^;{}]+)[;}]/g)]
+      : [...text.matchAll(/\b(?:color|background\w*|border\w*|fill|stroke|\w+Color)(?:=|:\s*)\{?(["'`][^"'`]*)/g)];
+    const words = values.flatMap(([, value = ""]) => value.replace(/var\([^)]*\)/g, "").match(/(?<![\w-])[a-z]+(?![\w-])/gi) ?? []);
+    return words.filter(isColour).map((word) => `${name}: ${word}`);
+  });
+  expect(named).toEqual([]);
+});
+
+it("uses only names that have a value", () => {
+  const all = readdirSync("src", { recursive: true, encoding: "utf8" }).filter((name) => /\.(css|tsx?)$/.test(name) && !name.includes(".test."));
+  // Set in a style sheet, also in the one of src/site, or by a component
+  const known = new Set(all.flatMap((name) => read(`src/${name}`).match(/--[\w-]+(?=:|["'`]\]?:)/g) ?? []));
+  const missing = FILES.flatMap((name) =>
+    [...read(`src/${name}`).matchAll(/var\((--[\w-]+)/g)].filter(([, token = ""]) => !known.has(token)).map(([, token]) => `${name}: ${token ?? ""}`),
+  );
+  expect(missing).toEqual([]);
 });
 
 it("colours the bar of the browser like the header", () => {

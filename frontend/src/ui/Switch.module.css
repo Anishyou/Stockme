@@ -65,3 +65,11 @@
   color: var(--blue);
   font-weight: 600;
 }
+
+/* There every pill has the same line and ground. */
+@media (forced-colors: active) {
+  .switch :is([aria-pressed="true"], [aria-current="page"]) {
+    text-decoration: underline;
+    text-decoration-thickness: 2px;
+  }
+}
