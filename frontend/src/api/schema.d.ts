@@ -294,6 +294,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/companies/{company_id}/price-questions/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Preview Price Question
+         * @description What the question would say if it were asked now. Nothing is stored. It is refused where
+         *     the asking would be, in the same words.
+         */
+        get: operations["preview_price_question_api_companies__company_id__price_questions_preview_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/companies/{company_id}/price-questions": {
         parameters: {
             query?: never;
@@ -559,6 +580,33 @@ export interface components {
             waiting: string[];
         };
         /**
+         * AskRefusedOut
+         * @description Why a question cannot be asked. What does not apply is null.
+         */
+        AskRefusedOut: {
+            /**
+             * Detail
+             * @description For people
+             */
+            detail: string;
+            /** @description The same as a fixed word. close_too_old: the last close is not from one of the last two trading days. outside_calendar: trading days are not known that far ahead. no_trading_day: a weekend, a holiday or a day that has passed */
+            code: components["schemas"]["Refusal"];
+            /**
+             * Question Id
+             * @description With asked_already, the question that is there
+             */
+            question_id: number | null;
+            /**
+             * Last Close
+             * @description These three with close_too_old, other_currency and level_too_far
+             */
+            last_close: string | null;
+            /** Last Close Day */
+            last_close_day: string | null;
+            /** Currency */
+            currency: string | null;
+        };
+        /**
          * AskedCloseOut
          * @description Will the share close above the level on this day? None of it ever changes.
          */
@@ -605,6 +653,23 @@ export interface components {
              * Format: date-time
              */
             created_at: string;
+        };
+        /**
+         * BadInputOut
+         * @description The request itself has a wrong form, as everywhere in this API.
+         */
+        BadInputOut: {
+            /** Detail */
+            detail: components["schemas"]["BadInputProblem"][];
+        };
+        /** BadInputProblem */
+        BadInputProblem: {
+            /** Type */
+            type: string;
+            /** Loc */
+            loc: (string | number)[];
+            /** Msg */
+            msg: string;
         };
         /** BaseRateOut */
         BaseRateOut: {
@@ -1091,6 +1156,11 @@ export interface components {
              */
             locked_in_time: boolean;
             /**
+             * Locked During Trading
+             * @description Only for closes_above: whether the exchange was open at the lock. Then the Lab has no price-only forecast to compare it with
+             */
+            locked_during_trading?: boolean | null;
+            /**
              * Index Name
              * @description The home index at that time, which is the one to beat for beats_index
              */
@@ -1335,6 +1405,64 @@ export interface components {
             agents: components["schemas"]["LineupAgentOut"][];
         };
         /**
+         * ListedForecastOut
+         * @description One forecast of the question, chosen by when it locked and never by what it says.
+         */
+        ListedForecastOut: {
+            /** Run Id */
+            run_id: number;
+            /**
+             * Version
+             * @description The lineup and its prompts, as the Lab names it. Empty for very old runs without calls
+             * @example 12:p1
+             */
+            version: string;
+            /**
+             * Median
+             * @description The chance of a yes
+             */
+            median: string;
+            /**
+             * Locked At
+             * Format: date-time
+             */
+            locked_at: string;
+            /** Locked During Trading */
+            locked_during_trading: boolean;
+            /**
+             * Made Up
+             * @description Whether at least one agent behind it is a fake one
+             */
+            made_up: boolean;
+            /**
+             * Versions
+             * @description How many versions have locked a forecast, this one included. It is the first of them. Versions with fake agents only count here if there are no others
+             */
+            versions: number;
+            /** @description Whether it was right. Null until it can be scored */
+            call: components["schemas"]["Call"] | null;
+        };
+        /**
+         * ListedResultOut
+         * @description The newest one.
+         */
+        ListedResultOut: {
+            /** Close */
+            close: string;
+            /**
+             * Shares
+             * @description What one share has become by splits. The close times this counts
+             */
+            shares: string;
+            /** Currency */
+            currency: string;
+            /**
+             * Answer
+             * @description True if it closed above the level. Null if the close is in another currency
+             */
+            answer: boolean | null;
+        };
+        /**
          * MarketOut
          * @description What Polymarket thought of the same question right after the lock.
          */
@@ -1417,6 +1545,8 @@ export interface components {
              * @description Why it cannot be asked here
              */
             reason: string | null;
+            /** @description The same as a fixed word */
+            code: components["schemas"]["Refusal"] | null;
             /**
              * Question Id
              * @description If it is one of our questions already
@@ -1474,6 +1604,8 @@ export interface components {
              * @description Without it, the last known close, so the question is who goes up
              */
             level?: number | string | null;
+            /** @description What the preview answered. If the question would now say anything else, it is refused with terms_changed. Without it, the question is stored as it comes out */
+            seen?: components["schemas"]["SeenTermsIn"] | null;
         };
         /** PriceQuestionOut */
         PriceQuestionOut: {
@@ -1522,6 +1654,8 @@ export interface components {
             company: components["schemas"]["CompanyOut"];
             /** @description Until the day ends: no_forecast, running (a run is on, nothing locked yet), locked (at least one forecast) or too_late (the deadline passed without one). After it: result_missing or result_recorded, which happens by itself once the close is known */
             state: components["schemas"]["PriceState"];
+            forecast: components["schemas"]["ListedForecastOut"] | null;
+            result: components["schemas"]["ListedResultOut"] | null;
         };
         /** PriceResultOut */
         PriceResultOut: {
@@ -1561,6 +1695,40 @@ export interface components {
          * @enum {string}
          */
         PriceState: "no_forecast" | "running" | "locked" | "too_late" | "result_missing" | "result_recorded";
+        /**
+         * PriceTermsOut
+         * @description The terms that a question would get now.
+         */
+        PriceTermsOut: {
+            /**
+             * Day
+             * Format: date
+             */
+            day: string;
+            /** Level */
+            level: string;
+            level_kind: components["schemas"]["LevelKind"];
+            /** Last Close */
+            last_close: string;
+            /**
+             * Last Close Day
+             * Format: date
+             */
+            last_close_day: string;
+            /** Currency */
+            currency: string;
+            horizon: components["schemas"]["Horizon"];
+            /**
+             * Lock Before
+             * Format: date-time
+             */
+            lock_before: string;
+            /**
+             * Closes At
+             * Format: date-time
+             */
+            closes_at: string;
+        };
         /**
          * Question
          * @enum {string}
@@ -1618,6 +1786,12 @@ export interface components {
          * @enum {string}
          */
         Recorded: "new" | "same" | "no_close" | "splits_unknown";
+        /**
+         * Refusal
+         * @description Why something cannot be asked: a fixed word for programs, beside a sentence for people.
+         * @enum {string}
+         */
+        Refusal: "no_company" | "no_source" | "no_close" | "close_too_old" | "other_currency" | "outside_calendar" | "no_trading_day" | "too_near" | "too_far" | "level_too_far" | "asked_already" | "terms_changed" | "deadline_passed";
         /** ResultOut */
         ResultOut: {
             /** Id */
@@ -1884,6 +2058,40 @@ export interface components {
             call: components["schemas"]["Call"] | null;
             /** @description not_first_run: its version locked an earlier one. locked_late: the report turned out to be before the lock. not_reported_yet. result_missing: the report is out, but nobody recorded its result. does_not_match: the result has another basis, currency or index. For closes_above, the end of the day asked about stands for the report */
             not_scored_because: components["schemas"]["LeftOut"] | null;
+        };
+        /**
+         * SeenTermsIn
+         * @description The answer of the preview, sent back unchanged.
+         */
+        SeenTermsIn: {
+            /**
+             * Day
+             * Format: date
+             */
+            day: string;
+            /** Level */
+            level: number | string;
+            level_kind: components["schemas"]["LevelKind"];
+            /** Last Close */
+            last_close: number | string;
+            /**
+             * Last Close Day
+             * Format: date
+             */
+            last_close_day: string;
+            /** Currency */
+            currency: string;
+            horizon: components["schemas"]["Horizon"];
+            /**
+             * Lock Before
+             * Format: date-time
+             */
+            lock_before: string;
+            /**
+             * Closes At
+             * Format: date-time
+             */
+            closes_at: string;
         };
         /** SourceOut */
         SourceOut: {
@@ -2721,6 +2929,62 @@ export interface operations {
             };
         };
     };
+    preview_price_question_api_companies__company_id__price_questions_preview_get: {
+        parameters: {
+            query?: {
+                /** @description Takes the usual day: about a week, a month or three months on */
+                horizon?: components["schemas"]["Horizon"] | null;
+                /** @description A trading day, in place of the horizon. It decides the horizon */
+                day?: string | null;
+                /** @description Without it, the last known close, so the question is who goes up */
+                level?: number | string | null;
+            };
+            header?: never;
+            path: {
+                company_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PriceTermsOut"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AskRefusedOut"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AskRefusedOut"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AskRefusedOut"] | components["schemas"]["BadInputOut"];
+                };
+            };
+        };
+    };
     add_price_question_api_companies__company_id__price_questions_post: {
         parameters: {
             query?: never;
@@ -2745,13 +3009,31 @@ export interface operations {
                     "application/json": components["schemas"]["PriceQuestionOut"];
                 };
             };
-            /** @description Validation Error */
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AskRefusedOut"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AskRefusedOut"];
+                };
+            };
+            /** @description Unprocessable Content */
             422: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
+                    "application/json": components["schemas"]["AskRefusedOut"] | components["schemas"]["BadInputOut"];
                 };
             };
         };

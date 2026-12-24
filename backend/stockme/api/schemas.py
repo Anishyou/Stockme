@@ -280,6 +280,12 @@ class ForecastOut(BaseModel):
     locked_in_time: bool = Field(
         description="False if the report time was later corrected to before the lock"
     )
+    locked_during_trading: bool | None = Field(
+        default=None,
+        exclude_if=lambda during: during is None,
+        description="Only for closes_above: whether the exchange was open at the lock. Then the "
+        "Lab has no price-only forecast to compare it with",
+    )
     index_name: str | None = Field(
         description="The home index at that time, which is the one to beat for beats_index"
     )

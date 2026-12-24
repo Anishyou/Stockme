@@ -166,7 +166,7 @@ async def load_records(session: AsyncSession, topic: Topic) -> Records:
         return Records(
             versions=await _versions(session, of_these),
             forecasts=(await load_forecasts(session, about & alike))[question],
-            results=await _price_results(session, alike),
+            results=known_only(await load_price_results(session, alike)),
         )
     return Records(
         versions=await _versions(session, Subject.kind == topic.kind),
@@ -199,7 +199,8 @@ async def load_event(session: AsyncSession, event_id: int) -> list[Records]:
     The versions stay empty."""
     forecasts = await load_forecasts(session, Forecast.event_id == event_id)
     if closes := forecasts[Question.CLOSES_ABOVE]:
-        return [Records((), closes, await _price_results(session, PriceQuestion.id == event_id))]
+        found = await load_price_results(session, PriceQuestion.id == event_id)
+        return [Records((), closes, known_only(found))]
     results = await _results(session, Result.event_id == event_id)
     return [Records((), forecasts[question], results[question]) for question in REPORT_QUESTIONS]
 
@@ -303,10 +304,14 @@ def _asked(row: Row[*tuple[Any, ...]]) -> Asked:
     return Asked((row.index_name,))
 
 
-async def _price_results(
+def known_only(results: Mapping[int, tuple[PriceResult, KnownResult]]) -> dict[int, KnownResult]:
+    return {question_id: known for question_id, (_, known) in results.items()}
+
+
+async def load_price_results(
     session: AsyncSession, chosen: ColumnElement[bool]
-) -> dict[int, KnownResult]:
-    """The newest of each price question, by its id."""
+) -> dict[int, tuple[PriceResult, KnownResult]]:
+    """The newest of each price question, by its id: as it is stored, and for scoring."""
     rows = await session.execute(
         select(PriceResult, PriceQuestion, Company.country)
         .join(PriceQuestion, PriceQuestion.id == PriceResult.question_id)
@@ -316,20 +321,24 @@ async def _price_results(
         .order_by(PriceResult.question_id, PriceResult.number.desc())
     )
     return {
-        question.id: KnownResult(
-            event_id=question.id,
-            country=country,
-            reported_at=question.closes_at,
-            measure=(result.currency,),
-            # Two shares of today that were one when the level was set count together.
-            # As exact as a level: a third or a seventh of a share cannot be written down.
-            value=(result.close * result.shares).quantize(LEVEL_PLACES),
-            index_change=None,
-            asked_by_event=Asked((question.currency,), question.level),
-            period=period_of(Horizon(question.horizon), question.closes_at.astimezone(UTC)),
-        )
+        question.id: (result, _known_close(result, question, country))
         for result, question, country in rows
     }
+
+
+def _known_close(result: PriceResult, question: PriceQuestion, country: str) -> KnownResult:
+    return KnownResult(
+        event_id=question.id,
+        country=country,
+        reported_at=question.closes_at,
+        measure=(result.currency,),
+        # Two shares of today that were one when the level was set count together.
+        # As exact as a level: a third or a seventh of a share cannot be written down.
+        value=(result.close * result.shares).quantize(LEVEL_PLACES),
+        index_change=None,
+        asked_by_event=Asked((question.currency,), question.level),
+        period=period_of(Horizon(question.horizon), question.closes_at.astimezone(UTC)),
+    )
 
 
 async def _results(

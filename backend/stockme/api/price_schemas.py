@@ -9,17 +9,18 @@ from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from stockme.api.chat import EstimateOut, ReadingOut
 from stockme.api.event_schemas import Reason
-from stockme.api.schemas import AskedCloseOut, CompanyOut, Plain
+from stockme.api.schemas import VERSION, AskedCloseOut, CompanyOut, Plain
 from stockme.forecasting.obstacles import BlockedBy
-from stockme.models import Horizon
+from stockme.lab.counting import Call
+from stockme.models import Horizon, LevelKind
 from stockme.questions.recorder import Recorded
+from stockme.questions.terms import Refusal
 
 Level = Annotated[Decimal, Field(gt=0, max_digits=14, decimal_places=4)]
 
 
-class PriceQuestionIn(BaseModel):
-    """Asks whether the share closes above a level on a day. All figures come from the stored
-    daily prices. What can be chosen is which day and which level."""
+class PriceWish(BaseModel):
+    """What can be chosen of a question: which day and which level."""
 
     model_config = ConfigDict(extra="forbid")
 
@@ -40,6 +41,72 @@ class PriceQuestionIn(BaseModel):
         return self
 
 
+class _Terms(BaseModel):
+    """Everything that a question says, as in `AskedCloseOut`."""
+
+    model_config = ConfigDict(from_attributes=True)
+
+    day: date
+    level: Decimal
+    level_kind: LevelKind
+    last_close: Decimal
+    last_close_day: date
+    currency: str
+    horizon: Horizon
+    lock_before: datetime
+    closes_at: datetime
+
+
+class PriceTermsOut(_Terms):
+    """The terms that a question would get now."""
+
+
+class SeenTermsIn(_Terms):
+    """The answer of the preview, sent back unchanged."""
+
+    model_config = ConfigDict(extra="forbid")
+
+
+class PriceQuestionIn(PriceWish):
+    """Asks whether the share closes above a level on a day. All figures come from the stored
+    daily prices. What can be chosen is which day and which level."""
+
+    seen: SeenTermsIn | None = Field(
+        default=None,
+        description="What the preview answered. If the question would now say anything else, it is "
+        "refused with terms_changed. Without it, the question is stored as it comes out",
+    )
+
+
+class AskRefusedOut(BaseModel):
+    """Why a question cannot be asked. What does not apply is null."""
+
+    detail: str = Field(description="For people")
+    code: Refusal = Field(
+        description="The same as a fixed word. close_too_old: the last close is not from one of "
+        "the last two trading days. outside_calendar: trading days are not known that far ahead. "
+        "no_trading_day: a weekend, a holiday or a day that has passed"
+    )
+    question_id: int | None = Field(description="With asked_already, the question that is there")
+    last_close: Decimal | None = Field(
+        description="These three with close_too_old, other_currency and level_too_far"
+    )
+    last_close_day: date | None
+    currency: str | None
+
+
+class BadInputProblem(BaseModel):
+    type: str
+    loc: list[str | int]
+    msg: str
+
+
+class BadInputOut(BaseModel):
+    """The request itself has a wrong form, as everywhere in this API."""
+
+    detail: list[BadInputProblem]
+
+
 class PriceState(StrEnum):
     NO_FORECAST = "no_forecast"
     RUNNING = "running"
@@ -49,6 +116,35 @@ class PriceState(StrEnum):
     RESULT_RECORDED = "result_recorded"
 
 
+class ListedForecastOut(BaseModel):
+    """One forecast of the question, chosen by when it locked and never by what it says."""
+
+    run_id: int
+    version: str = Field(description=VERSION, examples=["12:p1"])
+    median: Plain = Field(description="The chance of a yes")
+    locked_at: datetime
+    locked_during_trading: bool
+    made_up: bool = Field(description="Whether at least one agent behind it is a fake one")
+    versions: int = Field(
+        description="How many versions have locked a forecast, this one included. It is the first "
+        "of them. Versions with fake agents only count here if there are no others"
+    )
+    call: Call | None = Field(description="Whether it was right. Null until it can be scored")
+
+
+class ListedResultOut(BaseModel):
+    """The newest one."""
+
+    close: Decimal
+    shares: Plain = Field(
+        description="What one share has become by splits. The close times this counts"
+    )
+    currency: str
+    answer: bool | None = Field(
+        description="True if it closed above the level. Null if the close is in another currency"
+    )
+
+
 class PriceQuestionOut(AskedCloseOut):
     company: CompanyOut
     state: PriceState = Field(
@@ -56,6 +152,8 @@ class PriceQuestionOut(AskedCloseOut):
         "locked (at least one forecast) or too_late (the deadline passed without one). After it: "
         "result_missing or result_recorded, which happens by itself once the close is known"
     )
+    forecast: ListedForecastOut | None
+    result: ListedResultOut | None
 
 
 class PriceResultOut(BaseModel):
@@ -116,6 +214,7 @@ class MarketQuestionOut(BaseModel):
     )
     can_ask: bool
     reason: str | None = Field(description="Why it cannot be asked here")
+    code: Refusal | None = Field(description="The same as a fixed word")
     question_id: int | None = Field(description="If it is one of our questions already")
 
 

@@ -378,7 +378,7 @@ async def test_the_market_price_stays_hidden_until_the_lock(
     company_id = await add_microsoft(client)
     listed = await get(client, f"companies/{company_id}/market-questions")
     assert "held back" in listed["note"]
-    keys = {"day", "level", "horizon", "traded", "can_ask", "reason", "question_id"}
+    keys = {"day", "level", "horizon", "traded", "can_ask", "reason", "code", "question_id"}
     assert [set(q) for q in listed["questions"]] == [keys, keys]
     offered = listed["questions"][1]
     assert (offered["level"], offered["horizon"], offered["can_ask"]) == ("430", "week", True)
