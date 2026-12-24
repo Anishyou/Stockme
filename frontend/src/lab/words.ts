@@ -50,16 +50,6 @@ export function range({ low, high }: Interval): string {
   return `${from} lower to ${to} higher`;
 }
 
-/** What an error of this size means, for somebody who has never heard of a Brier score. */
-export function meaning(value: number): string {
-  const shown = score(value);
-  const than =
-    shown === "0.250"
-      ? "is what always saying 50% scores"
-      : `is ${value < 0.25 ? "better" : "worse"} than always saying 50%, which scores 0.250`;
-  return `An error of ${shown} ${than}. Knowing every answer in advance would score 0.`;
-}
-
 export const share = (value: number) => `${percent(value.toFixed(6))}%`;
 
 export const forecasts = (n: number) => count(n, "forecast");

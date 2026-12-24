@@ -14,7 +14,7 @@
 .top {
   display: flex;
   flex-wrap: wrap;
-  align-items: flex-end;
+  align-items: flex-start;
   justify-content: space-between;
   gap: 24px;
 }
@@ -99,11 +99,11 @@
 .wide {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(420px, 100%), 1fr));
+  align-items: start;
   gap: 24px;
 }
 
 .wide {
-  align-items: start;
   gap: 48px 56px;
 }
 

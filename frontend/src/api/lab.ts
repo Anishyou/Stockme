@@ -1,5 +1,6 @@
 import { request } from "./request";
 import type {
+  BesideAll,
   Calibration,
   Duel,
   Horizon,
@@ -45,6 +46,10 @@ export const compareVersions = (topic: Topic, first: string, second: string) =>
     ["first", first],
     ["second", second],
   ]);
+
+/** The version beside the base rate, Polymarket and each model alone, on shared events only */
+export const showBeside = (topic: Topic, version: string) =>
+  ask<BesideAll>("beside", topic, [["version", version]]);
 
 export const showCalibration = (topic: Topic, version: string) =>
   ask<Calibration>("calibration", topic, [["version", version]]);

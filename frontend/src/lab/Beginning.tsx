@@ -37,8 +37,8 @@ export function Beginning({ terms, arrival }: { terms: Terms; arrival: Arrival }
         <h2>What will appear here</h2>
         <ul>
           <li>
-            <strong>With the first result:</strong> the error of each version beside {base}, and
-            whether claims come true as often as they say.
+            <strong>With the first result:</strong> the error of our agents beside {base},
+            Polymarket and one model alone, and whether claims come true as often as they say.
           </li>
           <li>
             <strong>With two versions on the same {subject}s:</strong> how far apart they are.

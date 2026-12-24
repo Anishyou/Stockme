@@ -23,6 +23,24 @@ on 24 December 2026 with "build it like in the pictures". It changes the mockups
   out".
 - **One scale of type, one left edge.** The sizes stand in `styles/tokens.css`.
 
+## Decided while building
+- **Two calls behind one press.** Start first stores the question, then starts the run. If the
+  second fails, the page says that the question is stored, and the next press starts only the run.
+- **The cost of a question that is not stored** comes from
+  `POST /api/companies/{id}/price-questions/estimate`, which stores nothing.
+- **"Who says what" is always about the team that counts,** the first real one that locked. If the
+  owner picks another version, the large number is called by its team, and a line in the section says
+  that it speaks about the first one. The saved price of the other version is not shown.
+- **An answer that does not count** has a dashed bar, and a note says why.
+- **The Lab begins with a team.** One model alone comes first only if the owner picks it.
+- **Asking about another price** keeps its own page, where a press stores the question.
+
+## Known gaps
+- The band of a finished run does not repeat the three rows, only a link to them. The service
+  answers for a question, not for a run.
+- The public pages keep their own larger sizes.
+- On a phone the word "preview" in the header is 11px and the tabs are 14px, so that all fit.
+
 ## Done when
 - Tests prove the rules above
 - Screenshots at 1440, 1024 and 390 pixels were compared with the approved pictures

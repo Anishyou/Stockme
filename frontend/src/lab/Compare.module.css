@@ -69,6 +69,13 @@
   font-size: var(--type-small);
 }
 
+.note summary {
+  width: fit-content;
+  padding: 6px 0;
+  color: var(--text-2);
+  cursor: pointer;
+}
+
 .none {
   align-self: center;
 }

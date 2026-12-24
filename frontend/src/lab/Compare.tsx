@@ -188,12 +188,15 @@ function Finding({
       </p>
       {/* Without a range it is no estimate but the least that it takes. */}
       {interval && further?.more != null && (
-        <p className={css.note}>
-          The number of further results assumes that the difference so far is the true one, and that
-          new {terms.block}s bring results like those so far. Then it gives an 80% chance of showing the
-          difference. If the true one is smaller, it takes more. A single {terms.block} would not do, however
-          many results it has.
-        </p>
+        <details className={css.note}>
+          <summary>How the number of further results is worked out</summary>
+          <p>
+            The number of further results assumes that the difference so far is the true one, and that
+            new {terms.block}s bring results like those so far. Then it gives an 80% chance of showing the
+            difference. If the true one is smaller, it takes more. A single {terms.block} would not do,
+            however many results it has.
+          </p>
+        </details>
       )}
       {isDecided(verdict) && caution(shared, terms) && <p className={css.note}>{caution(shared, terms)}</p>}
       {different > 0 && shared > 0 && (

@@ -31,6 +31,9 @@ export type SubjectKind = Schemas["SubjectKind"];
 
 /** Will the share close above a level on a day? It never changes. */
 export type PriceQuestion = Schemas["PriceQuestionOut"];
+/** One version beside everybody else who answered the same */
+export type BesideAll = Schemas["BesideAllOut"];
+export type Beside = Schemas["BesideOut"];
 /** What our agents, Polymarket and one model alone said about one question */
 export type WhoSaysWhat = Schemas["WhoSaysWhatOut"];
 export type Voice = Schemas["Voice"];

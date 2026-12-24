@@ -24,7 +24,7 @@ been called and no real season has begun.** Each part has a spec with the same n
 | 030 German news, after the first real answers | Merged |
 | 022 Questions about the share price | Merged. Its screens are 025 |
 | 023 Invest preview | Merged. Play money only, not published |
-| 025 Screens for price questions | Merged. Under Reports, "Share prices" |
+| 025 Screens for price questions | Merged. Under Forecasts, "Share prices" |
 | 027 Facts for the price screens | Merged. Used by 025 |
 | 029 Models straight from Anthropic | Merged |
 | 031 Interface fixes after a design review | On `factory/031-ui-fixes`, not reviewed and not merged |

@@ -4,6 +4,7 @@ import { expect, it } from "vitest";
 import type { ScoredVersion } from "../api/types";
 import {
   UNSCORED,
+  beside,
   calibration,
   comparison,
   duel,
@@ -32,6 +33,7 @@ function open(versions: ScoredVersion[], answers: Parameters<typeof serve>[0] = 
     "GET /lineups": versions.map((v) => ({ ...lineup(1, "openrouter:v/a"), id: v.lineup_id })),
     "GET /lab/leaderboard": leaderboard([entry("openrouter:v/a"), entry("openrouter:v/b")]),
     "GET /lab/compare": duel(first, second),
+    "GET /lab/beside": beside(first),
     "GET /lab/calibration": calibration(first, { 6: [28, 0.66, 0.61] }),
     ...answers,
   });
@@ -66,8 +68,10 @@ it("chooses the kind of question, how far ahead and which price to beat", async 
 it("measures against price only, and never speaks of reports or base rates", async () => {
   open([NEW, TEAM]);
   await headline("Undecided: either could be better");
-  const error = part(/^Average error/);
-  expect(error).toHaveTextContent("Against price only, a plain calculation. It knows the last close before the lock");
+  const error = part(/ against price only$/);
+  expect(part("Our agents against the others")).toHaveTextContent(
+    "Price only is a plain calculation. It knows the last close before the lock",
+  );
   expect(error).toHaveTextContent("0.2 betterPrice only0.2 worse".replaceAll("0.2", "0.05"));
   expect(screen.getByRole("main")).not.toHaveTextContent(/base rate|report|season|events/i);
   expect(screen.getByRole("main")).toHaveTextContent("spread over new calendar months and not all from one");
@@ -82,7 +86,7 @@ it("counts what cannot be compared, in plain words", async () => {
   open([some]);
   await headline("Undecided: not proven better than price only");
   expect(screen.getByRole("main")).toHaveTextContent("Only 30 of them can be compared with price only. There its error is 0.024 lower than that.");
-  expect(part(/^Average error/)).toHaveTextContent("30 of them compared");
+  expect(part(/ against price only$/)).toHaveTextContent("30 of them compared");
   const left = part("What the scores leave out");
   expect(left).toHaveTextContent("11 forecasts locked during trading hours");
   expect(left).toHaveTextContent("1 forecast had too few closing prices stored");
@@ -92,7 +96,7 @@ it("still shows a version that has nothing to be compared with", async () => {
   open([version(1, "Current team", { events: 3, base_rate: null, without_base_rate: { during_trading: 3, closes_missing: 0 } })]);
   await headline("It cannot be told yet how good it is");
   expect(screen.getByRole("main")).toHaveTextContent("has an error of 0.181 after 3 results. It cannot be compared with price only: all its forecasts locked during trading hours");
-  expect(part(/^Average error/)).toHaveTextContent("1 version has scores, but none that can be compared with price only.");
+  expect(part(/ against price only$/)).toHaveTextContent("1 version has scores, but none that can be compared with price only.");
 });
 
 it.each([

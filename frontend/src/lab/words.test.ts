@@ -1,18 +1,10 @@
 import { describe, expect, it } from "vitest";
 import { TOO_LITTLE, comparison, duel, lineup, version } from "../test/labSamples";
 import { termsOf } from "./terms";
-import { against, meaning, nameVersions, needed, obstacle, range, share, signed, size } from "./words";
+import { against, nameVersions, needed, obstacle, range, share, signed, size } from "./words";
 
 const REPORTS = termsOf({ question: "eps_beat", horizon: "week" });
 const SPREAD = "spread over new seasons and not all from one";
-
-it("says what an error means", () => {
-  expect(meaning(0.181)).toBe(
-    "An error of 0.181 is better than always saying 50%, which scores 0.250. Knowing every answer in advance would score 0.",
-  );
-  expect(meaning(0.31)).toMatch(/^An error of 0\.310 is worse than always saying 50%/);
-  expect(meaning(0.2501)).toMatch(/is what always saying 50% scores/);
-});
 
 it("does not show a tiny difference as none", () => {
   expect(size(-0.0002)).toBe("less than 0.001");
