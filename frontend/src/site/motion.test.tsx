@@ -11,7 +11,7 @@ function Loop() {
 function show() {
   render(
     <MotionSwitch>
-      <PauseButton what="the loops" />
+      <PauseButton />
       <Loop />
     </MotionSwitch>,
   );
@@ -37,11 +37,11 @@ it("runs, pauses and goes on where it was", () => {
   show();
   pass(300);
   expect(screen.getByText("Beat 3")).toBeVisible();
-  fireEvent.click(screen.getByRole("button", { name: "Pause the loops" }));
+  fireEvent.click(screen.getByRole("button", { name: "Pause motion" }));
   pass(1000);
   expect(screen.getByText("Beat 3")).toBeVisible();
   expect(vi.getTimerCount()).toBe(0);
-  fireEvent.click(screen.getByRole("button", { name: "Play the loops" }));
+  fireEvent.click(screen.getByRole("button", { name: "Play motion" }));
   pass(100);
   expect(screen.getByText("Beat 4")).toBeVisible();
 });
@@ -72,5 +72,29 @@ it("shows the finished picture and no button if the visitor prefers no motion", 
   show();
   expect(screen.getByText("Beat 7")).toBeVisible();
   expect(vi.getTimerCount()).toBe(0);
+  expect(screen.queryByRole("button")).toBeNull();
+});
+
+it("keeps the pause button until the focus has left it", () => {
+  let changed = (): void => undefined;
+  const media = {
+    matches: false,
+    addEventListener: (_: string, act: () => void) => {
+      changed = act;
+    },
+    removeEventListener: () => undefined,
+  };
+  vi.stubGlobal("matchMedia", () => media);
+  show();
+  screen.getByRole("button", { name: "Pause motion" }).focus();
+  media.matches = true;
+  act(() => {
+    changed();
+  });
+  const button = screen.getByRole("button", { name: "Motion is off" });
+  expect(button).toHaveFocus();
+  act(() => {
+    button.blur();
+  });
   expect(screen.queryByRole("button")).toBeNull();
 });

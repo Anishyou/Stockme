@@ -1,0 +1,35 @@
+.landscape {
+  position: absolute;
+  inset: 0;
+  display: block;
+  width: 100%;
+  height: 100%;
+  fill: none;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.white {
+  color: var(--on-blue);
+}
+
+.bull {
+  color: var(--bull-on-blue);
+}
+
+.bear {
+  color: var(--bear-on-blue);
+}
+
+.ground {
+  fill: var(--blue-fill);
+}
+
+/* The ground around a word keeps the lines away from it. */
+.label {
+  fill: var(--on-blue);
+  stroke: var(--blue-fill);
+  stroke-width: 9px;
+  paint-order: stroke;
+  font: 600 13px var(--body);
+}

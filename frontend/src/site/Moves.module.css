@@ -1,76 +1,169 @@
-.now {
-  margin-top: 14px;
-  color: var(--text-2);
+.moves {
+  position: relative;
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 20px;
+  margin-top: 52px;
 }
 
-.moves {
+/* The rail runs from the first number to the last, and turns blue as the run goes on. */
+.moves::before,
+.moves::after {
+  position: absolute;
+  top: 18px;
+  right: 12.5%;
+  left: 12.5%;
+  height: 3px;
+  border-radius: 2px;
+  background: var(--edge-line);
+  content: "";
+}
+
+.moves::after {
+  background: var(--blue-fill);
+  transform: scaleX(var(--done));
+  transform-origin: 0 0;
+  transition: transform 800ms var(--ease-fill);
+}
+
+/* Before the next round all four fade out together, and the rail begins again unseen. */
+.leaves::after {
+  opacity: 0;
+  transform: scaleX(0);
+  transition:
+    opacity 450ms,
+    transform 0s 450ms;
+}
+
+.leaves .inside {
+  opacity: 0;
+}
+
+.moves li {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+}
+
+.number {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(260px, 100%), 1fr));
-  gap: 40px 20px;
-  margin-top: 44px;
+  place-items: center;
+  width: 33px;
+  height: 33px;
+  margin: 3px;
+  border-radius: 50%;
+  outline: 2px solid var(--blue-fill);
+  outline-offset: 2px;
+  background: var(--blue-fill);
+  /* Hides the rail in the gap between the disc and its ring */
+  box-shadow: 0 0 0 3px var(--surface);
+  color: var(--on-blue);
+  font-weight: 700;
+  font-size: 15px;
+  transition:
+    background 300ms,
+    color 300ms,
+    outline-color 300ms,
+    transform 500ms var(--ease-spring);
+}
+
+.current .number {
+  transform: scale(1.18);
+}
+
+.waits .number {
+  outline-color: var(--edge-line);
+  background: var(--surface);
+  color: var(--text-quiet);
 }
 
 .moves h3 {
-  margin-top: 16px;
-  font-size: 21px;
+  margin-top: 18px;
+  font-size: 19px;
 }
 
 .text {
-  margin-top: 8px;
-  color: var(--text-3);
+  max-width: 34ch;
+  margin: 6px 0 22px;
+  color: var(--text-quiet);
+  font-size: 16px;
+  line-height: 1.45;
 }
 
 .picture {
   position: relative;
-  height: 270px;
+  width: 100%;
+  height: 214px;
+  margin-top: auto;
+  border: 1px solid var(--edge-line);
   border-radius: var(--radius-card);
-  background: var(--card);
+  background: var(--page);
+  text-align: left;
   overflow: hidden;
-  transition: background 400ms;
+  transition:
+    border-color 300ms,
+    box-shadow 500ms,
+    transform 560ms var(--ease-spring);
 }
 
-/* The move that has its turn is a little lighter. */
-.current {
-  background: var(--card-done);
+.current .picture {
+  border-color: var(--blue);
+  box-shadow: var(--shadow-turn);
+  transform: translateY(-8px);
 }
 
-.time {
-  height: 3px;
-  margin-top: 16px;
-  background: var(--pill);
+/* Without a loop no step has its turn. */
+.finished .number,
+.finished .picture {
+  transform: none;
 }
 
-.time span {
-  display: block;
-  height: 100%;
-  background: var(--cream);
-  transform: scaleX(var(--share));
-  transform-origin: left;
-  transition: transform 850ms linear;
+.finished .picture {
+  border-color: var(--edge-line);
+  box-shadow: none;
 }
 
-/* Read */
-.lines {
+.inside {
   display: flex;
   flex-direction: column;
-  gap: 11px;
-  padding: 24px 22px;
+  justify-content: center;
+  gap: 14px;
+  height: 100%;
+  padding: 14px 18px;
+  transition: opacity 450ms;
 }
 
-.lines span {
+/* Read: a report with the claims that were found in it */
+.sheet {
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+  padding: 14px 15px;
+  border: 1px solid var(--edge-line);
+  border-radius: 12px;
+  background: var(--surface);
+}
+
+.sheet span {
   position: relative;
-  height: 8px;
-  background: var(--wire);
+  height: 7px;
+  border-radius: 4px;
+  background: var(--surface-2);
 }
 
-.lines .claim {
-  height: 15px;
+.sheet .claim {
+  height: 14px;
 }
 
 .claim::after {
   position: absolute;
   inset: 0;
-  background: var(--cream);
+  border-left: 3px solid var(--blue-fill);
+  border-radius: 3px;
+  background: var(--marked);
   transform: scaleX(0);
   transform-origin: left;
   transition: transform 520ms var(--ease-out);
@@ -82,105 +175,116 @@
 }
 
 .found {
-  position: absolute;
-  right: 22px;
-  bottom: 22px;
-  left: 22px;
-  padding: 11px 14px;
-  border-radius: var(--radius-field);
-  background: var(--cream);
-  color: var(--ink);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  color: var(--good);
   font-weight: 600;
-  font-size: 15px;
+  font-size: 14px;
   opacity: 0;
-  transform: translateY(26px);
+  transform: translateY(16px);
   transition:
     opacity 260ms,
     transform 420ms var(--ease-out);
+}
+
+.found svg {
+  flex: none;
 }
 
 /* Argue */
 .talk {
   display: flex;
   flex-direction: column;
-  justify-content: center;
-  gap: 10px;
-  height: 100%;
-  padding: 20px;
+  gap: 6px;
 }
 
 .talk span {
-  max-width: 84%;
-  padding: 11px 15px;
-  border-radius: 14px;
-  font-weight: 600;
-  font-size: 15px;
+  max-width: 92%;
+  padding: 5px 12px 6px;
+  border: 1px solid;
+  font-weight: 550;
+  font-size: 14px;
   line-height: 1.3;
-  opacity: 0;
   transition:
-    opacity 260ms,
+    background 260ms,
+    border-color 260ms,
+    color 260ms,
     transform 440ms var(--ease-out);
+}
+
+.talk strong {
+  display: block;
+  font-size: 12px;
 }
 
 .talk .bull {
   align-self: flex-start;
-  background: var(--bull);
-  color: var(--bull-ink);
-  transform: translateX(-60px);
+  border-color: color-mix(in srgb, var(--bull-line) 40%, transparent);
+  border-radius: 4px 14px 14px;
+  background: var(--bull-tint);
+  color: var(--bull-text);
 }
 
 .talk .bear {
   align-self: flex-end;
-  background: var(--bear);
-  color: var(--bear-ink);
-  transform: translateX(60px);
+  border-color: color-mix(in srgb, var(--bear-line) 34%, transparent);
+  border-radius: 14px 4px 14px 14px;
+  background: var(--bear-tint);
+  color: var(--bear-text);
+}
+
+/* Not said yet */
+.talk span:not(.on) {
+  border-color: transparent;
+  background: var(--surface-2);
+  color: transparent;
+  transform: scale(0.96);
 }
 
 .found.on,
-.talk .on,
-.report.on,
 .verdict.on {
   opacity: 1;
   transform: none;
 }
 
-/* Lock */
+/* Lock. The circles are as large as the card allows without touching each other. */
 .judges {
-  position: absolute;
-  inset: 0;
-  opacity: 0;
-  transition: opacity 300ms;
-}
-
-.judges.on {
-  opacity: 1;
+  position: relative;
+  height: 48px;
+  container-type: inline-size;
 }
 
 .judges::before {
   position: absolute;
-  top: 134px;
-  right: 24px;
-  left: 24px;
+  top: 23px;
+  right: 0;
+  left: 0;
   height: 2px;
-  background: var(--line-button);
+  background: var(--edge-strong);
+  opacity: 0.5;
   content: "";
 }
 
 .judges span {
+  --size: min(36px, 16cqw);
+
   position: absolute;
-  top: 116px;
+  top: calc(24px - var(--size) / 2);
   left: var(--at);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  width: 38px;
-  height: 38px;
-  margin-left: -19px;
+  display: grid;
+  place-items: center;
+  width: var(--size);
+  height: var(--size);
+  margin-left: calc(var(--size) / -2);
+  border: 1.5px solid var(--edge-strong);
   border-radius: 50%;
-  background: var(--dot);
-  color: var(--bright);
-  font-weight: 600;
-  font-size: 13px;
+  background: var(--surface);
+  color: var(--text);
+  font-weight: 650;
+  font-size: 14px;
+  font-variant-numeric: tabular-nums;
   transition:
     opacity 300ms var(--wait),
     transform 560ms var(--ease-out) var(--wait),
@@ -188,105 +292,174 @@
     color 260ms;
 }
 
-.judges .above {
-  opacity: 0;
-  transform: translateY(-150px);
+/* Before they answer */
+.judges .asked {
+  border-color: var(--edge-line);
+  color: var(--text-quiet);
 }
 
 .judges .out {
-  opacity: 0.35;
-  transform: scale(0.55);
+  border-color: var(--edge-line);
+  color: var(--text-quiet);
+  transform: scale(0.82);
 }
 
 .judges .middle {
-  background: var(--cream);
-  color: var(--ink);
-  transform: scale(1.35);
+  z-index: 1;
+  border-color: var(--blue-fill);
+  background: var(--blue-fill);
+  color: var(--on-blue);
+  transform: scale(1.24);
 }
 
-.ball {
-  position: absolute;
-  top: 49px;
-  left: calc(50% - 86px);
+.locked {
   display: flex;
-  flex-direction: column;
+  align-self: center;
   align-items: center;
-  justify-content: center;
-  gap: 4px;
-  width: 172px;
-  height: 172px;
-  border-radius: 50%;
-  background: radial-gradient(
-    circle at 32% 24%,
-    var(--ball-light) 0%,
-    var(--ball-lit) 34%,
-    var(--ball-shade) 68%,
-    var(--ball-dark) 100%
-  );
-  color: var(--ball-ink);
+  gap: 7px;
+  padding: 7px 16px 7px 13px;
+  border-radius: 12px;
+  background: var(--tint);
+  color: var(--on-tint);
   font-weight: 600;
-  font-size: 14px;
+  font-size: 15px;
   opacity: 0;
-  transform: scale(0.3);
+  transform: translateY(-26px) scale(0.6);
   transition:
     opacity 200ms,
-    transform 480ms var(--ease-out);
+    transform 480ms var(--ease-spring);
 }
 
-.ball.on {
+.locked.on {
   opacity: 1;
   transform: none;
 }
 
-.ball strong {
-  font: 600 52px/1 var(--display);
-  letter-spacing: -0.04em;
+.locked strong {
+  font-weight: 720;
+  font-size: 26px;
+  line-height: 1.2;
+  letter-spacing: -0.03em;
 }
 
 /* Score */
 .report {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  padding: 22px 22px 0;
-  opacity: 0;
-  transform: translateY(-26px);
-  transition:
-    opacity 260ms,
-    transform 440ms var(--ease-out);
+  display: grid;
+  gap: 6px;
+  font-size: 14px;
+  font-variant-numeric: tabular-nums;
 }
 
 .report div {
   display: flex;
   align-items: baseline;
   justify-content: space-between;
+  padding: 5px 12px;
+  border: 1px solid var(--edge-line);
+  border-radius: var(--radius-field);
+  background: var(--surface);
 }
 
-.report div:first-child {
-  color: var(--text-2);
+.report dt {
+  color: var(--text-quiet);
 }
 
-.report div:last-child {
-  font-weight: 600;
-  font-size: 20px;
+.report dd {
+  font-weight: 650;
 }
 
 .score {
-  position: absolute;
-  top: 124px;
-  right: 40px;
-  left: 40px;
+  margin: 0 22px;
 }
 
 .verdict {
-  position: absolute;
-  right: 22px;
-  bottom: 22px;
-  left: 22px;
-  font: 600 18px/1.25 var(--display);
+  font-weight: 650;
+  font-size: 15px;
+  line-height: 1.3;
+  text-align: center;
   opacity: 0;
-  transform: translateY(16px);
+  transform: translateY(12px);
   transition:
     opacity 260ms,
     transform 420ms var(--ease-out);
+}
+
+.right {
+  color: var(--good);
+}
+
+.wrong {
+  color: var(--bad);
+}
+
+/* In narrow columns the arguments need two lines each. */
+@media (min-width: 961px) and (max-width: 1200px) {
+  .picture {
+    height: 268px;
+  }
+
+  .inside {
+    padding: 12px;
+  }
+
+  .talk span {
+    max-width: 96%;
+    text-wrap: balance;
+  }
+}
+
+/* Below each other the steps have their rail on the left. */
+@media (max-width: 960px) {
+  .moves {
+    grid-template-columns: minmax(0, 560px);
+    gap: 36px;
+  }
+
+  /* Each step carries its own piece of the rail to the next number. */
+  .moves::before,
+  .moves::after {
+    display: none;
+  }
+
+  .moves li:not(:last-child)::before {
+    position: absolute;
+    top: 18px;
+    bottom: -54px;
+    left: 18px;
+    width: 3px;
+    background: var(--blue-fill);
+    content: "";
+  }
+
+  .moves li {
+    display: grid;
+    grid-template-columns: 39px minmax(0, 1fr);
+    column-gap: 18px;
+    text-align: left;
+  }
+
+  .number {
+    position: relative;
+  }
+
+  .moves h3 {
+    margin: 0;
+  }
+
+  .text,
+  .picture {
+    grid-column: 2;
+  }
+
+  .text {
+    margin-bottom: 14px;
+  }
+
+  .picture {
+    height: auto;
+  }
+
+  .inside {
+    padding: 18px;
+  }
 }

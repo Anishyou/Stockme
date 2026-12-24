@@ -1,7 +1,8 @@
 import "@fontsource-variable/inter/wght.css";
-import "@fontsource-variable/sora/wght.css";
 import "../styles/tokens.css";
 import "../styles/base.css";
+import "./look.css";
+import "./plain.css";
 import { StrictMode, type ReactNode } from "react";
 import { flushSync } from "react-dom";
 import { createRoot } from "react-dom/client";

@@ -1,0 +1,38 @@
+/* What welcome.html and next.html say without JavaScript. Else nothing on the page has this name. */
+.plain {
+  margin: 14px;
+  padding: clamp(32px, 8vw, 96px) clamp(20px, 6vw, 86px);
+  border-radius: 22px;
+  background: var(--blue-fill);
+  color: var(--on-blue);
+  font-size: 18px;
+  line-height: 1.55;
+}
+
+.plain h1 {
+  max-width: 15ch;
+  margin-top: 28px;
+  font-weight: 700;
+  font-size: clamp(36px, 6vw, 72px);
+  line-height: 1.05;
+  letter-spacing: -0.035em;
+}
+
+.plain p {
+  max-width: 46ch;
+  margin-top: 18px;
+}
+
+.plain strong {
+  font-size: 20px;
+}
+
+.plain a {
+  color: inherit;
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+
+.plain a:focus-visible {
+  outline-color: var(--on-blue);
+}

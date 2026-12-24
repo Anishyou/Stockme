@@ -8,7 +8,8 @@ import {
   type RefCallback,
 } from "react";
 import { useInView, useReducedMotion } from "../lib/browser";
-import { Button } from "../ui/Button";
+import buttons from "./Buttons.module.css";
+import { Icon } from "./Icons";
 
 interface Motion {
   paused: boolean;
@@ -50,39 +51,58 @@ export function useRunning(share: number): [RefCallback<HTMLElement>, boolean] {
   return [ref, inView && inFront && !paused && !still];
 }
 
-/** Counts the beats of a loop while it may move. A still page stands at the beat `finished`. */
+/**
+ * Counts the beats of a loop while it may move. A still page stands at the beat `finished`, and
+ * so does a loop that is `held`.
+ */
 export function useBeats(
   ms: number,
   finished: number,
   share = 0.35,
+  held = false,
 ): [RefCallback<HTMLElement>, number] {
   const { still } = useMotion();
   const [ref, running] = useRunning(share);
   const [beat, setBeat] = useState(0);
   useEffect(() => {
-    if (!running) return;
+    if (!running || held) return;
     const timer = setInterval(() => {
       setBeat((n) => n + 1);
     }, ms);
     return () => {
       clearInterval(timer);
     };
-  }, [running, ms]);
-  return [ref, still ? finished : beat];
+  }, [running, held, ms]);
+  return [ref, still || held ? finished : beat];
 }
 
-/** Stops and starts everything on the page. Without motion there is nothing to stop. */
-export function PauseButton({ what, look }: { what: string; look?: "quiet" }) {
+/**
+ * Stops and starts everything on the page. Without motion there is nothing to stop, so then it is
+ * not there. If it has the focus at that moment, it stays until the focus has moved on.
+ */
+export function PauseButton() {
   const { paused, setPaused, still } = useMotion();
-  if (still) return null;
+  const [held, setHeld] = useState(false);
+  if (still && !held) return null;
+  const label = still ? "Motion is off" : paused ? "Play motion" : "Pause motion";
   return (
-    <Button
-      look={look ?? "outline"}
+    <button
+      type="button"
+      className={buttons.icon}
+      aria-label={label}
+      aria-disabled={still}
+      title={label}
+      onFocus={() => {
+        setHeld(true);
+      }}
+      onBlur={() => {
+        setHeld(false);
+      }}
       onClick={() => {
-        setPaused(!paused);
+        if (!still) setPaused(!paused);
       }}
     >
-      {paused ? "Play" : "Pause"} {what}
-    </Button>
+      <Icon name={paused || still ? "play" : "pause"} />
+    </button>
   );
 }

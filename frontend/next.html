@@ -3,17 +3,38 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <meta name="color-scheme" content="dark" />
-    <meta name="theme-color" content="#07080c" />
-    <meta name="description" content="What is planned for Stockme, a research project in which AI agents forecast earnings. Not investment advice." />
+    <meta name="color-scheme" content="light" />
+    <meta name="theme-color" content="#ffffff" />
+    <meta
+      name="description"
+      content="What is planned for Stockme, a research project in which AI agents forecast share prices and earnings. Not investment advice."
+    />
     <link rel="icon" href="/icon.svg" type="image/svg+xml" />
     <!-- Early, so that the headline does not change its font while it is read -->
-    <link rel="preload" href="/node_modules/@fontsource-variable/sora/files/sora-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin />
-    <link rel="preload" href="/node_modules/@fontsource-variable/inter/files/inter-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin />
+    <link
+      rel="preload"
+      href="/node_modules/@fontsource-variable/inter/files/inter-latin-wght-normal.woff2"
+      as="font"
+      type="font/woff2"
+      crossorigin
+    />
     <title>Stockme: coming next</title>
   </head>
   <body>
     <div id="root"></div>
+    <!-- Its looks are in src/site/plain.css -->
+    <noscript>
+      <main class="plain">
+        <strong>Stockme</strong>
+        <h1>What it learns to do next</h1>
+        <p>
+          Five features are planned for Stockme, in which AI agents forecast share prices and
+          earnings.
+        </p>
+        <p>A research project, not investment advice. The rest of this page needs JavaScript.</p>
+        <p><a href="https://github.com/Anishyou/Stockme">Code on GitHub</a></p>
+      </main>
+    </noscript>
     <script type="module" src="/src/site/next-page.tsx"></script>
   </body>
 </html>

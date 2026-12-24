@@ -1,7 +1,6 @@
 /**
- * The lock scene in seconds after the press on "lock", as in the mockup: the judges fly to the
- * scale one by one, the outer answers drop out in pairs, the middle one is locked, and
- * everything stops.
+ * The lock in seconds after the press: the judges give their answers one by one, the outer ones
+ * drop out in pairs, and the line runs on to the middle one, where it stays.
  */
 export interface Timing {
   /** From one judge's start to the next one's */
@@ -15,17 +14,18 @@ export interface Timing {
   done: number;
 }
 
-export const FIRST_FLIGHT = 0.35;
-const FLIGHT = 0.75;
+const FIRST_ANSWER = 0.35;
+const ANSWERING = 0.75;
 const DROP = 0.2;
+const RUN = 0.6;
 
 export function timing(judges: number): Timing {
   const pairs = Math.max(1, Math.floor((judges - 1) / 2));
-  const step = Math.min(0.11, 0.9 / judges);
-  const each = Math.min(0.24, 0.9 / pairs);
-  const cuts = FIRST_FLIGHT + FLIGHT + step * judges + 0.35;
+  const step = Math.min(0.11, 0.9 / Math.max(1, judges));
+  const each = Math.min(0.34, 0.9 / pairs);
+  const cuts = FIRST_ANSWER + ANSWERING + step * judges + 0.6;
   const snap = cuts + each * pairs + 0.25;
-  return { step, cuts, each, snap, done: snap + 0.95 };
+  return { step, cuts, each, snap, done: snap + RUN };
 }
 
 /** One judge's answer among all of them */
@@ -62,30 +62,14 @@ export const easeBoth = (x: number) => {
   return t < 0.5 ? 4 * t ** 3 : 1 - (2 - 2 * t) ** 3 / 2;
 };
 
-/** How far the whole scene has got at one moment. Every value runs from 0 to 1. */
-export interface Progress {
-  /** The argument boils up while the judges answer. */
-  heat: number;
-  /** The border between the two sides moves to the middle answer. */
-  snap: number;
-  /** The shell closes over the ball. */
-  shell: number;
-}
-
-export function progressAt(s: number, { snap }: Timing): Progress {
-  if (s < 0) return { heat: 0, snap: 0, shell: 0 };
-  return {
-    heat: clamp(s / 0.3) * (1 - clamp((s - snap) / 0.1)),
-    snap: clamp((s - snap) / 0.12),
-    shell: easeBoth((s - snap - 0.14) / 0.7),
-  };
-}
-
-/** How far one judge has flown to the scale, and how far it has dropped out again */
+/** How far one judge has come to its answer, and how far it has dropped out again */
 export function judgeAt(s: number, judge: number, { depth, middle }: Seat, time: Timing) {
-  if (s < 0) return { flight: 0, out: 0 };
+  if (s < 0) return { given: 0, out: 0 };
   return {
-    flight: easeBoth((s - FIRST_FLIGHT - time.step * judge) / FLIGHT),
+    given: easeBoth((s - FIRST_ANSWER - time.step * judge) / ANSWERING),
     out: middle ? 0 : easeOut((s - time.cuts - time.each * depth) / DROP),
   };
 }
+
+/** How far the line of the share has run on to the locked answer */
+export const runAt = (s: number, { snap }: Timing) => easeOut((s - snap) / RUN);
