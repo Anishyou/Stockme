@@ -6,7 +6,7 @@ without a key. Built on the shared layer of spec 006.
 ## Rules
 - Annual, quarterly and current reports: 10-K, 10-Q, 8-K, their amendments, and the
   earnings release attached to an 8-K (exhibit 99), which is where the figures are.
-- `published_at` is the time at which EDGAR accepted the filing, in the right time zone.
+- `published_at` is when the public could first read the filing, in the right time zone.
 - The SEC asks every program to say who it is. `SEC_USER_AGENT` holds that, and without
   it the source is off. It is the owner's own text and never written into the repository.
 - At most 10 requests a second over both SEC hosts together; stay well below.
@@ -48,9 +48,11 @@ To finish, set a real name and contact address as `SEC_USER_AGENT` and collect o
 - **Finding sections.** By the title or number of the item. Of two with the same name the
   longer one counts, since the other is from the table of contents. If neither discussion
   nor statements are found, the text is taken from its start.
-- **The time** is the one that the index page of the filing shows, which is New York's. The
-  list of filings has it as well, marked as UTC, but whether that is true could not be
-  checked. It only serves to skip old filings, with a day to spare.
+- **The time** is the one of acceptance on the index page of the filing, which is New
+  York's. But most filings sent after 17:30 are dated to the next business day and only
+  published then, so 6:00 on the official day counts if it is later. The list of filings
+  has the time of acceptance as well, marked as UTC, but whether that is true could not be
+  checked. It only serves to skip old filings, with five days to spare.
 - **Ids** are the filing's number with place and count, such as
   `0001234567-26-000001/2of5`. So a filing with a missing part is noticed and fetched
   again, and a complete one is never fetched twice.

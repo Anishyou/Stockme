@@ -8,7 +8,7 @@ replaced by saved real ones, see docs/specs/011-edgar.md.
 from collections.abc import AsyncIterator, Callable
 from contextlib import asynccontextmanager
 from dataclasses import dataclass, field
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 from typing import Any
 
 import httpx
@@ -25,9 +25,9 @@ from stockme.sources.documents import SHARES, choose_documents
 from stockme.sources.edgar import (
     Edgar,
     Section,
-    accepted_at,
     cut,
     exhibits_99,
+    public_at,
     report_sections,
     without_cover,
 )
@@ -61,6 +61,8 @@ class Edgars:
         folder = f"/Archives/edgar/data/1234/{number.replace('-', '')}"
         at = (NOW - timedelta(days=days_ago)).replace(microsecond=0)
         local = at.astimezone(edgar_module.ZoneInfo("America/New_York"))
+        # A day early, so that no test depends on the hour at which it runs.
+        filed = f"{local - timedelta(days=1):%Y-%m-%d}"
         rows = ""
         for place, (kind, html) in enumerate(pages.items(), start=1):
             file = f"d{place}.htm"
@@ -70,7 +72,7 @@ class Edgars:
                 f"</a> &nbsp;<span>iXBRL</span></td><td>{kind}</td><td>12345</td></tr>"
             )
         self.pages[f"{folder}/{number}-index.htm"] = (
-            f"<div><div>Filing Date</div><div>{local:%Y-%m-%d}</div>"
+            f"<div><div>Filing Date</div><div>{filed}</div>"
             f"<div>Accepted</div><div>{local:%Y-%m-%d %H:%M:%S}</div></div>"
             "<table><tr><th>Seq</th><th>Description</th><th>Document</th><th>Type</th>"
             f"<th>Size</th></tr>{rows}</table>"
@@ -83,7 +85,7 @@ class Edgars:
                 "acceptanceDateTime": f"{at:%Y-%m-%dT%H:%M:%S}.000Z",
                 "primaryDocument": "d1.htm",
                 "reportDate": "2026-09-30",
-                "filingDate": f"{local:%Y-%m-%d}",
+                "filingDate": filed,
                 "items": items,
             },
         )
@@ -298,7 +300,7 @@ async def test_an_unknown_answer_is_an_error_of_the_source(enter: Enter) -> None
         world.edgar.filings[0]["acceptanceDateTime"] = "yesterday"
         assert "in a form that is not known" in (await world.collect())["error"]
     with pytest.raises(edgar_module.SourceError, match="not known"):
-        accepted_at("An index without a time")
+        public_at("An index without a time", date(2026, 10, 30))
 
 
 def test_it_is_off_without_a_name_and_registered(settings: Settings) -> None:
@@ -309,15 +311,21 @@ def test_it_is_off_without_a_name_and_registered(settings: Settings) -> None:
 
 
 @pytest.mark.parametrize(
-    ("shown", "utc"),
+    ("accepted", "filed", "utc"),
     [
-        ("2026-10-29 16:05:12", "2026-10-29T20:05:12"),  # Summer time
-        ("2026-11-05 16:05:12", "2026-11-05T21:05:12"),
-        ("2026-11-01 01:30:00", "2026-11-01T06:30:00"),  # Twice that night: the later one.
+        ("2026-10-29 16:05:12", "2026-10-29", "2026-10-29T20:05:12"),  # Summer time
+        ("2026-11-05 16:05:12", "2026-11-05", "2026-11-05T21:05:12"),
+        ("2026-11-01 01:30:00", "2026-10-30", "2026-11-01T06:30:00"),  # Twice: the later one.
+        # Sent too late for the day, so nobody could read it before 6:00 on the next one.
+        ("2026-11-05 18:04:00", "2026-11-06", "2026-11-06T11:00:00"),
+        ("2026-10-30 21:00:00", "2026-11-02", "2026-11-02T11:00:00"),  # Over a weekend
+        ("2026-11-05 17:31:00", "2026-11-05", "2026-11-05T22:31:00"),  # Sent just in time
     ],
 )
-def test_the_index_gives_new_york_time(shown: str, utc: str) -> None:
-    at = accepted_at(f"Filing Date\n2026-10-30\nAccepted\n{shown}\nDocuments\n5")
+def test_a_filing_counts_from_when_the_public_could_read_it(
+    accepted: str, filed: str, utc: str
+) -> None:
+    at = public_at(f"Filing Date\n{filed}\nAccepted\n{accepted}", date.fromisoformat(filed))
     assert at == datetime.fromisoformat(utc).replace(tzinfo=UTC)
 
 

@@ -9,7 +9,7 @@ import logging
 import re
 from collections.abc import AsyncIterator, Iterator
 from dataclasses import dataclass
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, date, datetime, time, timedelta
 from itertools import pairwise
 from typing import Any, Self
 from zoneinfo import ZoneInfo
@@ -61,6 +61,7 @@ EVENT_LINE = re.compile(r"item\s+\d\.\d\d", re.IGNORECASE)
 SIGNATURE_LINE = re.compile(r"signatures?\W*$", re.IGNORECASE)
 
 ACCEPTED = re.compile(r"^Accepted[\s|]+(\d{4}-\d\d-\d\d \d\d:\d\d:\d\d)", re.MULTILINE)
+NEW_YORK = ZoneInfo("America/New_York")
 PAGE = re.compile(r"[\w.-]+\.html?", re.IGNORECASE | re.ASCII)
 
 
@@ -72,6 +73,7 @@ class Filing:
     page: str  # The file name of the report itself, without its exhibits.
     period: str  # The day on which the quarter ended, or on which an event happened.
     items: str  # Of an 8-K, such as "2.02,9.01".
+    filed: date  # The official day, which can be later than the one of acceptance.
 
 
 @dataclass(frozen=True)
@@ -107,7 +109,7 @@ class Edgar(DocumentSource):
             if is_complete(filing, known):
                 continue
             index = await self._page(f"{filing.folder}/{filing.number}-index.htm")
-            published_at = accepted_at(index)
+            published_at = public_at(index, filing.filed)
             sections = await self._sections(filing, index)
             parts = list(cut(sections, most_of(filing)))
             for place, (title, url, text) in enumerate(parts, start=1):
@@ -164,8 +166,9 @@ def _same_style(ticker: str) -> str:
 def read_filings(answer: Any, company_number: int, since: datetime) -> list[Filing]:
     """Those that may have come after `since`. The list reaches back at least a year."""
     # Whether these times are in UTC, as they claim, or in New York's is not certain. A
-    # day more covers both. The exact time comes from the index of the filing.
-    earliest = since - timedelta(days=1)
+    # day more covers both, and a long weekend can lie between acceptance and
+    # publication. The exact time comes from the index of the filing.
+    earliest = since - timedelta(days=5)
     filings = []
     try:
         recent = answer["filings"]["recent"]
@@ -191,7 +194,8 @@ def read_filings(answer: Any, company_number: int, since: datetime) -> list[Fili
                 continue
             path = f"Archives/edgar/data/{company_number}/{number.replace('-', '')}"
             folder = f"https://{ARCHIVE}/{path}"
-            filings.append(Filing(number, form, folder, page, period or day, items or ""))
+            filed = date.fromisoformat(day)
+            filings.append(Filing(number, form, folder, page, period or day, items or "", filed))
     except (AttributeError, KeyError, TypeError, ValueError):
         raise _unexpected() from None
     return filings
@@ -204,14 +208,19 @@ def is_complete(filing: Filing, known: frozenset[str]) -> bool:
     return any(all(f"{filing.number}/{n}of{c}" in known for n in range(1, c + 1)) for c in counts)
 
 
-def accepted_at(index: str) -> datetime:
-    """When EDGAR took the filing and made it public. Its pages give New York's time."""
+def public_at(index: str, filed: date) -> datetime:
+    """When the public could first read the filing.
+
+    That is when EDGAR accepted it. But most that are sent after 17:30 in New York are
+    accepted at once, dated to the next business day and only published then, at 6:00.
+    """
     found = ACCEPTED.search(index)
     if found is None:
         raise _unexpected()
     # In the hour that comes twice in autumn, the later one counts.
-    local = datetime.fromisoformat(found[1]).replace(tzinfo=ZoneInfo("America/New_York"), fold=1)
-    return local.astimezone(UTC)
+    accepted = datetime.fromisoformat(found[1]).replace(tzinfo=NEW_YORK, fold=1)
+    opening = datetime.combine(filed, time(6), NEW_YORK)
+    return max(accepted.astimezone(UTC), opening.astimezone(UTC))
 
 
 def exhibits_99(index: str) -> list[tuple[str, str]]:
