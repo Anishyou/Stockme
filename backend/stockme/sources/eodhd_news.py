@@ -16,7 +16,7 @@ from sqlalchemy import select
 from stockme.config import Settings
 from stockme.db import SessionFactory
 from stockme.models import Company, Country
-from stockme.sources.allowance import Share, Subject, something_ahead
+from stockme.sources.allowance import NOTHING_TODAY, Share, Subject, something_ahead
 from stockme.sources.base import Allowance, filled
 from stockme.sources.client import Http, Site, SourceError
 from stockme.sources.documents import SHARES, Document, DocumentSource, tidy
@@ -69,6 +69,9 @@ class EodhdNews(DocumentSource):
         return cls(site, news_share(settings), settings.eodhd_news_calls, countries)
 
     async def collect(self, company: Company, sessions: SessionFactory) -> int:
+        async with sessions() as session:
+            if company.id in (await self._share.past(session)).refused:
+                raise SourceError(NOTHING_TODAY)
         async with self._share.request(sessions, symbol_for(company), company, self._calls):
             return await super().collect(company, sessions)
 

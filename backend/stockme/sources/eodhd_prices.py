@@ -20,7 +20,7 @@ from stockme.closing_prices import DailyPrice
 from stockme.config import Settings
 from stockme.db import SessionFactory
 from stockme.models import HOME_INDEX, Company, Country
-from stockme.sources.allowance import Share, Subject
+from stockme.sources.allowance import NOTHING_TODAY, Share, Subject
 from stockme.sources.base import Allowance, RoundOverError, Source
 from stockme.sources.client import Http, Site, SourceError
 from stockme.sources.eodhd import HOST, MARKETS, NEEDS, open_site, price_share, symbol_for
@@ -84,7 +84,11 @@ class EodhdPrices(Source):
         if company.id in line:
             new += await self._fetch(sessions, country, company)
         elif company.id in past.refused:
-            raise SourceError("The source refused these prices today. Try again tomorrow")
+            raise SourceError(NOTHING_TODAY)
+        elif index in past.refused:
+            # Not said with a company that got its prices just now, or none would count as
+            # collected on a plan without indices.
+            problem = SourceError(NOTHING_TODAY)
         if problem:
             # Said only now, so that the company does not go without because of its index.
             raise SourceError(
@@ -155,8 +159,9 @@ class EodhdPrices(Source):
                 {"from": first.isoformat(), "to": last.isoformat(), "fmt": "json"},
             )
             closes = read_answer(answer, first, last, is_index=company is None)
-        async with sessions.begin() as session:
-            return await _keep(session, closes, country, company)
+            # Still inside, so that what could not be stored is asked for again.
+            async with sessions.begin() as session:
+                return await _keep(session, closes, country, company)
 
 
 def read_answer(answer: Any, first: date, last: date, *, is_index: bool) -> list[Close]:
