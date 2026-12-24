@@ -1,0 +1,191 @@
+.card {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+  min-width: 0;
+  padding: 28px;
+  border-radius: 22px;
+  background: var(--card);
+  container-type: inline-size;
+}
+
+.card h2 {
+  font-size: 20px;
+}
+
+.lead {
+  margin-top: 4px;
+  color: var(--text-3);
+}
+
+/* Name, plot, value. The plot is in the same place in every row. */
+.row,
+.head,
+.scale {
+  display: grid;
+  grid-template-columns: 190px minmax(0, 1fr) 46px;
+  column-gap: 18px;
+}
+
+.head {
+  color: var(--text-4);
+  font-size: 13px;
+}
+
+.head > * {
+  grid-column: -2;
+  text-align: right;
+}
+
+/* The plot and the value stand beside both the name and what it means. */
+.row {
+  grid-template-rows: auto auto;
+  align-items: center;
+}
+
+.row > .name,
+.row > .about {
+  grid-column: 1;
+}
+
+.row > .plot {
+  grid-area: 1 / 2 / 3 / 3;
+}
+
+.row > .value {
+  grid-area: 1 / 3 / 3 / 4;
+}
+
+.name {
+  display: flex;
+  gap: 10px;
+  align-self: end;
+  min-width: 0;
+  padding-top: 10px;
+  font-weight: 500;
+  line-height: 1.3;
+}
+
+.name > :last-child {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.name > :first-child:not(:last-child) {
+  margin-top: 3px;
+}
+
+.plot {
+  position: relative;
+  align-self: stretch;
+}
+
+.plot button {
+  display: block;
+  width: 100%;
+  height: 100%;
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  cursor: default;
+}
+
+.tip {
+  position: absolute;
+  bottom: calc(50% + 16px);
+  z-index: 2;
+  width: max-content;
+  max-width: min(300px, 100%);
+  padding: 8px 12px;
+  border-radius: 10px;
+  background: var(--pill);
+  color: var(--cream);
+  font-size: 13px;
+  line-height: 1.4;
+  pointer-events: none;
+  visibility: hidden;
+}
+
+.plot button:is(:hover, :focus) + .tip {
+  visibility: visible;
+}
+
+.value {
+  text-align: right;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+/* A low error after a handful of events is luck until shown otherwise. */
+.early {
+  color: var(--text-4);
+  font-weight: 400;
+}
+
+.about {
+  align-self: start;
+  padding-bottom: 10px;
+  color: var(--text-4);
+  font-size: 13px;
+}
+
+.scale {
+  margin-top: 6px;
+}
+
+.scale > * {
+  grid-column: 2;
+}
+
+.more {
+  align-self: flex-start;
+}
+
+.notes {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  color: var(--text-3);
+}
+
+@container (max-width: 480px) {
+  .row,
+  .head,
+  .scale {
+    grid-template-columns: minmax(0, 1fr) 46px;
+  }
+
+  .row {
+    grid-template-rows: none;
+  }
+
+  .row > .plot {
+    grid-area: 2 / 1;
+  }
+
+  .row > .value {
+    grid-area: 2 / 2;
+  }
+
+  .scale > * {
+    grid-column: 1;
+  }
+
+  /* The name goes above its plot, and what it means below. */
+  .row > .name,
+  .row > .about {
+    grid-column: 1 / -1;
+    padding: 0;
+  }
+
+  .row:not(:first-child) {
+    margin-top: 18px;
+  }
+}
+
+@media (max-width: 900px) {
+  .card {
+    padding: 22px 18px;
+  }
+}

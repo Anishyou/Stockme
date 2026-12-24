@@ -1,0 +1,21 @@
+.mark {
+  display: inline-block;
+  flex: none;
+  width: 14px;
+  height: 14px;
+  border: 2px solid var(--cream);
+  border-radius: 50%;
+}
+
+.first {
+  background: var(--cream);
+}
+
+.second {
+  background: var(--card);
+}
+
+.other {
+  border-color: var(--dot-line);
+  background: var(--dot-line);
+}

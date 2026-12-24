@@ -392,7 +392,12 @@ it("goes to the result when it locks, but not if somebody has scrolled away", as
     api.set("GET /runs/3", lockedRun());
     await screen.findByText("69%", {}, { timeout: 3000 });
     if (scrolls) expect(shown).toEqual([]);
-    else expect(shown).toContain("result");
+    // The number can be there a moment before the page moves.
+    else {
+      await waitFor(() => {
+        expect(shown).toContain("result");
+      });
+    }
     shown.length = 0;
     unmount();
   }

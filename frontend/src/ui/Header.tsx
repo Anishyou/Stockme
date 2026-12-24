@@ -1,8 +1,11 @@
 import type { ReactNode } from "react";
 import css from "./Header.module.css";
 
-/** Lab and the reports join this list with their pull requests. */
-const SCREENS = [{ name: "Run", href: "/" }];
+/** The reports join this list with their pull request. */
+const SCREENS = [
+  { name: "Run", href: "/" },
+  { name: "Lab", href: "/lab" },
+];
 
 /** The top of every screen. What it shows on the right belongs to the screen. */
 export function Header({ current, children }: { current: string; children?: ReactNode }) {

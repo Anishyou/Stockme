@@ -1,0 +1,65 @@
+.section {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  min-width: 0;
+  scroll-margin-top: 24px;
+}
+
+.section h2 {
+  font-size: 24px;
+}
+
+.lead {
+  margin-top: 4px;
+  color: var(--text-3);
+}
+
+.section dl > div {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 24px;
+  padding: 12px 0;
+  border-bottom: 1px solid var(--line-card);
+}
+
+.section dl > div:last-child {
+  border-bottom: 0;
+}
+
+.section dt {
+  font-weight: 500;
+}
+
+.section dd {
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.why {
+  display: block;
+  color: var(--text-4);
+  font-weight: 400;
+  font-size: 14px;
+}
+
+.section dl > .alarm {
+  margin: 10px 0;
+  padding: 12px 16px;
+  border: 1px solid var(--cream);
+  border-radius: 16px;
+}
+
+.alarm dt > [aria-hidden] {
+  display: inline-grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  margin-right: 10px;
+  border-radius: 50%;
+  background: var(--cream);
+  color: var(--ink);
+  font-weight: 700;
+  font-size: 13px;
+}
