@@ -27,11 +27,13 @@ from stockme.models import (
     PriceResult,
     Question,
     Result,
+    Role,
     Run,
     Subject,
     SubjectKind,
     Vote,
 )
+from stockme.providers import Fake
 from stockme.questions.calendar import EXCHANGES
 from stockme.questions.closes import Closes, ClosingPrice
 
@@ -83,6 +85,8 @@ class LockedForecast:
     reported: bool  # The report time has passed, or the day asked about has ended.
     # Only for price questions: how often trading had begun or ended since the last close.
     bells: int | None = None
+    one_model: str | None = None  # The model, if its lineup is one judge and nobody else.
+    made_up: bool = False  # At least one agent of its lineup is a fake one.
 
 
 @dataclass(frozen=True, slots=True)
@@ -94,6 +98,8 @@ class Version:
     prompt_version: str
     runs: int
     cost_usd: Decimal
+    one_model: str | None = None  # As for a forecast.
+    made_up: bool = False
 
     @property
     def key(self) -> str:
@@ -140,6 +146,24 @@ def version_key(lineup_id: int, prompt_version: str) -> str:
 RUN_COSTS = (
     select(AgentCall.run_id, func.sum(AgentCall.cost_usd).label("cost_usd"))
     .group_by(AgentCall.run_id)
+    .subquery()
+)
+# One judge reads the documents themselves, because nobody has condensed them. That makes it the
+# measure for a team: the same material and no other agent. See docs/specs/034-comparison.md.
+LINEUPS = (
+    select(
+        LineupAgent.lineup_id,
+        case(
+            (
+                (func.count() == 1) & func.bool_and(LineupAgent.role == Role.JUDGE),
+                func.min(LineupAgent.model),
+            )
+        ).label("one_model"),
+        func.bool_or(LineupAgent.model.startswith(f"{Fake.name}:", autoescape=True)).label(
+            "made_up"
+        ),
+    )
+    .group_by(LineupAgent.lineup_id)
     .subquery()
 )
 ANSWER_COSTS = (
@@ -214,12 +238,21 @@ async def _versions(session: AsyncSession, chosen: ColumnElement[bool]) -> list[
             type_coerce(Run.prompt_version, String),  # Never empty here, see the filter.
             func.count(),
             func.coalesce(func.sum(RUN_COSTS.c.cost_usd), 0),
+            LINEUPS.c.one_model,
+            LINEUPS.c.made_up,
         )
         .join(Lineup, Lineup.id == Run.lineup_id)
+        .join(LINEUPS, LINEUPS.c.lineup_id == Run.lineup_id)
         .join(Subject, Subject.id == Run.event_id)
         .outerjoin(RUN_COSTS, RUN_COSTS.c.run_id == Run.id)
         .where(Run.prompt_version.is_not(None), chosen)
-        .group_by(Run.lineup_id, Lineup.name, Run.prompt_version)
+        .group_by(
+            Run.lineup_id,
+            Lineup.name,
+            Run.prompt_version,
+            LINEUPS.c.one_model,
+            LINEUPS.c.made_up,
+        )
         .order_by(func.min(Run.id).desc())
     )
     return [Version(*row) for row in rows]
@@ -260,8 +293,11 @@ async def load_forecasts(
                     Forecast.statement.cast(JSONB)["index"].astext,
                 )
             ).label("index_name"),
+            LINEUPS.c.one_model,
+            LINEUPS.c.made_up,
         )
         .join(Run, Run.id == Forecast.run_id)
+        .join(LINEUPS, LINEUPS.c.lineup_id == Run.lineup_id)
         .outerjoin(EarningsEvent, EarningsEvent.id == Forecast.event_id)
         .outerjoin(PriceQuestion, PriceQuestion.id == Forecast.event_id)
         .outerjoin(Company, Company.id == PriceQuestion.company_id)
@@ -285,6 +321,8 @@ async def load_forecasts(
                 locked_in_time=row.in_time,
                 reported=row.reported,
                 bells=_bells(row),
+                one_model=row.one_model,
+                made_up=row.made_up,
             )
         )
     return forecasts

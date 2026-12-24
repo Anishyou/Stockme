@@ -54,6 +54,7 @@ export const listedForecast = (
   locked_during_trading: false,
   made_up: false,
   versions: 1,
+  one_model: null,
   call: null,
   ...change,
 });

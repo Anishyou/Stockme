@@ -162,6 +162,7 @@ def _show_forecast(
         locked_during_trading=locked_during_trading(question, forecast.locked_at),
         made_up=shown.made_up,
         versions=shown.versions,
+        one_model=forecast.one_model,
         call=shown.call,
     )
 

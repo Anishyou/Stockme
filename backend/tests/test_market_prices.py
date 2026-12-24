@@ -522,6 +522,38 @@ def test_the_part_that_talks_to_agents_does_not_know_of_markets() -> None:
         assert "market_prices" not in code and "MarketPrice" not in code, path
 
 
+def test_nothing_that_works_for_agents_leads_to_a_market_or_to_the_lab() -> None:
+    """Not even by way of another module. The Lab reads the saved prices to score them."""
+    root = Path(inspect.getfile(forecasting)).parent.parent
+
+    def imported(path: Path) -> set[Path]:
+        found = set()
+        for node in ast.walk(ast.parse(path.read_text())):
+            if isinstance(node, ast.ImportFrom) and node.module:
+                names = [node.module, *(f"{node.module}.{alias.name}" for alias in node.names)]
+            elif isinstance(node, ast.Import):
+                names = [alias.name for alias in node.names]
+            else:
+                continue
+            for name in names:
+                place = root.parent / name.replace(".", "/")
+                found |= {
+                    f for f in (place / "__init__.py", place.with_suffix(".py")) if f.exists()
+                }
+        return found
+
+    parts = ("forecasting", "sources", "questions", "providers")
+    reached = {path for part in parts for path in (root / part).glob("*.py")}
+    assert len(reached) > 30
+    ahead = set(reached)
+    while ahead:
+        ahead = {other for path in ahead for other in imported(path)} - reached
+        reached |= ahead
+    assert root / "models.py" in reached  # It does follow imports.
+    for part in ("markets", "lab"):
+        assert not [path for path in reached if root / part in path.parents], part
+
+
 INSERT = "INSERT INTO market_prices (forecast_id, {columns}) VALUES ({forecast}, {values})"
 EPS_FORECAST = "(SELECT max(id) FROM forecasts WHERE question = 'eps_beat')"
 

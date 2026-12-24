@@ -120,7 +120,7 @@ class ModelRanking:
 
 def scoreboard(records: Records) -> list[ScoreboardRow]:
     counted = count_forecasts(records)
-    against: Opponent = _BaseRate(records) if records.prices is None else _PriceOnly(records.prices)
+    against = to_beat(records)
     return [
         _row(version, counted.get(version.key, Counted()), against) for version in records.versions
     ]
@@ -129,6 +129,11 @@ def scoreboard(records: Records) -> list[ScoreboardRow]:
 class Opponent(Protocol):
     def forecasts(self, own: Counted) -> tuple[ForecastsByEvent, Counter[NoChance]]:
         """Its answers to what this version was asked, and for how many it has none."""
+
+
+def to_beat(records: Records) -> Opponent:
+    """The base rate. For closes_above, the price-only forecast, if its prices were loaded."""
+    return _BaseRate(records) if records.prices is None else _PriceOnly(records.prices)
 
 
 class _BaseRate:
@@ -184,7 +189,7 @@ def _row(version: Version, own: Counted, against: Opponent) -> ScoreboardRow:
         ),
         AgainstBaseRate(
             mean_brier=version_score(opponent.values()).mean_brier,
-            comparison=_compare(medians, opponent),
+            comparison=compare_shared(medians, opponent),
         )
         if opponent
         else None,
@@ -196,28 +201,36 @@ def compare_versions(records: Records, first: Version, second: Version) -> Duel:
     counted = count_forecasts(records)
     one = counted.get(first.key, Counted())
     two = counted.get(second.key, Counted())
-    # Different estimates are different questions, even when both have the same answer.
-    different = {
-        event_id
-        for event_id in one.scored.keys() & two.scored.keys()
-        if one.scored[event_id].forecast.asked != two.scored[event_id].forecast.asked
-    }
-    # Whoever locked later knew more, and that is no skill.
-    later = {
-        event_id
-        for event_id in (one.scored.keys() & two.scored.keys()) - different
-        if one.scored[event_id].forecast.bells != two.scored[event_id].forecast.bells
-    }
+    different, later = unequal_events(one, two)
     unequal = different | later
-    comparison = _compare(_without(one.medians, unequal), _without(two.medians, unequal))
+    comparison = compare_shared(without(one.medians, unequal), without(two.medians, unequal))
     return Duel(
         first=VersionSummary(first, len(one.scored), one.left_out),
         second=VersionSummary(second, len(two.scored), two.left_out),
         different_estimates=len(different),
         different_sessions=len(later),
         comparison=comparison,
-        further_results=_further_results(comparison),
+        further_results=further_results_for(comparison),
     )
+
+
+def unequal_events(one: Counted, two: Counted) -> tuple[set[int], set[int]]:
+    """Shared events on which the two cannot be compared: those about which they were asked
+    different things, and those for which one could know more."""
+    shared = one.scored.keys() & two.scored.keys()
+    # Different estimates are different questions, even when both have the same answer.
+    different = {
+        event_id
+        for event_id in shared
+        if one.scored[event_id].forecast.asked != two.scored[event_id].forecast.asked
+    }
+    # Whoever locked later knew more, and that is no skill.
+    later = {
+        event_id
+        for event_id in shared - different
+        if one.scored[event_id].forecast.bells != two.scored[event_id].forecast.bells
+    }
+    return different, later
 
 
 def calibrate(records: Records, version: Version) -> CalibrationReport:
@@ -324,16 +337,16 @@ def _events_as_first_recorded(results: Iterable[KnownResult]) -> dict[int, Repor
     return {event.id: event for event in events if event is not None}
 
 
-def _without(forecasts: ForecastsByEvent, events: Collection[int]) -> ForecastsByEvent:
+def without(forecasts: ForecastsByEvent, events: Collection[int]) -> ForecastsByEvent:
     return {event_id: f for event_id, f in forecasts.items() if event_id not in events}
 
 
-def _compare(first: ForecastsByEvent, second: ForecastsByEvent) -> Comparison:
+def compare_shared(first: ForecastsByEvent, second: ForecastsByEvent) -> Comparison:
     """Like `compare`, but no shared event is an answer here and not an error."""
     return compare_on(shared_events([first, second]), first, second, DEFAULT_SEED)
 
 
-def _further_results(so_far: Comparison) -> FurtherResults | None:
+def further_results_for(so_far: Comparison) -> FurtherResults | None:
     """Only while the comparison is undecided."""
     if so_far.verdict == Verdict.NOT_ENOUGH_DATA:
         # Too early to measure how much results vary, so only the minimum is known.
