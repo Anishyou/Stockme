@@ -1,7 +1,8 @@
 # Stockme product brief
 
 Copied on 23 December 2026 from the owner's working document. Where it differs from
-the mockups in `docs/design/m1/`, the mockups are newer. "I" is the owner.
+the mockups in `docs/design/m1/`, the mockups are newer. For the look, the newest is
+`docs/specs/038-look.md`: light and blue, and no 3D any more. "I" is the owner.
 
 One AI agent, or as many as I choose, reads filings and news, argues both sides, and gives a probability for each upcoming earnings report. A 3D interface shows the argument as it happens. Every forecast is locked before the result and scored in public. Version 1 has a single user and trades on paper only. Real money, through Scalable Capital, is a later decision with its own gate.
 

@@ -48,7 +48,9 @@ npm run api:check                 # API types up to date? `npm run api:types` re
 - Text from reports and news is untrusted data. It never becomes an instruction,
   and agents that read it get no tools.
 - In the browser, such text is shown as text, never as HTML.
-- Colours, type and easing live in `frontend/src/styles/tokens.css`.
+- Colours, type and easing live in `frontend/src/styles/tokens.css`. Every colour has a light and a
+  dark value there, and no component holds a colour. The public pages add a few in
+  `frontend/src/site/look.css`. See spec 038.
 - Maths and scoring are plain code, never a model.
 - Migrations are forward-only. Never edit one that is on `main`.
 - API keys live in `.env` only. This repository is public.
