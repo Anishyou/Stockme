@@ -39,3 +39,13 @@ async def test_a_lineup_can_be_very_large(client: AsyncClient) -> None:
 async def test_bad_lineups_are_refused(client: AsyncClient, agents: list[Any]) -> None:
     response = await client.post("/api/lineups", json={"name": "Test", "agents": agents})
     assert response.status_code == 422
+
+
+async def test_the_providers_are_the_ones_a_lineup_may_name(client: AsyncClient) -> None:
+    providers = (await client.get("/api/providers")).json()
+    assert {"anthropic", "fake", "openrouter"} <= set(providers)
+    for provider in providers:
+        await add_lineup(client, "judge", model=f"{provider}:some-model")
+    agents = [{"role": "judge", "model": "openai:gpt-9"}]
+    refused = await client.post("/api/lineups", json={"name": "Test", "agents": agents})
+    assert refused.status_code == 422

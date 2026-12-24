@@ -22,7 +22,7 @@ class AllowanceOut(BaseModel):
 class SourceOut(BaseModel):
     name: str
     usable: bool
-    problem: str | None = Field(description="Why it is off", examples=["Set EXAMPLE_API_KEY"])
+    problem: str | None = Field(description="Why it is off")
     daily: bool = Field(description="Collected once a day by itself")
     countries: list[Country]
     allowance: AllowanceOut | None = Field(description="Null if nothing limits the calls of a day")

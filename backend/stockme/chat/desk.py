@@ -20,7 +20,7 @@ from stockme.chat.estimate import (
     stored_papers,
 )
 from stockme.chat.lineup import MODEL_EXAMPLES, Defaults, describe, differences, edit, rename
-from stockme.chat.phrases import count, dollars, listed, quote, some
+from stockme.chat.phrases import count, dollars, listed, quote, some, written_day
 from stockme.chat.understand import Refused, UnknownWords, Wishes, understand
 from stockme.chat.words import Token, tokenize
 from stockme.forecasting.obstacles import BlockedBy, Obstacle
@@ -117,7 +117,15 @@ class Desk:
         obstacle = await self._obstacle(event, ahead, after, price)
         if refusal:
             # What is in the way, and not once more what the draft still is.
-            reply = " ".join([f"{refusal} So nothing has changed.", EXAMPLES, *said])
+            if isinstance(refusal, UnknownWords):
+                example = "use 7 judges" if event else "research SAP with 5 judges"
+                why = (
+                    "I did not get that, so nothing has changed: try something like "
+                    f'"{example}".{refusal}'
+                )
+            else:
+                why = f"{refusal} So nothing has changed."
+            reply = " ".join([why, *said])
             return Answer(reply, reply, after, event, papers, price, obstacle)
         state: list[str] = []  # What the draft is now, whatever the message was.
         if event:
@@ -155,11 +163,11 @@ class Desk:
         company = _choose(tokens, found.mentions)
         try:
             wishes = understand(tokens, found.mentions, found.countries)
-        except UnknownWords as reason:
+        except UnknownWords:
             hint = _hint(message, tokens, found, companies)
             if not (hint or found.mentions or has_company):
                 hint = " I found no company here that I know. It has to be added first."
-            raise Refused(f"{reason}{hint}") from None
+            raise UnknownWords(hint) from None
         if company is None:
             return wishes, None, []
         event = await self.catalogue.next_report(company.id)
@@ -200,7 +208,7 @@ def _describe_report(event: EarningsEvent) -> str:
     company = event.company
     return (
         f"{company.name} ({company.ticker}, {company.country}), whose report for {event.period} "
-        f"is expected on {event.report_at:%Y-%m-%d}"
+        f"is expected on {written_day(event.report_at)}"
     )
 
 

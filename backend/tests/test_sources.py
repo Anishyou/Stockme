@@ -706,7 +706,7 @@ async def test_the_list_says_why_a_source_is_off(enter: Enter) -> None:
             {
                 "name": "made-up",
                 "usable": False,
-                "problem": "Set OPENROUTER_API_KEY to use this source",
+                "problem": "This source is not connected yet",
                 "daily": False,
                 "countries": ["DE", "US"],
                 "allowance": None,
@@ -723,7 +723,7 @@ async def test_the_list_says_why_a_source_is_off(enter: Enter) -> None:
         await add_event(world.client)
         refused = await world.client.post("/api/companies/1/collect")
         assert refused.status_code == 409
-        assert "GET /api/sources" in refused.json()["detail"]
+        assert refused.json()["detail"] == "No connected source covers companies from DE"
 
 
 async def test_collect_requests_that_are_refused(enter: Enter) -> None:
