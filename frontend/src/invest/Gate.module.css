@@ -1,0 +1,50 @@
+.gate {
+  display: grid;
+  grid-template-columns: minmax(0, 372px) minmax(0, 1fr);
+  gap: 24px;
+  margin: 32px 0 24px;
+}
+
+.intro h2 {
+  font-size: 24px;
+  line-height: 1.2;
+}
+
+.intro p {
+  margin-top: 8px;
+  color: var(--text-2);
+}
+
+.conditions {
+  counter-reset: condition;
+}
+
+.conditions li {
+  position: relative;
+  padding: 16px 0 16px 44px;
+  border-top: 1px solid var(--line-card);
+  counter-increment: condition;
+}
+
+.conditions li::before {
+  content: counter(condition);
+  position: absolute;
+  left: 0;
+  color: var(--text-4);
+  font: 600 17px/1.5 var(--display);
+}
+
+.conditions h3 {
+  font-size: 17px;
+}
+
+.conditions p {
+  margin-top: 2px;
+  color: var(--text-2);
+}
+
+@media (max-width: 1000px) {
+  .gate {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

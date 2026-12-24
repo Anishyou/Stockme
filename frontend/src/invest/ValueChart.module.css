@@ -1,0 +1,184 @@
+.read {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 10px 32px;
+  margin-bottom: 18px;
+}
+
+.read dt {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--text-2);
+  font-size: 14px;
+}
+
+.read dd {
+  color: var(--text-3);
+  font-variant-numeric: tabular-nums;
+}
+
+.read strong {
+  margin-right: 4px;
+  color: var(--cream);
+  font-weight: 600;
+  font-size: 22px;
+}
+
+.when {
+  margin-left: auto;
+}
+
+.chart {
+  position: relative;
+  height: 320px;
+  padding-left: 52px;
+}
+
+.tick {
+  position: absolute;
+  left: 0;
+  color: var(--text-4);
+  font-size: 13px;
+  line-height: 1;
+  transform: translateY(-50%);
+}
+
+.plot {
+  position: relative;
+  height: 100%;
+  border-radius: 4px;
+  cursor: crosshair;
+  /* A finger still scrolls the page up and down. */
+  touch-action: pan-y;
+}
+
+.plot svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+
+.plot path {
+  fill: none;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  vector-effect: non-scaling-stroke;
+}
+
+.grid {
+  stroke: var(--line-card);
+}
+
+.zero {
+  stroke: var(--line-button);
+}
+
+.limit {
+  stroke: var(--text-4);
+  stroke-width: 1.5px;
+  stroke-dasharray: 6 4;
+}
+
+.agents {
+  stroke: var(--cream);
+  stroke-width: 2.5px;
+}
+
+.index {
+  stroke: var(--dot-line);
+  stroke-width: 1.5px;
+}
+
+.limitName {
+  position: absolute;
+  left: 0;
+  padding-bottom: 4px;
+  color: var(--text-3);
+  font-size: 13px;
+  transform: translateY(-100%);
+}
+
+.worst {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  background: var(--card-done);
+}
+
+.worst span {
+  position: absolute;
+  top: 6px;
+  left: 50%;
+  color: var(--text-2);
+  font-size: 13px;
+  white-space: nowrap;
+  transform: translateX(-50%);
+}
+
+.cross {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 1px;
+  background: var(--line-outline);
+}
+
+.dot {
+  position: absolute;
+  width: 11px;
+  height: 11px;
+  border: 2px solid var(--cream);
+  border-radius: 50%;
+  background: var(--cream);
+  box-shadow: 0 0 0 2px var(--card);
+  transform: translate(-50%, -50%);
+}
+
+.open {
+  background: var(--card);
+}
+
+.scale {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  margin: 8px 0 6px 52px;
+  color: var(--text-4);
+  font-size: 13px;
+}
+
+.scale :nth-child(2) {
+  text-align: center;
+}
+
+.scale :last-child {
+  text-align: right;
+}
+
+@media (max-width: 640px) {
+  .read {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px 16px;
+  }
+
+  .read strong {
+    display: block;
+    font-size: 20px;
+    line-height: 1.3;
+  }
+
+  .chart {
+    height: 280px;
+    margin-right: 6px;
+  }
+
+  .when {
+    grid-column: 1 / -1;
+    order: -1;
+    margin: 0;
+  }
+}
