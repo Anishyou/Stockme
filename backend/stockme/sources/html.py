@@ -101,6 +101,8 @@ class _Reader(HTMLParser):
     def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
         if (tag in BLOCKS and tag != "br") or tag in CELLS:
             self._end_from(self._places["p"][-1:])
+        if tag in CELLS and self._last(("tr",)) < self._last(("table",)):
+            self.handle_starttag("tr", [])  # Left out in the page. A browser adds it too.
         if tag in IMPLIED:
             ended, within = IMPLIED[tag]
             limit = self._last(within)

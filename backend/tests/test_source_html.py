@@ -189,6 +189,12 @@ def test_raised_text_does_not_join_a_figure(html: str, text: str) -> None:
             "<tr><td>Revenue<td>12<td>11</table>",
             "In millions | 2026 | 2025\nRevenue | 12 | 11",
         ),
+        (  # A row without its own tag starts at the first column as well.
+            "<table><tr><td>In millions<td>2026<td>2025</tr><tr><td>Assets</tr>"
+            "<td>Cash<td>3<td>4</tr></table>",
+            "In millions | 2026 | 2025\nAssets\nCash | 3 | 4",
+        ),
+        ("<table><thead><td>a<td>b</thead><tbody><td>c<td>d</table>", "a | b\nc | d"),
         ("a<span hidden style='display:inline'>b</span>c", "abc"),
         ("<table><tr><td>a<div hidden><table><tr><td>x</table></div>b<td>c</table>", "a b | c"),
         ("a<ix:hidden>b</ix:hidden>c", "ac"),
