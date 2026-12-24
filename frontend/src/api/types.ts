@@ -26,6 +26,28 @@ export type DocumentSize = Schemas["DocumentSizeIn"];
 export type Reading = NonNullable<ChatAnswer["reading"]>;
 export type Estimate = ChatAnswer["estimate"];
 export type Question = Schemas["Question"];
+/** What a run is about: a report, or a question about the share price */
+export type SubjectKind = Schemas["SubjectKind"];
+
+/** Will the share close above a level on a day? It never changes. */
+export type PriceQuestion = Schemas["PriceQuestionOut"];
+export type AskedClose = Schemas["AskedCloseOut"];
+export type PriceState = Schemas["PriceState"];
+/** What a question would say if it were asked now */
+export type PriceTerms = Schemas["PriceTermsOut"];
+/** What can be chosen about a question. Everything else comes from the service. */
+export type PriceWish = { horizon: Horizon; level?: string } | { day: string; level: string };
+/** Why a question cannot be asked, with a fixed word in `code` */
+export type Refused = Schemas["AskRefusedOut"];
+export type Refusal = Schemas["Refusal"];
+/** The close of the day that was asked about. The highest number counts. */
+export type PriceResult = Schemas["PriceResultOut"];
+export type Recheck = Schemas["RecheckOut"];
+/** One that Polymarket asks as well, without its price */
+export type MarketQuestion = Schemas["MarketQuestionOut"];
+export type RunCost = Schemas["RunCostOut"];
+export type Horizon = Schemas["Horizon"];
+export type LevelKind = Schemas["LevelKind"];
 
 export type Country = Schemas["Country"];
 export type EpsBasis = Schemas["EpsBasis"];
@@ -46,6 +68,8 @@ export type Forecast = Omit<Schemas["ForecastOut"], "statement">;
 export type Call = Schemas["Call"];
 export type Run = Omit<Schemas["RunOut"], "forecasts"> & { forecasts: Forecast[] };
 
+/** Scored forecasts without anything to compare them with, by reason */
+export type WithoutBaseRate = Schemas["WithoutBaseRateOut"];
 export type Scoreboard = Schemas["ScoreboardOut"];
 /** A version is a lineup together with the prompts its runs used. */
 export type ScoredVersion = Schemas["ScoreboardRowOut"];

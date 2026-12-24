@@ -51,6 +51,14 @@ it("parts what is ahead from what is out, and says where each one stands", async
   expect(asked).toBe(0);
 });
 
+it("goes on at the first new row after the whole list is shown", async () => {
+  open({ "GET /events": Array.from({ length: 23 }, (_, i) => ({ ...AHEAD, id: i + 1 })) });
+  await user.click(await screen.findByRole("button", { name: "Show all 23" }));
+  const rows = within(screen.getByRole("region", { name: "Ahead" })).getAllByRole("link");
+  expect(rows).toHaveLength(23);
+  expect(rows[20]).toHaveFocus();
+});
+
 it("shows an empty database how to begin", async () => {
   open({ "GET /companies": [] });
   const first = within(await screen.findByRole("region", { name: "First steps" }));

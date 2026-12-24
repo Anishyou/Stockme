@@ -1,4 +1,4 @@
-import type { EventRun, RunStatus } from "../api/types";
+import type { EventRun, RunStatus, SubjectKind } from "../api/types";
 import { showMoment } from "../lib/dates";
 import { usd } from "../lib/decimal";
 import { Button } from "../ui/Button";
@@ -12,6 +12,7 @@ const STATUS: Record<RunStatus, string> = {
 };
 
 interface Props {
+  kind: SubjectKind;
   /** Empty if there are none, or if this server has no such list */
   runs: EventRun[];
   /** The run on the screen */
@@ -20,12 +21,13 @@ interface Props {
   onOpen: (run: number) => void;
 }
 
-/** The runs of an event, newest first. */
-export function EarlierRuns({ runs, shown, disabled, onOpen }: Props) {
+/** The runs about one report or question, newest first. */
+export function EarlierRuns({ kind, runs, shown, disabled, onOpen }: Props) {
   if (runs.length === 0) return null;
+  const title = kind === "price" ? "Runs of this question" : "Runs of this event";
   return (
-    <section aria-label="Runs of this event" className={css.runs}>
-      <h2>Runs of this event</h2>
+    <section aria-label={title} className={css.runs}>
+      <h2>{title}</h2>
       <ul>
         {runs.map((run) => (
           <li key={run.id}>

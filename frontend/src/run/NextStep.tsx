@@ -12,19 +12,25 @@ interface Props {
   onBudget: () => void;
 }
 
-const ANOTHER = "Another run starts as a new draft, with a new price.";
-const TOO_LATE = "The report time has passed, so this can no longer be forecast.";
+const ANOTHER = {
+  earnings: "Another run starts as a new draft, with a new price.",
+  price: "Another run starts as a new draft, and its cost is worked out again.",
+};
+const TOO_LATE = {
+  earnings: "The report time has passed, so this can no longer be forecast.",
+  price: "The deadline of this question has passed, so it can no longer be forecast.",
+};
 
 /** The cost, what is still missing, and the button that starts or cancels a run. */
 export function NextStep({ screen, short = false, onAddDocument, onBudget }: Props) {
   const { agents, check, hurdles, problem, run, running, elsewhere } = screen;
   const button = useRef<HTMLButtonElement>(null);
-  const offered = screen.event !== null && screen.ahead && !running && !screen.loading;
+  const offered = screen.chosen && screen.ahead && !running && !screen.loading;
   // "Working out the cost" is said by the line about the cost.
   const missing = hurdles.filter((hurdle) => hurdle.kind !== "checking");
 
   const about = run ? (
-    <p>{ANOTHER}</p>
+    <p>{ANOTHER[screen.kind]}</p>
   ) : short ? (
     <p>{missing[0]?.text ?? costLine({ agents, check })}</p>
   ) : (
@@ -53,10 +59,10 @@ export function NextStep({ screen, short = false, onAddDocument, onBudget }: Pro
   return (
     <>
       {!short && offered && about}
-      {!short && screen.past && !running && <p>{TOO_LATE}</p>}
+      {!short && screen.past && !running && <p>{TOO_LATE[screen.kind]}</p>}
       {elsewhere !== null && (
         <p className={css.elsewhere}>
-          A run of this report is already on.{" "}
+          A run of this {screen.kind === "price" ? "question" : "report"} is already on.{" "}
           <Button
             look="quiet"
             disabled={screen.busy}

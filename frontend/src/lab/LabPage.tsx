@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, type MouseEvent } from "react";
+import { isSameTopic } from "../api/lab";
 import { sentence } from "../lib/words";
-import { QuestionSwitch } from "../run/QuestionSwitch";
 import { Header } from "../ui/Header";
 import type { Question } from "../api/types";
 import type { Place } from "./address";
@@ -10,9 +10,11 @@ import { Compare } from "./Compare";
 import { ErrorChart } from "./ErrorChart";
 import css from "./LabPage.module.css";
 import { LeftOut } from "./LeftOut";
-import type { Lab } from "./loadLab";
+import { OTHER, type Lab } from "./loadLab";
 import { Models } from "./Models";
 import { Names } from "./Names";
+import { termsOf } from "./terms";
+import { TopicChoice } from "./TopicChoice";
 import { useLab } from "./useLab";
 import {
   MADE_UP,
@@ -44,7 +46,7 @@ export function LabPage() {
       : error
         ? { headline: "The Lab cannot be shown", text: error.message }
         : { headline: "Loading the results", text: `Question: ${QUESTIONS[place.question]}` };
-  const sameQuestion = lab?.question === place.question;
+  const sameQuestion = lab !== null && isSameTopic(lab.topic, place);
 
   return (
     <div className={css.page}>
@@ -58,14 +60,7 @@ export function LabPage() {
             <p className={css.lead}>{text}</p>
             {lab && !waiting && <Doubts lab={lab} place={place} names={names} />}
           </div>
-          <QuestionSwitch
-            questions={["eps_beat", "beats_index"]}
-            current={place.question}
-            index="index"
-            onChange={(question) => {
-              choose({ question });
-            }}
-          />
+          <TopicChoice place={place} onChoose={choose} />
         </div>
         {lab && sameQuestion && (
           <Missing
@@ -123,7 +118,7 @@ function Doubts({ lab, place, names }: { lab: Lab; place: Place; names: Map<stri
       {search?.older && (
         <p className={css.lead}>
           The newest versions cannot be compared yet. These two are the newest that can.{" "}
-          {search.newest && obstacle(search.newest)}
+          {search.newest && obstacle(search.newest, termsOf(lab.topic))}
         </p>
       )}
       {search?.gaveUp && (
@@ -151,7 +146,9 @@ function Missing({ lab, onSwitch }: { lab: Lab; onSwitch: (question: Question) =
   const missing = leftOut(lab.scoreboard.versions, "result_missing");
   const { data, problem } = lab.missingElsewhere;
   const more = data ?? 0;
-  const other = lab.question === "eps_beat" ? "beats_index" : "eps_beat";
+  const other = OTHER[lab.topic.question];
+  // Closing prices come by themselves, so nobody has to act there.
+  if (!other) return null;
   const unchecked =
     problem === null
       ? ""
@@ -210,14 +207,15 @@ function Parts({
   choose: (change: Partial<Place>) => void;
   reload: () => void;
 }) {
-  const { question, scoreboard, first, second, duel, calibrations, everyone } = lab;
+  const { topic, scoreboard, first, second, duel, calibrations, everyone } = lab;
   const { versions } = scoreboard;
+  const terms = termsOf(topic);
   const scored = versions.some((version) => version.events > 0);
   if (!first || !scored) {
     return (
       <>
-        <Beginning />
-        {versions.length > 0 && <LeftOut versions={versions} names={names} />}
+        <Beginning terms={terms} />
+        {versions.length > 0 && <LeftOut versions={versions} names={names} terms={terms} />}
       </>
     );
   }
@@ -230,6 +228,7 @@ function Parts({
           first={first}
           second={second}
           duel={duel}
+          terms={terms}
           wanted={place}
           onRetry={reload}
           onChoose={(one, two) => {
@@ -238,12 +237,12 @@ function Parts({
         />
       )}
       <div className={css.grid}>
-        <ErrorChart versions={versions} names={names} first={first} second={second} />
+        <ErrorChart versions={versions} names={names} first={first} second={second} terms={terms} />
         <Calibration reports={calibrations} names={names} onRetry={reload} />
       </div>
       <div className={css.wide}>
         <Models
-          question={question}
+          topic={topic}
           everyone={everyone}
           wanted={place.models}
           onRetry={reload}
@@ -251,7 +250,7 @@ function Parts({
             choose({ models });
           }}
         />
-        <LeftOut versions={versions} names={names} />
+        <LeftOut versions={versions} names={names} terms={terms} />
       </div>
     </>
   );

@@ -1,7 +1,9 @@
 import { describe, expect, it } from "vitest";
 import { TOO_LITTLE, comparison, duel, lineup, version } from "../test/labSamples";
+import { termsOf } from "./terms";
 import { against, meaning, nameVersions, needed, obstacle, range, share, signed, size } from "./words";
 
+const REPORTS = termsOf({ question: "eps_beat", horizon: "week" });
 const SPREAD = "spread over new seasons and not all from one";
 
 it("says what an error means", () => {
@@ -45,7 +47,7 @@ it.each([
   [2083, `About 2,100 more results are needed to tell, ${SPREAD}.`],
   [3_167_843, `More than 10,000 further results are needed to tell, ${SPREAD}.`],
 ])("never promises more precision than %i has", (more, text) => {
-  expect(needed(more)).toBe(text);
+  expect(needed(more, REPORTS)).toBe(text);
 });
 
 it("rounds shares as people do", () => {
@@ -64,7 +66,7 @@ it.each([
 ])("names the true reason why two cannot be compared", (change, different_estimates, text) => {
   const [one, two] = [version(2, "New"), version(1, "Old")];
   const pair = duel(one, two, { comparison: comparison({ ...TOO_LITTLE, ...change }), different_estimates });
-  expect(obstacle(pair)).toContain(text);
+  expect(obstacle(pair, REPORTS)).toContain(text);
 });
 
 describe("names", () => {

@@ -1,8 +1,6 @@
 import { readAddress } from "../run/address";
 
 export const reportLink = (event: number) => `/reports?event=${event}`;
-export const runLink = (event: number, run?: number) =>
-  `/?event=${event}${run === undefined ? "" : `&run=${run}`}`;
 
 export interface Place {
   /** Null shows the list. 0 stands for an address that names no report. */

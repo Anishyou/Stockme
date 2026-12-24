@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import type { LeftOutDocument, NewDocument, Reading, RunDocument } from "../api/types";
 import { showDate } from "../lib/dates";
 import { count } from "../lib/words";
@@ -19,13 +20,18 @@ interface Props {
   leftOut: LeftOutDocument[];
   /** Nothing can change right now */
   disabled: boolean;
-  onAdd: () => void;
+  /** Missing if the agents read only what is stored */
+  onAdd: (() => void) | undefined;
   /** Missing while a run is shown: what it read cannot change */
   onRemove?: ((place: number) => void) | undefined;
+  /** They are those of a draft and not of a run */
+  isNext: boolean;
+  /** What helps if there is nothing to read */
+  children?: ReactNode;
 }
 
 /** Which documents the next run gets. Those added by hand take the place of the stored ones. */
-function nextRunReads({ documents, reading, looking }: Pick<Props, "documents" | "reading" | "looking">) {
+function nextRunReads({ documents, reading, looking, onAdd }: Props) {
   if (documents.length > 0) {
     return "The agents read only these, not what is stored about the company. They cannot search the web.";
   }
@@ -37,28 +43,30 @@ function nextRunReads({ documents, reading, looking }: Pick<Props, "documents" |
   if (reading.problem) return "None yet. The agents cannot search the web.";
   const { documents: stored, left_out: tooMany } = reading;
   const without = tooMany > 0 ? `${tooMany} more would not fit. ` : "";
-  return `The agents read the ${count(stored, "document")} stored about this company. ${without}If you add your own, they read only those.`;
+  const own = onAdd ? "If you add your own, they read only those." : "They cannot search the web.";
+  return `The agents read the ${count(stored, "document")} stored about this company. ${without}${own}`;
 }
 
 export function Documents(props: Props) {
-  const { documents, leftOut, disabled, onAdd, onRemove } = props;
+  const { documents, leftOut, disabled, onAdd, onRemove, isNext, children } = props;
   return (
     <section aria-label="Documents" className={css.documents}>
       <div className={css.top}>
         <div>
           <h2>Documents</h2>
           <p>
-            {onRemove
+            {isNext
               ? nextRunReads(props)
               : "What the agents of this run have read."}
           </p>
         </div>
-        {onRemove && (
+        {isNext && onAdd && (
           <Button disabled={disabled || documents.length >= MOST} onClick={onAdd}>
             Add a document
           </Button>
         )}
       </div>
+      {children}
       {onRemove && documents.length >= MOST && (
         <p className={css.date}>A run takes at most {MOST} documents.</p>
       )}

@@ -1,7 +1,7 @@
-import { useState } from "react";
-import type { Run, RunAgent } from "../api/types";
+import type { Question, Run, RunAgent } from "../api/types";
 import { showDate } from "../lib/dates";
 import { percent, usd } from "../lib/decimal";
+import { useShowAll } from "../lib/useShowAll";
 import { count } from "../lib/words";
 import { Button } from "../ui/Button";
 import { ExternalLink } from "../ui/ExternalLink";
@@ -21,11 +21,10 @@ export function Findings({
   run: Run;
   revealed: boolean;
 }) {
-  const [all, setAll] = useState(false);
-  const shown = all ? agents : agents.slice(0, FIRST);
+  const { list, shown, isCut, showAll } = useShowAll(agents, FIRST);
   return (
     <div className={css.findings}>
-      <ul className={css.agents}>
+      <ul ref={list} className={css.agents}>
         {shown.map((agent, i) => (
           <li key={agent.position}>
             <p className={css.agent}>
@@ -41,12 +40,10 @@ export function Findings({
           </li>
         ))}
       </ul>
-      {agents.length > shown.length && (
+      {isCut && (
         <Button
           look="quiet"
-          onClick={() => {
-            setAll(true);
-          }}
+          onClick={showAll}
         >
           Show all {agents.length}
         </Button>
@@ -83,6 +80,12 @@ function Claims({ agent, run }: { agent: RunAgent; run: Run }) {
   );
 }
 
+const TO: Record<Question, string> = {
+  eps_beat: "to beat the estimate",
+  beats_index: "to beat the index",
+  closes_above: "to close above the price asked about",
+};
+
 /** A reason can name the number, so it waits for the lock as well. */
 function Verdict({ agent, run, revealed }: { agent: RunAgent; run: Run; revealed: boolean }) {
   if (run.status === "failed" || run.status === "cancelled") {
@@ -97,8 +100,7 @@ function Verdict({ agent, run, revealed }: { agent: RunAgent; run: Run; revealed
   }
   const answers = run.forecasts.flatMap((forecast) => {
     const vote = forecast.votes.find((v) => v.agent === agent.position);
-    const what = forecast.question === "eps_beat" ? "to beat the estimate" : "to beat the index";
-    return vote ? `${percent(vote.probability)}% ${what}` : [];
+    return vote ? `${percent(vote.probability)}% ${TO[forecast.question]}` : [];
   });
   return (
     <div className={css.claims}>

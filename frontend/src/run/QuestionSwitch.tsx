@@ -1,7 +1,14 @@
 import type { Question } from "../api/types";
-import css from "./QuestionSwitch.module.css";
+import { Switch } from "../ui/Switch";
 
-/** The judges answer two questions. This turns the flow from one to the other. */
+const nameOf = (question: Question, index: string) =>
+  question === "eps_beat"
+    ? "Beats the estimate"
+    : question === "beats_index"
+      ? `Beats the ${index}`
+      : "Closes above a price";
+
+/** The judges can answer several questions. This turns the page from one to the other. */
 export function QuestionSwitch({
   questions,
   current,
@@ -14,19 +21,11 @@ export function QuestionSwitch({
   onChange: (question: Question) => void;
 }) {
   return (
-    <div role="group" aria-label="Question" className={css.switch}>
-      {questions.map((question) => (
-        <button
-          key={question}
-          type="button"
-          aria-pressed={question === current}
-          onClick={() => {
-            onChange(question);
-          }}
-        >
-          {question === "eps_beat" ? "Beats the estimate" : `Beats the ${index}`}
-        </button>
-      ))}
-    </div>
+    <Switch
+      label="Question"
+      options={questions.map((question) => ({ value: question, name: nameOf(question, index) }))}
+      current={current}
+      onChange={onChange}
+    />
   );
 }

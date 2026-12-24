@@ -4,9 +4,12 @@ export class ApiError extends Error {
   readonly status: number;
   /** This server does not know the address, as opposed to a missing record. */
   readonly unknownAddress: boolean;
+  /** The whole answer, for facts beside the message */
+  readonly body: unknown;
 
-  constructor(message: string, status: number, unknownAddress = false) {
+  constructor(message: string, status: number, unknownAddress = false, body: unknown = null) {
     super(message);
+    this.body = body;
     this.status = status;
     this.unknownAddress = unknownAddress;
   }
@@ -66,7 +69,7 @@ export async function request<T>(
     const message = explain(answer, response.status);
     // FastAPI's own words for an address or method that it does not know
     const unknown = message === "Not Found" || message === "Method Not Allowed";
-    throw new ApiError(message, response.status, unknown);
+    throw new ApiError(message, response.status, unknown, answer);
   }
   return answer as T;
 }

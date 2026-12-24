@@ -1,0 +1,14 @@
+/* One column more than reports have: what we said, beside what came of it */
+a.row {
+  grid-template-columns: minmax(0, 1.7fr) minmax(0, 1.1fr) minmax(0, 1fr) minmax(0, 1.1fr) minmax(0, 1.2fr);
+}
+
+@media (max-width: 760px) {
+  a.row {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .row > :empty {
+    display: none;
+  }
+}

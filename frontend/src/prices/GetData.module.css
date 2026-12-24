@@ -1,0 +1,24 @@
+.steps {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  color: var(--text-2);
+}
+
+.steps ol {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding-left: 22px;
+  list-style: decimal;
+}
+
+.steps li::marker {
+  color: var(--text-4);
+}
+
+.steps code {
+  color: var(--cream);
+  font: 500 14px/1.5 ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  white-space: nowrap;
+}

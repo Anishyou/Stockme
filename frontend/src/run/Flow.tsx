@@ -1,5 +1,5 @@
 import type { RefCallback } from "react";
-import type { Agent, Question, Role, Run } from "../api/types";
+import type { Agent, Question, Role, Run, SubjectKind } from "../api/types";
 import { useInView, useWidth } from "../lib/browser";
 import { AnalystCard } from "./AnalystCard";
 import { DebaterCard } from "./DebaterCard";
@@ -13,6 +13,7 @@ import type { Reveal } from "./useReveal";
 import { Wires } from "./Wires";
 
 export interface FlowProps {
+  kind: SubjectKind;
   draft: Agent[];
   run: Run | null;
   /** A finished picture: nothing moves */
@@ -64,6 +65,7 @@ export function Flow(props: FlowProps) {
         {DEBATERS.map((role) => (
           <DebaterCard
             key={role}
+            kind={props.kind}
             group={group(role)}
             selected={selected === role}
             onSelect={onSelect}
@@ -78,6 +80,7 @@ export function Flow(props: FlowProps) {
       />
       <Judges
         viewRef={props.judgesRef}
+        kind={props.kind}
         group={group("judge")}
         stage={stage}
         width={width}

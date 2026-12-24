@@ -1,0 +1,121 @@
+import { render, screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { expect, it } from "vitest";
+import type { ScoredVersion } from "../api/types";
+import {
+  UNSCORED,
+  calibration,
+  comparison,
+  duel,
+  entry,
+  leaderboard,
+  lineup,
+  scoreboard,
+  version,
+} from "../test/labSamples";
+import { serve } from "../test/server";
+import { LabPage } from "./LabPage";
+
+/** The Lab, when it is about the share price */
+const user = userEvent.setup();
+const ALL = { during_trading: 0, closes_missing: 0 };
+const TEAM = version(1, "Current team", { without_base_rate: ALL });
+const NEW = version(2, "New version", { without_base_rate: ALL });
+const WEEK = "question=closes_above&horizon=week&level=last_close";
+
+function open(versions: ScoredVersion[], answers: Parameters<typeof serve>[0] = {}, address = `/lab?${WEEK}`) {
+  window.history.replaceState(null, "", address);
+  const [first = NEW, second = TEAM] = versions;
+  const api = serve({
+    "GET /lab/scoreboard": scoreboard(...versions),
+    "GET /lineups": versions.map((v) => ({ ...lineup(1, "openrouter:v/a"), id: v.lineup_id })),
+    "GET /lab/leaderboard": leaderboard([entry("openrouter:v/a"), entry("openrouter:v/b")]),
+    "GET /lab/compare": duel(first, second),
+    "GET /lab/calibration": calibration(first, { 6: [28, 0.66, 0.61] }),
+    ...answers,
+  });
+  render(<LabPage />);
+  return api;
+}
+const headline = (text: string) =>
+  waitFor(() => {
+    expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent(text);
+  });
+const part = (name: string | RegExp) => screen.getByRole("region", { name });
+
+it("chooses the kind of question, how far ahead and which price to beat", async () => {
+  const api = open([TEAM], { [`GET /lab/scoreboard?${WEEK}`]: scoreboard() }, "/lab?question=eps_beat&first=1%3A1");
+  await headline("Undecided: not proven better than the base rate");
+  expect(screen.queryByRole("group", { name: "How far ahead" })).toBeNull();
+
+  await user.click(screen.getByRole("button", { name: "Closes above a price" }));
+  await headline("No forecasts yet");
+  // Versions of the reports are not taken along.
+  expect(window.location.search).toBe(`?${WEEK}`);
+  expect(part("What it takes")).toHaveTextContent("The closing price comes by itself.");
+  expect(part("What will appear here")).toHaveTextContent("30 shared results from 3 calendar months");
+
+  api.set("GET /lab/scoreboard?question=closes_above&horizon=quarter&level=chosen", scoreboard(TEAM));
+  await user.click(screen.getByRole("button", { name: "Three months" }));
+  await user.click(screen.getByRole("button", { name: "Above a chosen price" }));
+  await headline("Undecided: not proven better than price only");
+  expect(window.location.search).toBe("?question=closes_above&horizon=quarter&level=chosen");
+});
+
+it("measures against price only, and never speaks of reports or base rates", async () => {
+  open([NEW, TEAM]);
+  await headline("Undecided: either could be better");
+  const error = part(/^Average error/);
+  expect(error).toHaveTextContent("Against price only, a plain calculation. It knows the last close before the lock");
+  expect(error).toHaveTextContent("0.2 betterPrice only0.2 worse".replaceAll("0.2", "0.05"));
+  expect(screen.getByRole("main")).not.toHaveTextContent(/base rate|report|season|events/i);
+  expect(screen.getByRole("main")).toHaveTextContent("spread over new calendar months and not all from one");
+});
+
+it("counts what cannot be compared, in plain words", async () => {
+  const some = version(1, "Current team", {
+    events: 42,
+    base_rate: { mean_brier: 0.2, comparison: comparison({ shared_events: 30, mean_difference: -0.024 }) },
+    without_base_rate: { during_trading: 11, closes_missing: 1 },
+  });
+  open([some]);
+  await headline("Undecided: not proven better than price only");
+  expect(screen.getByRole("main")).toHaveTextContent("Only 30 of them can be compared with price only. There its error is 0.024 lower than that.");
+  expect(part(/^Average error/)).toHaveTextContent("30 of them compared");
+  const left = part("What the scores leave out");
+  expect(left).toHaveTextContent("11 forecasts locked during trading hours");
+  expect(left).toHaveTextContent("1 forecast had too few closing prices stored");
+});
+
+it("still shows a version that has nothing to be compared with", async () => {
+  open([version(1, "Current team", { events: 3, base_rate: null, without_base_rate: { during_trading: 3, closes_missing: 0 } })]);
+  await headline("It cannot be told yet how good it is");
+  expect(screen.getByRole("main")).toHaveTextContent("has an error of 0.181 after 3 results. It cannot be compared with price only: all its forecasts locked during trading hours");
+  expect(part(/^Average error/)).toHaveTextContent("1 version has scores, but none that can be compared with price only.");
+});
+
+it.each([
+  [0, "each time the exchange opened or closed between the two locks, so the later one could know more"],
+  [40, "5 questions left out here, because the exchange opened or closed between the two locks, so the later one could know more."],
+])("says that a later lock is not compared: %i shared", async (shared, text) => {
+  const none = { verdict: "not_enough_data", mean_difference: null, interval: null, no_interval_because: "Shared events: 0. At least 30 are needed" } as const;
+  open([NEW, TEAM], {
+    "GET /lab/compare": duel(NEW, TEAM, {
+      different_sessions: 5,
+      comparison: comparison({ shared_events: shared, ...(shared === 0 && none) }),
+    }),
+    "GET /lab/leaderboard": leaderboard([entry("openrouter:v/a"), entry("openrouter:v/b")], { shared_events: shared, different_sessions: 5 }),
+  });
+  await waitFor(() => {
+    expect(part("Compare two versions")).toHaveTextContent(text);
+  });
+  expect(part("Model leaderboard")).toHaveTextContent(/the exchange opened or closed between the(ir)? locks/);
+  expect(within(part("Model leaderboard")).getByRole("columnheader", { name: "Cost per question" })).toBeVisible();
+});
+
+it("does not ask anybody to record a closing price", async () => {
+  open([version(1, "Team", { ...UNSCORED, missing: 2 })]);
+  await headline("Nothing is scored yet");
+  expect(screen.queryByText(/without a result, although/)).toBeNull();
+  expect(part("What the scores leave out")).toHaveTextContent("Closing price missingThe day is over. The closing price comes by itself");
+});

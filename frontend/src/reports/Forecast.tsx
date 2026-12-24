@@ -8,12 +8,13 @@ import { CALL, closeness, deed } from "./words";
 /** The locked answer, large. The number is only here once there is a lock. */
 export function Answer({
   forecast,
-  index,
+  likely,
   market,
   gaveUp,
 }: {
   forecast: Locked;
-  index: string;
+  /** What the chance is about, right after it: "likely to beat" */
+  likely: string;
   market: Market | null;
   /** The market price did not come, and nobody asks for it any more */
   gaveUp: boolean;
@@ -25,9 +26,7 @@ export function Answer({
     <div className={css.answer}>
       <p className={css.sphere}>
         <strong className={size}>{chance}</strong>
-        <span>
-          {forecast.question === "eps_beat" ? "likely to beat" : `likely to beat the ${index}`}
-        </span>
+        <span>{likely}</span>
       </p>
       <Scale forecast={forecast} />
       {market && (

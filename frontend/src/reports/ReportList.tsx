@@ -11,11 +11,10 @@ import { Button } from "../ui/Button";
 import { reportLink } from "./address";
 import { CollectNow, sourcesFor } from "./Collect";
 import { COUNTRIES, CompanyDialog } from "./CompanyDialog";
+import { Kinds } from "./Kinds";
 import { NewReportDialog } from "./ReportDialog";
+import { Rows } from "./Rows";
 import css from "./ReportList.module.css";
-
-/** A long list opens in parts. */
-const FIRST = 20;
 
 type News = { company: Company } | { event: EarningsEvent };
 type Open = { dialog: "company" } | { dialog: "report"; company: Company | null };
@@ -69,6 +68,7 @@ export function ReportList() {
     <main className={css.page}>
       <div className={css.top}>
         <div>
+          <Kinds current="/reports" />
           <h1>Reports</h1>
           <p>What we forecast before each report, and whether we were right.</p>
         </div>
@@ -92,10 +92,10 @@ export function ReportList() {
       {known?.length === 0 && <Beginning onAddCompany={addCompany} />}
       {all && known && known.length > 0 && (
         <>
-          <Rows title="Ahead" reports={all.ahead}>
+          <Rows title="Ahead" items={all.ahead} row={(one) => <Row report={one} />}>
             No report is ahead. Add one with its date, and the agents can forecast it.
           </Rows>
-          {all.out.length > 0 && <Rows title="Out" reports={all.out} />}
+          {all.out.length > 0 && <Rows title="Out" items={all.out} row={(one) => <Row report={one} />} />}
           <Companies
             companies={known}
             onAddReport={addReport}
@@ -180,61 +180,23 @@ function Beginning({ onAddCompany }: { onAddCompany: () => void }) {
   );
 }
 
-function Rows({
-  title,
-  reports,
-  children,
-}: {
-  title: string;
-  reports: Report[];
-  /** Said if there are none */
-  children?: string;
-}) {
-  const [all, setAll] = useState(false);
-  const shown = all ? reports : reports.slice(0, FIRST);
-  return (
-    <section aria-label={title} className={css.section}>
-      <h2>{title}</h2>
-      {reports.length === 0 && <p className={css.quiet}>{children}</p>}
-      <ul>
-        {shown.map((report) => (
-          <Row key={report.id} report={report} />
-        ))}
-      </ul>
-      {reports.length > shown.length && (
-        <div>
-          <Button
-            onClick={() => {
-              setAll(true);
-            }}
-          >
-            Show all {reports.length}
-          </Button>
-        </div>
-      )}
-    </section>
-  );
-}
-
 function Row({ report }: { report: Report }) {
   return (
-    <li>
-      <a className={css.row} href={reportLink(report.id)}>
-        <span className={css.name}>
-          {report.company.name}
-          <span>
-            {report.company.ticker}, {report.period}
-          </span>
-        </span>
-        <span>{showMoment(report.report_at)}</span>
+    <a className={css.row} href={reportLink(report.id)}>
+      <span className={css.name}>
+        {report.company.name}
         <span>
-          {report.eps_estimate === null
-            ? "No estimate"
-            : `Estimate ${perShare(report.eps_estimate, report.currency)}`}
+          {report.company.ticker}, {report.period}
         </span>
-        <span className={css.state}>{STATES[report.state]}</span>
-      </a>
-    </li>
+      </span>
+      <span>{showMoment(report.report_at)}</span>
+      <span>
+        {report.eps_estimate === null
+          ? "No estimate"
+          : `Estimate ${perShare(report.eps_estimate, report.currency)}`}
+      </span>
+      <span className={css.state}>{STATES[report.state]}</span>
+    </a>
   );
 }
 

@@ -18,11 +18,11 @@ export function useLab() {
     };
   }, []);
   // Another choice of models changes the leaderboard only, which asks for itself.
-  const { question, first, second } = place;
+  const { question, horizon, level, first, second } = place;
   const [find] = useState(pairFinder);
   const ask = useCallback(
-    () => loadLab({ question, first, second }, find),
-    [question, first, second, find],
+    () => loadLab({ question, horizon, level, first, second }, find),
+    [question, horizon, level, first, second, find],
   );
   // Results are recorded elsewhere, so whoever comes back gets the numbers of now.
   const visit = useVisits();

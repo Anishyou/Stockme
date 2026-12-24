@@ -1,6 +1,6 @@
 import { ApiError } from "../api/request";
 import { listRuns } from "../api/runs";
-import type { EventRun } from "../api/types";
+import type { EventRun, SubjectKind } from "../api/types";
 
 /** A start that is still on its way to the service gets this long to show up in the list. */
 const LOOK_FOR = 60_000;
@@ -17,7 +17,8 @@ const pause = (ms: number) => new Promise((done) => setTimeout(done, ms));
  * thing twice.
  */
 export async function findLostRun(
-  event: number,
+  kind: SubjectKind,
+  id: number,
   /** The highest number of a run before the click, or null if it was not known */
   newest: number | null,
   gone: AbortSignal,
@@ -26,7 +27,7 @@ export async function findLostRun(
   let failures = 0;
   while (!gone.aborted) {
     try {
-      const runs = await listRuns(event);
+      const runs = await listRuns(kind, id);
       const found = runs.find((run) =>
         newest === null ? run.status === "running" : run.id > newest,
       );

@@ -1,5 +1,5 @@
 import { vi } from "vitest";
-import type { ChatAnswer, Reading } from "../api/types";
+import type { ChatAnswer, Reading, Refusal, Refused } from "../api/types";
 import { DEFAULT_AGENTS } from "../run/lineup";
 import { EVENT, sampleRun } from "./samples";
 
@@ -11,6 +11,13 @@ export interface Sent {
 }
 
 export const refuse = (status: number, detail: unknown) => Response.json({ detail }, { status });
+
+/** As the service refuses a question about the share price: a fixed word beside the sentence */
+export const refuseToAsk = (status: number, code: Refusal, facts: Partial<Refused> = {}) =>
+  Response.json(
+    { detail: "Only for people", code, question_id: null, last_close: null, last_close_day: null, currency: null, ...facts },
+    { status },
+  );
 
 /** So many stored documents that a run without its own would read */
 export const reads = (documents: number, change: Partial<Reading> = {}): Reading => ({

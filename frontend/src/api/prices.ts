@@ -1,0 +1,56 @@
+import { all } from "./reports";
+import { ApiError, request } from "./request";
+import type {
+  MarketQuestion,
+  PriceQuestion,
+  PriceResult,
+  PriceTerms,
+  PriceWish,
+  Recheck,
+  Refused,
+  RunCost,
+} from "./types";
+
+/** By the day that they are about, the earliest first */
+export const listPriceQuestions = () => all<PriceQuestion>("/price-questions");
+
+/** Those that can still be forecast */
+export const listOpenQuestions = () =>
+  request<PriceQuestion[]>("GET", "/price-questions?upcoming=true&limit=500");
+
+export const showPriceQuestion = (id: number) =>
+  request<PriceQuestion>("GET", `/price-questions/${id}`);
+
+const aboutPrices = (company: number) => `/companies/${company}/price-questions`;
+
+/** Where the answer says what a question would be. Nothing is stored. */
+export const previewPath = (company: number, wish: PriceWish) =>
+  `${aboutPrices(company)}/preview?${new URLSearchParams(wish).toString()}`;
+
+export const preview = (path: string) => request<PriceTerms>("GET", path);
+
+/** With the terms that somebody has seen. If they are out of date, nothing is stored. */
+export const askPrice = (company: number, wish: PriceWish, seen: PriceTerms) =>
+  request<PriceQuestion>("POST", aboutPrices(company), { body: { ...wish, seen } });
+
+/** What the service says beside its sentence if it refuses a question */
+export function refusedOf(error: unknown): Refused | null {
+  const body = error instanceof ApiError ? error.body : null;
+  return typeof body === "object" && body && "code" in body ? (body as Refused) : null;
+}
+
+/** What Polymarket asks about closes of this share. It never comes with a price. */
+export const listMarketQuestions = async (company: number) =>
+  (await request<{ questions: MarketQuestion[] }>("GET", `/companies/${company}/market-questions`))
+    .questions;
+
+export const estimatePriceRun = (id: number, lineup: number) =>
+  request<RunCost>("GET", `/price-questions/${id}/estimate?lineup_id=${lineup}`);
+
+/** Newest first, with everything that was corrected later */
+export const listPriceResults = (id: number) =>
+  request<PriceResult[]>("GET", `/price-questions/${id}/results`);
+
+/** Reads the stored close once more. No figure can be sent. */
+export const lookAgain = (id: number, reason: string) =>
+  request<Recheck>("POST", `/price-questions/${id}/recheck`, { body: { reason } });

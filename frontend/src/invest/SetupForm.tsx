@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { Choice } from "../ui/Choice";
 import { Field } from "../ui/Field";
 import card from "./InvestPage.module.css";
 import { euro, LEAST, mayLose, MOST, readAmount, type Setup } from "./money";
@@ -59,20 +60,16 @@ export function SetupForm({
         <legend>For how long</legend>
         <div className={css.styles}>
           {STYLES.map(({ style, name, about }) => (
-            <label key={style} className={css.choice}>
-              <input
-                type="radio"
-                name="style"
-                checked={setup.style === style}
-                onChange={() => {
-                  onChange({ style });
-                }}
-              />
-              <span>
-                <strong>{name}</strong>
-                <span className={css.about}>{about}</span>
-              </span>
-            </label>
+            <Choice
+              key={style}
+              group="style"
+              name={name}
+              about={about}
+              checked={setup.style === style}
+              onChoose={() => {
+                onChange({ style });
+              }}
+            />
           ))}
         </div>
       </fieldset>
@@ -80,20 +77,17 @@ export function SetupForm({
         <legend>Largest loss you accept</legend>
         <div className={css.limits}>
           {LIMITS.map((limit) => (
-            <label key={limit} className={css.choice}>
-              <input
-                type="radio"
-                name="limit"
-                checked={setup.limit === limit}
-                onChange={() => {
-                  onChange({ limit });
-                }}
-              />
-              <span>
-                <strong>{limit}%</strong>
-                <span className={css.about}>{euro(mayLose({ ...setup, limit }))}</span>
-              </span>
-            </label>
+            <Choice
+              key={limit}
+              group="limit"
+              name={`${limit}%`}
+              about={euro(mayLose({ ...setup, limit }))}
+              className={css.limit}
+              checked={setup.limit === limit}
+              onChoose={() => {
+                onChange({ limit });
+              }}
+            />
           ))}
         </div>
         <p id="no-guarantee" className={css.note}>

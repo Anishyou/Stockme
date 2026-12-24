@@ -4,6 +4,8 @@ import {
   showCalibration,
   showLeaderboard,
   showScoreboard,
+  partsOf,
+  type Topic,
 } from "../api/lab";
 import type {
   Calibration,
@@ -14,23 +16,12 @@ import type {
   Scoreboard,
   ScoredVersion,
 } from "../api/types";
-import { messageOf } from "../api/request";
+import { part, type Part } from "../lib/part";
 import type { Place } from "./address";
 import { ENOUGH, leftOut } from "./words";
 
-/** One part of the page, or why it is missing. One that fails must not take the others along. */
-export type Part<T> = { data: T; problem: null } | { data: null; problem: string };
-
-async function part<T>(answer: Promise<T>): Promise<Part<T>> {
-  try {
-    return { data: await answer, problem: null };
-  } catch (error) {
-    return { data: null, problem: messageOf(error) };
-  }
-}
-
 export interface Lab {
-  question: Question;
+  topic: Topic;
   scoreboard: Scoreboard;
   lineups: Part<Lineup[]>;
   /** The two versions on the screen, or null if there are not that many */
@@ -46,7 +37,7 @@ export interface Lab {
   search: Search | null;
   /** Versions in the address that nothing is known about */
   unknown: string[];
-  /** Forecasts of the other question whose report is out, but not their result */
+  /** Forecasts of the other question about reports that are out, but without their result */
   missingElsewhere: Part<number>;
 }
 
@@ -60,12 +51,12 @@ export interface Search {
 }
 
 /** The two that were asked for. Where nothing was, the newest ones that have a score. */
-function chooseVersions(versions: ScoredVersion[], place: Versions) {
+function chooseVersions(versions: ScoredVersion[], one: string | null, two: string | null) {
   const find = (key: string | null) => versions.find((v) => v.version === key) ?? null;
   const newest = (but: string | null) =>
     versions.find((v) => v.events > 0 && v.version !== but) ?? null;
-  const asked = find(place.second);
-  const first = find(place.first) ?? newest(asked?.version ?? null);
+  const asked = find(two);
+  const first = find(one) ?? newest(asked?.version ?? null);
   const second = asked && asked !== first ? asked : newest(first?.version ?? null);
   // An address can name only the second, and that may be the only one with a score.
   return first ? { first, second } : { first: second, second: null };
@@ -88,14 +79,14 @@ interface Found extends Search {
  * The newest two that can be compared. A version that was tried twice yesterday must not hide
  * what is known about the ones before.
  */
-async function findPair(versions: ScoredVersion[], question: Question): Promise<Found> {
+async function findPair(versions: ScoredVersion[], topic: Topic): Promise<Found> {
   const newest = versions.filter((v) => v.events > 0).slice(0, 2);
   // Versions with fewer results cannot share enough of them, so there is no need to ask.
   const able = versions.filter((v) => v.events >= ENOUGH);
   const pairs = able.flatMap((second, i) => able.slice(0, i).map((first) => ({ first, second })));
   let skipped: Duel | null = null;
   for (const pair of pairs.slice(0, MOST_PAIRS)) {
-    const duel = await compareVersions(question, pair.first.version, pair.second.version);
+    const duel = await compareVersions(topic, pair.first.version, pair.second.version);
     const isNewest = pair.first === newest[0] && pair.second === newest[1];
     if (duel.comparison.verdict !== "not_enough_data") {
       return { pair, duel, older: !isNewest, newest: skipped, gaveUp: false };
@@ -112,10 +103,10 @@ async function findPair(versions: ScoredVersion[], question: Question): Promise<
  * does not start up to ten comparisons again.
  */
 export function pairFinder() {
-  const last = new Map<Question, { scores: string; found: Found }>();
-  return async (versions: ScoredVersion[], question: Question): Promise<Found> => {
+  const last = new Map<string, { scores: string; found: Found }>();
+  return async (versions: ScoredVersion[], topic: Topic): Promise<Found> => {
     const scores = JSON.stringify(versions.map((v) => [v.version, v.events, v.mean_brier]));
-    const before = last.get(question);
+    const before = last.get(String(partsOf(topic)));
     if (before?.scores === scores) {
       // The scoreboard is new, and so are its versions. The comparison is asked for again.
       const { pair } = before.found;
@@ -126,51 +117,60 @@ export function pairFinder() {
         duel: null,
       };
     }
-    const found = await findPair(versions, question);
-    last.set(question, { scores, found });
+    const found = await findPair(versions, topic);
+    last.set(String(partsOf(topic)), { scores, found });
     return found;
   };
 }
 
+/** Somebody records the results of reports, so what is missing there is worth a look. */
+export const OTHER: Partial<Record<Question, Question>> = {
+  eps_beat: "beats_index",
+  beats_index: "eps_beat",
+};
+
 /** What the scores depend on. The leaderboard has a choice of its own. */
-export type Versions = Pick<Place, "question" | "first" | "second">;
+export type Versions = Omit<Place, "models">;
 
 /**
  * What the page shows, as one answer. So a new choice replaces all parts at once, and they
  * never speak about different questions or versions. Only without the scoreboard there is
  * nothing to show.
  */
-export async function loadLab(place: Versions, find: ReturnType<typeof pairFinder>): Promise<Lab> {
-  const { question } = place;
+export async function loadLab(
+  { first: one, second: two, ...topic }: Versions,
+  find: ReturnType<typeof pairFinder>,
+): Promise<Lab> {
+  const other = OTHER[topic.question];
   const [scoreboard, elsewhere, lineups, everyone] = await Promise.all([
-    showScoreboard(question),
-    part(showScoreboard(question === "eps_beat" ? "beats_index" : "eps_beat")),
+    showScoreboard(topic),
+    other ? part(showScoreboard({ ...topic, question: other })) : null,
     part(listAllLineups()),
-    part(showLeaderboard(question)),
+    part(showLeaderboard(topic)),
   ]);
   const { versions } = scoreboard;
-  const free = place.first === null && place.second === null;
+  const free = one === null && two === null;
   // If the search fails, so does the comparison below, and that one says so.
-  const found = free ? (await part(find(versions, question))).data : null;
-  const { first, second } = found?.pair ?? chooseVersions(versions, place);
+  const found = free ? (await part(find(versions, topic))).data : null;
+  const { first, second } = found?.pair ?? chooseVersions(versions, one, two);
   const [duel, calibrations] = await Promise.all([
     found?.duel
       ? { data: found.duel, problem: null }
       : first && second
-        ? part(compareVersions(question, first.version, second.version))
+        ? part(compareVersions(topic, first.version, second.version))
         : null,
     Promise.all(
       [first, second]
         .filter((version) => version !== null)
         .map(async (version) => ({
           version,
-          report: await part(showCalibration(question, version.version)),
+          report: await part(showCalibration(topic, version.version)),
         })),
     ),
   ]);
   const known = new Set(versions.map((v) => v.version));
   return {
-    question,
+    topic,
     scoreboard,
     lineups,
     first,
@@ -179,9 +179,12 @@ export async function loadLab(place: Versions, find: ReturnType<typeof pairFinde
     calibrations,
     everyone,
     search: found,
-    unknown: [place.first, place.second].filter((key) => key !== null && !known.has(key)) as string[],
-    missingElsewhere: elsewhere.data
-      ? { data: leftOut(elsewhere.data.versions, "result_missing"), problem: null }
-      : elsewhere,
+    unknown: [one, two].filter((key) => key !== null && !known.has(key)) as string[],
+    missingElsewhere:
+      elsewhere === null
+        ? { data: 0, problem: null }
+        : elsewhere.data
+          ? { data: leftOut(elsewhere.data.versions, "result_missing"), problem: null }
+          : elsewhere,
   };
 }

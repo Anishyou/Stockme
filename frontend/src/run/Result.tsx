@@ -6,6 +6,7 @@ import { sentence } from "../lib/words";
 import css from "./Result.module.css";
 import { isFake } from "./lineup";
 import { MarketPrice } from "./MarketPrice";
+import { likely } from "./question";
 
 interface Props {
   run: Run | null;
@@ -39,7 +40,7 @@ export function Result({ run, forecast, index, revealed, gaveUp }: Props) {
 
 function Locked({ run, forecast, index }: { run: Run; forecast: Forecast; index: string }) {
   const answers = forecast.votes.map((vote) => percent(vote.probability));
-  const target = forecast.question === "eps_beat" ? "likely to beat" : `likely to beat the ${index}`;
+  const target = likely(forecast.question, index, run.price_question ?? null);
   const range =
     answers.length > 1
       ? `The judges ranged from ${Math.min(...answers)}% to ${Math.max(...answers)}%.`

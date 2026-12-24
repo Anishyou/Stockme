@@ -7,7 +7,7 @@ import { useDraftCheck } from "./useDraftCheck";
 
 const draft = draftOf(DEFAULT_AGENTS);
 const pass = (ms: number) => act(() => vi.advanceTimersByTimeAsync(ms));
-const start = () => renderHook(() => useDraftCheck(draft, [], null, "")).result;
+const start = () => renderHook(() => useDraftCheck(draft, null, [], null, "")).result;
 
 function hide(hidden: boolean) {
   Object.defineProperty(document, "hidden", { configurable: true, value: hidden });

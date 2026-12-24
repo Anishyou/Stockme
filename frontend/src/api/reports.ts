@@ -1,4 +1,5 @@
 import { request } from "./request";
+import { runsOf } from "./runs";
 import type {
   Collected,
   Company,
@@ -11,6 +12,7 @@ import type {
   ReportChange,
   Result,
   Source,
+  SubjectKind,
 } from "./types";
 
 const PAGE = 500;
@@ -18,7 +20,7 @@ const PAGE = 500;
 const COLLECTING = 600_000;
 
 /** The API gives at most 500 at a time, and the oldest reports first. */
-async function all<T>(path: string): Promise<T[]> {
+export async function all<T>(path: string): Promise<T[]> {
   const found: T[] = [];
   for (;;) {
     const page = await request<T[]>("GET", `${path}?offset=${found.length}&limit=${PAGE}`);
@@ -35,7 +37,7 @@ export const showReport = (id: number) => request<Report>("GET", `/events/${id}`
 export const listAllCompanies = () => all<Company>("/companies");
 
 /** Newest first */
-export const listAllRuns = (event: number) => all<EventRun>(`/events/${event}/runs`);
+export const listAllRuns = (kind: SubjectKind, id: number) => all<EventRun>(runsOf(kind, id));
 
 /** Newest first, with everything that was corrected later */
 export const listResults = (event: number) => request<Result[]>("GET", `/events/${event}/results`);
