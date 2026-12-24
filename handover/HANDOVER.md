@@ -20,7 +20,9 @@ has begun.** Each part has a spec with the same number in `docs/specs/`.
 | 008 Run screen, 016 Reports, 017 Lab | Merged |
 | 019 Landing page and Coming next | Merged. Not online |
 | 021 News and closing prices from EODHD | Merged, built without a real key |
-| 022 Questions about the share price | On `factory/022-price-questions`. Backend only, joined with the prices of 021 |
+| 022 Questions about the share price | Merged. Backend only |
+| 023 Invest preview | Merged. Play money only, not published |
+| 025 Screen for price questions | Being built |
 | 011 SEC filings | On `factory/011-edgar`, not reviewed and not merged |
 | What changed since last quarter, post-mortem | Not started. In the mockups, not on the screens |
 
@@ -48,6 +50,11 @@ has begun.** Each part has a spec with the same number in `docs/specs/`.
    Boerse itself was only quoted for the end of 2026, and says that future years may change.
    Independently, a reviewer compared both with the package exchange_calendars 4.13.4: every
    trading day of the three years is the same.
+
+## Open questions for the owner
+- **May judges see past share prices?** Rule 2 below says that they never see any market price. A
+  change was tried and taken out again before the merge: it told the agents the last close on
+  the day when the question was asked, with its date. Today they only read the level.
 
 ## Decided by the owner
 - One user, no login. The part that starts runs stays on the owner's machine; only

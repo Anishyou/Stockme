@@ -51,7 +51,7 @@ from stockme.models import (
 from stockme.providers import Providers, split_model
 from stockme.questions.calendar import EXCHANGES
 from stockme.questions.closes import Closes, ClosingPrice
-from stockme.questions.recorder import Recorder
+from stockme.questions.recorder import Recorded, Recorder
 from stockme.questions.terms import CannotAsk, is_fresh, set_terms, usual_day
 from stockme.sources.client import SourceError
 from stockme.sources.documents import choose_documents
@@ -60,6 +60,12 @@ router = APIRouter(tags=["price questions"])
 
 NO_PRICES = "No source of daily prices is set up, so there is neither a last close nor a result"
 TOO_LATE = "The deadline of this question has passed, so it can no longer be forecast"
+SPLITS_UNKNOWN = (
+    "The stored prices do not say for sure whether the shares were split between the last close "
+    "and the day asked about, so nothing was recorded. A result from before stays as it is. This "
+    "happens right after a split, and with days that are about a year old: their prices are no "
+    "longer renewed."
+)
 # A level ten times as high is a slip of the hand, or prices from before a split.
 FURTHEST_LEVEL = 10
 HELD_BACK = (
@@ -324,7 +330,11 @@ async def recheck_price_result(
     recorder: Recorder = request.app.state.recorder
     outcome = await recorder.record(question_id, body.reason)
     results = await list_price_results(question_id, session)
-    return RecheckOut(outcome=outcome, result=results[0] if results else None)
+    return RecheckOut(
+        outcome=outcome,
+        note=SPLITS_UNKNOWN if outcome is Recorded.SPLITS_UNKNOWN else None,
+        result=results[0] if results else None,
+    )
 
 
 @router.get("/companies/{company_id}/market-questions")

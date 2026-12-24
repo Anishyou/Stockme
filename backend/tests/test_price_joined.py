@@ -106,6 +106,69 @@ async def test_from_a_question_to_its_result_and_baseline_across_a_split(
     assert row["base_rate"]["mean_brier"] == pytest.approx((1 - chance) ** 2, abs=1e-4)
 
 
+async def test_a_split_a_year_later_does_not_turn_a_result(
+    app: FastAPI, client: AsyncClient
+) -> None:
+    """The source renews 360 days: still the day asked about, but no longer the last close."""
+    company_id = await add_microsoft(client)
+    await store(app, company_id, {LAST_DAY: ("420", "420")})
+    question = await ask_price(client, company_id, horizon="week")
+    run = await forecast_price(client, app, question["id"])
+    await let_the_day_end(app, question["id"])
+    day = date.fromisoformat(question["day"])
+    await store(app, company_id, {day: ("421", "421")})
+    assert await app.state.recorder.record_due() == 1
+
+    async def answer() -> bool | None:
+        shown = (await client.get(f"/api/runs/{run['id']}")).json()
+        said: bool | None = shown["forecasts"][0]["scoring"]["answer"]
+        return said
+
+    assert await answer() is True
+    await store(app, company_id, {day: ("421", "210.5")})  # Two for one, months after both days.
+    path = f"/api/price-questions/{question['id']}/recheck"
+    checked = (await client.post(path, json={"reason": "Once more"})).json()
+    assert (checked["outcome"], checked["result"]["number"]) == ("splits_unknown", 1)
+    assert "no longer renewed" in checked["note"]
+    assert len(await results(client, question)) == 1
+    assert await answer() is True
+
+
+async def test_a_real_split_counts_however_much_the_price_rises_around_it(
+    app: FastAPI, client: AsyncClient
+) -> None:
+    """Each day for itself is ordinary, so nothing looks like a split that never happened."""
+    company_id = await add_microsoft(client)
+    await store(app, company_id, {LAST_DAY: ("420", "210")})
+    question = await ask_price(client, company_id, horizon="week")
+    await let_the_day_end(app, question["id"])
+    *days, last = NEW_YORK.sessions(LAST_DAY + ONE_DAY, date.fromisoformat(question["day"]))
+    rising = {days[0]: ("500", "250"), days[1]: ("300", "300"), days[2]: ("360", "360")}
+    await store(app, company_id, {**rising, last: ("400", "400")})
+    assert await app.state.recorder.record_due() == 1
+    [result] = await results(client, question)
+    assert (result["close"], Decimal(result["shares"])) == ("400.0000", 2)
+
+
+async def test_news_come_first_only_while_a_forecast_can_still_lock(
+    app: FastAPI, client: AsyncClient
+) -> None:
+    """After the deadline nobody needs them, although the day asked about is still to come."""
+    company_id = await add_microsoft(client)
+    await store(app, company_id, {LAST_DAY: ("420", "420")})
+    question = await ask_price(client, company_id, horizon="week")
+    await let_the_day_end(app, question["id"])
+    switch = "ALTER TABLE price_questions {} TRIGGER price_questions_never_change"
+    async with app.state.sessions.begin() as session:
+        await session.execute(text(switch.format("DISABLE")))
+        await session.execute(
+            text("UPDATE price_questions SET closes_at = now() + interval '3 days'")
+        )
+        await session.execute(text(switch.format("ENABLE ALWAYS")))
+        ahead = select(Company.id).where(something_ahead())
+        assert list(await session.scalars(ahead)) == []
+
+
 async def test_a_question_brings_the_news_of_its_company_forward(
     app: FastAPI, client: AsyncClient
 ) -> None:

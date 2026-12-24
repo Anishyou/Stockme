@@ -7,6 +7,7 @@ prompts may lead to it.
 from collections.abc import Iterable, Mapping
 from datetime import date
 from decimal import Decimal
+from itertools import pairwise
 from typing import Protocol
 
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -55,6 +56,7 @@ class Closes(Protocol):
         """All that are known from the first to the last day, by company and day."""
 
 
+_ONE = Decimal(1)
 # What one share usually becomes. Two for one, but also one for ten.
 _SPLITS = [Decimal(n) for n in (2, 3, 4, 5, 6, 7, 8, 10, 15, 20, 25, 30, 40, 50)]
 SPLITS = [Decimal("1.5"), *_SPLITS, *(1 / split for split in _SPLITS)]
@@ -79,5 +81,30 @@ def shares_since(before: ClosingPrice, after: ClosingPrice) -> Decimal | None:
     return None
 
 
-def jumped(before: ClosingPrice, after: ClosingPrice) -> bool:
-    return not 1 / JUMP < after.close / before.close < JUMP
+def jumped(before: ClosingPrice, after: ClosingPrice, shares: Decimal = _ONE) -> bool:
+    """Whether a price moved too much for a day, counted in the shares of the first one. Then the
+    adjusted closes do not tell the whole story:
+
+    - A split is missing: the price has halved, but the source has not worked it in yet.
+    - A split never happened: the price stood still. The source only renews the last 360 days, so
+      with a later split, days before that keep an adjusted close in the old shares.
+    """
+    return not 1 / JUMP < after.close * shares / before.close < JUMP
+
+
+def shares_along(closes: Iterable[ClosingPrice], newest: date) -> Decimal | None:
+    """Like shares_since, but from close to close, so that each split has to fit the price of its
+    own day. The closes are in order, and `newest` is the day of the last one that is known.
+
+    A jump without a split is real once there is a later close: by then the source has worked
+    a split in.
+    """
+    total = _ONE
+    for before, after in pairwise(closes):
+        shares = shares_since(before, after)
+        if shares is None:
+            return None
+        if jumped(before, after, shares) and (shares != 1 or newest <= after.day):
+            return None
+        total *= shares
+    return total
