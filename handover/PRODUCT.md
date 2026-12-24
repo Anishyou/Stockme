@@ -312,5 +312,5 @@ All four must hold:
 
 ## Open questions
 
-- [ ] Which 10 US and 10 German companies? Similar sectors in both countries would make a fair comparison.
-- [ ] What is the monthly budget for models and data?
+- [x] Which 10 US and 10 German companies? See `docs/specs/009-companies.md`.
+- [x] What is the monthly budget for models and data? It is set in the interface.

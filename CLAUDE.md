@@ -2,15 +2,17 @@
 
 AI agents forecast earnings; forecasts are locked before the report and scored
 afterwards. Backend in `backend/` (Python, FastAPI, Postgres). The frontend
-(TypeScript, React, Vite) will live in `frontend/` once its mockups are approved.
+(TypeScript, React, Vite) will live in `frontend/`; its mockups in `docs/design/m1/` are approved.
 
 Continuing the work? Start with `handover/CLOUD-BRIEF.md` and `handover/HANDOVER.md`.
 
 ## Setup
 ```bash
 cp .env.example .env
-docker compose up --wait          # API on http://127.0.0.1:8000/docs
+docker compose up --build --wait  # API on http://127.0.0.1:8000/docs
 ```
+
+The first 20 companies: `docker compose exec api python -m stockme.starter`
 
 Backend without Docker: `cd backend && uv sync`, set `DATABASE_URL`, then
 `uv run alembic upgrade head` and `uv run uvicorn stockme.main:app --reload`.
