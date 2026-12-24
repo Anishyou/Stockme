@@ -16,6 +16,9 @@ URL = "https://api.anthropic.com"
 FREE = Decimal(0)
 MILLION = 1_000_000
 MAX_OUTPUT_TOKENS = 128_000
+# Of an answer with its thinking, which is on for every model. Not measured yet: it is half of the
+# most that an agent may write, so that an estimate is rather too high.
+USUAL_OUTPUT_TOKENS = 4000
 # The same for all models. Their defaults differ, and with them cost and comparability.
 EFFORT: Literal["medium"] = "medium"
 
@@ -104,7 +107,7 @@ class Anthropic(Provider):
 
     async def prices(self, model: str) -> Prices:
         tariff = _tariff(model)
-        return Prices(tariff.usual, tariff.highest, MAX_OUTPUT_TOKENS)
+        return Prices(tariff.usual, tariff.highest, MAX_OUTPUT_TOKENS, USUAL_OUTPUT_TOKENS)
 
     async def offer(self, model: str, prompt: Prompt) -> Offer:
         prices = await self.prices(model)

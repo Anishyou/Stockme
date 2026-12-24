@@ -146,27 +146,30 @@ it("finds a lost run that has already ended, because it is newer than the click"
   expect(await screen.findByText("69%")).toBeVisible();
 });
 
+/** Lets time go by after vi.useFakeTimers(). */
+const pass = (ms: number) => act(() => vi.advanceTimersByTimeAsync(ms));
+
 it("looks a second time for a run that was slow to show up", async () => {
   const before = listed({ id: 2, status: "done" });
   const api = serve({ [RUNS]: [before], [START]: lose });
   await openReady();
   await screen.findByRole("region", { name: "Earlier runs" });
   const looks = api.sent(RUNS).length;
-  await user.click(button("Start the run"));
-  await waitFor(() => {
-    expect(api.sent(RUNS)).toHaveLength(looks + 1);
-  });
+  vi.useFakeTimers();
+  fireEvent.click(button("Start the run"));
+  await pass(1000);
+  expect(api.sent(RUNS)).toHaveLength(looks + 1);
   api.set(RUNS, [listed(), before]);
-  await screen.findByRole("button", { name: "Cancel the run" }, { timeout: 4000 });
+  await pass(3000);
+  expect(screen.getAllByRole("button", { name: "Cancel the run" })).not.toHaveLength(0);
   expect(api.sent(START)).toHaveLength(1);
-}, 10_000);
+});
 
 it("looks for a lost run for a minute, and even then does not promise that there is none", async () => {
   const api = serve({ [RUNS]: lose, [START]: lose });
   await openReady();
   await screen.findByText(/read these and past share prices/);
   vi.useFakeTimers();
-  const pass = (ms: number) => act(() => vi.advanceTimersByTimeAsync(ms));
   fireEvent.click(button("Start the run"));
   await pass(100);
   expect(asking().getByText(/Checking for about a minute/)).toBeVisible();
@@ -576,15 +579,16 @@ it("does not take an older run that is still on for the one whose answer got los
   await openReady();
   await screen.findByText(/A run of this report is already on/);
   const looks = api.sent(RUNS).length;
-  await user.click(button("Start the run"));
-  await waitFor(() => {
-    expect(api.sent(RUNS).length).toBeGreaterThan(looks);
-  });
+  vi.useFakeTimers();
+  fireEvent.click(button("Start the run"));
+  await pass(1000);
+  expect(api.sent(RUNS).length).toBeGreaterThan(looks);
   expect(chat().queryByText(/this run is there/)).toBeNull();
   api.set(RUNS, [listed(), older]);
-  expect(await chat().findByText(/this run is there/, {}, { timeout: 4000 })).toBeVisible();
+  await pass(3000);
+  expect(chat().getByText(/this run is there/)).toBeVisible();
   expect(window.location.search).toBe("?event=7&run=3");
-}, 10_000);
+});
 
 it("shows that a button is not ready yet as long as it takes no press", async () => {
   serve({ "GET /runs/3": sampleRun() });

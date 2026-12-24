@@ -11,6 +11,7 @@ import type {
   NewResult,
   Report,
   ReportChange,
+  ReportDetail,
   Result,
   Source,
   SubjectKind,
@@ -40,7 +41,7 @@ export async function all<T>(path: string): Promise<T[]> {
 /** By report time, the oldest first */
 export const listReports = () => all<Report>("/events");
 
-export const showReport = (id: number) => request<Report>("GET", `/events/${id}`);
+export const showReport = (id: number) => request<ReportDetail>("GET", `/events/${id}`);
 
 /** By name */
 export const listAllCompanies = async () => (await all<Company>("/companies")).sort(byName);

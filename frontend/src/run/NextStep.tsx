@@ -10,7 +10,7 @@ import { addLink } from "../reports/address";
 import { Button } from "../ui/Button";
 import { AskRow } from "./AskRow";
 import { costLine, Estimate } from "./Estimate";
-import { warningsOf } from "./hurdle";
+import { countingOf, warningsOf } from "./hurdle";
 import css from "./NextStep.module.css";
 import { askAbout, reportOf } from "./question";
 import type { RunScreen } from "./useRunScreen";
@@ -43,6 +43,7 @@ export function NextStep({ screen, phase, onAddDocument, onBudget }: Props) {
   };
   const has = (kind: (typeof hurdles)[number]["kind"]) => hurdles.find((hurdle) => hurdle.kind === kind);
   const keys = keysIn(has("key")?.text ?? "");
+  const counting = offered ? countingOf(check, hurdles) : null;
   return (
     <section aria-label="What to forecast" className={css.ask}>
       <div className={css.row}>
@@ -57,6 +58,7 @@ export function NextStep({ screen, phase, onAddDocument, onBudget }: Props) {
           {/* The line above says already that the cost is being worked out. */}
           {offered && hurdles.map(({ kind, text }) => kind !== "checking" && <p key={text}>{text}</p>)}
           {offered && warningsOf(check).map((warning) => <p key={warning}>{warning}</p>)}
+          {counting && <p>{counting}</p>}
         </div>
       )}
       {elsewhere !== null && (
@@ -82,6 +84,9 @@ export function NextStep({ screen, phase, onAddDocument, onBudget }: Props) {
           )}
           {has("unchecked") && check.state === "failed" && (
             <Button onClick={helping(screen.checkAgain)}>Try again</Button>
+          )}
+          {has("repeat") && (
+            <Button onClick={helping(screen.confirmRepeat)}>Run it without a score</Button>
           )}
           {keys.length > 0 && <HowTo topics={keys} />}
         </div>

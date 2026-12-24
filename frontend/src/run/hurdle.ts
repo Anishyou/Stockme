@@ -4,7 +4,7 @@ import type { DraftCheck } from "./useDraftCheck";
 
 /** What keeps a draft from starting. */
 export interface Hurdle {
-  kind: "document" | "budget" | "key" | "refused" | "typing" | "checking" | "unchecked";
+  kind: "document" | "budget" | "key" | "refused" | "typing" | "checking" | "unchecked" | "repeat";
   /** In plain words */
   text: string;
 }
@@ -22,6 +22,8 @@ interface Draft {
   knowsTeam: boolean;
   /** About a price question. Its agents read only what is stored. */
   price: boolean;
+  /** The words about a run that will not be scored, once the user wants it all the same */
+  confirmed: string | null;
 }
 
 export const isFree = (agents: Agent[]) => agents.every((agent) => isFake(agent.model));
@@ -51,16 +53,34 @@ export const figuresOf = (check: DraftCheck) =>
 export const readingOf = (check: DraftCheck) =>
   check.state === "checked" || check.state === "failed" ? check.reading : null;
 
+/** The source says that the report is out, so the run would lock too late if that is right. */
+const disputeOf = (check: DraftCheck) =>
+  check.state === "checked" && check.counting?.word === "time_disputed" ? check.counting.text : null;
+
 /** Warnings that no hurdle repeats. If the cost is not known, they only say why. */
 export function warningsOf(check: DraftCheck): string[] {
   if (check.state !== "checked") return [];
   const { blocked_by, estimate, reading } = check;
   if (blocked_by === "no_key" || blocked_by === "no_price") return [];
-  return estimate.warnings.filter((warning) => warning !== reading?.warning);
+  const warnings = estimate.warnings.filter((warning) => warning !== reading?.warning);
+  const text = check.can_start ? disputeOf(check) : null;
+  return text ? [...warnings, text] : warnings;
+}
+
+/** Why the run on the screen needs a yes: it costs money and will not be scored. */
+export const repeatOf = (check: DraftCheck) =>
+  check.state === "checked" && check.counting?.needs_confirmation ? check.counting.text : null;
+
+/** Whether the run would be scored, unless it cannot start or this is said elsewhere. */
+export function countingOf(check: DraftCheck, hurdles: Hurdle[]): string | null {
+  if (check.state !== "checked" || !check.can_start || disputeOf(check)) return null;
+  const text = check.counting?.text;
+  return text != null && !hurdles.some((hurdle) => hurdle.text === text) ? text : null;
 }
 
 /** All that is in the way of a start, the first step first. */
-export function hurdlesOf({ agents, documents, budget, check, typing, knowsTeam, price }: Draft): Hurdle[] {
+export function hurdlesOf(draft: Draft): Hurdle[] {
+  const { agents, documents, budget, check, typing, knowsTeam, price, confirmed } = draft;
   if (!knowsTeam) return [{ kind: "checking", text: "Loading the agents" }];
   const hurdles: Hurdle[] = [];
   const add = (kind: Hurdle["kind"], text: string) => hurdles.push({ kind, text });
@@ -89,5 +109,7 @@ export function hurdlesOf({ agents, documents, budget, check, typing, knowsTeam,
   } else if (!free && check.state === "none") {
     add("unchecked", "This server cannot work out a cost, so only free fake agents can start from here.");
   }
+  const repeat = repeatOf(check);
+  if (repeat !== null && repeat !== confirmed) add("repeat", repeat);
   return hurdles;
 }

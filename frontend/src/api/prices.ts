@@ -41,8 +41,8 @@ export const listMarketQuestions = async (company: number) =>
   (await request<{ questions: MarketQuestion[] }>("GET", `/companies/${company}/market-questions`))
     .questions;
 
-export const estimatePriceRun = (id: number, lineup: number) =>
-  request<RunCost>("GET", `/price-questions/${id}/estimate?lineup_id=${lineup}`);
+export const estimatePriceRun = (id: number, agents: Agent[]) =>
+  request<RunCost>("POST", `/price-questions/${id}/estimate`, { body: { agents } });
 
 /** The same for a question that nobody has asked yet. It stores nothing. */
 export const estimateNewPriceRun = (company: number, wish: PriceWish, agents: Agent[]) =>

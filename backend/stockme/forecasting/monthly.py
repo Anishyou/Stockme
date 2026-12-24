@@ -86,7 +86,9 @@ async def read_month(session: AsyncSession, providers: Providers) -> Month:
 
 
 def only_free(models: Collection[str], providers: Providers) -> bool:
-    return all(providers[split_model(model)[0]].free for model in models)
+    """A model without a key counts as one that costs money."""
+    found = (providers.get(split_model(model)[0]) for model in models)
+    return all(provider is not None and provider.free for provider in found)
 
 
 async def refuse_run(

@@ -100,6 +100,12 @@
   color: var(--text-3);
 }
 
+.choices {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+
 .state {
   color: var(--cream);
   font-weight: 600;

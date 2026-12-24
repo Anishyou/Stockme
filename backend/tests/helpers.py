@@ -108,7 +108,7 @@ async def add_event(client: AsyncClient, ticker: str = "EXA", **changes: Any) ->
 async def add_lineup(client: AsyncClient, *roles: str, model: str = "fake:steady") -> int:
     agents = [{"role": role, "model": model} for role in roles]
     response = await client.post("/api/lineups", json={"name": "Test", "agents": agents})
-    assert response.status_code == 201, response.text
+    assert response.status_code in (200, 201), response.text  # 200: saved before.
     lineup_id: int = response.json()["id"]
     return lineup_id
 

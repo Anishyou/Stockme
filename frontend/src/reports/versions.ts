@@ -1,6 +1,6 @@
 import { listAllRuns, listResults, showReport } from "../api/reports";
 import { showRun } from "../api/runs";
-import type { EventRun, Forecast, Question, Report, Result, Run } from "../api/types";
+import type { EventRun, Forecast, Question, ReportDetail, Result, Run } from "../api/types";
 import { isFake } from "../run/lineup";
 
 /** A locked forecast with the run that made it */
@@ -28,7 +28,7 @@ export interface Version {
 }
 
 export interface Loaded {
-  event: Report;
+  event: ReportDetail;
   /** Newest first */
   runs: EventRun[];
   /** Newest first, corrected ones as well */

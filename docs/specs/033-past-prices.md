@@ -35,8 +35,6 @@ real model, so that all real forecasts are made alike.
 
 ## Known gaps
 - Whether forecasts get better with it is not measured.
-- For documents named in the request, the estimate of the cost leaves it out. It has about 2,000
-  bytes.
 - EODHD's terms do not clearly say whether its data may be given to an AI model, see
   `GERMAN-SOURCES.md`. The document has percentages only, but the last close of a question is an
   amount.

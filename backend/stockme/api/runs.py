@@ -1,3 +1,4 @@
+from collections import Counter
 from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import datetime
@@ -9,6 +10,7 @@ from sqlalchemy import func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import defer, joinedload, selectinload
 
+from stockme.api.chat import get_desk
 from stockme.api.market_schemas import show_market
 from stockme.api.schemas import (
     AskedCloseOut,
@@ -22,10 +24,13 @@ from stockme.api.schemas import (
     VoteOut,
 )
 from stockme.api.source_schemas import LeftOutDocument, RunStarted
+from stockme.chat.desk import Desk
+from stockme.chat.estimate import AskPrices, DocumentSize, Estimate, estimate, named_papers
 from stockme.config import Settings
 from stockme.db import Session, one_moment
-from stockme.forecasting.monthly import refuse_run
+from stockme.forecasting.monthly import only_free, refuse_run
 from stockme.forecasting.prompts import PROMPT_VERSION
+from stockme.forecasting.repeats import foresee_counting
 from stockme.forecasting.runner import Runner
 from stockme.lab.counting import LeftOut, Scored, judge_forecasts
 from stockme.lab.records import load_event, version_key
@@ -39,6 +44,7 @@ from stockme.models import (
     Lineup,
     PriceQuestion,
     Question,
+    Role,
     Run,
     RunAgent,
     RunDocument,
@@ -68,6 +74,7 @@ def get_runner(request: Request) -> Runner:
 
 SettingsInUse = Annotated[Settings, Depends(get_settings_in_use)]
 CurrentRunner = Annotated[Runner, Depends(get_runner)]
+CurrentDesk = Annotated[Desk, Depends(get_desk)]
 
 
 def refuse_other_websites(request: Request, settings: SettingsInUse) -> None:
@@ -80,7 +87,12 @@ def refuse_other_websites(request: Request, settings: SettingsInUse) -> None:
 
 @router.post("/events/{event_id}/runs", status_code=202)
 async def start_run(
-    event_id: int, body: RunIn, session: Session, settings: SettingsInUse, runner: CurrentRunner
+    event_id: int,
+    body: RunIn,
+    session: Session,
+    settings: SettingsInUse,
+    runner: CurrentRunner,
+    desk: CurrentDesk,
 ) -> RunStarted:
     event = await session.get(EarningsEvent, event_id, options=[joinedload(EarningsEvent.company)])
     if event is None:
@@ -101,7 +113,7 @@ async def start_run(
         currency=event.currency,
         started_at=now,
     )
-    return await begin(session, run, body, ready, event.company_id, runner)
+    return await begin(session, run, body, ready, event, runner, desk.ask_prices)
 
 
 @dataclass(frozen=True)
@@ -110,6 +122,7 @@ class Ready:
 
     lineup: Lineup
     budget: Decimal
+    own_budget: bool  # Lower than RUN_BUDGET_USD, as the request wants it.
 
 
 async def database_clock(session: AsyncSession) -> datetime:
@@ -131,20 +144,31 @@ async def check_request(
     needed = {split_model(agent.model)[0] for agent in lineup.agents}
     if missing := sorted(needed - runner.tools.providers.keys()):
         raise HTTPException(409, f"No API key is set for: {', '.join(missing)}")
-    return Ready(lineup, budget)
+    return Ready(lineup, budget, own_budget=budget < settings.run_budget_usd)
 
 
 async def begin(
-    session: AsyncSession, run: Run, body: RunIn, ready: Ready, company_id: int, runner: Runner
+    session: AsyncSession,
+    run: Run,
+    body: RunIn,
+    ready: Ready,
+    subject: EarningsEvent | PriceQuestion,
+    runner: Runner,
+    ask_prices: AskPrices,
 ) -> RunStarted:
-    """The same for every kind of question: documents, the monthly budget, and off it goes.
-    `run` says what it is about and which prompts its agents get."""
+    """The same for every kind of question: documents, whether the money would be well spent, the
+    monthly budget, and off it goes. `run` says which prompts its agents get."""
     documents, left_out = await gather_documents(
-        session, body.documents, company_id, run.started_at
+        session, body.documents, subject.company_id, run.started_at
     )
     models = {agent.model for agent in ready.lineup.agents}
+    free = only_free(models, runner.tools.providers)
+    # Worked out before it is this start's turn, because a price list can be slow.
+    price = None if free else await foresee_cost(ready, subject, documents, ask_prices)
     if refusal := await refuse_run(session, models, ready.budget, runner.tools.providers):
         raise HTTPException(409, refusal)
+    if price is not None:
+        await refuse_waste(session, body, subject, price)
     run.lineup_id = ready.lineup.id
     run.status = RunStatus.RUNNING
     run.budget_usd = ready.budget
@@ -164,6 +188,43 @@ async def begin(
     runner.start(run.id)
     shown = await read_run(session, run.id)
     return RunStarted(**dict(shown), left_out=left_out)
+
+
+async def foresee_cost(
+    ready: Ready,
+    subject: EarningsEvent | PriceQuestion,
+    documents: Sequence[DocumentIn | SourceDocument | PastPrices],
+    ask_prices: AskPrices,
+) -> Estimate:
+    sizes = [
+        DocumentSize(*(len(text.encode()) for text in (d.text, d.title, str(d.url))))
+        for d in documents
+    ]
+    agents = Counter((Role(agent.role), agent.model) for agent in ready.lineup.agents)
+    return await estimate(
+        agents,
+        subject,
+        named_papers(sizes),
+        ask_prices,
+        ready.budget,
+        own_budget=ready.own_budget,
+    )
+
+
+async def refuse_waste(
+    session: AsyncSession, body: RunIn, subject: EarningsEvent | PriceQuestion, price: Estimate
+) -> None:
+    """Stops a start that would most likely spend its money for nothing. It has to be this
+    start's turn, so that no other run of the same lineup begins meanwhile."""
+    if refusal := price.refused or price.too_dear:
+        raise HTTPException(409, refusal)
+    if body.confirm_unscored:
+        return
+    counting = await foresee_counting(
+        session, subject, body.lineup_id, free=False, usual_usd=price.usual_usd
+    )
+    if counting and counting.needs_confirmation:
+        raise HTTPException(409, f"{counting.text} To start it all the same, send confirm_unscored")
 
 
 async def gather_documents(

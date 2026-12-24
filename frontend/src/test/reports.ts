@@ -1,13 +1,22 @@
-import type { Call, Company, EventRun, Forecast, Question, Report, Result, Source } from "../api/types";
+import type { Call, Company, EventRun, Forecast, Question, ReportDetail, Result, Source } from "../api/types";
 import { EVENT, lockedRun } from "./samples";
 
 /** Samples for the Report screen. The dates are far away, so that no test depends on today. */
-export const AHEAD: Report = { ...EVENT, report_at: "2099-04-22T07:00:00+02:00", state: "locked", made_up: false };
-export const OUT: Report = {
+export const AHEAD: ReportDetail = {
+  ...EVENT,
+  report_at: "2099-04-22T07:00:00+02:00",
+  state: "locked",
+  made_up: false,
+  earlier_report: null,
+  time_decision: null,
+};
+export const OUT: ReportDetail = {
   ...EVENT,
   report_at: "2020-04-22T07:00:00+02:00",
   state: "result_missing",
   made_up: false,
+  earlier_report: null,
+  time_decision: null,
 };
 export const US: Company = {
   id: 2,

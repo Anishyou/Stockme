@@ -15,6 +15,7 @@ import type {
 const NOTHING: LeftOut = {
   not_first_run: 0,
   locked_late: 0,
+  time_disputed: 0,
   not_reported_yet: 0,
   result_missing: 0,
   does_not_match: 0,

@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { beforeEach, expect, it, vi } from "vitest";
 import type { NewResult } from "../api/types";
 import { user } from "../test/page";
@@ -663,4 +663,88 @@ it("marks tests in the list of teams and in the list of runs", async () => {
     items.filter((item) => within(item).queryByText("Test")).map((item) => /Team \d/i.exec(item.textContent)?.[0]);
   expect(marked(teams)).toEqual(["Team 2"]);
   expect(marked(runs)).toEqual(["team 2"]);
+});
+
+const earlier = {
+  source: "finnhub-earnings",
+  report_date: "2020-04-21",
+  hour: null,
+  report_at: "2020-04-20T22:00:00Z",
+  seen_at: null,
+};
+const DISPUTED: Answers = {
+  [REPORT]: { ...OUT, earlier_report: earlier },
+  "GET /runs/3": scoredRun(left("time_disputed"), left("time_disputed")),
+  [RESULTS]: [epsResult()],
+};
+
+it("shows both times if the source names an earlier one, and corrects ours", async () => {
+  const api = open({ ...DISPUTED, [RUNS]: [listed({ locked_at: "2020-04-21T10:00:00Z" })], [CHANGE]: OUT });
+  await headline("We said 69%. It does not count yet.");
+  const forecast = screen.getByRole("region", { name: "Forecast" });
+  expect(forecast).toHaveTextContent("now says 21 Apr 2020. That is 20 Apr 2020, 22:00 at the earliest. Here it is 22 Apr 2020, 05:00.");
+  await user.click(screen.getByRole("button", { name: "Correct the time" }));
+  expect(dialog().getByText(/^A forecast has locked after this time/)).toBeVisible();
+  await settle();
+  api.set(REPORT, { ...OUT, report_at: earlier.report_at });
+  await press("Save the change");
+  expect(api.sent(CHANGE)).toEqual([{ report_at: "2020-04-20T22:00:00.000Z" }]);
+  await waitFor(() => {
+    expect(screen.queryByText(/may have come earlier/)).toBeNull();
+  });
+});
+
+it("keeps our time against the source", async () => {
+  const api = open({ ...DISPUTED, [CHANGE]: OUT });
+  const keep = await screen.findByRole("button", { name: "Keep the time here" });
+  api.set(REPORT, OUT);
+  api.set("GET /runs/3", scoredRun(RIGHT));
+  await user.click(keep);
+  await headline("We said 69%. Example AG beat. Right call.");
+  expect(api.sent(CHANGE)).toEqual([{ refused_source_time: earlier.report_at }]);
+  await waitFor(() => {
+    expect(screen.getByRole("heading", { level: 1 })).toHaveFocus();
+  });
+});
+
+const decision = (change: object) => ({
+  refused_source_time: earlier.report_at,
+  decided_at: "2020-04-23T10:00:00Z",
+  result_was_known: false,
+  ...change,
+});
+
+it("says when the source had the figure before our time", async () => {
+  const seen = { ...earlier, hour: null, seen_at: "2020-04-21T16:00:00Z" };
+  open({ ...DISPUTED, [REPORT]: { ...OUT, earlier_report: seen } });
+  expect(await screen.findByText(/already had the reported figure on 21 Apr 2020, 16:00/)).toHaveTextContent(
+    "for a report of 21 Apr 2020. That is 20 Apr 2020, 22:00 at the earliest. Here it is 22 Apr 2020, 05:00.",
+  );
+});
+
+it("says openly that a time was chosen after the result, and takes it back", async () => {
+  const kept = { ...OUT, time_decision: decision({ result_was_known: true }) };
+  const api = open({ [REPORT]: kept, [CHANGE]: OUT });
+  const said = await screen.findByText(/You kept the one here on 23 Apr/);
+  expect(said).toHaveTextContent("A result was already known then, so this choice was not blind.");
+  const back = decision({ refused_source_time: null, result_was_known: true });
+  api.set(REPORT, { ...OUT, earlier_report: earlier, time_decision: back });
+  await user.click(screen.getByRole("button", { name: "Take this back" }));
+  expect(await screen.findByRole("button", { name: "Keep the time here" })).toBeVisible();
+  expect(screen.getByText(/now it is open again/)).toHaveTextContent("not blind");
+  expect(api.sent(CHANGE)).toEqual([{ refused_source_time: null }]);
+});
+
+it("says a correction only if the result was known", async () => {
+  const corrected = (known: boolean) => ({
+    ...OUT,
+    time_decision: decision({ refused_source_time: null, result_was_known: known }),
+  });
+  open({ [REPORT]: corrected(true) });
+  expect(await screen.findByText(/You changed the one here/)).toHaveTextContent("not blind");
+  expect(screen.queryByRole("button", { name: "Take this back" })).toBeNull();
+  cleanup();
+  open({ [REPORT]: corrected(false) });
+  await screen.findByRole("region", { name: "Forecast" });
+  expect(screen.queryByText(/You changed/)).toBeNull();
 });

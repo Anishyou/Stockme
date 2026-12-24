@@ -27,7 +27,8 @@ been called and no real season has begun.** Each part has a spec with the same n
 | 025 Screens for price questions | Merged. Under Forecasts, "Share prices" |
 | 027 Facts for the price screens | Merged. Used by 025 |
 | 029 Models straight from Anthropic | Merged |
-| 031 Interface fixes after a design review | On `factory/031-ui-fixes`, not reviewed and not merged |
+| 031 Interface fixes after a design review | Merged |
+| 032 Before the first paid runs | Merged |
 | 033 Past share prices for the agents | Merged |
 | 034 Our agents, Polymarket and one model alone | Backend built. Its screens are 035 |
 | 035 Redesign: ask in one row, see who says what | On `factory/035-redesign`, not reviewed and not merged |

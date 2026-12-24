@@ -7,7 +7,7 @@ from typing import Annotated, Self
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
-from stockme.api.chat import EstimateOut, ReadingOut
+from stockme.api.chat import CountingOut, EstimateOut, ReadingOut
 from stockme.api.event_schemas import Reason
 from stockme.api.schemas import VERSION, Agents, AskedCloseOut, CompanyOut, Plain
 from stockme.forecasting.obstacles import BlockedBy
@@ -197,10 +197,16 @@ class RecheckOut(BaseModel):
     result: PriceResultOut | None = Field(description="The newest one")
 
 
+class RunCostIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    agents: Agents = Field(description="As they would be saved. Nothing is stored here")
+
+
 class RunCostOfNewIn(PriceWish):
     """The question that would be asked, and the agents that would answer it"""
 
-    agents: Agents
+    agents: Agents = Field(description="As they would be saved. Nothing is stored here")
 
 
 class RunCostOut(BaseModel):
@@ -211,6 +217,7 @@ class RunCostOut(BaseModel):
     can_start: bool
     reason: str | None = Field(description="Why it cannot start")
     blocked_by: BlockedBy | None = Field(description="The same as a fixed word")
+    counting: CountingOut | None = Field(default=None, description="Null: nothing to say")
 
 
 class MarketQuestionOut(BaseModel):

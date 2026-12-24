@@ -84,6 +84,7 @@ export function outcome(
   const said = `${who} said ${chanceText(forecast.median)}.`;
   const { call, not_scored_because: why } = forecast.scoring ?? NOT_SCORED;
   if (why === "locked_late") return `${said} It does not count.`;
+  if (why === "time_disputed") return `${said} It does not count yet.`;
   if (why === "does_not_match") return `${said} The result cannot be compared.`;
   if (!result || !call) return `${said} The result is still missing.`;
   return `${said} ${company} ${deed(result, forecast.eps_estimate, index)}. ${callText(call, forecast.median)}`;
@@ -94,6 +95,8 @@ export function notScored({ scoring, question }: Forecast): string | null {
   switch (scoring?.not_scored_because) {
     case "locked_late":
       return "The report time was later corrected to before the lock, so this forecast is not scored.";
+    case "time_disputed":
+      return "It locked after an earlier report time that the source now names, so it is not scored until you decide.";
     case "does_not_match":
       return question === "eps_beat"
         ? "The result is on another basis or in another currency than the forecast, so it cannot score it."

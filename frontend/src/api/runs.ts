@@ -47,21 +47,9 @@ export const showRun = async (id: number, signal?: AbortSignal) =>
 export const cancelRun = async (id: number) =>
   withoutStatements(await request<RunAnswer>("POST", `/runs/${id}/cancel`));
 
-const sameAgents = (a: Agent[], b: Agent[]) =>
-  a.length === b.length &&
-  a.every((agent, i) => agent.role === b[i]?.role && agent.model === b[i].model);
-
-/**
- * Saves the lineup, or finds it if it was saved before. The Lab compares lineups by their
- * id, so the same agents should not get a new one each time.
- */
-export async function saveLineup(name: string, agents: Agent[]): Promise<Lineup> {
-  const saved = await listLineups();
-  return (
-    saved.find((lineup) => sameAgents(lineup.agents, agents)) ??
-    (await request<Lineup>("POST", "/lineups", { body: { name, agents } }))
-  );
-}
+/** If the same agents were saved before, the service gives that lineup back, with its old name. */
+const saveLineup = (name: string, agents: Agent[]) =>
+  request<Lineup>("POST", "/lineups", { body: { name, agents } });
 
 export const listLineups = () => request<Lineup[]>("GET", "/lineups?limit=500");
 
@@ -77,13 +65,21 @@ export async function startRun(
   name: string,
   agents: Agent[],
   documents: NewDocument[],
+  /** It costs money and will not be scored, and the user wants it all the same. */
+  unscored: boolean,
 ): Promise<Started> {
   const lineup = await saveLineup(name, agents);
   const { left_out: leftOut, ...run } = await request<StartAnswer>(
     "POST",
     runsOf(kind, id),
     // An empty list is refused. Without one, the run gets the stored documents.
-    { body: { lineup_id: lineup.id, ...(documents.length > 0 && { documents }) } },
+    {
+      body: {
+        lineup_id: lineup.id,
+        ...(documents.length > 0 && { documents }),
+        ...(unscored && { confirm_unscored: true }),
+      },
+    },
   );
   return { run: withoutStatements(run), leftOut };
 }
