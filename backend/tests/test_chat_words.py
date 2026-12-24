@@ -84,6 +84,11 @@ STARTER = [
     )
 ]
 DEFAULTS = Defaults(Settings())
+# Of saved teams. Two are the same model through two services.
+SAVED = (
+    *("openrouter:vendor/opus-5-6", "openrouter:vendor/sonnet-5-6", "fake:opus"),
+    *("openrouter:vendor/gemini-3-pro", "anthropic:gemini-3-pro", "openrouter:vendor/gpt-4"),
+)
 REPORTS, SHARES = About(), About(SubjectKind.PRICE)
 UNCHANGED = "nothing has changed"
 
@@ -112,6 +117,9 @@ class Shelf:
             id=entry.id, name=entry.name, ticker=entry.ticker, country=Country(entry.country)
         )
         return event
+
+    async def models(self) -> Sequence[str]:
+        return SAVED
 
     async def has_current_close(self, company_id: int) -> bool:
         return self.entries[company_id].ticker != "DHL"
@@ -392,11 +400,49 @@ def test_what_is_not_understood_gets_one_sentence_with_an_example(message: str, 
     assert UNCHANGED not in say("SAP", "use 7 judges").reply
 
 
+@pytest.mark.parametrize(
+    ("message", "model", "who"),
+    [
+        ("use opus for the judges", "vendor/opus-5-6", "judge"),
+        ("use Opus 5.6 for the judges", "vendor/opus-5-6", "judge"),
+        ("judges on gpt-4", "vendor/gpt-4", "judge"),
+        ("GPT 4 for everyone", "vendor/gpt-4", "all"),
+        ("use opus", "vendor/opus-5-6", "all"),
+        ("sonnet for the judges", "vendor/sonnet-5-6", "judge"),
+    ],
+)
+def test_a_model_can_be_named_as_people_call_it(message: str, model: str, who: str) -> None:
+    agents = say("SAP", message).lineup.agents
+    named = {agent.role.value for agent in agents if agent.model == f"openrouter:{model}"}
+    assert named == ({"judge"} if who == "judge" else {agent.role.value for agent in agents})
+
+
+@pytest.mark.parametrize(
+    ("message", "reply"),
+    [
+        ("use grok for the judges", 'I know no model called "grok" here. Write it with its'),
+        ("use opus 4.1 for the judges", 'I know no model called "opus 4.1" here.'),
+        (
+            "use gemini for the judges",
+            '"gemini" could be anthropic:gemini-3-pro or openrouter:vendor/gemini-3-pro.',
+        ),
+    ],
+)
+def test_no_model_is_guessed(message: str, reply: str) -> None:
+    said = say("SAP in a week", message, page=SHARES).reply
+    assert said.startswith(reply)
+    assert UNCHANGED in said
+
+
 def test_the_example_works_without_a_company() -> None:
     reply = say("double the judges").reply
     assert 'try something like "use 7 judges".' in reply
     assert UNCHANGED not in say("use 7 judges").reply
-    assert "I found no company here that I know." in say("research Unknown Corp").reply
+    unknown = "If you mean a company, I do not know it."
+    assert unknown in say("research Unknown Corp").reply
+    for message in ("Unknown earnings", "what about Unknown", "Unknown in a month"):
+        assert unknown in say("SAP", message).reply
+    assert unknown not in say("SAP", "asdf").reply
 
 
 @pytest.mark.parametrize(

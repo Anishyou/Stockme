@@ -313,7 +313,7 @@ def _too_dear(usual: Decimal, budget: Decimal, *, judges: int, own_budget: bool)
         *(["fewer judges"] if judges > 1 else []),
         "cheaper models",
         "fewer documents",
-        f"or a higher {'budget_usd in the request' if own_budget else 'RUN_BUDGET_USD'}",
+        f"or a higher limit {'in the request' if own_budget else 'per run in the settings'}",
     ]
     return (
         f"This run usually costs about {cost}, but {who} spend {limit} at most. So it would "

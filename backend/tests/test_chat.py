@@ -382,7 +382,7 @@ async def test_the_monthly_budget_is_the_same_reason_as_for_a_run(settings: Sett
         await set_limit(client, "0")
         await refused("no_budget")
         await set_limit(client, "1.99")
-        assert "only $1.9900 of the monthly budget of $1.99 is left" in await refused(
+        assert "only $1.99 of the monthly budget of $1.99 is left" in await refused(
             "budget_too_low"
         )
         await set_limit(client, "2.00")

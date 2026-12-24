@@ -147,7 +147,7 @@ async def test_no_paid_run_until_a_limit_is_set(client: AsyncClient, app: FastAP
         for models in ([PAID], ["fake:steady", PAID]):  # One paid agent is enough.
             refused = await start(client, event_id, *models)
             assert refused.status_code == 409
-            assert "PUT /api/budget" in refused.json()["detail"]
+            assert "Set one first" in refused.json()["detail"]
         await end(app, await started(client, event_id, "fake:steady"))
         await set_limit(client, "0")  # Means the same as none.
 
@@ -162,7 +162,7 @@ async def test_the_whole_budget_of_a_run_must_fit(client: AsyncClient, app: Fast
     await end(app, await started(client, event_id))
     refused = await start(client, event_id)
     assert refused.status_code == 409
-    assert "$1.9000 of the monthly budget of $2.10 is left" in refused.json()["detail"]
+    assert "$1.90 of the monthly budget of $2.10 is left" in refused.json()["detail"]
     # Exactly what is left does fit.
     await end(app, await started(client, event_id, budget_usd="1.90"))
     assert (await money(client))[0] == Decimal("0.40")
@@ -542,5 +542,14 @@ async def test_the_list_says_which_events_only_have_made_up_forecasts(
         partly: True,
         both: False,
     }
+    # The chance that the page shows large, which is about the estimate if there is one.
+    shown = {event["id"]: event["forecast"] for event in listed}
+    assert shown[none] is None
+    assert {shown[i]["question"] for i in (only_fake, partly, both)} == {"eps_beat"}
+    assert [shown[i]["made_up"] for i in (only_fake, partly, both)] == [True, True, False]
+    own = (await client.get(f"/api/events/{both}/runs")).json()[0]["id"]
+    forecasts = (await client.get(f"/api/runs/{own}")).json()["forecasts"]
+    [chance] = [one["median"] for one in forecasts if one["question"] == "eps_beat"]
+    assert Decimal(shown[both]["median"]) == Decimal(chance)
     runs = (await client.get(f"/api/events/{both}/runs")).json()
     assert [run["made_up"] for run in runs] == [False, True]

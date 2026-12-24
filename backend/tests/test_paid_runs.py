@@ -268,13 +268,13 @@ async def test_a_run_above_its_budget_does_not_start(subject: Subject, paid: Pri
     assert (await subject.check(PAID))["can_start"]
     check = await subject.check(PAID, PAID)
     assert (check["can_start"], check["blocked_by"]) == (False, "over_run_budget")
-    for part in ("about $3.00", "$2.00 at most", "fewer judges", "a higher RUN_BUDGET_USD"):
+    for part in ("about $3.00", "$2.00 at most", "fewer judges", "a higher limit per run"):
         assert part in check["reason"]
     assert check["estimate"]["warnings"] == [] or subject.kind == "question"
 
     refused = await subject.start(PAID, PAID, confirm_unscored=True)
     assert refused.status_code == 409
-    assert "a higher RUN_BUDGET_USD" in refused.json()["detail"]
+    assert "a higher limit per run" in refused.json()["detail"]
     assert paid.prompts == []
     # A request can lower the budget, and then that one counts.
     lowered = await subject.start(PAID, budget_usd="1.49")
@@ -282,7 +282,7 @@ async def test_a_run_above_its_budget_does_not_start(subject: Subject, paid: Pri
     said = lowered.json()["detail"]
     assert "about $1.50, but this request lets it spend $1.49 at most" in said
     assert said.endswith(
-        "What helps: cheaper models, fewer documents, or a higher budget_usd in the request"
+        "What helps: cheaper models, fewer documents, or a higher limit in the request"
     )
     assert (await subject.start(PAID, budget_usd="1.51")).status_code == 202
 

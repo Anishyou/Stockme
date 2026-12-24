@@ -20,6 +20,7 @@ from stockme.chat.estimate import (
     stored_papers,
 )
 from stockme.chat.lineup import MODEL_EXAMPLES, Defaults, describe, differences, edit, rename
+from stockme.chat.models import PLAIN_NAME, in_full
 from stockme.chat.phrases import about, count, dollars, listed, quote, some, written_day
 from stockme.chat.topic import SPAN_NAMES, About, read_topic
 from stockme.chat.understand import Refused, UnknownWords, Wishes, understand
@@ -37,6 +38,7 @@ ForeseeCounting = Callable[
     [EarningsEvent, Sequence[LineupAgentIn], Decimal | None], Awaitable[Counting | None]
 ]
 
+ASKS_ABOUT = {"research", "forecast", "predict", "about"}
 EXAMPLES = (
     'You can write "SAP in a month with 9 judges", "SAP earnings", "without news", '
     '"a single agent", "add 2 judges", '
@@ -105,17 +107,21 @@ class Desk:
         event_id: int | None,
         documents: Sequence[DocumentSize],
         page: About = ABOUT_A_REPORT,
+        *,
+        of_a_run: bool = False,
     ) -> Answer:
-        """`page` is what is chosen now. The number of a report says more than it."""
+        """`page` is what is chosen now. The number of a report says more than it. `of_a_run` says
+        that the documents are all that another run has read."""
         event, ahead, said = await self._read_current(event_id)
         if event:
             page = replace(page, kind=SubjectKind.EARNINGS, company_id=event.company_id)
         current = rename(lineup) if lineup else self.defaults.lineup()
         after, wishes = current, Wishes()
-        tokens = tokenize(message)
         refusal: Refused | None = None
         about, chosen = page, False
         try:
+            message = await self._with_models_in_full(message, current)
+            tokens = tokenize(message)
             understood = await self._read(message, tokens, page)
             wishes, named = understood.wishes, understood.event
             after = edit(lineup and current, wishes, self.defaults)
@@ -139,7 +145,9 @@ class Desk:
             refusal = reason
 
         if documents:
-            history = await self.catalogue.price_history(event.company_id) if event else None
+            history = None  # One of the documents already, if they are those of another run.
+            if event and not of_a_run:
+                history = await self.catalogue.price_history(event.company_id)
             papers = named_papers(documents, history)
         elif event:
             papers = stored_papers(await self.catalogue.stored_documents(event.company_id))
@@ -191,6 +199,13 @@ class Desk:
             reply, changed, after, event, papers, price, obstacle, counting, about, chosen
         )
 
+    async def _with_models_in_full(self, message: str, current: LineupIn) -> str:
+        if PLAIN_NAME.search(message) is None:
+            return message
+        drafted = {agent.model for agent in [*current.agents, *self.defaults.lineup().agents]}
+        known = drafted | set(await self.catalogue.models())
+        return in_full(message, known, [one.name for one in await self.catalogue.companies()])
+
     async def _read_current(
         self, event_id: int | None
     ) -> tuple[EarningsEvent | None, bool, list[str]]:
@@ -233,8 +248,10 @@ class Desk:
             wishes = understand(topic.tokens, topic.mentions, topic.countries)
         except UnknownWords:
             hint = _hint(message, tokens, found, companies)
-            if not (hint or found.mentions or page.company_id):
-                hint = " I found no company here that I know. It has to be added first."
+            # "Siemens earnings" is about a company, while "asdf" can be anything.
+            wants = topic.kind or any(token.word in ASKS_ABOUT for token in tokens)
+            if not (hint or found.mentions) and (wants or not page.company_id):
+                hint = " If you mean a company, I do not know it. It has to be added first."
             raise UnknownWords(hint) from None
         guess = []
         if company and found.mentions[0].guessed:

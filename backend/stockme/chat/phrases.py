@@ -57,6 +57,11 @@ def apart(one: Decimal, other: Decimal) -> tuple[str, str]:
     return _exactly(one, digits), _exactly(other, digits)
 
 
+def exact(amount: Decimal) -> str:
+    """Such as $2.00, and up to four digits if they say something, as in $0.0125."""
+    return _exactly(amount, 4)
+
+
 def _exactly(amount: Decimal, digits: int) -> str:
     whole, _, rest = f"{round(amount, digits):,.{digits}f}".partition(".")
     return f"${whole}.{rest.rstrip('0').ljust(2, '0')}"

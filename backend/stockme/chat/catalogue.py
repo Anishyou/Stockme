@@ -9,7 +9,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import joinedload
 
 from stockme.db import SessionFactory
-from stockme.models import Company, EarningsEvent
+from stockme.models import Company, EarningsEvent, LineupAgent
 from stockme.questions.ready import has_current_close
 from stockme.sources.documents import Choice, choose_documents
 from stockme.sources.price_history import PastPrices, price_history
@@ -41,6 +41,11 @@ class Catalogue:
         async with self.reading() as session:
             rows = await session.execute(select(*columns).order_by(Company.name, Company.id))
             return [CompanyEntry(*row) for row in rows]
+
+    async def models(self) -> Sequence[str]:
+        """Of all saved teams"""
+        async with self.reading() as session:
+            return (await session.scalars(select(LineupAgent.model).distinct())).all()
 
     async def has_current_close(self, company_id: int) -> bool:
         async with self.reading() as session:
