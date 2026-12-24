@@ -256,7 +256,13 @@ async def test_what_is_not_a_number_is_refused(
             assert await refusal(session, statement) == "23514"  # check constraint
             endless = statement.replace("NaN", "Infinity")
             assert await refusal(session, endless) == "22003"  # out of range
-        await session.execute(text("UPDATE earnings_events SET eps_estimate = 'NaN'"))
+        event = "UPDATE earnings_events SET eps_estimate = 'NaN'"
+        assert await refusal(session, event) == "23514"
+        # The result itself refuses it too, should an event ever hold one.
+        await session.execute(
+            text("ALTER TABLE earnings_events DROP CONSTRAINT ck_earnings_events_eps_estimate")
+        )
+        await session.execute(text(event))
         await session.commit()
 
     url = f"/api/events/{reported}/results"

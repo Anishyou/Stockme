@@ -42,7 +42,11 @@ async def add_event(company_id: int, body: EventIn, session: Session) -> EventOu
     company = await session.get(Company, company_id)
     if company is None:
         raise HTTPException(404, "No company with this id")
-    event = EarningsEvent(company=company, **body.model_dump())
+    event = EarningsEvent(
+        company=company,
+        **body.model_dump(),
+        eps_estimate_follows_source=body.eps_estimate is None,  # Not entered, so left to it.
+    )
     session.add(event)
     try:
         await session.commit()
@@ -69,11 +73,17 @@ async def list_events(
 
 @router.patch("/events/{event_id}")
 async def change_event(event_id: int, body: EventPatch, session: Session) -> EventOut:
-    event = await session.get(EarningsEvent, event_id, options=[joinedload(EarningsEvent.company)])
+    event = await session.get(
+        EarningsEvent,
+        event_id,
+        options=[joinedload(EarningsEvent.company)],
+        with_for_update={"of": EarningsEvent},  # A data source may be changing it.
+    )
     if event is None:
         raise HTTPException(404, "No event with this id")
     for field, value in body.model_dump(exclude_unset=True).items():
         setattr(event, field, value)
+        setattr(event, f"{field}_follows_source", False)  # Data sources now leave it alone.
     try:
         await session.commit()
     except DBAPIError as error:

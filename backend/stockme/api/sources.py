@@ -1,12 +1,15 @@
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException, Request
+from sqlalchemy import select
 
+from stockme.api.companies import Limit, Offset
 from stockme.api.runs import refuse_other_websites
-from stockme.api.source_schemas import CollectedOut, SourceOut
+from stockme.api.source_schemas import CollectedOut, EstimateOut, SourceOut
 from stockme.db import Session
 from stockme.models import Company
 from stockme.sources import Collector
+from stockme.sources.models import EstimateSnapshot
 
 router = APIRouter(tags=["sources"])
 
@@ -49,3 +52,20 @@ async def collect(
             409, f"No usable source covers companies from {company.country}, see GET /api/sources"
         )
     return [CollectedOut.model_validate(outcome) for outcome in outcomes]
+
+
+@router.get("/companies/{company_id}/estimates")
+async def list_estimates(
+    company_id: int, session: Session, limit: Limit = 100, offset: Offset = 0
+) -> list[EstimateOut]:
+    """What the earnings calendar said day by day, newest first."""
+    if await session.get(Company, company_id) is None:
+        raise HTTPException(404, "No company with this id")
+    snapshots = await session.scalars(
+        select(EstimateSnapshot)
+        .where(EstimateSnapshot.company_id == company_id)
+        .order_by(EstimateSnapshot.id.desc())
+        .limit(limit)
+        .offset(offset)
+    )
+    return [EstimateOut.model_validate(snapshot) for snapshot in snapshots]
