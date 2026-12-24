@@ -53,8 +53,8 @@ trusted. The mockups are `docs/design/m1/Main.dc.html` and `Next.dc.html`.
   sight, or finished.
 - **One switch for all motion.** "Pause the scene" and "Pause the loops" are the same switch.
   A press on the scene's own buttons plays it again.
-- **Judges.** Up to 25, not 40 as in the mockup. With more than five, and on phones, only the
-  middle answer shows its number, since the others would cover each other.
+- **Judges.** Up to 25, not 40 as in the mockup. Up to five show their numbers, also on phones. More
+  would cover each other, so then only the card at the end shows the locked answer.
 - **The status line** is read out only after a press, not each time the loop comes around.
 
 ### Words that differ from the mockup
@@ -83,13 +83,21 @@ The other plans now say "will". The dots for the coverage are to scale: each is 
 ## The new first screen (038)
 - **The picture.** The price of a share runs through a landscape of other prices to today. From there the
   bull (orange) and the bear (violet) pull towards a sure beat and a sure miss, with the judges between
-  them. At the lock the judges answer on a scale, the outer ones drop out in pairs, and the line of the
-  share runs on to the middle answer, where a card says "Locked".
+  them. At the lock the judges answer on a scale, the outer ones drop out in pairs, and a line of dashes
+  runs to the middle answer, where a card says "Locked". It is dashed because a price and a chance are
+  two things. Small labels say what is what: "Share price so far", "Today" and "Chance of a beat".
+- **It fits into the window** with its buttons, from 1280 by 720 and from 360 by 740 on. The other prices
+  stay faint and low, so that the scale stands on plain blue.
+- **The words that belong together** are in `site/words.ts`: the headline, the sentence, the ends of the
+  scale and the card. Another question changes this one place, and the headline in `welcome.html`.
 - **Drawn on a plain canvas,** so three.js and its packages are gone. `scene/story.ts` knows what has
   happened, `scene/picture.ts` turns that into lines and dots, and `scene/paint.ts` or `scene/Still.tsx`
   shows them. The still picture is therefore the last moment of the moving one.
 - **Kept:** lock, add a judge, late news that bounces off, replay, the loop with two samples, the status
-  line that is read out only after a press, and the still picture where drawing fails or is too slow.
+  line that is read out only after a press, and the still picture where drawing fails or is too slow. It then shows what the visitor chose, and
+  says so once to whoever has used it.
+- **A press right after a button has changed its words** does nothing, because it meant the old ones.
+- **Without JavaScript** both pages show their headline, a sentence and the way to the code.
 - **Left out on purpose:** turning the scene with the pointer. The lines have no other side to show.
 - **One pause button** in the header stops everything that moves. A press on the buttons of the picture
   plays it again.
@@ -101,3 +109,4 @@ The other plans now say "will". The dots for the coverage are to scale: each is 
   names Polymarket, because no real name stands beside an invented number.
 - **Colours on the blue panel:** bull and bear have lighter lines there, in `site/look.css`, because the
   usual ones hardly stand out.
+- **The four moves** stand finished on phones, where nobody sees more than one at a time.
