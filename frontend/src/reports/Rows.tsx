@@ -22,7 +22,7 @@ export function Rows<Item extends { id: number }>({ title, items, row, children 
     <section aria-label={title} className={css.section}>
       <h2 className="over">{title}</h2>
       {items.length === 0 && <p className={css.quiet}>{children}</p>}
-      <ul ref={list}>
+      <ul ref={list} className={css.rows}>
         {shown.map((item) => (
           <li key={item.id}>{row(item)}</li>
         ))}

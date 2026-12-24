@@ -1,7 +1,7 @@
 import { useEffect } from "react";
 import { listPriceQuestions } from "../api/prices";
 import { listSources } from "../api/reports";
-import type { PriceQuestion, PriceState } from "../api/types";
+import type { Call, PriceQuestion, PriceState } from "../api/types";
 import { useVisits } from "../lib/browser";
 import { showDay, showMoment } from "../lib/dates";
 import { chanceText, perShare } from "../lib/decimal";
@@ -16,13 +16,12 @@ import { TestMark } from "../ui/TestBand";
 import { Trouble } from "../ui/Trouble";
 import { LIST, questionLink } from "./address";
 import { COMES, arrivalOf } from "./arrival";
-import own from "./PriceList.module.css";
 import { HORIZONS, closeOf, standing, verdict } from "./words";
 
 const OPEN: PriceState[] = ["no_forecast", "running", "locked"];
 
-/** A closing price comes by itself, so nobody has to act while it is missing. */
-const TONES: Partial<Record<PriceState, Tone>> = { running: "on", locked: "on" };
+const TONES: Partial<Record<PriceState, Tone>> = { running: "on", locked: "on", result_missing: "warn" };
+const CALLS: Partial<Record<Call, Tone>> = { right: "good", wrong: "bad" };
 
 /** The next day first, then the ones that are over, the last one first. */
 async function loadList() {
@@ -77,25 +76,28 @@ export function PriceList() {
 
 function Row({ question }: { question: PriceQuestion }) {
   const { company, state, level_kind, last_close, currency, forecast, result } = question;
-  const tone = TONES[state];
+  const tone = result ? CALLS[forecast?.call ?? "no_call"] : TONES[state];
+  const word = result ? verdict(question) : standing(state, question);
   return (
-    <a className={`${css.row ?? ""} ${own.row ?? ""}`} href={questionLink(question.id)}>
+    <a className={css.row} href={questionLink(question.id)}>
       <span className={css.name}>
         {company.name}
         <span>
           {company.ticker}, {HORIZONS[question.horizon].toLowerCase()}
         </span>
       </span>
-      <span>
-        Above {levelOf(question)}
-        <span className={css.small}>
-          {level_kind === "last_close"
-            ? "the last close"
-            : `last close ${perShare(last_close, currency)}`}
+      <span className={css.facts}>
+        <span>
+          Above {levelOf(question)}
+          <span className={css.small}>
+            {level_kind === "last_close"
+              ? "the last close"
+              : `last close ${perShare(last_close, currency)}`}
+          </span>
         </span>
+        <span>{showDay(question.day)}</span>
       </span>
-      <span>{showDay(question.day)}</span>
-      <span>
+      <span className={css.chance}>
         {forecast && (
           <>
             {result ? `We said ${chanceText(forecast.median)}` : `${chanceText(forecast.median)} chance`}
@@ -113,7 +115,7 @@ function Row({ question }: { question: PriceQuestion }) {
         )}
       </span>
       <span className={css.state}>
-        {result ? verdict(question) : tone ? <State tone={tone}>{standing(state, question)}</State> : standing(state, question)}
+        {tone ? <State tone={tone}>{word}</State> : word}
         {result && <span className={css.small}>Closed at {closeOf(result)}</span>}
         {(state === "no_forecast" || state === "running") && (
           <span className={css.small}>Lock before {showMoment(question.lock_before)}</span>

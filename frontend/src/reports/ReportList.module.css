@@ -61,19 +61,32 @@
   padding-bottom: 14px;
 }
 
+/* All rows share these columns. The least widths let the parts of the page line up as well. */
+.rows {
+  display: grid;
+  grid-template-columns:
+    minmax(min-content, 1.6fr) minmax(146px, max-content) minmax(112px, max-content) minmax(92px, 1fr)
+    minmax(214px, max-content) 12px;
+  column-gap: 24px;
+}
+
+.rows > li,
+.row {
+  display: grid;
+  grid-column: 1 / -1;
+  grid-template-columns: subgrid;
+}
+
 .row {
   position: relative;
   isolation: isolate;
-  display: grid;
-  grid-template-columns: minmax(0, 2fr) minmax(0, 1.2fr) minmax(0, 1fr) minmax(0, 1fr) 12px;
-  gap: 4px 24px;
   align-items: center;
   min-height: 70px;
   padding: 13px 0;
   border-top: 1px solid var(--edge-line);
   color: var(--text);
   text-decoration: none;
-  overflow-wrap: anywhere;
+  white-space: nowrap;
 }
 
 /* All of the row is a link, so it ends with an arrow and lights up. */
@@ -102,6 +115,20 @@
 
 .row:hover .name {
   color: var(--blue);
+}
+
+/* Two cells of the row. Only where it is narrow, they are one line. */
+.facts {
+  display: contents;
+}
+
+/* Only long words may break, and at a hyphen. */
+.name,
+.chance {
+  overflow-wrap: break-word;
+  white-space: normal;
+  hyphenate-limit-chars: 13 6 5;
+  hyphens: auto;
 }
 
 .name {
@@ -187,15 +214,92 @@
   .companies {
     padding: 4px 18px;
   }
+}
+
+/*
+ * No room for columns, so a row has three lines: the name with the chance, then the two facts,
+ * then where it stands. What is said and its order stay the same.
+ */
+@media (max-width: 1020px) {
+  .rows {
+    display: block;
+  }
 
   .row {
-    grid-template-columns: minmax(0, 1fr);
-    padding-right: 28px;
+    grid-template-columns: minmax(min-content, 1fr) fit-content(180px);
+    gap: 6px 16px;
+    align-items: start;
+    padding: 14px 28px 14px 0;
   }
 
   .row::after {
     position: absolute;
     top: calc(50% - 5px);
     right: 6px;
+  }
+
+  .name {
+    grid-area: 1 / 1;
+  }
+
+  .chance {
+    grid-area: 1 / 2;
+    font-weight: 600;
+    text-align: right;
+  }
+
+  /* The width of these two says nothing about the columns above them. */
+  .facts,
+  .state {
+    width: 0;
+    min-width: 100%;
+  }
+
+  .facts {
+    display: flex;
+    flex-wrap: wrap;
+    grid-area: 2 / 1 / 3 / -1;
+    gap: 2px 16px;
+    color: var(--text-quiet);
+    font-size: var(--type-small);
+  }
+
+  .facts .small {
+    display: inline;
+    margin-left: 6px;
+  }
+
+  .state {
+    grid-area: 3 / 1 / 4 / -1;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 2px 12px;
+  }
+}
+
+/* So narrow that a long word has to break after all */
+@media (max-width: 370px) {
+  .row {
+    grid-template-columns: minmax(55%, 1fr) fit-content(180px);
+  }
+
+  .name {
+    overflow-wrap: anywhere;
+  }
+}
+
+/* On phones only the main words are seen. The others are still read out. */
+@media (max-width: 600px) {
+  .row .name span,
+  .facts .small,
+  .chance .small {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    margin: 0;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
   }
 }

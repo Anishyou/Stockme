@@ -19,7 +19,6 @@ import { Kinds } from "./Kinds";
 import { NewReportDialog } from "./ReportDialog";
 import { Rows } from "./Rows";
 import css from "./ReportList.module.css";
-import wide from "../prices/PriceList.module.css";
 
 type News = { company: Company } | { event: EarningsEvent };
 type Open = { dialog: "company" } | { dialog: "report"; company: Company | null };
@@ -205,20 +204,22 @@ function Row({ report }: { report: Report }) {
   const { forecast } = report;
   const tone = TONES[report.state];
   return (
-    <a className={`${css.row ?? ""} ${wide.row ?? ""}`} href={reportLink(report.id)}>
+    <a className={css.row} href={reportLink(report.id)}>
       <span className={css.name}>
         {report.company.name}
         <span>
           {report.company.ticker}, {report.period}
         </span>
       </span>
-      <span>{showMoment(report.report_at)}</span>
-      <span>
-        {report.eps_estimate === null
-          ? "No estimate"
-          : `Estimate ${perShare(report.eps_estimate, report.currency)}`}
+      <span className={css.facts}>
+        <span>{showMoment(report.report_at)}</span>
+        <span>
+          {report.eps_estimate === null
+            ? "No estimate"
+            : `Estimate ${perShare(report.eps_estimate, report.currency)}`}
+        </span>
       </span>
-      <span>{forecast && <Chance report={report} forecast={forecast} />}</span>
+      <span className={css.chance}>{forecast && <Chance report={report} forecast={forecast} />}</span>
       <span className={css.state}>
         {tone ? <State tone={tone}>{STATES[report.state]}</State> : STATES[report.state]}
         {/* A forecast that does not count is not shown, but it was a test all the same. */}
