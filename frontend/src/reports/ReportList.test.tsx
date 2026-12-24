@@ -121,7 +121,7 @@ it("adds a report with its time on the clocks of New York", async () => {
   type("Estimate of earnings per share", "0,74");
   expect(dialog().getByText("Read as $0.74")).toBeVisible();
   expect(dialog().getByText(/own fiscal quarter/)).toBeVisible();
-  await press("Add the report");
+  await press("Add the date");
   expect(await screen.findByRole("link", { name: "Open the report" })).toHaveAttribute(
     "href",
     "/reports?event=12",
@@ -140,7 +140,7 @@ it("adds a report with its time on the clocks of New York", async () => {
 it("sends no estimate if there is none, so that a source may give it", async () => {
   const api = open({ "POST /companies/2/events": { ...AHEAD, company: US } });
   await fillReport();
-  await press("Add the report");
+  await press("Add the date");
   await screen.findByRole("link", { name: "Open the report" });
   expect(api.sent("POST /companies/2/events")[0]).not.toHaveProperty("eps_estimate");
 });
@@ -203,7 +203,7 @@ it("refuses a currency that does not exist, and allows an unusual one", async ()
   type("Period", "Q1");
   type("Report time", "2099-01-05T16:00");
   type("Basis", "gaap");
-  await press("Add the report");
+  await press("Add the date");
   expect(await dialog().findByRole("alert")).toHaveTextContent(
     "Currency: ZZZ is not a currency that this app knows. Such as EUR or USD.",
   );

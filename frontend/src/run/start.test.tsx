@@ -390,7 +390,7 @@ it.each([
   const slow = later();
   api.set("POST /chat", slow.answer);
   api.set("GET /budget", MONTH);
-  await user.click(button("Change the monthly budget"));
+  await user.click(button(`${limit_usd === null ? "Set" : "Change"} the monthly budget`));
   await user.clear(screen.getByLabelText(/Models may cost/));
   await user.type(screen.getByLabelText(/Models may cost/), "20");
   await user.click(screen.getByRole("button", { name: "Save" }));

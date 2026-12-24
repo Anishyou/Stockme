@@ -75,7 +75,11 @@ export function NextStep({ screen, phase, onAddDocument, onBudget }: Props) {
       )}
       {offered && !run && (
         <div className={css.buttons}>
-          {has("budget") && <Button onClick={helping(onBudget)}>Change the monthly budget</Button>}
+          {has("budget") && (
+            <Button onClick={helping(onBudget)}>
+              {screen.budget.data?.limit_usd === null ? "Set" : "Change"} the monthly budget
+            </Button>
+          )}
           {has("unchecked") && check.state === "failed" && (
             <Button onClick={helping(screen.checkAgain)}>Try again</Button>
           )}

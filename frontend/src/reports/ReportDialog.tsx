@@ -174,7 +174,7 @@ export function NewReportDialog({ companies, company: first, onAdded, onClose }:
         )}
         <div className={css.buttons}>
           <Button look="main" type="submit" idle={saving}>
-            {saving ? "Saving" : "Add the report"}
+            {saving ? "Saving" : "Add the date"}
           </Button>
         </div>
       </form>
