@@ -51,8 +51,18 @@ day of an IPO, needs its own table with its deadline, one branch in the trigger
   closes of all earlier days. The ratio of paid to adjusted price on both days gives the number:
   close to 1 means dividends only (up to 15% of the price), close to a usual ratio (1.5, 2, 3, 4,
   5, 6, 7, 8, 10, 15, 20, 25, 30, 40, 50, or one for that many) means a split. Anything else is not
-  guessed, and no result is recorded. If the price has moved by more than a third and nothing
-  points to a split, the result waits for the next close, in case the source is late.
+  guessed, and no result is recorded.
+- **Every split has to fit the price of its own day.** The closes are compared from one stored day to
+  the next. Counted in the same shares, a price that moves by more than about a third in one step
+  does not fit (`jumped`), and there are two reasons:
+  - **A split is missing.** The price halved, but the source has not worked it in yet. The result
+    waits until there is a close five sessions after the jump. If there still is no split then, the
+    move was real, and the result is recorded. One close would be too thin: how soon the source
+    follows a split is not known, and a result that is stored too early would be silently wrong.
+  - **A split never happened.** The source only renews the last 360 days. After a split, older days
+    keep adjusted closes in the old shares, so between the last old day and the first renewed one
+    there seems to be a split, although the price stood still. Nothing is recorded, a `recheck`
+    says why, and the result that is there stays.
 - **Dividends are not added back.** On its ex-day a share falls by about the dividend, and that
   counts against "above". It is the price that everybody sees, and what Polymarket compares.
 - **A day without a close**, such as a halt or an exchange that stays shut unexpectedly: no
@@ -124,7 +134,8 @@ deadline keeps that true:
 - It never gives up: a close may be days late, and "not there yet" cannot be told from "no trading
   that day". Until then the state is `result_missing`.
 - `POST /api/price-questions/{id}/recheck` with a reason reads the stored close again. If the
-  source has corrected it, the new figure becomes a correction. No figure can be sent.
+  source has corrected it, the new figure becomes a correction. No figure can be sent. If the
+  shares may have been split and nobody can tell, it says so in `note` and changes nothing.
 
 ## Polymarket
 Seen on 24 December 2026, with 7 requests, in 223 events. There are two families for shares:
@@ -177,7 +188,8 @@ The price itself is fetched after the lock, by the same code and with the same l
   - the close of the last session that ended before the lock,
   - the sessions that are left until the day, and
   - how much the share moved a day over the 60 sessions before. At least 40 of these changes have
-    to be known.
+    to be known. A change that does not fit the splits is unknown, see above. That also leaves out
+    the rare day on which a share really moves by a third.
 
   Daily changes are taken as logarithms and as normally distributed. Everything counts in the
   shares of the level, across splits. It works for chosen levels as well.
@@ -245,6 +257,19 @@ The price itself is fetched after the lock, by the same code and with the same l
   - Two versions without skill, one locking right after the close and one two sessions later: the
     later one was "better" in 100% (week), 76% (month) and 6% (quarter) of the rounds. That is why
     they are no pair.
+- **Two more without news can look "better".** The independent review of 022 simulated them for the
+  week:
+
+| Forecaster | Asked and locked | 12 months | 24 months |
+|---|---|---|---|
+| Gives recent days more weight when it works out how much a share moves | two sessions after the last close | 9% | 21% |
+| Knows that shares rise by 8% a year | about a level 2 standard deviations above, right after the last close | 7% | 17% |
+
+  Others at that distance were at 0 to 5%. The first knows a little better how much a share moves, the
+  second in which direction shares drift in the long run. Neither knows anything about the company.
+  The more questions there are, the smaller a difference is enough for a verdict. **So
+  read the size of the difference, not only the verdict.** `compare` and the scoreboard give both,
+  with an interval.
 
 ## API
 - `POST /api/companies/{id}/price-questions` with `horizon`, or with `day`, and `level` if it is not
@@ -298,9 +323,16 @@ The price itself is fetched after the lock, by the same code and with the same l
     close is then multiplied by 1.5, and the answer can be wrong.
   - Five for four and four for three are no usual splits here, so such a question never gets a
     result.
-  - A split and a dividend of more than 9% within one question give no result.
-  - Three for two after a large rise, if the source is late with it: the price has then moved by less
-    than a third in total, so nothing looks odd, and the close is compared without the split.
+  - A split and a dividend of more than 9% on the same day give no result. Neither does a split on a
+    day when the price also moves by more than about a quarter down or a third up.
+  - A day that is stored, but that the source later sends without volume or in an unusable form, is
+    not renewed any more and keeps its old adjusted close. After a later split or a large dividend it
+    fits neither neighbour, and that can block the result of a question for ever.
+  - A split that the source works in later than five sessions after it: the fall then counts as real.
+    Only a `recheck` corrects it.
+  - Three for two on a day when the share also rises by more than a tenth, if the source is late with
+    it: the price then falls by less than a quarter, so nothing looks odd.
+  - Results of questions whose last close is older than about a year cannot always be checked again.
   - A split between the last stored close and the question: the level is still in old shares when it
     is set. The result counts it right once the source has worked the split in, but "goes up" was
     asked from a price that nobody pays any more. The baseline counts it right as well.

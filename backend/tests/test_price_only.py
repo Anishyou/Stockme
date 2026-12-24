@@ -2,6 +2,7 @@
 
 from datetime import date, datetime, timedelta
 from decimal import Decimal
+from itertools import islice
 from math import exp, log, sqrt
 from random import Random
 from statistics import NormalDist
@@ -131,6 +132,66 @@ def test_splits_count_in_the_shares_of_the_level() -> None:
     # Neither a split nor a dividend: nobody knows how the two days compare.
     odd = later("101", adjusted="75")
     assert chance(odd, at) is NoChance.CLOSES_MISSING
+
+
+def with_old_adjusted_closes(renewed_from: date) -> dict[date, Price]:
+    """Two for one after all these days. The source has only renewed the later ones."""
+    return {
+        day: price if day < renewed_from else Price(day, price.close, price.adjusted_close / 2)
+        for day, price in STEADY.items()
+    }
+
+
+def test_a_later_split_does_not_move_the_price_of_an_old_day() -> None:
+    old = with_old_adjusted_closes(sorted(STEADY)[-30])
+    for level in ("98", "102"):  # Only one of sixty daily changes is unknown now.
+        assert chance(old, EVENING, about(level)) == pytest.approx(
+            chance(STEADY, EVENING, about(level)), abs=1e-5
+        )
+
+
+def test_a_dividend_later_than_an_old_day_does_not_hide_its_price() -> None:
+    """The renewed days have lost 5% of dividends from their adjusted closes, the old ones not."""
+    question_day, day = sorted(STEADY)[-1], date(2027, 6, 2)
+    paid = {
+        day: Price(day, Decimal("101"), Decimal("95.95")),
+        question_day: STEADY[question_day],
+    }
+    at = EVENING + timedelta(days=1)
+    assert chance({**STEADY, **paid}, at) == pytest.approx(chance(later("101"), at), abs=1e-5)
+
+
+def test_a_split_that_is_not_worked_in_yet_is_no_daily_move() -> None:
+    middle = sorted(STEADY)[-30]
+    raw = {
+        day: Price(day, price.close * 2, price.close * 2) if day < middle else price
+        for day, price in STEADY.items()
+    }
+    assert chance(raw, EVENING, about("102")) == pytest.approx(
+        chance(STEADY, EVENING, about("102")), abs=1e-5
+    )
+
+
+def test_between_question_and_lock_every_split_has_to_fit_the_price() -> None:
+    next_evening = EVENING + timedelta(days=1)
+    day = date(2027, 6, 2)
+    *early, fifth = islice(NEW_YORK.sessions_after(day), 5)
+
+    def and_then(closes: dict[date, Price], days: list[date]) -> dict[date, Price]:
+        return {**closes, **{day: Price(day, Decimal(51), Decimal(51)) for day in days}}
+
+    # It stood still, and only the later day was renewed after another split. That stays so.
+    unmoved = later("101", adjusted="50.5")
+    assert chance(unmoved, next_evening) is NoChance.CLOSES_MISSING
+    assert chance(and_then(unmoved, [*early, fifth]), next_evening) is NoChance.CLOSES_MISSING
+    # It halved, and nothing is known after it.
+    halved = later("50.5")
+    assert chance(halved, next_evening) is NoChance.CLOSES_MISSING
+    assert chance(and_then(halved, early), next_evening) is NoChance.CLOSES_MISSING
+    # After five sessions, the source would have worked a split in. So the fall was real.
+    said = chance(and_then(halved, [*early, fifth]), next_evening)
+    assert isinstance(said, float)
+    assert said < 0.01
 
 
 def test_days_before_the_calendar_are_left_out() -> None:

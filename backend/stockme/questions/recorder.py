@@ -20,8 +20,9 @@ from stockme.db import (
     error_code,
     one_moment,
 )
-from stockme.models import PriceQuestion, PriceResult
-from stockme.questions.closes import Closes, jumped, shares_since
+from stockme.models import Country, PriceQuestion, PriceResult
+from stockme.questions.calendar import EXCHANGES
+from stockme.questions.closes import Closes, shares_along
 
 log = logging.getLogger(__name__)
 
@@ -136,15 +137,16 @@ class Recorder:
             return Recorded.NO_CLOSE
         if closing.day != question.day:
             raise ValueError("The close is from another day than the one asked about")
-        before = await self._closes.close_on(session, question.company, question.last_close_day)
-        shares = shares_since(before, closing) if before else None
-        if before is None or shares is None:
+        first, last = question.last_close_day, question.day
+        found = await self._closes.closes_between(session, [question.company_id], first, last)
+        closes = found.get(question.company_id, {})
+        latest = await self._closes.latest_close(session, question.company)
+        if first not in closes or latest is None:
             return Recorded.SPLITS_UNKNOWN
-        if shares == 1 and jumped(before, closing):
-            # Perhaps a split that the source has not worked in yet. By the next close it has.
-            latest = await self._closes.latest_close(session, question.company)
-            if latest is None or latest.day <= question.day:
-                return Recorded.SPLITS_UNKNOWN
+        exchange = EXCHANGES[Country(question.company.country)]
+        shares = shares_along(exchange, [closes[day] for day in sorted(closes)], latest.day)
+        if shares is None:
+            return Recorded.SPLITS_UNKNOWN
         return Facts(
             closing.close.quantize(CLOSE_PLACES),
             shares.quantize(SHARES_PLACES),

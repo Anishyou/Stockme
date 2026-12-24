@@ -1,6 +1,6 @@
 """One test for each line that keeps price questions honest and that no other test would miss."""
 
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Iterable
 from dataclasses import replace
 from datetime import UTC, date, datetime, timedelta
 from typing import Any
@@ -53,6 +53,13 @@ class WatchedCloses(FakeCloses):
         if found and self.wrong_day:
             return replace(found, day=day - timedelta(days=1))
         return found
+
+    async def closes_between(
+        self, session: AsyncSession, companies: Iterable[int], first: date, last: date
+    ) -> dict[int, dict[date, Price]]:
+        self.isolation.add(str(await session.scalar(text("SHOW transaction_isolation"))))
+        self.days += [first, last]
+        return await super().closes_between(session, companies, first, last)
 
 
 @pytest.fixture

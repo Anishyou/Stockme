@@ -238,7 +238,7 @@ async def test_the_price_alone_is_the_forecaster_to_beat(
     await let_the_day_end(app, question["id"])
     await move_lock(app, run["id"], NEW_YORK.closing(LAST_DAY) + timedelta(minutes=1))
     closes.put(NEXT_WEEK, "430")
-    closes.put(LAST_DAY + timedelta(days=1), "9999")  # Nobody knew this at the lock.
+    closes.put(LAST_DAY + timedelta(days=1), "500")  # Nobody knew this at the lock.
     assert await app.state.recorder.record_due() == 1
 
     kind = {"level": "chosen"} if level else {}
@@ -673,6 +673,7 @@ async def test_a_split_that_the_source_has_not_worked_in_waits(
     assert await app.state.recorder.record_due() == 0
     path = f"/api/price-questions/{question['id']}/recheck"
     answer = (await client.post(path, json={"reason": "Impatient"})).json()
+    assert "shares were split" in answer.pop("note")
     assert answer == {"outcome": "splits_unknown", "result": None}
 
     closes.put(LAST_DAY, "420", "210")
@@ -681,13 +682,18 @@ async def test_a_split_that_the_source_has_not_worked_in_waits(
     assert [Decimal(r["shares"]) for r in await results_of(client, question)] == [2]
 
 
-async def test_a_fall_that_was_no_split_counts_with_the_next_close(
+async def test_a_fall_that_was_no_split_counts_after_five_more_sessions(
     client: AsyncClient, app: FastAPI, closes: FakeCloses
 ) -> None:
     question = await ask_price(client, await add_microsoft(client), horizon="week")
     await let_the_day_end(app, question["id"])
     closes.put(NEXT_WEEK, "212")
-    closes.put(NEXT_WEEK + timedelta(days=1), "213")
+    # Until then, the source could still work a split in.
+    *early, fifth = islice(NEW_YORK.sessions_after(NEXT_WEEK), 5)
+    for day in early:
+        closes.put(day, "213")
+        assert await app.state.recorder.record_due() == 0
+    closes.put(fifth, "213")
     assert await app.state.recorder.record_due() == 1
     assert [Decimal(r["shares"]) for r in await results_of(client, question)] == [1]
 

@@ -1604,6 +1604,11 @@ export interface components {
         RecheckOut: {
             /** @description new: the result was recorded or corrected. same: nothing has changed. no_close: there is no close of that day. splits_unknown: there is one, but it is not clear yet whether the shares were split */
             outcome: components["schemas"]["Recorded"];
+            /**
+             * Note
+             * @description Why nothing was recorded, only for splits_unknown
+             */
+            note?: string | null;
             /** @description The newest one */
             result: components["schemas"]["PriceResultOut"] | null;
         };

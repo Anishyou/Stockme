@@ -87,6 +87,11 @@ class RecheckOut(BaseModel):
         "no_close: there is no close of that day. splits_unknown: there is one, but it is not "
         "clear yet whether the shares were split"
     )
+    note: str | None = Field(
+        default=None,
+        exclude_if=lambda note: note is None,
+        description="Why nothing was recorded, only for splits_unknown",
+    )
     result: PriceResultOut | None = Field(description="The newest one")
 
 
