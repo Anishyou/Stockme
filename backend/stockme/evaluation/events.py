@@ -7,12 +7,18 @@ from datetime import UTC, datetime
 
 @dataclass(frozen=True, slots=True)
 class ReportedEvent:
-    """An earnings report whose yes-or-no question has been answered."""
+    """An earnings report, or the close of a day, whose yes-or-no question has been answered.
+
+    Questions about closes also say when they were asked, because many of them run at the
+    same time, and to which `period` they belong. Those of one period move together.
+    """
 
     id: int
     country: str
     reported_at: datetime
     outcome: bool
+    asked_at: datetime | None = None
+    period: str | None = None
 
     def __post_init__(self) -> None:
         # None would otherwise count as "no" for an event that is still open.
@@ -20,6 +26,8 @@ class ReportedEvent:
             raise ValueError(f"Event {self.id} needs a result of True or False to be scored")
         if self.reported_at.utcoffset() is None:
             raise ValueError(f"Event {self.id} needs a report time with a time zone")
+        if self.asked_at is not None and self.asked_at.utcoffset() is None:
+            raise ValueError(f"Event {self.id} needs a time with a time zone when it was asked")
 
     @property
     def cluster(self) -> str:
@@ -28,6 +36,8 @@ class ReportedEvent:
         The date of the report counts, not the fiscal period. Companies whose
         fiscal years differ still report into the same market.
         """
+        if self.period is not None:
+            return self.period
         at = self.reported_at.astimezone(UTC)
         return f"{self.country} {at.year}-Q{(at.month + 2) // 3}"
 

@@ -2,7 +2,7 @@ import asyncio
 from dataclasses import asdict
 from typing import Annotated, Any
 
-from fastapi import APIRouter, HTTPException, Query
+from fastapi import APIRouter, Depends, HTTPException, Query
 
 from stockme.api.lab_schemas import (
     CalibrationGroupOut,
@@ -18,19 +18,41 @@ from stockme.db import Session
 from stockme.lab import summaries
 from stockme.lab.counting import LeftOut
 from stockme.lab.records import Records, Version, load_answers, load_records, one_moment
-from stockme.models import Question
+from stockme.lab.topics import Topic
+from stockme.models import Horizon, LevelKind, Question
 
 router = APIRouter(prefix="/lab", tags=["lab"])
 
+
+def choose_topic(
+    question: Question,
+    horizon: Annotated[
+        Horizon | None, Query(description="For closes_above, which needs it. Never mixed")
+    ] = None,
+    level: Annotated[
+        LevelKind | None,
+        Query(description="For closes_above. Without it last_close, which asks who goes up"),
+    ] = None,
+) -> Topic:
+    if question is not Question.CLOSES_ABOVE:
+        if horizon or level:
+            raise HTTPException(422, "Only closes_above has a horizon and a level")
+        return Topic(question)
+    if horizon is None:
+        raise HTTPException(422, "closes_above needs a horizon: week, month or quarter")
+    return Topic(question, horizon, level or LevelKind.LAST_CLOSE)
+
+
+ChosenTopic = Annotated[Topic, Depends(choose_topic)]
 VersionKey = Annotated[str, Query(description="As the scoreboard names it", examples=["12:1"])]
 
 
 @router.get("/scoreboard")
-async def show_scoreboard(question: Question, session: Session) -> ScoreboardOut:
-    records = await read_records(session, question)
+async def show_scoreboard(topic: ChosenTopic, session: Session) -> ScoreboardOut:
+    records = await read_records(session, topic)
     rows = await asyncio.to_thread(summaries.scoreboard, records)
     return ScoreboardOut(
-        question=question,
+        **shown_topic(topic),
         events_with_result=len(records.results),
         versions=[
             ScoreboardRowOut.model_validate(
@@ -49,11 +71,11 @@ async def show_scoreboard(question: Question, session: Session) -> ScoreboardOut
 
 @router.get("/compare")
 async def compare_two_versions(
-    question: Question, first: VersionKey, second: VersionKey, session: Session
+    topic: ChosenTopic, first: VersionKey, second: VersionKey, session: Session
 ) -> DuelOut:
     if first == second:
         raise HTTPException(422, "Choose two different versions")
-    records = await read_records(session, question)
+    records = await read_records(session, topic)
     duel = await asyncio.to_thread(
         summaries.compare_versions,
         records,
@@ -62,7 +84,7 @@ async def compare_two_versions(
     )
     return DuelOut.model_validate(
         {
-            "question": question,
+            **shown_topic(topic),
             "first": version_fields(duel.first),
             "second": version_fields(duel.second),
             "different_estimates": duel.different_estimates,
@@ -74,12 +96,12 @@ async def compare_two_versions(
 
 @router.get("/calibration")
 async def show_calibration(
-    question: Question, version: VersionKey, session: Session
+    topic: ChosenTopic, version: VersionKey, session: Session
 ) -> CalibrationOut:
-    records = await read_records(session, question)
+    records = await read_records(session, topic)
     report = await asyncio.to_thread(summaries.calibrate, records, find_version(records, version))
     return CalibrationOut(
-        question=question,
+        **shown_topic(topic),
         version=VersionOut(**version_fields(report.summary)),
         groups=[CalibrationGroupOut.model_validate(group) for group in report.groups],
     )
@@ -87,7 +109,7 @@ async def show_calibration(
 
 @router.get("/leaderboard")
 async def show_leaderboard(
-    question: Question,
+    topic: ChosenTopic,
     session: Session,
     model: Annotated[
         list[str] | None, Query(description="Only these models. Without any, all that judged")
@@ -100,13 +122,13 @@ async def show_leaderboard(
     """Only events that every listed model judged count, so one rarely used model can
     empty the board. Name the models to leave it out."""
     await one_moment(session)
-    records = await load_records(session, question)
-    answers = await load_answers(session, question, lineup_id)
+    records = await load_records(session, topic)
+    answers = await load_answers(session, topic.question, lineup_id)
     await session.close()
     ranking = await asyncio.to_thread(summaries.rank_models, records, answers, set(model or ()))
     board = ranking.board
     return LeaderboardOut(
-        question=question,
+        **shown_topic(topic),
         lineup_id=lineup_id,
         different_estimates=ranking.different_estimates,
         shared_events=board.shared_events,
@@ -125,12 +147,16 @@ async def show_leaderboard(
     )
 
 
-async def read_records(session: Session, question: Question) -> Records:
+async def read_records(session: Session, topic: Topic) -> Records:
     await one_moment(session)
-    records = await load_records(session, question)
+    records = await load_records(session, topic)
     # Gives the connection back before the calculation starts.
     await session.close()
     return records
+
+
+def shown_topic(topic: Topic) -> dict[str, Any]:
+    return {"question": topic.question, "horizon": topic.horizon, "level": topic.level}
 
 
 def find_version(records: Records, key: str) -> Version:

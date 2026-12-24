@@ -1,32 +1,22 @@
 """Finds the market on Polymarket that asks the same question as a forecast.
 
 Read-only and without a key: https://docs.polymarket.com. How its earnings markets
-look, and every rule below, is explained in docs/specs/014-market-prices.md.
+look, and every rule below, is explained in docs/specs/014-market-prices.md. The rules
+for questions about the share price are in close_markets.py.
 """
 
-import logging
 import re
 from collections.abc import Sequence
 from dataclasses import dataclass
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, datetime, time, timedelta
 from decimal import ROUND_FLOOR, Decimal
-from typing import Annotated, Any
+from typing import Any
 
-from pydantic import (
-    AwareDatetime,
-    BaseModel,
-    Field,
-    Json,
-    StringConstraints,
-    ValidationError,
-    model_validator,
-)
-
+from stockme.markets.answers import Answer, Found, Market, Page, closest, read_page, read_price
+from stockme.markets.close_markets import AskedClose, OpenQuestion, choose_close, list_open
 from stockme.markets.models import MarketStatus
 from stockme.models import Country, EpsBasis
 from stockme.sources import Http
-
-log = logging.getLogger(__name__)
 
 HOST = "gamma-api.polymarket.com"
 PAUSE = 0.2  # Seconds between two requests.
@@ -34,6 +24,8 @@ PAUSE = 0.2  # Seconds between two requests.
 # Between the report time in the forecast and the one the market expects. Two reports
 # of one company are at least 60 days apart, so this cannot reach another one.
 NEAR = timedelta(days=14)
+# Between the day that a price question is about and the end that its page names.
+AROUND_DAY = timedelta(days=5)
 CENT = Decimal("0.01")
 
 # The figure has at most 9 characters before the point. A longer one is no EPS, and it
@@ -65,60 +57,6 @@ class Asked:
     locked_at: datetime
 
 
-@dataclass(frozen=True)
-class Found:
-    """The columns of MarketPrice."""
-
-    status: MarketStatus
-    price: Decimal | None = None
-    bid: Decimal | None = None
-    ask: Decimal | None = None
-    volume: Decimal | None = None
-    liquidity: Decimal | None = None
-    url: str | None = None
-    question: str | None = None
-    eps: Decimal | None = None
-    eps_basis: str | None = None
-
-
-Chance = Annotated[Decimal, Field(ge=0, le=1)]
-Dollars = Annotated[Decimal, Field(ge=0, lt=10**12)]
-
-
-class _Market(BaseModel):
-    question: Annotated[str, StringConstraints(max_length=500, pattern=r"^[^\x00]+$")]
-    description: str
-    outcomes: Json[list[str]]
-    prices: Json[list[Chance]] = Field(alias="outcomePrices")
-    bid: Chance | None = Field(default=None, alias="bestBid")
-    ask: Chance | None = Field(default=None, alias="bestAsk")
-    volume: Dollars | None = None
-    last_trade: Chance | None = Field(default=None, alias="lastTradePrice")
-    liquidity: Dollars | None = None
-    active: bool
-    closed: bool
-    trading: bool = Field(alias="acceptingOrders")
-
-    @model_validator(mode="after")
-    def asks_yes_or_no(self) -> "_Market":
-        if sorted(self.outcomes) != ["No", "Yes"] or len(self.prices) != 2:
-            raise ValueError("not a question of yes or no")
-        return self
-
-
-class _Event(BaseModel):
-    """What Polymarket calls an event: a page with one or more markets."""
-
-    slug: Annotated[str, StringConstraints(pattern=r"^[A-Za-z0-9_-]{1,300}$")]
-    title: str
-    expected_at: AwareDatetime | None = Field(default=None, alias="endDate")
-    markets: list[_Market]
-
-
-class _Answer(BaseModel):
-    events: list[dict[str, Any]]
-
-
 class Polymarket:
     def __init__(self, http: Http) -> None:
         self._site = http.only({HOST: PAUSE})
@@ -137,7 +75,30 @@ class Polymarket:
                 "limit": "20",
             },
         )
-        return choose(_Answer.model_validate(answer).events, asked)
+        return choose(Answer.model_validate(answer).events, asked)
+
+    async def look_up_close(self, asked: AskedClose) -> Found:
+        """The same for a question about the share price."""
+        if asked.country != Country.US or asked.currency != "USD":
+            return Found(MarketStatus.NOT_COVERED)
+        day = datetime.combine(asked.day, time(), UTC)
+        pages = await self._close_pages(
+            asked.ticker,
+            {"end_date_min": _moment(day - AROUND_DAY), "end_date_max": _moment(day + AROUND_DAY)},
+        )
+        return choose_close(pages, asked)
+
+    async def open_questions(self, ticker: str, now: datetime) -> list[OpenQuestion]:
+        """What is asked about the closes of a US share now, without any price."""
+        pages = await self._close_pages(ticker, {"end_date_min": _moment(now), "closed": "false"})
+        return list_open(pages, ticker)
+
+    async def _close_pages(self, ticker: str, limits: dict[str, str]) -> list[dict[str, Any]]:
+        answer = await self._site.json(
+            f"https://{HOST}/events/keyset",
+            {"tag_slug": "multi-strikes", "title_search": f"({ticker})", "limit": "100", **limits},
+        )
+        return Answer.model_validate(answer).events
 
 
 def is_covered(asked: Asked) -> bool:
@@ -161,28 +122,12 @@ def choose(events: Sequence[dict[str, Any]], asked: Asked) -> Found:
         if f"({asked.ticker})" in str(event.get("title"))
         for found in _read(event, asked)
     ]
-    if not results:
-        return Found(MarketStatus.NO_MARKET)
-    # Should two of them ask the very same question, the one with more trading knows
-    # more. If none has a price, the one that came closest gives the reason.
-    return max(results, key=lambda found: (CLOSENESS[found.status], found.volume or 0))
-
-
-CLOSENESS = {
-    MarketStatus.OTHER_QUESTION: 0,
-    MarketStatus.FAILED: 1,
-    MarketStatus.CLOSED: 2,
-    MarketStatus.NO_TRADES: 3,
-    MarketStatus.SAVED: 4,
-}
+    return closest(results)
 
 
 def _read(raw: dict[str, Any], asked: Asked) -> list[Found]:
-    try:
-        event = _Event.model_validate(raw)
-    except ValidationError as problem:
-        # One odd entry must not hide a good one. Its content stays out of the log.
-        log.warning("Polymarket sent an entry with %s unknown parts", problem.error_count())
+    event = read_page(raw)
+    if event is None:
         return [Found(MarketStatus.FAILED)]
     if event.expected_at is None or abs(event.expected_at - asked.report_at) > NEAR:
         return []
@@ -190,8 +135,8 @@ def _read(raw: dict[str, Any], asked: Asked) -> list[Found]:
     return [_judge(event, market, asked, due=due) for market in event.markets]
 
 
-def _judge(event: _Event, market: _Market, asked: Asked, *, due: bool) -> Found:
-    url = f"https://polymarket.com/event/{event.slug}"
+def _judge(event: Page, market: Market, asked: Asked, *, due: bool) -> Found:
+    url = event.url
     rule = RULE.search(market.description)
     # A wrong price could never be corrected, so there must be one rule and no second one,
     # which counts twice here: "resolve to Yes" and "greater than".
@@ -212,26 +157,9 @@ def _judge(event: _Event, market: _Market, asked: Asked, *, due: bool) -> Found:
         return none(MarketStatus.OTHER_QUESTION)
     # A market can stay open for weeks after the report. From the time at which it
     # expects one, its price may already know the result.
-    if market.closed or not market.active or not market.trading or due:
+    if due:
         return none(MarketStatus.CLOSED)
-    # Until somebody trades, Polymarket often leaves the volume out.
-    if market.volume == 0 or (market.volume is None and not market.last_trade):
-        return none(MarketStatus.NO_TRADES)
-    if market.volume is None:
-        log.warning("Polymarket sent a market with trades but without its volume")
-        return none(MarketStatus.FAILED)
-    return Found(
-        MarketStatus.SAVED,
-        price=market.prices[market.outcomes.index("Yes")],
-        bid=market.bid,
-        ask=market.ask,
-        volume=market.volume,
-        liquidity=market.liquidity,
-        url=url,
-        question=market.question,
-        eps=eps,
-        eps_basis=basis,
-    )
+    return read_price(market, none(MarketStatus.SAVED))
 
 
 def same_figure(eps: Decimal, estimate: Decimal) -> bool:

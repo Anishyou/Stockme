@@ -1,10 +1,10 @@
 """The score to beat: always forecasting the historical share of "yes"."""
 
-from collections import Counter
+from bisect import bisect_left
+from collections import Counter, defaultdict
 from collections.abc import Iterable
 from dataclasses import dataclass
-from datetime import UTC
-from itertools import groupby
+from datetime import UTC, datetime
 from math import isfinite
 
 from stockme.evaluation.events import Forecast, ReportedEvent
@@ -40,19 +40,17 @@ def base_rate(events: Iterable[ReportedEvent], prior: Prior = DEFAULT_PRIOR) -> 
     if repeated:
         raise ValueError(f"Event {min(repeated)} is listed more than once")
 
-    seen: Counter[str] = Counter()
-    yes: Counter[str] = Counter()
+    times: defaultdict[str, list[datetime]] = defaultdict(list)
+    yes: defaultdict[str, list[int]] = defaultdict(lambda: [0])
+    for event in ordered:
+        times[event.country].append(event.reported_at)
+        yes[event.country].append(yes[event.country][-1] + event.outcome)
+
     forecasts: list[Forecast] = []
-    # Reports from the same moment did not know each other's result, so they are
-    # all forecast before any of them is counted.
-    for _, group in groupby(ordered, key=lambda e: e.reported_at.astimezone(UTC)):
-        simultaneous = list(group)
-        for event in simultaneous:
-            share = (prior.share * prior.events + yes[event.country]) / (
-                prior.events + seen[event.country]
-            )
-            forecasts.append(Forecast(event=event, probability=share))
-        for event in simultaneous:
-            seen[event.country] += 1
-            yes[event.country] += event.outcome
+    for event in ordered:
+        # Reports from the same moment did not know each other's result. A question that ran
+        # for weeks only knows what was known when it was asked.
+        known = bisect_left(times[event.country], event.asked_at or event.reported_at)
+        share = (prior.share * prior.events + yes[event.country][known]) / (prior.events + known)
+        forecasts.append(Forecast(event=event, probability=share))
     return forecasts

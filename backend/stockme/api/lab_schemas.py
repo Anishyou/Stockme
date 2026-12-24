@@ -2,11 +2,23 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from stockme.api.schemas import Plain
 from stockme.evaluation import Standing, Verdict
-from stockme.models import Question
+from stockme.models import Horizon, LevelKind, Question
 
 
 class _Out(BaseModel):
     model_config = ConfigDict(from_attributes=True)
+
+
+def is_missing(value: object) -> bool:
+    return value is None
+
+
+class _About(BaseModel):
+    """What the numbers are about. The last two are left out, except for closes_above."""
+
+    question: Question
+    horizon: Horizon | None = Field(default=None, exclude_if=is_missing)
+    level: LevelKind | None = Field(default=None, exclude_if=is_missing)
 
 
 class LeftOutOut(_Out):
@@ -14,8 +26,11 @@ class LeftOutOut(_Out):
 
     not_first_run: int = Field(description="The version had locked an earlier forecast")
     locked_late: int = Field(description="The report turned out to be earlier than the lock")
-    not_reported_yet: int
-    result_missing: int = Field(description="The report is out, but nobody recorded its result")
+    not_reported_yet: int = Field(description="For closes_above, the day has not ended yet")
+    result_missing: int = Field(
+        description="The report is out, but nobody recorded its result. For closes_above, the "
+        "close of the day is not known, or there was none"
+    )
     does_not_match: int = Field(
         description="The result has another basis, currency or index than the forecast"
     )
@@ -38,7 +53,10 @@ class IntervalOut(_Out):
 class ComparisonOut(_Out):
     verdict: Verdict
     shared_events: int
-    clusters: int = Field(description="Seasons with shared events, counted per country")
+    clusters: int = Field(
+        description="Seasons with shared events, counted per country. For closes_above, separate "
+        "periods with shared questions, in which both countries count together"
+    )
     mean_difference: float | None = Field(
         description="Brier score of the first minus the second. Below zero, the first is better"
     )
@@ -66,13 +84,15 @@ class ScoreboardRowOut(VersionOut):
         "Calls with an unclear cost count with everything reserved for them"
     )
     mean_brier: MeanBrierOut | None
-    base_rate: BaseRateOut | None
+    base_rate: BaseRateOut | None = Field(
+        description="Empty without a scored event. Also empty for closes_above with a chosen "
+        "level, since a yes depends on how far away it was chosen"
+    )
 
 
-class ScoreboardOut(BaseModel):
+class ScoreboardOut(_About):
     """Not a ranking: the versions were scored on different events."""
 
-    question: Question
     events_with_result: int
     versions: list[ScoreboardRowOut] = Field(description="Newest first")
 
@@ -82,8 +102,7 @@ class FurtherResultsOut(_Out):
     note: str = Field(description="Says what `more` assumes and belongs next to it")
 
 
-class DuelOut(BaseModel):
-    question: Question
+class DuelOut(_About):
     first: VersionOut
     second: VersionOut
     different_estimates: int = Field(
@@ -101,8 +120,7 @@ class CalibrationGroupOut(_Out):
     share_of_yes: float | None
 
 
-class CalibrationOut(BaseModel):
-    question: Question
+class CalibrationOut(_About):
     version: VersionOut
     groups: list[CalibrationGroupOut] = Field(description="Empty without a scored event")
 
@@ -128,8 +146,7 @@ class LeaderboardEntryOut(_Out):
     )
 
 
-class LeaderboardOut(BaseModel):
-    question: Question
+class LeaderboardOut(_About):
     lineup_id: int | None
     different_estimates: int = Field(
         description="Events left out because the models were asked about different estimates"

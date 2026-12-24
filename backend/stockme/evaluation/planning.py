@@ -47,7 +47,7 @@ def results_needed(
     more = max(total - so_far.shared_events, 0)
     note = (
         f"Estimate for a true difference of {abs(true_difference):g} and a spread of "
-        f"{spread:.3g}, if new results come in new seasons like those so far"
+        f"{spread:.3g}, if new results come in new {so_far.cluster_name}s like those so far"
     )
     undecided = so_far.verdict in (Verdict.NO_CLEAR_DIFFERENCE, Verdict.NOT_ENOUGH_DATA)
     if undecided and more == 0:

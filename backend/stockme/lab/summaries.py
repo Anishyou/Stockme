@@ -11,6 +11,7 @@ from stockme.evaluation import (
     Forecast,
     Leaderboard,
     LeaderboardEntry,
+    Prior,
     ReportedEvent,
     Standing,
     Verdict,
@@ -61,7 +62,8 @@ class AgainstBaseRate:
 
 @dataclass(frozen=True, slots=True)
 class ScoreboardRow:
-    """Without a scored event there is no score, rather than a misleading 0."""
+    """Without a scored event there is no score, rather than a misleading 0. There is no base
+    rate for levels that somebody chose, see topics.py."""
 
     summary: VersionSummary
     mean_brier: MeanBrier | None
@@ -114,21 +116,18 @@ def scoreboard(records: Records) -> list[ScoreboardRow]:
     counted = count_forecasts(records)
     usual = _events_as_first_recorded(records.results.values())
     return [
-        _row(version, counted.get(version.key, Counted()), usual) for version in records.versions
+        _row(version, counted.get(version.key, Counted()), usual, records.prior)
+        for version in records.versions
     ]
 
 
-def _row(version: Version, own: Counted, usual: Mapping[int, ReportedEvent]) -> ScoreboardRow:
+def _row(
+    version: Version, own: Counted, usual: Mapping[int, ReportedEvent], prior: Prior | None
+) -> ScoreboardRow:
     summary = VersionSummary(version, len(own.scored), own.left_out)
     if not own.scored:
         return ScoreboardRow(summary, None, None)
     medians = own.medians
-    # The base rate answers the same questions as this version, so for the events
-    # that it forecast, its own estimates decide what was a yes.
-    events = {**usual, **{event_id: s.event for event_id, s in own.scored.items()}}
-    usual_forecasts = {
-        f.event.id: f for f in base_rate(events.values()) if f.event.id in own.scored
-    }
     return ScoreboardRow(
         summary,
         MeanBrier(
@@ -140,10 +139,22 @@ def _row(version: Version, own: Counted, usual: Mapping[int, ReportedEvent]) -> 
                 Forecast(s.event, s.forecast.mean) for s in own.scored.values()
             ).mean_brier,
         ),
-        AgainstBaseRate(
-            mean_brier=version_score(usual_forecasts.values()).mean_brier,
-            comparison=_compare(medians, usual_forecasts),
-        ),
+        None if prior is None else _against_base_rate(own, medians, usual, prior),
+    )
+
+
+def _against_base_rate(
+    own: Counted, medians: ForecastsByEvent, usual: Mapping[int, ReportedEvent], prior: Prior
+) -> AgainstBaseRate:
+    # The base rate answers the same questions as this version, so for the events
+    # that it forecast, its own estimates decide what was a yes.
+    events = {**usual, **{event_id: s.event for event_id, s in own.scored.items()}}
+    usual_forecasts = {
+        f.event.id: f for f in base_rate(events.values(), prior) if f.event.id in own.scored
+    }
+    return AgainstBaseRate(
+        mean_brier=version_score(usual_forecasts.values()).mean_brier,
+        comparison=_compare(medians, usual_forecasts),
     )
 
 

@@ -1,6 +1,8 @@
 """What an outside market thinks of the same question, saved once a forecast is locked.
 
-polymarket.py  finds the market that asks the same question
+polymarket.py  asks Polymarket, and finds the market with the same earnings question
+close_markets.py  the same for questions about a closing price
+answers.py     what Polymarket sends
 prices.py      saves its price beside the forecast
 models.py      the table
 

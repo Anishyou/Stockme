@@ -33,6 +33,11 @@ MIN_CLUSTERS = 3
 # when 94% of the outcomes were a yes. 30 is a minimum, not a guarantee.
 MIN_EVENTS = 30
 ROUNDING = 1e-12
+SEASON, PERIOD = "season", "period"
+CLUSTERS = {
+    SEASON: "Seasons with shared events, counted per country",
+    PERIOD: "Separate periods with shared questions",
+}
 
 
 class Verdict(StrEnum):
@@ -51,6 +56,7 @@ class Comparison:
     `effective_clusters` is how many equally large clusters would say as much: six
     seasons of which three are tiny are worth about three. `spread` is the standard
     error times the square root of the events, so it includes the effect of clusters.
+    `cluster_name` is what a cluster is called: a season for reports, a period for closes.
     """
 
     verdict: Verdict
@@ -61,6 +67,7 @@ class Comparison:
     interval: Interval | None
     no_interval_because: str | None
     spread: float | None
+    cluster_name: str = SEASON
 
 
 def compare(
@@ -91,7 +98,8 @@ def compare_on(
     mean = fsum(sums) / len(events) if events else None
 
     interval = spread = None
-    because = too_little_data(len(events), len(clusters))
+    name = cluster_name(events)
+    because = too_little_data(len(events), len(clusters), name)
     if mean is not None and because is None:
         error = bootstrap_standard_error(sums, counts, seed)
         if all(abs(d) < ROUNDING for cluster in clusters for d in cluster):
@@ -106,7 +114,7 @@ def compare_on(
             # An interval would shrink to a point and claim certainty, even if
             # that point is zero because the differences happen to cancel.
             because = (
-                "Every season shows exactly the same difference, "
+                f"Every {name} shows exactly the same difference, "
                 "so its uncertainty cannot be measured yet"
             )
     return Comparison(
@@ -118,19 +126,21 @@ def compare_on(
         interval=interval,
         no_interval_because=because,
         spread=spread,
+        cluster_name=name,
     )
 
 
-def too_little_data(events: int, clusters: int) -> str | None:
+def cluster_name(events: Sequence[ReportedEvent]) -> str:
+    return PERIOD if any(event.period is not None for event in events) else SEASON
+
+
+def too_little_data(events: int, clusters: int, name: str = SEASON) -> str | None:
     if events == 0:
         return "There are no shared events yet"
     if events < MIN_EVENTS:
         return f"Shared events: {events}. At least {MIN_EVENTS} are needed"
     if clusters < MIN_CLUSTERS:
-        return (
-            f"Seasons with shared events, counted per country: {clusters}. "
-            f"At least {MIN_CLUSTERS} are needed"
-        )
+        return f"{CLUSTERS[name]}: {clusters}. At least {MIN_CLUSTERS} are needed"
     return None
 
 

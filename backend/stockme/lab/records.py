@@ -3,23 +3,33 @@ of queries."""
 
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import UTC, datetime
 from decimal import Decimal
+from typing import Any
 
-from sqlalchemy import ColumnElement, String, case, false, func, select, type_coerce
+from sqlalchemy import ColumnElement, Row, String, case, false, func, select, type_coerce
 from sqlalchemy.dialects.postgresql import JSONB, distinct_on
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from stockme.evaluation import DEFAULT_PRIOR, Prior
+from stockme.lab.topics import Topic, period_of
 from stockme.models import (
+    DEADLINE,
+    REPORT_QUESTIONS,
     AgentCall,
     Company,
     EarningsEvent,
     Forecast,
+    Horizon,
     Lineup,
     LineupAgent,
+    PriceQuestion,
+    PriceResult,
     Question,
     Result,
     Run,
+    Subject,
+    SubjectKind,
     Vote,
 )
 
@@ -28,19 +38,21 @@ from stockme.models import (
 class Asked:
     """What exactly a forecast was about. Different values are different questions.
 
-    `measure` is the basis and currency of the EPS, or the name of the index.
+    `measure` is the basis and currency of the EPS, the name of the index, or the currency of
+    the share price.
     """
 
     measure: tuple[str, ...]
-    estimate: Decimal | None = None  # Only for eps_beat.
+    estimate: Decimal | None = None  # For closes_above, the level. Empty for beats_index.
 
 
 @dataclass(frozen=True, slots=True)
 class KnownResult:
-    """The newest result of one event.
+    """The newest result of one event or price question.
 
-    `value` is the reported EPS or the change of the share price, and `index_change`
-    is empty for eps_beat. `asked_by_event` is empty if the event had no estimate.
+    `value` is the reported EPS, the change of the share price, or the close in shares of the
+    day when the level was set. `index_change` is only there for beats_index. `asked_by_event`
+    is empty if the event had no estimate. The last two are only there for price questions.
     """
 
     event_id: int
@@ -50,6 +62,8 @@ class KnownResult:
     value: Decimal
     index_change: Decimal | None
     asked_by_event: Asked | None
+    asked_at: datetime | None = None
+    period: str | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -65,7 +79,7 @@ class LockedForecast:
     mean: float
     locked_at: datetime
     locked_in_time: bool
-    reported: bool  # The report time has passed.
+    reported: bool  # The report time has passed, or the day asked about has ended.
 
 
 @dataclass(frozen=True, slots=True)
@@ -88,6 +102,7 @@ class Records:
     versions: Sequence[Version]  # Newest first.
     forecasts: Sequence[LockedForecast]  # In the order in which they were locked.
     results: Mapping[int, KnownResult]  # By event.
+    prior: Prior | None = DEFAULT_PRIOR  # Without one, there is no base rate.
 
 
 @dataclass(frozen=True, slots=True)
@@ -129,22 +144,35 @@ async def one_moment(session: AsyncSession) -> None:
     await session.connection(execution_options={"isolation_level": "REPEATABLE READ"})
 
 
-async def load_records(session: AsyncSession, question: Question) -> Records:
+async def load_records(session: AsyncSession, topic: Topic) -> Records:
+    question, about = topic.question, Forecast.question == topic.question
+    if topic.kind is SubjectKind.PRICE:
+        alike = (PriceQuestion.horizon == topic.horizon) & (PriceQuestion.level_kind == topic.level)
+        return Records(
+            versions=await _versions(session, topic.kind),
+            forecasts=(await load_forecasts(session, about & alike))[question],
+            results=await _price_results(session, alike),
+            prior=topic.prior,
+        )
     return Records(
-        versions=await _versions(session),
-        forecasts=(await load_forecasts(session, Forecast.question == question))[question],
+        versions=await _versions(session, topic.kind),
+        forecasts=(await load_forecasts(session, about))[question],
         results=(await _results(session, Result.question == question))[question],
+        prior=topic.prior,
     )
 
 
 async def load_event(session: AsyncSession, event_id: int) -> list[Records]:
-    """All forecasts and results of one event, for each question. The versions stay empty."""
+    """All forecasts and results of one event or price question, for each question about it.
+    The versions stay empty."""
     forecasts = await load_forecasts(session, Forecast.event_id == event_id)
+    if closes := forecasts[Question.CLOSES_ABOVE]:
+        return [Records((), closes, await _price_results(session, PriceQuestion.id == event_id))]
     results = await _results(session, Result.event_id == event_id)
-    return [Records((), forecasts[question], results[question]) for question in Question]
+    return [Records((), forecasts[question], results[question]) for question in REPORT_QUESTIONS]
 
 
-async def _versions(session: AsyncSession) -> list[Version]:
+async def _versions(session: AsyncSession, kind: SubjectKind) -> list[Version]:
     # The version comes from the run, which cannot change, and never from its calls.
     rows = await session.execute(
         select(
@@ -155,8 +183,9 @@ async def _versions(session: AsyncSession) -> list[Version]:
             func.coalesce(func.sum(RUN_COSTS.c.cost_usd), 0),
         )
         .join(Lineup, Lineup.id == Run.lineup_id)
+        .join(Subject, Subject.id == Run.event_id)
         .outerjoin(RUN_COSTS, RUN_COSTS.c.run_id == Run.id)
-        .where(Run.prompt_version.is_not(None))
+        .where(Run.prompt_version.is_not(None), Subject.kind == kind)
         .group_by(Run.lineup_id, Lineup.name, Run.prompt_version)
         .order_by(func.min(Run.id).desc())
     )
@@ -183,8 +212,11 @@ async def load_forecasts(
             Forecast.currency,
             Forecast.locked_at,
             # The report time as it stands now, like `locked_in_time` everywhere else.
-            (Forecast.locked_at < EarningsEvent.report_at).label("in_time"),
-            (EarningsEvent.report_at <= func.now()).label("reported"),
+            (Forecast.locked_at < DEADLINE).label("in_time"),
+            (func.coalesce(EarningsEvent.report_at, PriceQuestion.closes_at) <= func.now()).label(
+                "reported"
+            ),
+            PriceQuestion.level,
             # Only the statement says which index the judges were asked about. The company
             # may have another home by now.
             case(
@@ -195,7 +227,8 @@ async def load_forecasts(
             ).label("index_name"),
         )
         .join(Run, Run.id == Forecast.run_id)
-        .join(EarningsEvent, EarningsEvent.id == Forecast.event_id)
+        .outerjoin(EarningsEvent, EarningsEvent.id == Forecast.event_id)
+        .outerjoin(PriceQuestion, PriceQuestion.id == Forecast.event_id)
         .where(chosen, Run.prompt_version.is_not(None))
         .order_by(Forecast.locked_at, Forecast.id)
     )
@@ -208,11 +241,7 @@ async def load_forecasts(
                 event_id=row.event_id,
                 version=version_key(row.lineup_id, row.prompt_version),
                 lineup_id=row.lineup_id,
-                asked=(
-                    Asked((row.eps_basis, row.currency), row.eps_estimate)
-                    if row.question == Question.EPS_BEAT
-                    else Asked((row.index_name,))
-                ),
+                asked=_asked(row),
                 median=float(row.median),
                 geometric_mean=float(row.geometric_mean),
                 mean=float(row.mean),
@@ -222,6 +251,43 @@ async def load_forecasts(
             )
         )
     return forecasts
+
+
+def _asked(row: Row[*tuple[Any, ...]]) -> Asked:
+    if row.question == Question.EPS_BEAT:
+        return Asked((row.eps_basis, row.currency), row.eps_estimate)
+    if row.question == Question.CLOSES_ABOVE:
+        return Asked((row.currency,), row.level)
+    return Asked((row.index_name,))
+
+
+async def _price_results(
+    session: AsyncSession, chosen: ColumnElement[bool]
+) -> dict[int, KnownResult]:
+    """The newest of each price question, by its id."""
+    rows = await session.execute(
+        select(PriceResult, PriceQuestion, Company.country)
+        .join(PriceQuestion, PriceQuestion.id == PriceResult.question_id)
+        .join(Company, Company.id == PriceQuestion.company_id)
+        .where(chosen)
+        .ext(distinct_on(PriceResult.question_id))
+        .order_by(PriceResult.question_id, PriceResult.number.desc())
+    )
+    return {
+        question.id: KnownResult(
+            event_id=question.id,
+            country=country,
+            reported_at=question.closes_at,
+            measure=(result.currency,),
+            # Two shares of today that were one when the level was set count together.
+            value=result.close * result.shares,
+            index_change=None,
+            asked_by_event=Asked((question.currency,), question.level),
+            asked_at=question.created_at,
+            period=period_of(Horizon(question.horizon), question.closes_at.astimezone(UTC)),
+        )
+        for result, question, country in rows
+    }
 
 
 async def _results(
