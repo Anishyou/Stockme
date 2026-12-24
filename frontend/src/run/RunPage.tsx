@@ -9,6 +9,7 @@ import { DocumentDialog } from "./DocumentDialog";
 import { Documents } from "./Documents";
 import { EarlierRuns } from "./EarlierRuns";
 import { EventPicker } from "./EventPicker";
+import { FirstSteps } from "./FirstSteps";
 import { Flow } from "./Flow";
 import { isFake } from "./lineup";
 import { MonthlyBudget } from "./MonthlyBudget";
@@ -68,9 +69,13 @@ export function RunPage() {
     ? "Loading the run"
     : lockedAt
       ? `Locked ${showWhen(lockedAt)}`
-      : stage === "ready" && !event
-        ? ""
-        : PHASE[stage];
+      : stage !== "ready"
+        ? PHASE[stage]
+        : !event || screen.past
+          ? ""
+          : screen.hurdles.some((hurdle) => hurdle.kind !== "checking")
+            ? "Not ready yet"
+            : PHASE.ready;
   const index = event?.company.home_index ?? "index";
 
   const waiting = busy
@@ -128,7 +133,7 @@ export function RunPage() {
         <main className={css.main}>
           <div className={css.top}>
             <div className={css.title}>
-              <h1>{event ? `${event.company.name}, before earnings` : "Pick a company"}</h1>
+              <h1>{title(screen)}</h1>
               <p className={css.lead}>{lead(screen)}</p>
               {event && agents.every((agent) => isFake(agent.model)) && (
                 <p className={css.lead}>Fake agents: every answer here is made up.</p>
@@ -152,6 +157,7 @@ export function RunPage() {
               Connection lost. The run goes on, and this page keeps trying to reach it.
             </p>
           )}
+          {screen.companies && <FirstSteps companies={screen.companies} />}
           {!screen.loading && (
             <>
               <Flow
@@ -166,6 +172,7 @@ export function RunPage() {
                 onQuestion={setWanted}
                 index={index}
                 reveal={reveal}
+                gaveUp={screen.gaveUp}
                 judgesRef={judgesRef}
               />
               <StepPanel
@@ -180,6 +187,8 @@ export function RunPage() {
               {event && (
                 <Documents
                   documents={screen.documents}
+                  stored={screen.stored}
+                  looking={screen.check.state === "checking"}
                   leftOut={screen.leftOut}
                   disabled={busy}
                   onAdd={nextStep.onAddDocument}
@@ -203,18 +212,24 @@ export function RunPage() {
   );
 }
 
+function title({ event, events }: RunScreen): string {
+  if (event) return `${event.company.name}, before earnings`;
+  return events.data?.length === 0 ? "No report ahead yet" : "Pick a company";
+}
+
 /** The question in one sentence, or why there is none yet. */
-function lead({ event, events }: RunScreen): string {
+function lead({ event, events, past, companies }: RunScreen): string {
   if (event) {
     const { eps_estimate, currency, report_at, company } = event;
     const ask = eps_estimate
       ? `Will earnings per share beat the estimate of ${perShare(eps_estimate, currency)}?`
       : `Will the stock beat the ${company.home_index} in the first session?`;
-    return `${ask} The report comes on ${showMoment(report_at)}.`;
+    return `${ask} The report ${past ? "came" : "comes"} on ${showMoment(report_at)}.`;
   }
   if (events.error) return events.error.message;
   if (!events.data) return "Loading the reports ahead.";
-  return events.data.length > 0
-    ? "Choose whose next report the agents should forecast."
-    : "No company has a report ahead yet. Once one is added, it shows up here.";
+  if (events.data.length > 0) return "Choose whose next report the agents should forecast.";
+  return companies?.length === 0
+    ? "This is a fresh start: no company has been added so far."
+    : "The agents forecast a report before it comes, so they need one that is still to come.";
 }

@@ -1,5 +1,5 @@
 import type { components } from "../api/schema";
-import type { EarningsEvent, Role } from "../api/types";
+import type { EarningsEvent, Market, Role } from "../api/types";
 
 type RunAnswer = components["schemas"]["RunOut"];
 
@@ -18,6 +18,31 @@ export const EVENT: EarningsEvent = {
   eps_estimate: "1.4500",
   eps_basis: "ifrs",
   currency: "EUR",
+};
+
+const NOT_ASKED: Market = {
+  status: "not_asked",
+  price: null,
+  bid: null,
+  ask: null,
+  volume: null,
+  liquidity: null,
+  thin: null,
+  url: null,
+  question: null,
+  eps: null,
+  eps_basis: null,
+  fetched_at: null,
+};
+
+/** A price that means something */
+export const PRICE: Partial<Market> = {
+  status: "saved",
+  price: "0.615",
+  thin: false,
+  url: "https://polymarket.com/event/exa",
+  question: "Will Example (EXA) beat quarterly earnings?",
+  fetched_at: "2027-04-01T10:05:01Z",
 };
 
 const LINEUP: [Role, string][] = [
@@ -99,7 +124,8 @@ const forecast = (
   digest: "abc",
 });
 
-export function lockedRun(): RunAnswer {
+/** With what the outside market says about EPS, if that is part of the story */
+export function lockedRun(market: Partial<Market> = {}): RunAnswer {
   const run = sampleRun();
   return {
     ...run,
@@ -114,7 +140,7 @@ export function lockedRun(): RunAnswer {
         : { claims: [{ text: `<b>Claim</b> of ${agent.role}`, document: "D1" }] }),
     })),
     forecasts: [
-      forecast("eps_beat", "0.69", ["0.58", "0.72", "0.69"]),
+      { ...forecast("eps_beat", "0.69", ["0.58", "0.72", "0.69"]), market: { ...NOT_ASKED, ...market } },
       forecast("beats_index", "0.55", ["0.5", "0.55", "0.6"]),
     ],
   };

@@ -367,6 +367,58 @@ it("does so as well when it learns of it only from a refused start", async () =>
   expect(screen.queryByText(/PUT/)).toBeNull();
 });
 
+it("says once that the month is full, and offers to change the budget", async () => {
+  const full = "This run may cost up to $2.0000, but only $0.4000 of the monthly budget of $20 is left";
+  const api = serve({ "POST /chat": paidAnswer(), "GET /budget": MONTH, [START]: refuse(409, full) });
+  await openReady();
+  await screen.findAllByText("Estimated cost $0.42");
+  api.set("POST /chat", paidAnswer({ can_start: false, reason: `This cannot start. ${full}.` }));
+  api.set("GET /budget", { ...MONTH, left_usd: "0.4" });
+  await user.click(button("Start the run"));
+  await screen.findAllByRole("button", { name: "Change the monthly budget" });
+  expect(isBlocked("Start the run")).toBe(true);
+  // One in the chat, and one beside the button on phones
+  expect(screen.getAllByText(/only \$0.4000 of the monthly budget/)).toHaveLength(2);
+
+  await user.click(screen.getByRole("button", { name: "One judge more" }));
+  expect((await screen.findAllByText(`This cannot start. ${full}.`))[0]).toBeVisible();
+});
+
+it("shows any other refusal as it is, even if there is no budget either", async () => {
+  const words = "The report date has just moved. Look at it again";
+  const api = serve({ "POST /chat": paidAnswer(), "GET /budget": MONTH, [START]: refuse(409, words) });
+  await openReady();
+  await screen.findAllByText("Estimated cost $0.42");
+  api.set("GET /budget", { ...MONTH, limit_usd: "0.00" });
+  await user.click(button("Start the run"));
+  expect(await screen.findByRole("alert")).toHaveTextContent(words);
+});
+
+it("does not hold on to an old refusal once the budget has changed", async () => {
+  const slow = later();
+  const none = { ...MONTH, limit_usd: null };
+  const reason = "This cannot start. There is no monthly budget. Set one with PUT /api/budget.";
+  const api = serve({
+    "POST /chat": paidAnswer({ can_start: false, reason }),
+    "GET /budget": none,
+    "PUT /budget": MONTH,
+  });
+  await openReady();
+  await screen.findAllByText("Estimated cost $0.42");
+  expect(screen.queryByText(/PUT/)).toBeNull();
+  api.set("POST /chat", slow.answer);
+  api.set("GET /budget", MONTH);
+  await user.click(button("Change the monthly budget"));
+  await user.type(screen.getByLabelText(/Models may cost/), "20");
+  await user.click(screen.getByRole("button", { name: "Save" }));
+  expect((await screen.findAllByText("Working out the cost"))[0]).toBeVisible();
+  expect(screen.queryByText(/no monthly budget/)).toBeNull();
+  slow.give(paidAnswer());
+  await waitFor(() => {
+    expect(isBlocked("Start the run")).toBe(false);
+  });
+});
+
 it("keeps the keyboard on the button, and ignores a key that is held down", async () => {
   const api = serve({});
   await openReady();
@@ -383,14 +435,15 @@ it("offers no start for a report that is out", async () => {
   const old = { ...EVENT, id: 8, report_at: "2026-01-22T07:00:00Z" };
   serve({ "GET /events?upcoming=false": [EVENT, old] });
   render(<RunPage />);
-  await screen.findByText(/The report comes on 22 Jan 2026/);
+  await screen.findByText(/The report came on 22 Jan 2026/);
   await addDocument();
   expect(screen.queryByRole("button", { name: /Start the run/ })).toBeNull();
+  expect(screen.getByText(/can no longer be forecast/)).toBeVisible();
   await user.click(screen.getByRole("button", { name: "One judge more" }));
   expect(screen.queryByRole("button", { name: /Start the run/ })).toBeNull();
   await pickEvent();
-  await addDocument();
   expect(button("Start the run")).toBeVisible();
+  expect(screen.queryByText(/can no longer be forecast/)).toBeNull();
 });
 
 it("does not ask the chat to change a run that has not arrived yet", async () => {

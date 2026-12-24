@@ -4,7 +4,7 @@ import { count } from "../lib/words";
 import { Button } from "../ui/Button";
 import { ExternalLink } from "../ui/ExternalLink";
 import css from "./Documents.module.css";
-import { DOCUMENTS_REQUIRED } from "./settings";
+import type { Stored } from "./serviceWords";
 
 /** The API takes no more for one run. */
 const MOST = 100;
@@ -12,6 +12,10 @@ const MOST = 100;
 interface Props {
   /** Those the next run would read, or those that the run shown has read */
   documents: (NewDocument | RunDocument)[];
+  /** What the next run would read without any added by hand. Null if it is not known. */
+  stored: Stored | null;
+  /** The service is being asked for it */
+  looking: boolean;
   /** Stored ones that were too long for the run shown */
   leftOut: LeftOutDocument[];
   /** Nothing can change right now */
@@ -21,7 +25,19 @@ interface Props {
   onRemove?: ((place: number) => void) | undefined;
 }
 
-export function Documents({ documents, leftOut, disabled, onAdd, onRemove }: Props) {
+/** Which documents the next run gets. Those added by hand take the place of the stored ones. */
+function nextRunReads({ documents, stored, looking }: Pick<Props, "documents" | "stored" | "looking">) {
+  if (documents.length > 0) {
+    return "The agents read only these, not what is stored about the company. They cannot search the web.";
+  }
+  if (looking) return "Looking up what is stored about this company.";
+  if (stored === null) return "The agents read what is stored about this company.";
+  if (typeof stored === "string") return "None yet. The agents cannot search the web.";
+  return `The agents read the ${stored.amount} stored about this company. If you add your own, they read only those.`;
+}
+
+export function Documents(props: Props) {
+  const { documents, leftOut, disabled, onAdd, onRemove } = props;
   return (
     <section aria-label="Documents" className={css.documents}>
       <div className={css.top}>
@@ -29,9 +45,7 @@ export function Documents({ documents, leftOut, disabled, onAdd, onRemove }: Pro
           <h2>Documents</h2>
           <p>
             {onRemove
-              ? DOCUMENTS_REQUIRED || documents.length > 0
-                ? "The agents read these and nothing else. They cannot search the web."
-                : "Without any here, the agents read what is stored about this company."
+              ? nextRunReads(props)
               : "What the agents of this run have read."}
           </p>
         </div>

@@ -166,6 +166,84 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/chat": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Chat
+         * @description Turns a message into a draft with an estimate. It stores, starts and spends nothing.
+         */
+        post: operations["chat_api_chat_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/sources": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Sources */
+        get: operations["list_sources_api_sources_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/companies/{company_id}/collect": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Collect
+         * @description Answers when all sources are done, which can take minutes the first time.
+         */
+        post: operations["collect_api_companies__company_id__collect_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/budget": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Show Budget */
+        get: operations["show_budget_api_budget_get"];
+        /**
+         * Set Budget
+         * @description Applies to runs that start from now on. Open runs keep the budget they have.
+         */
+        put: operations["set_budget_api_budget_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/events/{event_id}/results": {
         parameters: {
             query?: never;
@@ -255,47 +333,6 @@ export interface paths {
          */
         get: operations["show_leaderboard_api_lab_leaderboard_get"];
         put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/chat": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * Chat
-         * @description Turns a message into a draft with an estimate. It stores, starts and spends nothing.
-         */
-        post: operations["chat_api_chat_post"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/budget": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** Show Budget */
-        get: operations["show_budget_api_budget_get"];
-        /**
-         * Set Budget
-         * @description Applies to runs that start from now on. Open runs keep the budget they have.
-         */
-        put: operations["set_budget_api_budget_put"];
         post?: never;
         delete?: never;
         options?: never;
@@ -393,7 +430,7 @@ export interface components {
             draft?: components["schemas"]["Draft"] | null;
             /**
              * Documents
-             * @description For the estimate. Without them, sizes are assumed
+             * @description For the estimate. Without them, stored ones count
              * @default []
              */
             documents: components["schemas"]["DocumentSizeIn"][];
@@ -420,6 +457,18 @@ export interface components {
             text: string;
             /** Document */
             document: string;
+        };
+        /**
+         * CollectedOut
+         * @description Either `new` or `error` is set. What was stored before an error stays.
+         */
+        CollectedOut: {
+            /** Source */
+            source: string;
+            /** New */
+            new: number | null;
+            /** Error */
+            error: string | null;
         };
         /** CompanyIn */
         CompanyIn: {
@@ -708,6 +757,8 @@ export interface components {
              * @description SHA-256 of the statement as UTF-8
              */
             digest: string;
+            /** @description Only for eps_beat. It can still be fetching for some seconds after the run is done */
+            market?: components["schemas"]["MarketOut"] | null;
         };
         /** FurtherResultsOut */
         FurtherResultsOut: {
@@ -810,6 +861,18 @@ export interface components {
             /** Entries */
             entries: components["schemas"]["LeaderboardEntryOut"][];
         };
+        /** LeftOutDocument */
+        LeftOutDocument: {
+            /** Title */
+            title: string;
+            /** Url */
+            url: string;
+            /**
+             * Published At
+             * Format: date-time
+             */
+            published_at: string;
+        };
         /**
          * LeftOutOut
          * @description Forecasts that are not scored. Each is counted once, under the first reason that fits.
@@ -825,8 +888,13 @@ export interface components {
              * @description The report turned out to be earlier than the lock
              */
             locked_late: number;
-            /** No Result */
-            no_result: number;
+            /** Not Reported Yet */
+            not_reported_yet: number;
+            /**
+             * Result Missing
+             * @description The report is out, but nobody recorded its result
+             */
+            result_missing: number;
             /**
              * Does Not Match
              * @description The result has another basis, currency or index than the forecast
@@ -872,6 +940,59 @@ export interface components {
             /** Agents */
             agents: components["schemas"]["LineupAgentOut"][];
         };
+        /**
+         * MarketOut
+         * @description What Polymarket thought of the same question right after the lock.
+         */
+        MarketOut: {
+            /**
+             * Status
+             * @description saved: there is a price. fetching: ask again in a moment. not_asked: nothing was stored, as for lineups of free models. The others say why there is no price: not_covered, no_market, other_question, closed, no_trades, failed
+             */
+            status: components["schemas"]["MarketStatus"] | ("fetching" | "not_asked");
+            /**
+             * Price
+             * @description The market's chance of a beat
+             */
+            price?: string | null;
+            /** Bid */
+            bid?: string | null;
+            /** Ask */
+            ask?: string | null;
+            /**
+             * Volume
+             * @description US dollars traded so far
+             */
+            volume?: string | null;
+            /**
+             * Liquidity
+             * @description US dollars on offer
+             */
+            liquidity?: string | null;
+            /**
+             * Thin
+             * @description True if there is so little trading that the price means little
+             */
+            thin?: boolean | null;
+            /** Url */
+            url?: string | null;
+            /** Question */
+            question?: string | null;
+            /**
+             * Eps
+             * @description The figure that the market asks about
+             */
+            eps?: string | null;
+            eps_basis?: components["schemas"]["EpsBasis"] | null;
+            /** Fetched At */
+            fetched_at?: string | null;
+        };
+        /**
+         * MarketStatus
+         * @description What came of looking for a price. Everything but SAVED is a reason for having none.
+         * @enum {string}
+         */
+        MarketStatus: "saved" | "not_covered" | "no_market" | "other_question" | "closed" | "no_trades" | "failed";
         /**
          * MeanBrierOut
          * @description Lower is better.
@@ -958,8 +1079,11 @@ export interface components {
         RunIn: {
             /** Lineup Id */
             lineup_id: number;
-            /** Documents */
-            documents: components["schemas"]["DocumentIn"][];
+            /**
+             * Documents
+             * @description Without it, the run gets the stored documents of its company
+             */
+            documents?: components["schemas"]["DocumentIn"][] | null;
             /** Budget Usd */
             budget_usd?: number | string | null;
         };
@@ -996,6 +1120,45 @@ export interface components {
             agents: components["schemas"]["RunAgentOut"][];
             /** Forecasts */
             forecasts: components["schemas"]["ForecastOut"][];
+        };
+        /** RunStarted */
+        RunStarted: {
+            /** Id */
+            id: number;
+            /** Event Id */
+            event_id: number;
+            /** Lineup Id */
+            lineup_id: number;
+            status: components["schemas"]["RunStatus"];
+            /** Error */
+            error: string | null;
+            /**
+             * Started At
+             * Format: date-time
+             */
+            started_at: string;
+            /** Finished At */
+            finished_at: string | null;
+            /** Budget Usd */
+            budget_usd: string;
+            /** Spent Usd */
+            spent_usd: string;
+            /**
+             * Reserved Usd
+             * @description Set aside for the calls in flight
+             */
+            reserved_usd: string;
+            /** Documents */
+            documents: components["schemas"]["DocumentOut"][];
+            /** Agents */
+            agents: components["schemas"]["RunAgentOut"][];
+            /** Forecasts */
+            forecasts: components["schemas"]["ForecastOut"][];
+            /**
+             * Left Out
+             * @description Stored documents that this run does not get, because they are too long for it
+             */
+            left_out: components["schemas"]["LeftOutDocument"][];
         };
         /**
          * RunStatus
@@ -1038,7 +1201,7 @@ export interface components {
             left_out: components["schemas"]["LeftOutOut"];
             /**
              * Runs
-             * @description All runs that called a model, also failed and repeated ones
+             * @description All runs, also failed and repeated ones
              */
             runs: number;
             /**
@@ -1048,6 +1211,26 @@ export interface components {
             cost_usd: string;
             mean_brier: components["schemas"]["MeanBrierOut"] | null;
             base_rate: components["schemas"]["BaseRateOut"] | null;
+        };
+        /** SourceOut */
+        SourceOut: {
+            /** Name */
+            name: string;
+            /** Usable */
+            usable: boolean;
+            /**
+             * Problem
+             * @description Why it is off
+             * @example Set EXAMPLE_API_KEY
+             */
+            problem: string | null;
+            /**
+             * Daily
+             * @description Collected once a day by itself
+             */
+            daily: boolean;
+            /** Countries */
+            countries: components["schemas"]["Country"][];
         };
         /**
          * Standing
@@ -1434,7 +1617,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["RunOut"];
+                    "application/json": components["schemas"]["RunStarted"];
                 };
             };
             /** @description Validation Error */
@@ -1497,6 +1680,143 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["RunOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    chat_api_chat_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ChatIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ChatOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_sources_api_sources_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SourceOut"][];
+                };
+            };
+        };
+    };
+    collect_api_companies__company_id__collect_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                company_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CollectedOut"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    show_budget_api_budget_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BudgetOut"];
+                };
+            };
+        };
+    };
+    set_budget_api_budget_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BudgetIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BudgetOut"];
                 };
             };
             /** @description Validation Error */
@@ -1697,92 +2017,6 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["LeaderboardOut"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    chat_api_chat_post: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["ChatIn"];
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ChatOut"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    show_budget_api_budget_get: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["BudgetOut"];
-                };
-            };
-        };
-    };
-    set_budget_api_budget_put: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["BudgetIn"];
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["BudgetOut"];
                 };
             };
             /** @description Validation Error */

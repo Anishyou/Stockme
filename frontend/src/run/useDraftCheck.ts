@@ -4,6 +4,7 @@ import { ApiError, messageOf } from "../api/request";
 import type { Agent, ChatAnswer, ChatDraft, DocumentSize } from "../api/types";
 import { useAnswer } from "../lib/useAnswer";
 import { DEFAULT_AGENTS } from "./lineup";
+import { COST_UNKNOWN } from "./serviceWords";
 
 /** What the service says about a draft: its cost, and whether it can start. */
 export type DraftCheck =
@@ -18,22 +19,37 @@ export type DraftCheck =
 const PAUSE = 300;
 const FIRST_RETRY = 4000;
 const LONGEST_RETRY = 60_000;
+/** Stored documents can become more at any time, and the price follows them. */
+const STAYS_FRESH = 60_000;
 
 const NO_COST = "The cost could not be worked out.";
 
 function read(answer: ChatAnswer): DraftCheck {
   const { estimate, can_start, reason } = answer;
   return can_start && estimate.estimated_usd === null
-    ? { state: "failed", estimate, reason: NO_COST }
+    ? {
+        state: "failed",
+        estimate,
+        reason: estimate.warnings.find((w) => w.startsWith(COST_UNKNOWN)) ?? NO_COST,
+      }
     : { state: "checked", estimate, can_start, reason };
 }
 
-/** Asks what a draft would cost. An empty chat message does just that. Null asks nothing. */
-export function useDraftCheck(draft: ChatDraft | null, sizes: DocumentSize[]) {
+/**
+ * Asks what a draft would cost. An empty chat message does just that. Null asks nothing. The
+ * last answer holds until the draft or the limit of the month changes. A new version only
+ * asks again, behind the scenes.
+ */
+export function useDraftCheck(
+  draft: ChatDraft | null,
+  sizes: DocumentSize[],
+  limit: string | null,
+  version: string,
+) {
   const [found, setFound] = useState<{ asked: string; check: DraftCheck } | null>(null);
   const [noChat, setNoChat] = useState(false);
   const [round, setRound] = useState(0);
-  const asked = draft && JSON.stringify({ draft, sizes });
+  const asked = draft && JSON.stringify({ draft, sizes, limit });
 
   useEffect(() => {
     if (noChat || asked === null) return;
@@ -55,7 +71,14 @@ export function useDraftCheck(draft: ChatDraft | null, sizes: DocumentSize[]) {
       }
       if (!current) return;
       setFound({ asked, check });
-      if (check.state !== "failed") return;
+      if (check.state !== "failed") {
+        failures = 0;
+        if (question.sizes.length > 0) return;
+        timer = setTimeout(() => {
+          if (!document.hidden) void look();
+        }, STAYS_FRESH);
+        return;
+      }
       timer = setTimeout(() => void look(), Math.min(FIRST_RETRY * 2 ** failures, LONGEST_RETRY));
       failures += 1;
     };
@@ -65,7 +88,7 @@ export function useDraftCheck(draft: ChatDraft | null, sizes: DocumentSize[]) {
       current = false;
       clearTimeout(timer);
     };
-  }, [asked, noChat, round]);
+  }, [asked, noChat, round, version]);
 
   const checkAgain = useCallback(() => {
     setFound(null);

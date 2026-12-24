@@ -5,16 +5,19 @@ import { percent } from "../lib/decimal";
 import { sentence } from "../lib/words";
 import css from "./Result.module.css";
 import { isFake } from "./lineup";
+import { MarketPrice } from "./MarketPrice";
 
 interface Props {
   run: Run | null;
   forecast: Forecast | null;
   index: string;
   revealed: boolean;
+  /** The market price did not come, and nobody asks for it any more */
+  gaveUp: boolean;
 }
 
 /** The locked answer, or in plain words why there is none. */
-export function Result({ run, forecast, index, revealed }: Props) {
+export function Result({ run, forecast, index, revealed, gaveUp }: Props) {
   const locked = revealed && forecast !== null;
   const median = forecast ? percent(forecast.median) : 50;
   return (
@@ -28,6 +31,7 @@ export function Result({ run, forecast, index, revealed }: Props) {
       <div className={css.text}>
         {locked && run ? <Locked run={run} forecast={forecast} index={index} /> : <Open run={run} />}
       </div>
+      {locked && forecast.market && <MarketPrice market={forecast.market} gaveUp={gaveUp} />}
     </section>
   );
 }

@@ -2,6 +2,7 @@ import { request } from "./request";
 import type { components } from "./schema";
 import type {
   Agent,
+  Company,
   EarningsEvent,
   EventRun,
   Forecast,
@@ -12,6 +13,7 @@ import type {
 } from "./types";
 
 type RunAnswer = components["schemas"]["RunOut"];
+type StartAnswer = components["schemas"]["RunStarted"];
 
 /** Drops each statement, so that no part of the page can show it by mistake. */
 function withoutStatements(run: RunAnswer): Run {
@@ -27,6 +29,8 @@ function withoutStatements(run: RunAnswer): Run {
 
 export const listEvents = (upcoming: boolean) =>
   request<EarningsEvent[]>("GET", `/events?upcoming=${String(upcoming)}&limit=500`);
+
+export const listCompanies = () => request<Company[]>("GET", "/companies?limit=500");
 
 /** Newest first */
 export const listRuns = (event: number) =>
@@ -69,12 +73,11 @@ export async function startRun(
   documents: NewDocument[],
 ): Promise<Started> {
   const lineup = await saveLineup(name, agents);
-  // Servers before spec 006 do not send what was left out.
-  const { left_out: leftOut = [], ...run } = await request<
-    RunAnswer & { left_out?: LeftOutDocument[] }
-  >("POST", `/events/${eventId}/runs`, {
-    // An empty list is refused. Without one, the API may use documents it has stored.
-    body: { lineup_id: lineup.id, ...(documents.length > 0 && { documents }) },
-  });
+  const { left_out: leftOut, ...run } = await request<StartAnswer>(
+    "POST",
+    `/events/${eventId}/runs`,
+    // An empty list is refused. Without one, the run gets the stored documents.
+    { body: { lineup_id: lineup.id, ...(documents.length > 0 && { documents }) } },
+  );
   return { run: withoutStatements(run), leftOut };
 }

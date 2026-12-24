@@ -1,17 +1,15 @@
 import type { Agent } from "../api/types";
-import { isMore, usd, usdUp } from "../lib/decimal";
+import { usd, usdUp } from "../lib/decimal";
 import css from "./Estimate.module.css";
-import { isFree } from "./hurdle";
+import { figuresOf, isFree, type Hurdle } from "./hurdle";
 import { isFake } from "./lineup";
+import { warningsBeside } from "./serviceWords";
 import type { DraftCheck } from "./useDraftCheck";
 
 interface Props {
   agents: Agent[];
   check: DraftCheck;
 }
-
-const figuresOf = (check: DraftCheck) =>
-  check.state === "checked" || check.state === "failed" ? check.estimate : null;
 
 /** One line, for next to the start button */
 export function costLine({ agents, check }: Props): string | null {
@@ -22,32 +20,27 @@ export function costLine({ agents, check }: Props): string | null {
 }
 
 /** What the run will cost, and what that number assumes. */
-export function Estimate({ agents, check }: Props) {
+export function Estimate({ agents, check, hurdles }: Props & { hurdles: Hurdle[] }) {
   const figures = figuresOf(check);
   const line = costLine({ agents, check });
   const fake = agents.filter((agent) => isFake(agent.model)).length;
   const most = fake < agents.length ? figures?.at_most_usd : null;
+  const warnings = figures
+    ? warningsBeside(figures, hurdles.map((hurdle) => hurdle.text).join(" "))
+    : [];
   return (
     <div className={css.estimate}>
       {line && (
         <p>
           <strong>{line}</strong>
-          {figures && most != null && (
-            <>
-              , at most {usdUp(most)}
-              {isMore(most, figures.budget_usd) &&
-                `. The run stops at its budget of ${usd(figures.budget_usd)}.`}
-            </>
-          )}
+          {most != null && `, at most ${usdUp(most)}`}
         </p>
       )}
-      {fake > 0 && (
-        <p>
-          {fake === agents.length ? "Fake agents make" : `${fake} of them are fake and make`} their
-          answers up. Good for a test, never a forecast.
-        </p>
+      {/* If all of them are fake, the line below the title says so. */}
+      {fake > 0 && fake < agents.length && (
+        <p>{fake} of them are fake and make their answers up. Good for a test, never a forecast.</p>
       )}
-      {figures?.warnings.map((warning) => (
+      {warnings.map((warning) => (
         <p key={warning} className={css.warning}>
           {warning}
         </p>

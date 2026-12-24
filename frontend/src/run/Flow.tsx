@@ -26,6 +26,8 @@ export interface FlowProps {
   onQuestion: (question: Question) => void;
   index: string;
   reveal: Reveal;
+  /** The market price did not come, and nobody asks for it any more */
+  gaveUp: boolean;
   judgesRef: RefCallback<HTMLElement>;
 }
 
@@ -90,7 +92,13 @@ export function Flow(props: FlowProps) {
         reveal={reveal}
       />
       <div className={css.gap} />
-      <Result run={run} forecast={forecast} index={props.index} revealed={reveal.done} />
+      <Result
+        run={run}
+        forecast={forecast}
+        index={props.index}
+        revealed={reveal.done}
+        gaveUp={props.gaveUp}
+      />
     </div>
   );
 }

@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { showBudget } from "../api/budget";
 import { sendChat } from "../api/chat";
 import { ApiError, messageOf } from "../api/request";
-import { cancelRun, listEvents, listRuns, showRun, startRun } from "../api/runs";
+import { cancelRun, listCompanies, listEvents, listRuns, showRun, startRun } from "../api/runs";
 import type { Agent, LeftOutDocument, NewDocument, Run } from "../api/types";
 import { useVisits } from "../lib/browser";
 import { showWhen } from "../lib/dates";
@@ -10,11 +10,11 @@ import { useAnswer } from "../lib/useAnswer";
 import { sentence } from "../lib/words";
 import { readAddress, writeAddress, type Place } from "./address";
 import type { Message } from "./Chat";
-import { budgetHurdle, hurdleOf } from "./hurdle";
+import { budgetHurdle, figuresOf, hurdlesOf } from "./hurdle";
 import { describe, inOrder, setCount } from "./lineup";
 import { findLostRun } from "./lostRun";
 import { narrate } from "./progress";
-import { DOCUMENTS_REQUIRED } from "./settings";
+import { SET_BUDGET, replyOf, storedOf } from "./serviceWords";
 import { useDefaultAgents, useDraftCheck } from "./useDraftCheck";
 import { useRun } from "./useRun";
 
@@ -95,15 +95,21 @@ export function useRunScreen() {
     };
   }, []);
 
-  const ahead = useAnswer(upcomingEvents);
+  // Another tab may have started a run or changed the budget meanwhile, and a command may
+  // have added companies.
+  const visits = String(useVisits());
+  const ahead = useAnswer(upcomingEvents, visits);
   const eventId = run?.event_id ?? place.event;
   // A run of the past can be opened by its address, but its event is not ahead any more.
   const isPast = ahead.data !== null && !ahead.data.some((e) => e.id === eventId);
   const past = useAnswer(eventId !== null && isPast ? allEvents : null);
   const event = [...(ahead.data ?? []), ...(past.data ?? [])].find((e) => e.id === eventId) ?? null;
 
-  // Another tab may have started a run or changed the budget meanwhile.
-  const version = `${place.run ?? ""} ${run?.status ?? ""} ${useVisits()}`;
+  // What there is to begin with. The address can also name an event that is gone.
+  const nothing = !event && ahead.data?.length === 0 && (eventId === null || past.data !== null);
+  const companies = useAnswer(nothing ? listCompanies : null, visits);
+
+  const version = `${place.run ?? ""} ${run?.status ?? ""} ${visits}`;
   const budget = useAnswer(showBudget, `${version} ${run?.spent_usd ?? ""}`);
   const loadRuns = useCallback(() => listRuns(eventId ?? 0), [eventId]);
   const runs = useAnswer(eventId === null ? null : loadRuns, version);
@@ -118,14 +124,13 @@ export function useRunScreen() {
   /** The page shows what the next run would get: a draft, or a run whose documents it has */
   const prepared = !run || (!running && documents.length > 0);
   const sizes = useMemo(() => documents.map(sizeOf), [documents]);
-  const { check, checkAgain } = useDraftCheck(prepared ? draftOf(eventId, agents) : null, sizes);
-  const hurdle = hurdleOf({
-    agents,
-    documents,
-    needsDocuments: DOCUMENTS_REQUIRED,
-    budget: budget.data,
-    check,
-  });
+  const { check, checkAgain } = useDraftCheck(
+    prepared ? draftOf(eventId, agents) : null,
+    sizes,
+    budget.data?.limit_usd ?? null,
+    `${visits} ${budget.data?.left_usd ?? ""}`,
+  );
+  const hurdles = hurdlesOf({ agents, documents, budget: budget.data, check });
 
   const tell = (...news: Message[]) => {
     setLog((before) => [...before, ...news]);
@@ -175,7 +180,7 @@ export function useRunScreen() {
     try {
       const answer = await sendChat(text, draftOf(eventId, agents), sizes);
       if (changes.current === before) {
-        tell(message("app", answer.reply));
+        tell(message("app", replyOf(answer, answer.event?.id === eventId)));
         show({ event: answer.draft.event_id ?? null, run: null }, answer.draft.lineup.agents);
       } else {
         tell(message("app", TOO_LATE));
@@ -192,9 +197,8 @@ export function useRunScreen() {
 
   /** The API names an address of its own when there is no monthly budget. This page has a button. */
   async function explain(error: unknown, lineup: Agent[]): Promise<string> {
-    if (error instanceof ApiError && error.status === 409) {
+    if (error instanceof ApiError && error.message.includes(SET_BUDGET)) {
       const month = await showBudget().catch(() => null);
-      budget.reload();
       const own = month && budgetHurdle(lineup, month);
       if (own) return own;
     }
@@ -225,7 +229,7 @@ export function useRunScreen() {
   }
 
   async function start() {
-    if (busy || eventId === null || !prepared || hurdle) return;
+    if (busy || eventId === null || !prepared || hurdles.length > 0) return;
     const lineup = inOrder(agents);
     const known = [run?.id ?? 0, ...(runs.data ?? []).map((r) => r.id)];
     const newest = runs.data ? Math.max(...known) : null;
@@ -242,6 +246,11 @@ export function useRunScreen() {
     } catch (error) {
       if (error instanceof ApiError && error.lost) await recover(eventId, newest);
       else report(await explain(error, lineup));
+      // What the page knew was out of date.
+      if (error instanceof ApiError && error.status === 409) {
+        checkAgain();
+        budget.reload();
+      }
     }
     setBusy(false);
   }
@@ -271,6 +280,9 @@ export function useRunScreen() {
     event,
     /** The API refuses to forecast a report that is out. */
     ahead: ahead.data !== null && !isPast,
+    past: event !== null && isPast,
+    /** Null unless no report is ahead */
+    companies: companies.data,
     eventId,
     runs: runs.data ?? [],
     agents,
@@ -282,8 +294,9 @@ export function useRunScreen() {
     asking,
     problem,
     prepared,
-    hurdle,
+    hurdles,
     check,
+    stored: storedOf(figuresOf(check)),
     checkAgain,
     budget,
     edit,

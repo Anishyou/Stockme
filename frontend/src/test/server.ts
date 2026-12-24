@@ -38,7 +38,7 @@ export function serve(answers: Record<string, Answer>) {
     "GET /events": [EVENT],
     "GET /lineups": [],
     "POST /lineups": { id: 1 },
-    [`POST /events/${EVENT.id}/runs`]: sampleRun(),
+    [`POST /events/${EVENT.id}/runs`]: { ...sampleRun(), left_out: [] },
     "GET /runs/3": sampleRun(),
     ...answers,
   };

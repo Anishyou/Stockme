@@ -25,8 +25,6 @@ it("goes from a company to a locked forecast, and starts only on a click", async
   render(<RunPage />);
   await pickEvent();
   expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("Example AG, before earnings");
-  expect(screen.queryByRole("button", { name: "Start the run" })).toBeNull();
-
   await addDocument();
   expect(api.sent(START)).toEqual([]);
   api.set("GET /runs/3", lockedRun());
@@ -293,14 +291,18 @@ it("keeps the month and the list of runs up to date", async () => {
   expect(await screen.findByText(/Other tab/)).toBeVisible();
 }, 10_000);
 
-it("rounds the highest cost up, and says that the budget stops a run", async () => {
-  const estimate = { ...chatAnswer().estimate, at_most_usd: "24.25100000" };
+it("rounds the highest cost up, and shows the warnings of the service", async () => {
+  const warning = "The budget of $2.00 should be enough, but the run could be stopped.";
+  const estimate = {
+    ...chatAnswer().estimate,
+    at_most_usd: "24.25100000",
+    warnings: [warning],
+  };
   serve({ "POST /chat": paidAnswer({ estimate }) });
   await openReady();
   const cost = (await screen.findAllByText("Estimated cost $0.42"))[0]?.parentElement;
-  expect(cost).toHaveTextContent(
-    "Estimated cost $0.42, at most $24.26. The run stops at its budget of $2.00.",
-  );
+  expect(cost).toHaveTextContent("Estimated cost $0.42, at most $24.26");
+  expect(screen.getByText(warning)).toBeVisible();
 });
 
 it("does not speak of a lock that will not come", async () => {

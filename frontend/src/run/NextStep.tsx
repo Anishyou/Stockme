@@ -2,6 +2,7 @@ import { useRef, type KeyboardEvent, type MouseEvent, type RefObject } from "rea
 import { Button } from "../ui/Button";
 import { costLine, Estimate } from "./Estimate";
 import css from "./NextStep.module.css";
+import { alreadySaid } from "./serviceWords";
 import type { RunScreen } from "./useRunScreen";
 
 interface Props {
@@ -12,24 +13,29 @@ interface Props {
   onBudget: () => void;
 }
 
-const ANOTHER = "Another run may read other documents. You see them before it starts.";
+const ANOTHER = "Another run may read other documents than this one, so it starts with a new draft.";
+const TOO_LATE = "The report time has passed, so this can no longer be forecast.";
 
 /** The cost, what is still missing, and the button that starts or cancels a run. */
 export function NextStep({ screen, short = false, onAddDocument, onBudget }: Props) {
-  const { agents, check, hurdle, prepared, problem, running } = screen;
+  const { agents, check, hurdles, prepared, problem, running } = screen;
   const button = useRef<HTMLButtonElement>(null);
   const offered = screen.event !== null && screen.ahead && !running && !screen.loading;
   // "Working out the cost" is said by the line about the cost.
-  const missing = hurdle && hurdle.kind !== "checking" ? hurdle.text : null;
+  const missing = hurdles.filter(
+    (hurdle) => hurdle.kind !== "checking" && !alreadySaid(problem, hurdle.text),
+  );
 
   const about = !prepared ? (
     <p>{ANOTHER}</p>
   ) : short ? (
-    <p>{missing ?? costLine({ agents, check })}</p>
+    <p>{missing[0]?.text ?? costLine({ agents, check })}</p>
   ) : (
     <>
-      <Estimate agents={agents} check={check} />
-      {missing && <p>{missing}</p>}
+      <Estimate agents={agents} check={check} hurdles={hurdles} />
+      {missing.map((hurdle) => (
+        <p key={hurdle.text}>{hurdle.text}</p>
+      ))}
     </>
   );
   const main = (running || offered) && (
@@ -42,8 +48,10 @@ export function NextStep({ screen, short = false, onAddDocument, onBudget }: Pro
   };
   const help = offered && prepared && (
     <>
-      {hurdle?.kind === "budget" && <Button onClick={helping(onBudget)}>Change the monthly budget</Button>}
-      {hurdle?.kind === "unchecked" && check.state === "failed" && (
+      {hurdles.some((hurdle) => hurdle.kind === "budget") && (
+        <Button onClick={helping(onBudget)}>Change the monthly budget</Button>
+      )}
+      {hurdles.some((hurdle) => hurdle.kind === "unchecked") && check.state === "failed" && (
         <Button onClick={helping(screen.checkAgain)}>Try again</Button>
       )}
     </>
@@ -51,6 +59,7 @@ export function NextStep({ screen, short = false, onAddDocument, onBudget }: Pro
   return (
     <>
       {!short && offered && about}
+      {!short && screen.past && !running && <p>{TOO_LATE}</p>}
       <div className={css.buttons}>
         {main}
         {help}
@@ -76,7 +85,7 @@ function MainButton({
   onAddDocument,
   button,
 }: Pick<Props, "screen" | "short" | "onAddDocument"> & { button: RefObject<HTMLButtonElement | null> }) {
-  const { run, running, busy, hurdle, prepared } = screen;
+  const { run, running, busy, hurdles, prepared } = screen;
   const step = running
     ? { text: "Cancel the run", act: () => void screen.cancel() }
     : !prepared
@@ -86,12 +95,12 @@ function MainButton({
             screen.edit(screen.agents);
           },
         }
-      : hurdle?.kind === "document"
+      : hurdles[0]?.kind === "document"
         ? { text: "Add a document", act: onAddDocument }
         : {
             text: run ? "Run it again" : "Start the run",
             act: () => void screen.start(),
-            blocked: hurdle !== null,
+            blocked: hurdles.length > 0,
           };
   const blocked = busy || step.blocked === true;
   return (

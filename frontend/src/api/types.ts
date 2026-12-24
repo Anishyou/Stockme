@@ -8,8 +8,8 @@ export type Role = Schemas["Role"];
 export type AgentState = Schemas["AgentState"];
 export type Agent = Schemas["LineupAgentIn"];
 export type Lineup = Schemas["LineupOut"];
-/** A stored document that is too long for a run. Spec 006 adds these to the answer of a start. */
-export type LeftOutDocument = Pick<RunDocument, "title" | "url" | "published_at">;
+/** A stored document that is too long for a run */
+export type LeftOutDocument = Schemas["LeftOutDocument"];
 export type NewDocument = Schemas["DocumentIn"];
 export type RunDocument = Schemas["DocumentOut"];
 export type RunAgent = Schemas["RunAgentOut"];
@@ -21,6 +21,9 @@ export type ChatDraft = Schemas["Draft"];
 export type DocumentSize = Schemas["DocumentSizeIn"];
 export type Estimate = Schemas["EstimateOut"];
 export type Question = Schemas["Question"];
+
+/** What an outside market thought of the same question right after the lock */
+export type Market = Schemas["MarketOut"];
 
 /** Without its statement: that holds the salt, which stays private until the report. */
 export type Forecast = Omit<Schemas["ForecastOut"], "statement">;

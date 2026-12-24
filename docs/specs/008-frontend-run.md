@@ -42,3 +42,24 @@ requests; the foundation here must carry them.
 - Against the real backend with fake models: draft, confirm, watch, locked forecast
 - The same on a phone-sized screen and with reduced motion
 - Lint, types, tests and build pass
+
+## Decided while building
+- **Stored documents.** A run without documents added by hand reads the stored ones. The page
+  says before the start how many there are. Documents added by hand take their place, they do
+  not join them, and the page says that too. If nothing is stored, or all of it is too long,
+  the start is blocked and the main button adds a document.
+- **A click starts what the page shows and prices.** Whoever adds documents by hand gets "Run it
+  again" on the ended run, with the same documents and a new price. After a run of stored ones
+  the button is "Prepare another run": it leads to a draft that shows and prices what is stored
+  now, because that can differ from what the last run read. The number and the price are asked
+  for again when somebody comes back to the page, and once a minute.
+- **The market price** stands beside the forecast, smaller, and only when the lock scene is over.
+  The page asks for it until it is there, for a minute at most. If nobody was asked
+  (`not_covered`, `not_asked`), it says nothing.
+- **Each fact once.** The chat's reply is shown without what the page keeps on show beside the
+  start button: cost, warnings, fake agents, and why a draft cannot start.
+- **Words of the service.** How much is stored and why nothing is reach the page only inside
+  sentences. Those it looks for stand in `serviceWords.ts`, and a test compares them with the
+  backend's code.
+- **An empty database** shows the starter command (009) and where an earnings date can be added,
+  since there is no form for either.
