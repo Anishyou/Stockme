@@ -80,7 +80,8 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get?: never;
+        /** Show One Event */
+        get: operations["show_one_event_api_events__event_id__get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -283,7 +284,8 @@ export interface paths {
         put?: never;
         /**
          * Add Result
-         * @description Results never change. To correct one, record it again with a reason.
+         * @description Results never change. To correct one, record it again with a reason and the number of
+         *     the one that it corrects.
          */
         post: operations["add_result_api_events__event_id__results_post"];
         delete?: never;
@@ -448,6 +450,12 @@ export interface components {
              */
             groups: components["schemas"]["CalibrationGroupOut"][];
         };
+        /**
+         * Call
+         * @description Whether the forecast was on the right side.
+         * @enum {string}
+         */
+        Call: "right" | "wrong" | "no_call";
         /** ChatIn */
         ChatIn: {
             /**
@@ -650,6 +658,11 @@ export interface components {
              */
             reason?: string | null;
             /**
+             * Corrects
+             * @description Only for a correction, which needs it: the `number` of the result that it corrects. If that is not the newest one of this question, the correction is refused
+             */
+            corrects?: number | null;
+            /**
              * @description discriminator enum property added by openapi-typescript
              * @enum {string}
              */
@@ -734,6 +747,14 @@ export interface components {
             lineup_id: number;
             /** Lineup Name */
             lineup_name: string;
+            /** Prompt Version */
+            prompt_version: string | null;
+            /**
+             * Version
+             * @description The lineup and its prompts, as the Lab names it. Empty for very old runs without calls
+             * @example 12:1
+             */
+            version: string | null;
             status: components["schemas"]["RunStatus"];
             /** Error */
             error: string | null;
@@ -748,6 +769,52 @@ export interface components {
             budget_usd: string;
             /** Spent Usd */
             spent_usd: string;
+            /**
+             * Locked At
+             * @description When its first forecast was locked. The other one follows at once
+             */
+            locked_at: string | null;
+            /**
+             * Counts For
+             * @description The questions for which its forecast counts for its version, because it was the first to lock. Whether it could be scored, the forecast says itself
+             */
+            counts_for: components["schemas"]["Question"][];
+        };
+        /**
+         * EventState
+         * @description Where an event stands. Before the report the runs decide, after it the results.
+         * @enum {string}
+         */
+        EventState: "no_forecast" | "running" | "locked" | "result_missing" | "result_incomplete" | "result_recorded";
+        /** EventWithState */
+        EventWithState: {
+            /** Id */
+            id: number;
+            company: components["schemas"]["CompanyOut"];
+            /** Period */
+            period: string;
+            /**
+             * Report At
+             * Format: date-time
+             */
+            report_at: string;
+            /** Eps Estimate */
+            eps_estimate: string | null;
+            eps_basis: components["schemas"]["EpsBasis"];
+            /** Currency */
+            currency: string;
+            /**
+             * Report At Follows Source
+             * @description False once the owner has set it
+             */
+            report_at_follows_source: boolean;
+            /**
+             * Eps Estimate Follows Source
+             * @description False once the owner has set it
+             */
+            eps_estimate_follows_source: boolean;
+            /** @description Before the report: no_forecast, running (a run is on, nothing locked yet) or locked (at least one forecast). Once it is out: result_missing, result_incomplete (recorded for one of the two questions) or result_recorded (for both) */
+            state: components["schemas"]["EventState"];
         };
         /** ForecastOut */
         ForecastOut: {
@@ -781,6 +848,13 @@ export interface components {
              * @description False if the report time was later corrected to before the lock
              */
             locked_in_time: boolean;
+            /**
+             * Index Name
+             * @description The home index at that time, which is the one to beat for beats_index
+             */
+            index_name: string | null;
+            /** @description Empty only if the run has no version, so that the Lab does not know it */
+            scoring: components["schemas"]["ScoringOut"] | null;
             /** Votes */
             votes: components["schemas"]["VoteOut"][];
             /**
@@ -834,6 +908,11 @@ export interface components {
              */
             reason?: string | null;
             /**
+             * Corrects
+             * @description Only for a correction, which needs it: the `number` of the result that it corrects. If that is not the newest one of this question, the correction is refused
+             */
+            corrects?: number | null;
+            /**
              * @description discriminator enum property added by openapi-typescript
              * @enum {string}
              */
@@ -877,6 +956,16 @@ export interface components {
             behind_leader_by: number | null;
             /** @description Wider than 95% alone: 95% is the share for the whole leaderboard */
             interval: components["schemas"]["IntervalOut"] | null;
+            /**
+             * Cost Per Event Usd
+             * @description What the answers behind `forecasts` cost on average: the calls of that one judge in that run, with its retries. Each answers both questions. Other agents, other judges and repeated or failed runs are not in it. Empty if none has a known cost
+             */
+            cost_per_event_usd: string | null;
+            /**
+             * Cost Unclear
+             * @description How many of `forecasts` are not in this cost, because a call broke off and its price is not known. They may have cost more than the others
+             */
+            cost_unclear: number;
         };
         /** LeaderboardOut */
         LeaderboardOut: {
@@ -897,6 +986,12 @@ export interface components {
             /** Entries */
             entries: components["schemas"]["LeaderboardEntryOut"][];
         };
+        /**
+         * LeftOut
+         * @description Why a forecast is not scored. Each has one reason, the first that fits from the top.
+         * @enum {string}
+         */
+        LeftOut: "not_first_run" | "locked_late" | "not_reported_yet" | "result_missing" | "does_not_match";
         /** LeftOutDocument */
         LeftOutDocument: {
             /** Title */
@@ -1162,6 +1257,14 @@ export interface components {
             event_id: number;
             /** Lineup Id */
             lineup_id: number;
+            /** Prompt Version */
+            prompt_version: string | null;
+            /**
+             * Version
+             * @description The lineup and its prompts, as the Lab names it. Empty for very old runs without calls
+             * @example 12:1
+             */
+            version: string | null;
             status: components["schemas"]["RunStatus"];
             /** Error */
             error: string | null;
@@ -1196,6 +1299,14 @@ export interface components {
             event_id: number;
             /** Lineup Id */
             lineup_id: number;
+            /** Prompt Version */
+            prompt_version: string | null;
+            /**
+             * Version
+             * @description The lineup and its prompts, as the Lab names it. Empty for very old runs without calls
+             * @example 12:1
+             */
+            version: string | null;
             status: components["schemas"]["RunStatus"];
             /** Error */
             error: string | null;
@@ -1278,6 +1389,22 @@ export interface components {
             cost_usd: string;
             mean_brier: components["schemas"]["MeanBrierOut"] | null;
             base_rate: components["schemas"]["BaseRateOut"] | null;
+        };
+        /**
+         * ScoringOut
+         * @description What became of a forecast, by the same rules as in the Lab. A correction of the result
+         *     changes it. Either `answer` and `call` are set, or `not_scored_because`.
+         */
+        ScoringOut: {
+            /**
+             * Answer
+             * @description True for yes: it beat the estimate of this forecast, or the index
+             */
+            answer: boolean | null;
+            /** @description Whether our side was right. A median of exactly 0.5 is no_call */
+            call: components["schemas"]["Call"] | null;
+            /** @description not_first_run: its version locked an earlier one. locked_late: the report turned out to be before the lock. not_reported_yet. result_missing: the report is out, but nobody recorded its result. does_not_match: the result has another basis, currency or index */
+            not_scored_because: components["schemas"]["LeftOut"] | null;
         };
         /** SourceOut */
         SourceOut: {
@@ -1578,7 +1705,38 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["EventOut"][];
+                    "application/json": components["schemas"]["EventWithState"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    show_one_event_api_events__event_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                event_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EventWithState"];
                 };
             };
             /** @description Validation Error */

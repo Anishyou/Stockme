@@ -64,6 +64,8 @@ export function sampleRun(change: Partial<RunAnswer> = {}): RunAnswer {
     id: 3,
     event_id: EVENT.id,
     lineup_id: 1,
+    version: "1:1",
+    prompt_version: "1",
     status: "running",
     error: null,
     started_at: "2027-04-01T10:00:00Z",
@@ -125,6 +127,8 @@ const forecast = (
   })),
   statement: '{"salt":"do-not-show-this"}',
   digest: "abc",
+  index_name: "DAX",
+  scoring: { answer: null, call: null, not_scored_because: "not_reported_yet" },
 });
 
 /** With what the outside market says about EPS, if that is part of the story */
