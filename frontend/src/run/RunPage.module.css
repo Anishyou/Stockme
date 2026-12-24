@@ -14,6 +14,8 @@
 
 .chat {
   flex: 0 0 clamp(320px, 25vw, 380px);
+  /* Otherwise its field would make it wider than that. */
+  min-width: 0;
   border-right: 1px solid var(--edge-line);
   background: var(--surface);
 }
@@ -58,6 +60,13 @@
 
 .offline {
   composes: warn from "../ui/Box.module.css";
+}
+
+/* The question beside it needs the room more. */
+@media (min-width: 901px) and (max-width: 960px) {
+  .chat {
+    flex-basis: 280px;
+  }
 }
 
 /* On phones the flow comes first and the chat below it. */
