@@ -1,12 +1,12 @@
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import date, datetime
 from decimal import Decimal
 
 from sqlalchemy import select
 from sqlalchemy.orm import joinedload, selectinload
 
 from stockme.db import SessionFactory
-from stockme.models import EarningsEvent, Question, Role, Run, RunAgent
+from stockme.models import EarningsEvent, PriceQuestion, Question, Role, Run, RunAgent
 
 
 class RunStopped(Exception):
@@ -42,7 +42,7 @@ class Claim:
 
 @dataclass(frozen=True)
 class Case:
-    """What the forecast is about, as it stood when the run started."""
+    """The report that the forecast is about, as it stood when the run started."""
 
     company: str
     ticker: str
@@ -63,11 +63,58 @@ class Case:
 
 
 @dataclass(frozen=True)
+class PriceCase:
+    """The day and level that the forecast is about. They never change."""
+
+    company: str
+    ticker: str
+    country: str
+    day: date
+    level: Decimal
+    level_kind: str
+    last_close_day: date
+    currency: str
+    horizon: str
+    lock_before: datetime
+    closes_at: datetime
+    started_at: datetime
+
+    @property
+    def questions(self) -> tuple[Question, ...]:
+        return (Question.CLOSES_ABOVE,)
+
+    @property
+    def sentence(self) -> str:
+        return (
+            f"Will {self.company} ({self.ticker}) close above {self.level:.4f} {self.currency} "
+            f"on {self.day}?"
+        )
+
+
+def price_case(question: PriceQuestion, started_at: datetime) -> PriceCase:
+    company = question.company
+    return PriceCase(
+        company=company.name,
+        ticker=company.ticker,
+        country=company.country,
+        day=question.day,
+        level=question.level,
+        level_kind=question.level_kind,
+        last_close_day=question.last_close_day,
+        currency=question.currency,
+        horizon=question.horizon,
+        lock_before=question.lock_before,
+        closes_at=question.closes_at,
+        started_at=started_at,
+    )
+
+
+@dataclass(frozen=True)
 class Plan:
     run_id: int
     lineup_id: int
     budget_usd: Decimal
-    case: Case
+    case: Case | PriceCase
     agents: tuple[Agent, ...]
     documents: tuple[Document, ...]
 
@@ -78,29 +125,18 @@ async def load_plan(sessions: SessionFactory, run_id: int) -> Plan:
         .where(Run.id == run_id)
         .options(
             joinedload(Run.event).joinedload(EarningsEvent.company),
+            joinedload(Run.price_question).joinedload(PriceQuestion.company),
             selectinload(Run.documents),
             selectinload(Run.agents).joinedload(RunAgent.agent),
         )
     )
     async with sessions() as session:
         run = (await session.scalars(query)).one()
-    company = run.event.company
     return Plan(
         run_id=run.id,
         lineup_id=run.lineup_id,
         budget_usd=run.budget_usd,
-        case=Case(
-            company=company.name,
-            ticker=company.ticker,
-            country=company.country,
-            index=company.home_index,
-            period=run.event.period,
-            eps_estimate=run.eps_estimate,
-            eps_basis=run.eps_basis,
-            currency=run.currency,
-            report_at=run.event.report_at,
-            started_at=run.started_at,
-        ),
+        case=_case(run),
         agents=tuple(
             sorted(
                 (
@@ -113,4 +149,24 @@ async def load_plan(sessions: SessionFactory, run_id: int) -> Plan:
         documents=tuple(
             Document(d.name, d.title, d.url, d.published_at, d.text) for d in run.documents
         ),
+    )
+
+
+def _case(run: Run) -> Case | PriceCase:
+    if run.price_question:
+        return price_case(run.price_question, run.started_at)
+    if run.event is None or run.eps_basis is None:
+        raise ValueError(f"Run {run.id} is about nothing that can be forecast")
+    company = run.event.company
+    return Case(
+        company=company.name,
+        ticker=company.ticker,
+        country=company.country,
+        index=company.home_index,
+        period=run.event.period,
+        eps_estimate=run.eps_estimate,
+        eps_basis=run.eps_basis,
+        currency=run.currency,
+        report_at=run.event.report_at,
+        started_at=run.started_at,
     )

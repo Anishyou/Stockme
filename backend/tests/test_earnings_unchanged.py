@@ -17,7 +17,7 @@ from stockme.forecasting import prompts
 from stockme.forecasting.combine import Combined
 from stockme.forecasting.lock import write_statement
 from stockme.forecasting.plan import Agent, Case, Claim, Document, Plan
-from stockme.models import Question, Role, Vote
+from stockme.models import Role, Vote
 
 RECORDED = Path(__file__).parent / "fixtures/earnings/version_1.json"
 MARK = "0123456789abcdef"

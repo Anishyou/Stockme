@@ -11,13 +11,22 @@ from stockme.db import SessionFactory
 from stockme.forecasting.answers import BadAnswer, storable
 from stockme.forecasting.budget import Budget, usd
 from stockme.forecasting.plan import Agent, RunStopped
-from stockme.forecasting.prompts import PROMPT_VERSION
-from stockme.models import AgentCall, AgentState, EarningsEvent, Run, RunAgent, RunStatus
+from stockme.models import (
+    DEADLINE,
+    AgentCall,
+    AgentState,
+    EarningsEvent,
+    PriceQuestion,
+    Run,
+    RunAgent,
+    RunStatus,
+)
 from stockme.providers import Prompt, Provider, ProviderError, Providers, split_model
 
 ANSWERS = 2  # An answer that is not valid is asked for once more.
 LONGEST_WAIT = 60.0
 TOO_LATE = "The report time passed before the forecast could be locked"
+TOO_LATE_FOR_PRICE = "The deadline of this question passed before the forecast could be locked"
 
 
 async def finish[T](work: Coroutine[Any, Any, T]) -> T:
@@ -151,10 +160,16 @@ class Caller:
     async def _open(self, agent: Agent, reserved: Decimal) -> int:
         """Records the call before it is sent, unless the run has no more use for it."""
         async with self.tools.sessions.begin() as session:
-            status, in_time = (
+            status, version, about_price, in_time = (
                 await session.execute(
-                    select(Run.status, EarningsEvent.report_at > func.clock_timestamp())
-                    .join(Run.event)
+                    select(
+                        Run.status,
+                        Run.prompt_version,
+                        PriceQuestion.id.is_not(None),
+                        func.clock_timestamp() < DEADLINE,
+                    )
+                    .outerjoin(EarningsEvent, EarningsEvent.id == Run.event_id)
+                    .outerjoin(PriceQuestion, PriceQuestion.id == Run.event_id)
                     .where(Run.id == self.run_id)
                     # The run cannot end until this call is written. Otherwise a new run
                     # could be given the money of this one just before it is spent.
@@ -164,11 +179,12 @@ class Caller:
             if status != RunStatus.RUNNING:
                 raise RunStopped("The run was ended while it was working")
             if not in_time:
-                raise RunStopped(TOO_LATE)
+                raise RunStopped(TOO_LATE_FOR_PRICE if about_price else TOO_LATE)
             call = AgentCall(
                 run_id=self.run_id,
                 agent_id=agent.id,
-                prompt_version=PROMPT_VERSION,
+                # Only runs from before 0003 have none, and those have ended long ago.
+                prompt_version=version or "",
                 reserved_usd=reserved,
             )
             session.add(call)
