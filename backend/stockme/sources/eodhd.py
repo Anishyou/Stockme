@@ -45,6 +45,16 @@ def symbol_for(company: Company) -> str:
     return f"{ticker.replace('.', '-')}.{MARKETS[country].exchange}"
 
 
+# EODHD files nearly all news of these under their listing in New York, seen with a real key on
+# 24 December 2026. The other German companies have theirs under XETRA, and prices always do.
+NEWS_SYMBOLS = {"SAP.XETRA": "SAP.US", "DBK.XETRA": "DB.US"}
+
+
+def news_symbol_for(company: Company) -> str:
+    symbol = symbol_for(company)
+    return NEWS_SYMBOLS.get(symbol, symbol)
+
+
 def open_site(settings: Settings, http: Http) -> Site | None:
     key = filled(settings.eodhd_api_key)
     if key is None:

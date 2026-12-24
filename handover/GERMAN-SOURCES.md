@@ -2,7 +2,7 @@
 
 Searched on 24 December 2026. **Read from search results only:** the pages themselves could
 not be opened from the cloud environment. Read the terms in a browser before building on one.
-No free source was found that covers all ten.
+Only EODHD has been tried since, with a real key. It has news on all ten.
 
 | Source | What it has | Verdict |
 |---|---|---|
@@ -13,13 +13,14 @@ No free source was found that covers all ten.
 | filings.xbrl.org | Nothing from Germany | No |
 | ESAP of the EU | Is to open to the public by July 2027 | Look again then |
 | Finnhub, free plan | News only for North America, calendar only for the US | No |
-| EODHD | News with full text and time in UTC, by ticker such as `SAP.XETRA`. In the free plan 20 calls a day, and a news request costs at least 5. Its package for calendar and news, about $20 a month, adds earnings dates and estimates. Personal use only: its texts may not be shown to others | Built, see spec 021. Not tested for German companies |
+| EODHD | News with full text and time in UTC, by ticker such as `SAP.XETRA`. In the free plan 20 calls a day, and a news request counts 5. Its package for calendar and news, about $20 a month, adds earnings dates and estimates. Personal use only: its texts may not be shown to others | Built, see spec 021. Tried on 24 December 2026: 37 to 592 items for each company in three months, see spec 030 |
 | Marketaux | News from many countries, 100 requests a day for free. No full text confirmed | Second choice |
 | GDELT | Headlines and links, no exact time of publication | No |
 
-The details on EODHD come from its own description on GitHub (`EodHistoricalData`). It is not
-proven that it has enough news on each German company, and its terms on AI were not found.
-It offers tools for AI agents itself.
+The numbers on EODHD's news are from real answers. Its news are in English, and those on SAP and
+Deutsche Bank come under their US listing (`SAP.US`, `DB.US`). Allianz has the fewest that name it
+in the title: 6 in three months. The other details come from its own description on GitHub
+(`EodHistoricalData`). Its terms on AI were not found. It offers tools for AI agents itself.
 
 **Estimates:** SAP, Infineon, BASF, Allianz and Deutsche Bank publish a quarterly EPS
 consensus themselves. For Deutsche Telekom it is unclear. None was found for Bayer,

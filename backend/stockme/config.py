@@ -32,8 +32,8 @@ class Settings(BaseSettings):
     eodhd_api_key: SecretStr | None = None
     # The free plan has 20 calls a day. Half are for prices, half for news.
     eodhd_daily_calls: int = Field(default=20, ge=0)
-    # What one request for news counts. EODHD's documentation says 5 in one place, 10 in another.
-    eodhd_news_calls: int = Field(default=10, ge=1)
+    # What one request for news counts, as seen with a real key.
+    eodhd_news_calls: int = Field(default=5, ge=1)
     run_budget_usd: Decimal = Field(default=Decimal("2.00"), gt=0, max_digits=8, decimal_places=2)
     # Shared by all runs, because the limits of a provider are shared too.
     max_parallel_calls: int = Field(default=8, ge=1)

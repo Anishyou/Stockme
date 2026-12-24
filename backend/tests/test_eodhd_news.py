@@ -9,8 +9,17 @@ from pydantic import SecretStr
 from sqlalchemy import text
 
 from stockme.models import Company
-from stockme.sources import SOURCES, Document, EodhdNews, FinnhubNews, Http, Kind, SourceError
-from stockme.sources.eodhd import HOST, symbol_for
+from stockme.sources import (
+    SOURCES,
+    Document,
+    EodhdNews,
+    EodhdPrices,
+    FinnhubNews,
+    Http,
+    Kind,
+    SourceError,
+)
+from stockme.sources.eodhd import HOST, news_symbol_for, symbol_for
 from stockme.sources.eodhd_news import CUT, LONGEST_TEXT
 from tests.eodhd import KEY, Enter, Eodhd, World, article, enter, sample  # noqa: F401
 from tests.helpers import ScriptedFake, add_lineup
@@ -22,7 +31,7 @@ TOO_OLD = "2026-11-30T23:59:59+00:00"
 async def fetch(answer: Any, known: frozenset[str] = frozenset(), key: str = KEY) -> list[Document]:
     transport = httpx.MockTransport(lambda _: httpx.Response(200, text=json.dumps(answer)))
     site = Http(transport).only({HOST: 0.0}, key_in_address={"api_token": key}, once=True)
-    source = EodhdNews(site, None, 10)  # type: ignore[arg-type]  # Not needed to read.
+    source = EodhdNews(site, None, 5)  # type: ignore[arg-type]  # Not needed to read.
     company = Company(id=1, name="Example", ticker="SAP", country="DE")
     return [document async for document in source.fetch(company, SINCE, known)]
 
@@ -61,6 +70,48 @@ async def test_real_answers_are_read(caplog: pytest.LogCaptureFixture) -> None:
 )
 def test_symbols(ticker: str, country: str, symbol: str) -> None:
     assert symbol_for(Company(ticker=ticker, country=country)) == symbol
+
+
+@pytest.mark.parametrize(
+    ("ticker", "country", "symbol"),
+    [
+        ("SAP", "DE", "SAP.US"),
+        ("SAP.DE", "DE", "SAP.US"),
+        ("DBK", "DE", "DB.US"),
+        ("BAS", "DE", "BAS.XETRA"),
+        # An American company with the ticker of a German one is somebody else.
+        ("DBK", "US", "DBK.US"),
+    ],
+)
+def test_news_of_two_german_companies_are_under_their_us_listing(
+    ticker: str, country: str, symbol: str
+) -> None:
+    assert news_symbol_for(Company(ticker=ticker, country=country)) == symbol
+
+
+async def test_news_from_the_us_listing_and_prices_from_xetra(enter: Enter) -> None:  # noqa: F811
+    async with enter(EodhdNews, EodhdPrices, eodhd=Eodhd([article()])) as world:
+        for number, ticker in enumerate(("SAP", "DBK"), 1):
+            await world.add(ticker)
+            assert (await world.collect(number))["eodhd-news"] == 1
+        assert world.eodhd.asked("/api/news") == ["SAP.US", "DB.US"]
+        assert world.eodhd.asked("/api/eod") == ["GDAXI.INDX", "SAP.XETRA", "DBK.XETRA"]
+
+
+async def test_an_article_from_the_old_symbol_is_not_stored_twice(
+    enter: Enter,  # noqa: F811
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    async with enter(EodhdNews, eodhd=Eodhd([article(1)])) as world:
+        await world.add("SAP")
+        with monkeypatch.context() as before:
+            before.setattr("stockme.sources.eodhd.NEWS_SYMBOLS", {})
+            assert await world.collect() == {"eodhd-news": 1}
+        world.eodhd.news.append(article(2))
+        assert await world.collect() == {"eodhd-news": 1}
+        assert world.eodhd.asked("/api/news") == ["SAP.XETRA", "SAP.US"]
+        rows = await world.rows("SELECT title, version FROM source_documents ORDER BY id")
+        assert [tuple(row) for row in rows] == [("Story 1", 1), ("Story 2", 1)]
 
 
 @pytest.mark.parametrize(
@@ -172,6 +223,48 @@ async def test_lists_of_many_companies_are_left_out() -> None:
     assert len(await shown([article(1, symbols=None), article(2, symbols=[5])])) == 2
 
 
+ADDED = 'The "Widgets - Global Forecast" report has been added to\n{}.com\'s offering.'
+
+
+@pytest.mark.parametrize(
+    "study",
+    [
+        {"content": ADDED.format("ResearchAndMarkets")},
+        # The seller is named last, after the part that is kept.
+        {"content": "x" * LONGEST_TEXT + "\n\nAbout Precedence Research\n\nWe sell studies."},
+        {"title": "Widget Market to Reach USD 5 Billion by 2031 — MarketsandMarkets™"},
+        {"title": "Widget Market Set to Expand by 2036, Example Corp Leads | DelveInsight"},
+    ],
+)
+async def test_advertising_for_market_studies_is_left_out(
+    study: dict[str, Any], caplog: pytest.LogCaptureFixture
+) -> None:
+    assert await shown([article(1, **study), article(2)]) == ["Story 2"]
+    assert "2 items, of which left out: 0 not usable, 0 lists of many" in caplog.text
+    assert "1 selling a market study" in caplog.text
+
+
+@pytest.mark.parametrize(
+    "news",
+    [
+        {"title": "Broker cuts Example Corp on threat to cash flow"},
+        {"title": "Example Corp market share grows to 31%, forecast raised to $5 billion by 2030"},
+        {"title": "Broker starts Example Corp at Buy amid weak car market outlook"},
+        {"title": "Example Corp Named a Leader by MarketsandMarkets"},
+        {"title": "Example Corp Wins Market Award from MarketsandMarkets for Its Widgets"},
+        {"content": "The market will grow at a CAGR of 9%, according to ResearchAndMarkets."},
+        {"content": "Analysts at Precedence Research expect more. Example Corp agrees."},
+        {"content": "Example Corp has been added to the index."},
+    ],
+)
+async def test_news_that_only_sound_like_a_market_study_stay(news: dict[str, Any]) -> None:
+    assert len(await fetch([article(**news)])) == 1
+
+
+async def test_only_studies_are_a_day_without_news() -> None:
+    assert await fetch([article(content=ADDED.format("ResearchAndMarkets"))]) == []
+
+
 async def test_what_adds_nothing_or_must_not_get_in(caplog: pytest.LogCaptureFixture) -> None:
     items = [
         article(1),
@@ -220,7 +313,7 @@ async def test_from_collection_to_a_run(enter: Enter, fake: ScriptedFake) -> Non
         today = datetime.now(UTC)
         assert (request.url.host, request.url.path) == (HOST, "/api/news")
         assert dict(request.url.params) == {
-            "s": "SAP.XETRA",
+            "s": "SAP.US",
             "from": f"{today - timedelta(days=120):%Y-%m-%d}",
             "to": f"{today:%Y-%m-%d}",
             "limit": "1000",

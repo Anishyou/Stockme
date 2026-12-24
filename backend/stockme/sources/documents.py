@@ -1,6 +1,7 @@
 """Documents that agents may read: how they come in, and which of them a run gets."""
 
 import logging
+import re
 from abc import abstractmethod
 from collections import defaultdict
 from collections.abc import AsyncIterator, Sequence
@@ -38,6 +39,9 @@ SHARES = {Kind.FILING: 240_000, Kind.NEWS: 60_000}
 
 # The same words later than this are a new story, such as next quarter's dividend.
 SAME_STORY = timedelta(days=1)
+
+# What titles leave out of a company's name.
+LEGAL_FORM = re.compile(r"(,?\s+(group|ag|se|kgaa|inc|corp|co|ltd|plc)\.?)+$", re.IGNORECASE)
 
 LONGEST_ID = 200
 LONGEST_TITLE = 300
@@ -219,7 +223,10 @@ class Choice:
 
 
 async def choose_documents(session: AsyncSession, company_id: int, now: datetime) -> Choice:
-    """What a run that starts now may read, newest first and up to the share of each kind."""
+    """What a run that starts now may read, newest first and up to the share of each kind.
+
+    If the news do not all fit, those with the company in their title are taken first.
+    """
     since = await relevant_since(session, company_id, now)
     d = SourceDocument
     sizes = [func.octet_length(c).label(f"{c.key}_bytes") for c in (d.title, d.url, d.text)]
@@ -244,21 +251,31 @@ async def choose_documents(session: AsyncSession, company_id: int, now: datetime
         .order_by(current.c.published_at.desc(), current.c.id)
     )
     rows = _once_from_all_sources(found.all())
+    company = await session.scalar(select(Company.name).where(Company.id == company_id))
+    in_title = _name_in_title(company or "")
     room = dict(SHARES)
+    fits = set()
+    # The order stays the same within both groups.
+    for row in sorted(rows, key=lambda r: r.kind == Kind.NEWS and not in_title.search(r.title)):
+        size = row.title_bytes + row.url_bytes + row.text_bytes
+        # One that is too long does not keep out the shorter ones after it.
+        if size <= room[row.kind]:
+            room[row.kind] -= size
+            fits.add(row.id)
     taken: list[Stored] = []
     left_out: list[Stored] = []
     for row in rows:
         fields = dict(row._mapping)
-        del fields["source"], fields["first_published_at"]
-        kind, item = Kind(fields.pop("kind")), Stored(**fields)
-        size = item.title_bytes + item.url_bytes + item.text_bytes
-        # One that is too long does not keep out the shorter ones after it.
-        if size <= room[kind]:
-            room[kind] -= size
-            taken.append(item)
-        else:
-            left_out.append(item)
+        del fields["source"], fields["first_published_at"], fields["kind"]
+        (taken if row.id in fits else left_out).append(Stored(**fields))
     return Choice(company_id, since, taken, left_out)
+
+
+def _name_in_title(company: str) -> re.Pattern[str]:
+    """Capitals count, or every traveller would be Travelers. But adidas can begin a title."""
+    name = LEGAL_FORM.sub("", company.strip())
+    either = "|".join(re.escape(n) for n in (name, name[:1].upper() + name[1:]))
+    return re.compile(rf"(?<!\w)({either})(?!\w)")
 
 
 def _once_from_all_sources(rows: Sequence[Row[Any]]) -> list[Row[Any]]:

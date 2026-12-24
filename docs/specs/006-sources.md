@@ -35,8 +35,8 @@ request: SEC EDGAR filings, earnings dates and estimates, news, market prices.
 ## Runs
 - A run may be started without documents. It then uses the stored ones of its company,
   published before its start and after the last report, newest first, up to a fixed
-  amount of text. What was left out is said in the answer. Documents in the request
-  still work as before.
+  amount of text. If news do not all fit, those with the company in the title come first (030).
+  What was left out is said in the answer. Documents in the request still work as before.
 - The run keeps its own copy, as it does now.
 
 ## Done when

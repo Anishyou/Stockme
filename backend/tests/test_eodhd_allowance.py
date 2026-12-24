@@ -39,7 +39,8 @@ async def test_the_free_plan_is_never_exceeded_and_everybody_has_a_turn(
             assert [tuple(row) for row in rows] == [("news", 10), ("prices", 10)]
             await world.next_day()
         news = world.eodhd.asked("/api/news")
-        assert len(news) == len(set(news)) == 12
+        assert sorted(news) == sorted(2 * list(set(news)))
+        assert len(set(news)) == 12
         prices = world.eodhd.asked("/api/eod")
         assert prices.count("GDAXI.INDX") + prices.count("GSPC.INDX") >= 12
         counts = [n for s in set(prices) if not s.endswith("INDX") for n in [prices.count(s)]]
@@ -48,11 +49,11 @@ async def test_the_free_plan_is_never_exceeded_and_everybody_has_a_turn(
 
 
 async def test_it_holds_across_a_restart(enter: Enter) -> None:  # noqa: F811
-    async with enter(EodhdNews) as world:
+    async with enter(EodhdNews, eodhd_news_calls=10) as world:
         await world.add("SAP")
         await world.add("BAS")
         assert await world.collect(1) == {"eodhd-news": 0}
-    async with enter(EodhdNews) as world:
+    async with enter(EodhdNews, eodhd_news_calls=10) as world:
         assert await world.collect(2) == {"eodhd-news": USED_UP.format("news")}
         await world.catch_up()
         assert world.eodhd.requests == []
@@ -62,7 +63,7 @@ async def test_it_holds_across_a_restart(enter: Enter) -> None:  # noqa: F811
 
 
 async def test_news_leave_the_calls_for_prices(enter: Enter) -> None:  # noqa: F811
-    async with enter(eodhd_news_calls=5) as world:
+    async with enter() as world:
         for ticker in ("SAP", "BAS", "IFX"):
             await world.add(ticker)
         for company in (1, 2):
@@ -74,7 +75,7 @@ async def test_news_leave_the_calls_for_prices(enter: Enter) -> None:  # noqa: F
 
 
 async def test_who_comes_first_for_news(enter: Enter) -> None:  # noqa: F811
-    async with enter(EodhdNews) as world:
+    async with enter(EodhdNews, eodhd_news_calls=10) as world:
         await world.add("NONE")
         await world.add("PAST", report_in=-5)
         await world.add("AHEAD", report_in=30)
@@ -132,7 +133,7 @@ async def test_everybody_has_turns_however_the_reports_are_spread(
     assert {len(those) for those in news} == {10 // news_calls}
     assert {len(those) for those in prices} == {10}
     symbols = [f"{t}.{'US' if country == 'US' else 'XETRA'}" for t, country in companies]
-    for symbol in symbols:
+    for symbol in (*symbols[:-1], "SAP.US"):
         assert max(gaps(news, symbol)) <= most, symbol
     # 22 in one line, 10 a day.
     for symbol in (*symbols, "GDAXI.INDX", "GSPC.INDX"):
@@ -204,10 +205,10 @@ async def test_an_allowance_smaller_than_one_request(enter: Enter) -> None:  # n
     [
         (401, 0, "failed", True),
         (403, 0, "refused", False),
-        (404, 10, "refused", False),
+        (404, 5, "refused", False),
         (429, 0, "failed", True),
         (500, 0, "failed", True),
-        (302, 10, "failed", False),
+        (302, 5, "failed", True),
         (402, 0, "used_up", False),
     ],
 )
@@ -222,7 +223,7 @@ async def test_what_a_failure_counts(
         await world.add("SAP", report_in=30)
         world.eodhd.status[""] = status
         assert "eodhd.com" in str(await world.collect()) or status == 302
-        assert await spent(world) == [("news", "SAP.XETRA", calls, state)]
+        assert await spent(world) == [("news", "SAP.US", calls, state)]
         assert len(world.eodhd.requests) == 1  # Each try can count, so there is only one.
         world.eodhd.status.clear()
         await world.catch_up()
@@ -230,10 +231,10 @@ async def test_what_a_failure_counts(
 
 
 async def test_when_eodhd_says_that_nothing_is_left(enter: Enter) -> None:  # noqa: F811
-    async with enter() as world:
+    async with enter(eodhd_news_calls=10) as world:
         await world.add("SAP", report_in=30)
         await world.add("BAS", report_in=30)
-        world.eodhd.status["SAP.XETRA"] = 402
+        world.eodhd.status["SAP.US"] = 402
         assert "has no calls left" in (await world.collect(1))["eodhd-news"]
         before = len(world.eodhd.requests)
         closed = "The source says that no calls are left. It is left alone for 6 hours"
@@ -255,7 +256,7 @@ async def test_when_eodhd_says_that_nothing_is_left(enter: Enter) -> None:  # no
         await world.change(later)
         world.eodhd.status.clear()
         await world.catch_up()
-        assert world.eodhd.asked("/api/news")[-1] == "SAP.XETRA"
+        assert world.eodhd.asked("/api/news")[-1] == "SAP.US"
         assert (await world.sources())["eodhd-news"]["allowance"]["waiting"] == ["BAS AG"]
 
 
@@ -451,13 +452,13 @@ async def test_a_failing_index_is_asked_once_in_a_round(enter: Enter) -> None:  
 async def test_a_company_that_always_fails_does_not_hold_up_the_others(
     enter: Enter,  # noqa: F811
 ) -> None:
-    async with enter(EodhdNews) as world:
+    async with enter(EodhdNews, eodhd_news_calls=10) as world:
         for ticker in ("BAD", "SAP", "BAS"):
             await world.add(ticker, report_in=30)
         world.eodhd.status["BAD.XETRA"] = 500
         for _ in range(3):
             await world.catch_up()
-        assert world.eodhd.asked("/api/news") == ["BAD.XETRA", "SAP.XETRA"]
+        assert world.eodhd.asked("/api/news") == ["BAD.XETRA", "SAP.US"]
         await world.next_day()
         await world.catch_up()
         assert world.eodhd.asked("/api/news")[2:] == ["BAS.XETRA"]
@@ -477,7 +478,7 @@ async def test_a_request_without_an_answer_counts(
     async with enter(EodhdNews, eodhd=eodhd) as world:
         await world.add("SAP")
         assert "connection" in (await world.collect())["eodhd-news"]
-        assert await spent(world) == [("news", "SAP.XETRA", 10, "failed")]
+        assert await spent(world) == [("news", "SAP.US", 5, "failed")]
         assert len(eodhd.requests) == 1
 
 
@@ -498,10 +499,10 @@ async def test_a_request_counts_before_it_is_sent(
         monkeypatch.setattr(source._site, "json", hang)
         task = asyncio.create_task(world.collect())
         await begun.wait()
-        assert await spent(world) == [("news", "SAP.XETRA", 10, "open")]
+        assert await spent(world) == [("news", "SAP.US", 5, "open")]
         task.cancel()
         await asyncio.wait([task])
-        assert await spent(world) == [("news", "SAP.XETRA", 10, "open")]
+        assert await spent(world) == [("news", "SAP.US", 5, "open")]
 
 
 async def test_many_at_once_do_not_exceed_it(enter: Enter) -> None:  # noqa: F811
@@ -535,7 +536,7 @@ async def test_the_other_sources_go_on_when_it_is_used_up(enter: Enter) -> None:
         async def collect(self, company: Any, sessions: Any) -> int:
             return 1
 
-    async with enter(EodhdNews, Endless, eodhd=Eodhd([article()])) as world:
+    async with enter(EodhdNews, Endless, eodhd=Eodhd([article()]), eodhd_news_calls=10) as world:
         for ticker in ("SAP", "BAS"):
             await world.add(ticker, report_in=30)
         await world.catch_up()

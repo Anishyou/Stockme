@@ -32,6 +32,7 @@ from stockme.sources import (
     filled,
     plain_text,
 )
+from stockme.sources.documents import _name_in_title
 from tests.helpers import ScriptedFake, add_event, add_lineup, document, start_run
 from tests.test_runs import outage
 
@@ -369,6 +370,48 @@ async def test_what_does_not_fit_is_left_out_and_named(enter: Enter) -> None:
         await world.collected()
         run = (await world.run(event_id)).json()
         assert [d["title"] for d in run["documents"]] == ["1.1", "3.1", "Item 1"]
+
+
+async def test_news_with_the_company_in_the_title_come_first(enter: Enter) -> None:
+    async with enter() as world:
+        event_id = await add_event(world.client)
+        async with world.app.state.sessions.begin() as session:
+            await session.execute(text("UPDATE companies SET name = 'adidas AG'"))
+        titles = (
+            "Shoes sell well",
+            "Adidas cuts its outlook",
+            "Adidasette opens",
+            "Is adidas dear?",
+        )
+        world.items += [
+            item(n, title=title, days_ago=n, html="x" * 25_000) for n, title in enumerate(titles, 1)
+        ]
+        assert await world.collected() == 4
+        run = (await world.run(event_id)).json()
+        # Shown from new to old, as ever.
+        assert [d["title"] for d in run["documents"]] == [
+            "Adidas cuts its outlook",
+            "Is adidas dear?",
+        ]
+        assert [d["title"] for d in run["left_out"]] == ["Shoes sell well", "Adidasette opens"]
+
+
+@pytest.mark.parametrize(
+    ("company", "title", "named"),
+    [
+        ("Mercedes-Benz Group", "Mercedes-Benz cuts 2026 outlook", True),
+        ("Infineon Technologies AG", "Infineon Technologies' profit rises", True),
+        ("Example, Inc.", "Why Example Fell", True),
+        ("SAP", "SAP's cloud grows", True),
+        ("SAP", "Trees lose their sap", False),
+        ("SAP", "ASAP: ten stocks", False),
+        ("Travelers", "Holiday travelers face queues", False),
+        ("Deutsche Bank", "Deutsche Telekom grows", False),
+        ("A+B (Holding)", "News from A+B (Holding)", True),
+    ],
+)
+def test_a_name_in_a_title(company: str, title: str, named: bool) -> None:
+    assert bool(_name_in_title(company).search(title)) == named
 
 
 async def test_documents_that_are_all_too_long(enter: Enter) -> None:
