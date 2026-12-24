@@ -31,6 +31,10 @@ for the owner to confirm.
   - "single agent": one judge and nobody else
   - models: "use fake:steady for the judges"
   - several models in one role: "2 judges on fake:a and 3 judges on fake:b"
+  - models by a plain name: "use opus for the judges", if exactly one known model fits. Otherwise the
+    reply says how to write it
+  - the kind of question and how far ahead (035): "SAP in a month with 9 judges", "will SAP go up in
+    three months", "Siemens earnings"
   - follow-ups on the draft: "make it 7 judges", "add a news analyst", "remove 2 judges",
     "only the judges", "what about DHL"
 - Questions change nothing, except requests such as "can you add a bear?".
@@ -68,6 +72,15 @@ for the owner to confirm.
   stored documents, 300,000 bytes in 5 documents are assumed, the most that a run takes. With
   hundreds of tiny news items, a run can then cost about 5% more than that, because each
   document adds a few lines of its own.
+- **Shares (035).** `about` in the request says what is chosen on the page: the kind of question, the
+  company and the span. A message that does not say which kind it means keeps that one. `about` in the
+  answer is what to choose now, and `chosen` says whether the message named something to ask about. The
+  chat stores no question, so for a share `can_start` is false and the page works out the cost itself.
+- **Spans.** A week, a month and three months are understood in the usual words, no others. "This week"
+  beside a company asks, while "add 2 judges this week" is about the team. The next quarter can be a
+  report or three months, so on the page of a share the reply asks which one.
+- **A company without a current price** is chosen all the same, and the reply says that its share cannot
+  be asked about yet.
 - **How a message is read:** each known word or phrase becomes one letter, a message is cut
   into clauses, and each clause has to match one of about 15 shapes in full. The lists of
   words are in `words.py`, the shapes in `understand.py`. An unknown word, a clause without

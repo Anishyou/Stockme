@@ -79,9 +79,14 @@ It is shown, but takes no part in who was closer, and is not scored beside the a
   compared. If it is that of the agents, nothing beside it counts either, and nobody is called closer.
   The Lab does not score it at all, so beside a version it reads as `no_forecast`.
 
-**When one model gets the same documents.** A run does not collect anything, so a model that is asked
-right after the agents gets the same stored documents, and a test holds that. It gets others if, since
-the *start* of the run of the agents,
+**When one model gets the same documents.** Always, if it is asked from the page: the start of a run
+takes `documents_of_run`, the number of a run about the same report or question that has locked. The new
+run gets a copy of what that one has read, with the past share prices in it, and nothing else. So the
+rule above holds by itself. Nobody gets anything newer this way, because all of it is older than that
+lock. The other rules stay: the bell, and a model that has answered before.
+
+A run that is started without it reads what is stored then. It gets other documents if, since the *start*
+of the run of the agents,
 - a source was collected (every day by itself, or by hand) and found something new or an edit,
 - a session has ended and its close is stored, or an older close was corrected,
 - a stored document has become current, because it is dated later than the start of the first run,
@@ -107,7 +112,14 @@ they got. With 033 it also reads how the share moved, since that is one more doc
   - `one_model.status` is `locked`, `running`, `other_question` or `none`, with `model`, `others`,
     `answered` and `can_ask`: whether the answer of a further model would take the place. That can be so with every
     status but `running`.
+  - `one_model.would_count`: whether that answer could count, if the model has not answered this before
+    and reads the same. False once the exchange has opened or closed since the agents locked, so that a
+    page can say so before money is spent.
+  - A model alone that locked too late is named in the `note`, so that nobody thinks that none was asked.
   - `answer`, `closest` (several if equally close) and `text`, the sentence for the page.
+- `POST /api/events/{id}/runs`, `POST /api/price-questions/{id}/runs`, the estimate of a price run and
+  `POST /api/chat` take `documents_of_run` in place of `documents`. Both together are refused with 422, a run
+  about something else or without a lock with 409.
 - `GET /api/lab/beside?question=&horizon=&level=&version=`: this version beside the base rate,
   Polymarket and each version that is one model alone. For each: `mean_errors` of both,
   `comparison`, `further_results` and `left_out` with the number and the reason.
@@ -161,8 +173,8 @@ they got. With 033 it also reads how the share moved, since that is one more doc
   asked by hand all the same takes the place, with the status `other_question`.
 - The place is taken when an answer locks. Somebody who starts several runs at once cannot know which
   one is first, but gets the first.
-- Whether an answer would count is only known once the model has locked. `can_ask` does not look
-  whether something new was stored since the agents ran.
+- A run that is started by hand through the API, without `documents_of_run`, can still read something
+  else than the agents and then does not count. The page always sends it.
 - The same documents do not mean the same prompts. After a new prompt version, a model on the new one
   still counts against agents on the old one.
 - The page of a report shows one version for both questions, and the comparison chooses for each

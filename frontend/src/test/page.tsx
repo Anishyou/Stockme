@@ -20,7 +20,7 @@ export const button = (name: string) => screen.getByRole("button", { name });
 export const asking = () => within(screen.getByRole("region", { name: "What to forecast" }));
 
 export async function pickEvent() {
-  await user.click(await screen.findByRole("button", { name: "Will earnings beat?" }));
+  await user.click(await screen.findByRole("button", { name: "Earnings: will they beat?" }));
   await screen.findByRole("option", { name: EVENT.company.name });
   await user.selectOptions(screen.getByLabelText("Company"), EVENT.company.name);
 }
