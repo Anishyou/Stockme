@@ -64,7 +64,9 @@ for the owner to confirm.
   them, the stored ones of the company count with their real sizes, chosen by the same code
   as for a run, so that no run without retries can cost more than `at_most_usd`. More may be
   collected before the start, so pricing the draft again is worth it. Without a company or
-  stored documents, 300,000 bytes in 5 documents are assumed, the most that a run takes.
+  stored documents, 300,000 bytes in 5 documents are assumed, the most that a run takes. With
+  hundreds of tiny news items, a run can then cost about 5% more than that, because each
+  document adds a few lines of its own.
 - **How a message is read:** each known word or phrase becomes one letter, a message is cut
   into clauses, and each clause has to match one of about 15 shapes in full. The lists of
   words are in `words.py`, the shapes in `understand.py`. An unknown word, a clause without
@@ -74,7 +76,8 @@ for the owner to confirm.
   the rest of the sentence, with or without a comma: "add a bull, 7 judges" could mean 7 in
   the end or 7 more. The reply asks for "use 7 judges" or "add 7 judges". Joined by "and"
   without a comma, all are added or removed: "add a bull and 2 judges". Another verb makes it
-  clear: "add a bull, make it 7 judges". "Remove the bear and 7 judges" asks as well.
+  clear: "add a bull, make it 7 judges". "Remove the bear and 7 judges" asks as well,
+  and so does "skip the bear and 7 judges", while "no bear and 7 judges" is clear.
 - **"And" at the start** goes on from the message before. "And no news" is clear, "and a bear"
   could be one more or the only one, so it asks. "And DHL" could be a second company.
 - **A model reaches all agents** only if the message says so or names no role at all. "The
@@ -84,9 +87,11 @@ for the owner to confirm.
 - **"But"** is a comma, except where it may leave somebody out: "everyone on fake:a but 2
   judges" asks, "everyone on fake:a, but judges on fake:b" is clear.
 - **"Run SAP"** drafts like "research SAP", and the reply says that the chat cannot start a run.
-  "Do SAP" does the same, while all else that begins with "do" is a question.
+  "Do SAP" does the same, and "do 7 judges" alone sets them, while all else that begins with
+  "do" is a question.
 - **"Actually" and "sorry"** are only understood at the start of a message. Further behind,
-  they take something back, and it is not clear what.
+  they take something back, and it is not clear what. The chat remembers no earlier message,
+  so "sorry, 1 judge" after "remove 2 judges" sets one judge.
 - **Refused on purpose,** as they can be read in two ways or would need a memory: one of
   several judges ("the first judge", "use fake:x for one judge"), "all but ...",
   "replace ...", "only 3 judges", "without 2 judges", ranges, "double", "10 agents",

@@ -363,6 +363,8 @@ def test_both_ways_out_of_a_refusal_work() -> None:
     for refused, first, second in (
         ("add a bull, 7 judges", "1,1,1,1,1,7", "1,1,1,1,1,12"),
         ("remove the bear 2 judges", "1,1,1,1,1,2", "1,1,1,1,1,3"),
+        ("exclude the bull and 2 judges", "1,1,1,1,1,2", "1,1,1,1,1,3"),
+        ("skip news, 1 bull on fake:b", "1,1,1,1,1,5", "1,1,1,0,1,5"),
         ("and a bear", "1,1,1,1,1,5", "1,1,1,1,2,5"),
         ("only 3 judges", "1,1,1,1,1,3", "0,0,0,0,0,3"),
         ("without a bull, a bear", "1,1,1,1,1,5", "1,1,1,1,0,5"),

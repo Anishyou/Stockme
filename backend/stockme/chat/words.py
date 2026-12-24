@@ -10,7 +10,7 @@ from dataclasses import dataclass
 PHRASES = {
     "": "please|plz|pls|kindly|thanks|thank you|hi|hello|hey|hi there|hello there|hey there|"
     "good morning|good evening|help|help me|ok|okay|yes|now|also|lets|let us|my|our|i want to|"
-    "we want to|id like to|i would like to|i need to",
+    "we want to|id like to|i would like to|i need to|make a lineup|make me a lineup",
     "K": "actually|sorry|oops",  # Takes back what was said before, so only at the very start.
     "Q": "what|whats|why|how|who|when|where|which|is|are|was|were|am|does|did|should|would|"
     "will|can|could|may|might",
@@ -18,18 +18,21 @@ PHRASES = {
     "P": "can you|could you|would you|will you|can we|could we|can i have|can i get|"
     "could i have|could i get",
     "y": "research|analyse|analyze|investigate|examine|study|check|look at|look into|forecast|"
-    "predict|a forecast for|do a forecast|a lineup for|draft a lineup for|make a lineup for|"
-    "make me a lineup for|create a lineup for|set up a lineup for",
+    "predict|a forecast for|do a forecast|make a forecast|make me a forecast|set up|"
+    "a lineup for|draft a lineup for|make a lineup for|make me a lineup for|"
+    "create a lineup for|set up a lineup for",
     "Y": "what about|how about",
     "k": "earnings|next earnings|report|next report|earnings report|next earnings report|stock|"
     "shares|next quarter|before it reports|before its report|before earnings",
     "=": "use|with|have|want|i want|need|i need|id like|i would like|include|make it|give me|"
-    "go with|try|using|lets do|let us do",
+    "go with|try|using|run with|lets do|let us do",
     "s": "set|change|switch|move|put|bring|upgrade",
     "+": "add|plus",
     "-": "remove|delete|drop|cut|get rid of|take out|take away",
-    "x": "without|no|skip|exclude|excluding|omit|leave out|neither|dont use|do not use|dont want|"
-    "i dont want|do not want|i do not want|dont need|i dont need|dont include|do not include",
+    "x": "without|no|neither",
+    # The same as a verb. "Skip news and 2 judges" can leave out both, "no news and 2 judges" not.
+    "X": "skip|exclude|excluding|omit|leave out|dont use|do not use|dont want|i dont want|"
+    "do not want|i do not want|dont need|i dont need|dont include|do not include",
     "Z": "dont|do not",  # Not known what is left then, so no shape has it.
     "L": "leave|take",
     "O": "out|away",
@@ -88,8 +91,10 @@ COUNTRIES = {"german": "DE", "germany": "DE", "american": "US", "america": "US",
 PIECE = re.compile(r"\d{1,3}(?:,\d{3})+(?![\w,])|[^\s,;]+|[,;]")
 JOINT = re.compile(r"[-/\u2010-\u2015]|\.(?=com$)", re.IGNORECASE)
 SHORTHANDS = {
-    re.compile(r"(?<!\S)w/o(?!\S)", re.IGNORECASE): "without",
+    re.compile(r"(?<!\S)w/o(?:ut)?(?!\S)", re.IGNORECASE): "without",
     re.compile(r"(?<!\S)w/(?=\s|\d)", re.IGNORECASE): "with ",
+    # Only as a whole message, since "make 1 judge a bear" and "do 3 judges ..." go on otherwise.
+    re.compile(r"^(?:do|make)(?= \d+ (?:judge|bull|bear)s?$)", re.IGNORECASE): "use",
     re.compile(r"(?<!\S)(\d+)(?=(?:judge|bull|bear)s?\b)", re.IGNORECASE): r"\1 ",
 }
 OPENING, CLOSING = (

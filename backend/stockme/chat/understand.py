@@ -81,7 +81,7 @@ ITEM = "[NA]R(?:[n=]M)?"  # "2 judges", "2 judges on fake:a".
 ROLES = "[RS]"
 SHAPES = {
     "company": "=?[yYD]?s?[tfn]?C[ky]*:?",
-    "start": "!(?:[fn]?Ck*)?",
+    "start": "!(?:[fn]?C[ky]*)?",
     "set": f"=?{ITEM}(?:&?{ITEM})*",
     "present": f"={ROLES}",
     # "Set the judges to 7", "judges: 7", "cut to 7 judges". With "to" it is never a step.
@@ -90,7 +90,7 @@ SHAPES = {
     "step down": f"(?:d{ROLES}|-R)bN",
     "add": f"\\+(?:{ITEM}(?:&{ITEM})*|{ROLES})|=?\\+?(?:[NA]e|o)R(?:[n=]M)?|NRe",
     "remove": "-(?:[NA]R(?:&[NA]R)*|[RS])|-?NlR|[NA]Rl|L(?:[NA]R|[RS])O",
-    "without": f"=?x(?:{ROLES}|AR(?:[&|]AR)*)",
+    "without": f"=?[xX](?:{ROLES}|AR(?:[&|]AR)*)",
     "only": f"=?j{ROLES}|{ROLES}j",
     "nobody else": "z",
     "single": "=?g(?:[n=]M)?",
@@ -101,8 +101,12 @@ PATTERNS = {name: re.compile(shape) for name, shape in SHAPES.items()}
 # Where one clause can end and the next begin. People leave out the "and" around a company,
 # before "without", and behind it as in "no news 3 judges" and "no news with 3 judges".
 CUTS = re.compile(
-    "&|(?<=[Cky])(?=[^ky&:])|(?<=[Ck]:)(?=.)|(?<=[^&=])(?=x)|(?<=[RSMOegjlz])(?=[fn]C)"
-    "|(?<=[^=j][RS])(?=[NA])|(?<=x[RS])(?==)"
+    "&|(?<=[Cky])(?=[^ky&:])|(?<=[Ck]:)(?=.)|(?<=[^&=])(?=[xX])|(?<=[RSMOegjlz])(?=[fn]C)"
+    "|(?<=[^=j][RS])(?=[NA])|(?<=[xX][RS])(?==)"
+)
+# One model behind several numbers: "2 bulls and 2 bears on fake:a", with a comma as well.
+SHARED_MODEL = re.compile(
+    "[NAo]?[el]?[RS][el]?(?:,?&)?[NAo]?[el]?[RS][n=]M|(?<![xX])[NAo][el]?R[el]?,[NAo][el]?R[n=]M"
 )
 # What a number means behind one of these, only its writer knows. The verb is for the question.
 STEP_VERBS = {"add": "add", "step up": "add", "remove": "remove", "step down": "remove"}
@@ -123,8 +127,7 @@ def understand(tokens: Sequence[Token], mentions: Sequence[Mention], countries: 
         raise UnknownWords(f"I did not understand {some(unknown)}.")
     if len(symbols) > MOST_SYMBOLS:
         raise Refused("That is too much at once. Please say it in several messages.")
-    # "2 bulls and 2 bears on fake:a".
-    if unclear := re.search("[NAo]?[el]?[RS][el]?(?:,?&)?[NAo]?[el]?[RS][n=]M", letters):
+    if unclear := SHARED_MODEL.search(letters):
         words = _quote(tokens, symbols[unclear.start() : unclear.end()])
         raise Refused(f"For whom is the model in {words}?")
     reading = _Reading(tokens, all_but=all_but)
@@ -210,13 +213,13 @@ def _join_lists(symbols: list[Symbol]) -> list[Symbol]:
 
 def _end_of_roles(letters: str, at: int) -> int:
     # "Or" only makes a list behind "no". Elsewhere it leaves a choice open.
-    last = "[&|]" if letters[:at].endswith("x") else "&"
+    last = "[&|]" if letters[:at].endswith(("x", "X")) else "&"
     listed = re.compile(f"R(?:,R)*,?{last}R").match(letters, at)
     if not listed:
         return at + 1
     # In "no news, bull and bear on fake:a", the list of what is left out ends at the comma.
     goes_on = letters[listed.end() : listed.end() + 1] in tuple("n=t:wj")
-    if goes_on and "," in listed[0] and letters[max(at - 1, 0)] in "x-j":
+    if goes_on and "," in listed[0] and letters[max(at - 1, 0)] in "xX-j":
         return at + 1
     return listed.end()
 
@@ -255,7 +258,9 @@ class _Reading:
             self._check_bare(clause, letters)
         self.shapes.add(shape)
         self.step = STEP_VERBS.get(shape, self.step)
-        if shape == "without" and "A" in letters and not self.step:
+        if "X" in letters:
+            self.step = "remove"
+        elif shape == "without" and "A" in letters and not self.step:
             self.step = "leave out"
 
         if shape in ("set", "add", "remove") and re.search("[NAo]", letters):
@@ -294,9 +299,12 @@ class _Reading:
         if self.step == "leave out" and "A" not in letters:
             return  # "Without a bull, 2 bears" is clear, "without a bull, a bear" is not.
         if self.step:
+            # Agents are removed without naming a model, "remove 2 bears on fake:b" is no shape.
+            model = re.search("[n=]M", letters) if self.step == "remove" else None
+            change = self._words(clause[: model.start()]) if model else words
             raise Refused(
                 f"Is {quote(words)} what you want in the end, or a change? Write "
-                f"{quote(f'use {words}')} or {quote(f'{self.step} {words}')}."
+                f"{quote(f'use {words}')} or {quote(f'{self.step} {change}')}."
             )
 
     def _explain(self, part: list[Symbol], letters: str) -> str:
