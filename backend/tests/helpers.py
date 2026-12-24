@@ -88,8 +88,8 @@ def document(**changes: Any) -> dict[str, Any]:
     }
 
 
-async def add_event(client: AsyncClient, **changes: Any) -> int:
-    company = {"name": "Example AG", "ticker": "EXA", "country": "DE"}
+async def add_event(client: AsyncClient, ticker: str = "EXA", **changes: Any) -> int:
+    company = {"name": "Example AG", "ticker": ticker, "country": "DE"}
     company_id = (await client.post("/api/companies", json=company)).json()["id"]
     body = {
         "period": "2027-Q1",
@@ -131,6 +131,8 @@ EPS_RESULT = {
     "currency": "EUR",
     "source_url": "https://example.com/results",
 }
+# Added to a result, this corrects the first one of its question.
+CORRECTION = {"reason": "A typo", "corrects": 1}
 INDEX_RESULT = {
     "question": "beats_index",
     "share_change_pct": "3.25",

@@ -2,19 +2,60 @@ from datetime import UTC, datetime
 from typing import Annotated
 
 from fastapi import APIRouter, HTTPException, Query
-from sqlalchemy import select
+from sqlalchemy import Select, String, case, func, select, type_coerce
 from sqlalchemy.exc import DBAPIError, IntegrityError
 from sqlalchemy.orm import joinedload
 
+from stockme.api.event_schemas import EventState, EventWithState
 from stockme.api.schemas import CompanyIn, CompanyOut, EventIn, EventOut, EventPatch
 from stockme.db import REPORT_CANNOT_REOPEN, Session, error_code
-from stockme.models import Company, Country, EarningsEvent
+from stockme.models import (
+    Company,
+    Country,
+    EarningsEvent,
+    Forecast,
+    Question,
+    Result,
+    Run,
+    RunStatus,
+)
 from stockme.sources.finnhub_earnings import SAME_REPORT, in_use
 
 router = APIRouter(tags=["companies"])
 
 Limit = Annotated[int, Query(ge=1, le=500)]
 Offset = Annotated[int, Query(ge=0)]
+
+
+def events_with_state() -> Select[EarningsEvent, str]:
+    """Each event with where it stands, all in one query."""
+    # Each question has one first result, whatever was corrected later.
+    answered = (
+        select(func.count())
+        .where(Result.event_id == EarningsEvent.id, Result.number == 1)
+        .scalar_subquery()
+    )
+    locked = select(Forecast.id).where(Forecast.event_id == EarningsEvent.id).exists()
+    at_work = (
+        select(Run.id)
+        .where(Run.event_id == EarningsEvent.id, Run.status == RunStatus.RUNNING)
+        .exists()
+    )
+    state = case(  # The first that fits.
+        (answered == len(Question), EventState.RESULT_RECORDED),
+        (answered > 0, EventState.RESULT_INCOMPLETE),
+        (EarningsEvent.report_at <= func.now(), EventState.RESULT_MISSING),
+        (locked, EventState.LOCKED),
+        (at_work, EventState.RUNNING),
+        else_=EventState.NO_FORECAST,
+    )
+    return select(EarningsEvent, type_coerce(state, String)).options(
+        joinedload(EarningsEvent.company)
+    )
+
+
+def show_event(event: EarningsEvent, state: str) -> EventWithState:
+    return EventWithState(**dict(EventOut.model_validate(event)), state=EventState(state))
 
 
 @router.post("/companies", status_code=201)
@@ -77,17 +118,26 @@ async def add_event(company_id: int, body: EventIn, session: Session) -> EventOu
 @router.get("/events")
 async def list_events(
     session: Session, upcoming: bool = False, limit: Limit = 100, offset: Offset = 0
-) -> list[EventOut]:
+) -> list[EventWithState]:
     query = (
-        select(EarningsEvent)
-        .options(joinedload(EarningsEvent.company))
+        events_with_state()
         .order_by(EarningsEvent.report_at, EarningsEvent.id)
         .limit(limit)
         .offset(offset)
     )
     if upcoming:
         query = query.where(EarningsEvent.report_at > datetime.now(UTC))
-    return [EventOut.model_validate(e) for e in await session.scalars(query)]
+    return [show_event(event, state) for event, state in await session.execute(query)]
+
+
+@router.get("/events/{event_id}")
+async def show_one_event(event_id: int, session: Session) -> EventWithState:
+    query = events_with_state().where(EarningsEvent.id == event_id)
+    row = (await session.execute(query)).one_or_none()
+    if row is None:
+        raise HTTPException(404, "No event with this id")
+    event, state = row
+    return show_event(event, state)
 
 
 @router.patch("/events/{event_id}")

@@ -117,6 +117,12 @@ class LeaderboardEntryOut(_Out):
     interval: IntervalOut | None = Field(
         description="Wider than 95% alone: 95% is the share for the whole leaderboard"
     )
+    cost_per_event_usd: Plain | None = Field(
+        description="What the answers behind `forecasts` cost on average: the calls of that one "
+        "judge in that run, with its retries. Each answers both questions. Other agents, other "
+        "judges and repeated or failed runs are not in it. Empty without a judged event, or if "
+        "the cost of one of these calls is unclear"
+    )
 
 
 class LeaderboardOut(BaseModel):

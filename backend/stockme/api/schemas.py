@@ -16,6 +16,7 @@ from pydantic import (
 )
 
 from stockme.api.market_schemas import MarketOut
+from stockme.lab.counting import Call, LeftOut
 from stockme.models import AgentState, Country, EpsBasis, Question, Role, RunStatus
 from stockme.providers import PROVIDERS, split_model
 
@@ -234,6 +235,24 @@ class VoteOut(BaseModel):
     probability: Plain
 
 
+class ScoringOut(BaseModel):
+    """What became of a forecast, by the same rules as in the Lab. A correction of the result
+    changes it. Either `answer` and `call` are set, or `not_scored_because`."""
+
+    answer: bool | None = Field(
+        description="True for yes: it beat the estimate of this forecast, or the index"
+    )
+    call: Call | None = Field(
+        description="Whether our side was right. A median of exactly 0.5 is no_call"
+    )
+    not_scored_because: LeftOut | None = Field(
+        description="not_first_run: its version locked an earlier one. locked_late: the report "
+        "turned out to be before the lock. not_reported_yet. result_missing: the report is out, "
+        "but nobody recorded its result. does_not_match: the result has another basis, currency "
+        "or index"
+    )
+
+
 class ForecastOut(BaseModel):
     question: Question
     median: Plain = Field(description="The forecast: the chance that the answer is yes")
@@ -247,6 +266,12 @@ class ForecastOut(BaseModel):
     locked_in_time: bool = Field(
         description="False if the report time was later corrected to before the lock"
     )
+    index_name: str | None = Field(
+        description="The home index at that time, which is the one to beat for beats_index"
+    )
+    scoring: ScoringOut | None = Field(
+        description="Empty only if the run has no version, so that the Lab does not know it"
+    )
     votes: list[VoteOut]
     statement: str = Field(description="Holds the salt, so keep it private until the report")
     digest: str = Field(description="SHA-256 of the statement as UTF-8")
@@ -257,10 +282,15 @@ class ForecastOut(BaseModel):
     )
 
 
+VERSION = "The lineup and its prompts, as the Lab names it. Empty for very old runs without calls"
+
+
 class RunOut(BaseModel):
     id: int
     event_id: int
     lineup_id: int
+    prompt_version: str | None
+    version: str | None = Field(description=VERSION, examples=["12:1"])
     status: RunStatus
     error: str | None
     started_at: datetime

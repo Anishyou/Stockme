@@ -1,3 +1,5 @@
+from collections import defaultdict
+
 from fastapi import APIRouter, HTTPException
 from sqlalchemy import func, select
 from sqlalchemy.exc import DBAPIError
@@ -14,7 +16,9 @@ from stockme.db import (
     Session,
     error_code,
 )
-from stockme.models import AgentCall, EarningsEvent, Lineup, Question, Result, Run
+from stockme.lab.counting import first_to_lock
+from stockme.lab.records import load_forecasts, one_moment, version_key
+from stockme.models import AgentCall, EarningsEvent, Forecast, Lineup, Question, Result, Run
 
 router = APIRouter(tags=["events"])
 
@@ -23,7 +27,7 @@ REFUSALS = {
     REPORT_NOT_OUT_YET: "The report time has not passed yet, so there is no result to record",
     RESULT_EXISTS: "This question has a result already. To correct it, give a reason",
     NOTHING_TO_CORRECT: "This question has no result yet, so there is nothing to correct. "
-    "Leave out the reason",
+    "Leave out the reason and what it corrects",
     ESTIMATE_NOT_A_NUMBER: "The estimate of this event is not a number. Correct the event first",
 }
 
@@ -37,15 +41,27 @@ async def find_event(session: AsyncSession, event_id: int) -> EarningsEvent:
 
 @router.post("/events/{event_id}/results", status_code=201)
 async def add_result(event_id: int, body: ResultIn, session: Session) -> ResultOut:
-    """Results never change. To correct one, record it again with a reason."""
+    """Results never change. To correct one, record it again with a reason and the number of
+    the one that it corrects."""
     event = await find_event(session, event_id)
-    result = Result(event_id=event.id, **body.model_dump(exclude={"source_url"}))
+    result = Result(event_id=event.id, **body.model_dump(exclude={"source_url", "corrects"}))
     result.source_url = str(body.source_url)
     if body.question == Question.BEATS_INDEX:
         # For the first result. A trigger gives a correction the index of what it corrects.
         result.index_name = event.company.home_index
     session.add(result)
     try:
+        await session.flush()
+        # The database numbers the results while it holds the event, until the commit. So
+        # the number tells for sure what this one follows, also with two at the same moment.
+        newest = result.number - 1
+        if body.corrects is not None and body.corrects != newest:
+            await session.rollback()
+            raise HTTPException(
+                409,
+                f"The newest result of this question is number {newest}, not {body.corrects}. "
+                "Look at it before you correct it",
+            )
         await session.commit()
     except DBAPIError as error:
         refusal = REFUSALS.get(error_code(error) or "")
@@ -73,23 +89,29 @@ async def list_runs(
     event_id: int, session: Session, limit: Limit = 100, offset: Offset = 0
 ) -> list[EventRunOut]:
     """Newest first."""
+    await one_moment(session)
     await find_event(session, event_id)
     spent = (
         select(func.coalesce(func.sum(AgentCall.cost_usd), 0))
         .where(AgentCall.run_id == Run.id)
         .scalar_subquery()
     )
+    locked_at = (
+        select(func.min(Forecast.locked_at)).where(Forecast.run_id == Run.id).scalar_subquery()
+    )
     rows = await session.execute(
         select(
             Run.id,
             Run.lineup_id,
             Lineup.name.label("lineup_name"),
+            Run.prompt_version,
             Run.status,
             Run.error,
             Run.started_at,
             Run.finished_at,
             Run.budget_usd,
             spent.label("spent_usd"),
+            locked_at.label("locked_at"),
         )
         .join(Lineup, Lineup.id == Run.lineup_id)
         .where(Run.event_id == event_id)
@@ -97,4 +119,21 @@ async def list_runs(
         .limit(limit)
         .offset(offset)
     )
-    return [EventRunOut.model_validate(row) for row in rows]
+    # Of all runs of the event, also those on another page of the list.
+    counts_for: defaultdict[int, list[Question]] = defaultdict(list)
+    forecasts = await load_forecasts(session, Forecast.event_id == event_id)
+    for question, own in forecasts.items():
+        first = first_to_lock(own)
+        for forecast in own:
+            if forecast.id in first:
+                counts_for[forecast.run_id].append(question)
+    return [
+        EventRunOut.model_validate(
+            {
+                **row._mapping,
+                "version": row.prompt_version and version_key(row.lineup_id, row.prompt_version),
+                "counts_for": counts_for[row.id],
+            }
+        )
+        for row in rows
+    ]

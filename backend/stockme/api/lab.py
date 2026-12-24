@@ -1,4 +1,5 @@
 import asyncio
+from dataclasses import asdict
 from typing import Annotated, Any
 
 from fastapi import APIRouter, HTTPException, Query
@@ -111,7 +112,12 @@ async def show_leaderboard(
         shared_events=board.shared_events,
         clusters=board.clusters,
         not_ranked_because=board.not_ranked_because,
-        entries=[LeaderboardEntryOut.model_validate(entry) for entry in board.entries],
+        entries=[
+            LeaderboardEntryOut.model_validate(
+                {**asdict(entry), "cost_per_event_usd": ranking.costs[entry.model]}
+            )
+            for entry in board.entries
+        ],
     )
 
 
