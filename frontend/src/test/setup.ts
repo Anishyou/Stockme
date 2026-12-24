@@ -30,6 +30,7 @@ beforeEach(() => {
     this.open = false;
   };
   Element.prototype.scrollIntoView = () => undefined;
+  window.scrollTo = () => undefined;
   window.history.replaceState(null, "", "/");
 });
 

@@ -4,12 +4,12 @@ import type { Company, MarketQuestion } from "../api/types";
 import { showWeekday } from "../lib/dates";
 import { perShare } from "../lib/decimal";
 import { useAnswer } from "../lib/useAnswer";
-import { count, sentence } from "../lib/words";
+import { count } from "../lib/words";
 import { Button } from "../ui/Button";
 import { Choice } from "../ui/Choice";
 import css from "./AskForm.module.css";
 import { questionLink } from "./address";
-import { HORIZONS } from "./words";
+import { HORIZONS, explain } from "./words";
 
 interface Props {
   company: Company;
@@ -98,9 +98,11 @@ export function MarketQuestions({ company, picked, onPick }: Props) {
         <details>
           <summary>{count(closed.length, "question")} cannot be asked here</summary>
           <ul className={css.closed}>
-            {[...new Set(closed.flatMap((question) => question.reason ?? []))].map((reason) => (
-              <li key={reason}>{sentence(reason)}</li>
-            ))}
+            {[...new Set(closed.map(({ reason }) => explain(reason ?? "", company.name).text))].map(
+              (reason) => (
+                <li key={reason}>{reason}</li>
+              ),
+            )}
           </ul>
         </details>
       )}

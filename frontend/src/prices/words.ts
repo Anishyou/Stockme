@@ -158,15 +158,20 @@ const REFUSALS: [RegExp, Reader][] = [
   ],
 ];
 
-/** Why a question cannot be asked, in plain words */
+/** A refusal of the service in plain words */
+export function explain(refusal: string, company: string): Problem {
+  for (const [form, read] of REFUSALS) {
+    const match = form.exec(refusal);
+    if (match) return read(company, match.slice(1));
+  }
+  return { text: sentence(refusal) };
+}
+
+/** Why a question could not be asked */
 export function problemOf(error: unknown, company: string): Problem {
   if (!(error instanceof ApiError)) return { text: "Something went wrong in this page." };
   if (error.lost) {
     return { text: `${sentence(error.message)} Try it again: no question is stored twice.` };
   }
-  for (const [form, read] of REFUSALS) {
-    const match = form.exec(error.message);
-    if (match) return read(company, match.slice(1));
-  }
-  return { text: sentence(error.message) };
+  return explain(error.message, company);
 }
