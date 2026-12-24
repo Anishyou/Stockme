@@ -28,6 +28,7 @@ from tests.helpers import (
 NOTHING_LEFT_OUT = {
     "not_first_run": 0,
     "locked_late": 0,
+    "time_disputed": 0,
     "not_reported_yet": 0,
     "result_missing": 0,
     "does_not_match": 0,
@@ -142,6 +143,7 @@ async def test_late_repeated_and_mismatched_forecasts_are_left_out_and_counted(
     assert row["left_out"] == {
         "not_first_run": 1,
         "locked_late": 1,
+        "time_disputed": 0,
         "not_reported_yet": 0,
         "result_missing": 0,
         "does_not_match": 1,
@@ -326,7 +328,7 @@ async def test_empty_data_gives_empty_answers(client: AsyncClient, app: FastAPI)
 
     # Two versions without any forecast that can be scored, one of them without a forecast.
     event_id = await add_event(client)
-    first, second = [await add_lineup(client, "judge") for _ in range(2)]
+    first, second = [await add_lineup(client, "judge", model=f"fake:{n}") for n in "ab"]
     await run(client, app, event_id, first)
     app.state.runner.tools.providers["fake"].answer = lambda _, __: "{}"
     body = {"lineup_id": second, "documents": [document()]}

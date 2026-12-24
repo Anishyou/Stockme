@@ -45,7 +45,8 @@ for the owner to confirm.
 - Uses the sizes of the documents if the request names them, or else of the stored ones that
   a run would take now, or else as much as a run can take of stored ones. Every assumption
   is part of the answer.
-- Compares with the budget of a run and warns if the run could be stopped by it.
+- Compares with the budget of a run and warns if the run could be stopped by it. If even the
+  usual cost is above it, the draft cannot start (032).
 - If a price is not known, it says so instead of showing 0.
 - Money is a decimal throughout.
 
@@ -118,10 +119,10 @@ for the owner to confirm.
   8 tokens beside its title. A limit on the claims that one agent passes on would bring it
   down a lot, but that changes the forecasts, so it is for the owner to decide.
 - **The usual cost is a rough guess** until real runs show how much agents write.
-- **Warnings are no refusals.** The reply tells apart a run that would probably be stopped by
-  its budget, one that could be, because the budget has to hold the highest price of each
-  call before it is made, and one that would only be stopped if the agents write far more
-  than usual.
+- **Warnings are no refusals.** The reply tells apart a run that could be stopped, because the
+  budget has to hold the highest price of each call before it is made, and one that would only
+  be stopped if the agents write far more than usual. A run that would probably be stopped,
+  because even its usual cost is above its budget, cannot start (032).
 - **`can_start` is false** without a report ahead, without a key for a model, if the
   provider refuses a model for good, if a data source says that the report is out (012), or if
   the monthly budget (010) has no room for a run with `RUN_BUDGET_USD`. The last two are the answer that a start would give at that moment, from the

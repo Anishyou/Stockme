@@ -27,6 +27,10 @@ class LeftOutOut(_Out):
 
     not_first_run: int = Field(description="The version had locked an earlier forecast")
     locked_late: int = Field(description="The report turned out to be earlier than the lock")
+    time_disputed: int = Field(
+        description="The calendar source says that the report was out before the lock, and the "
+        "owner has not decided yet. See `earlier_report` in GET /api/events/{id}"
+    )
     not_reported_yet: int = Field(description="For closes_above, the day has not ended yet")
     result_missing: int = Field(
         description="The report is out, but nobody recorded its result. For closes_above, the "

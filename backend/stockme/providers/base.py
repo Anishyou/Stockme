@@ -49,6 +49,9 @@ class Prices:
     usual: Rate = Rate()
     highest: Rate = Rate()
     max_output_tokens: int | None = None  # The model's own limit, if it has one.
+    # What a model that thinks usually writes for one answer, together with its thinking, which
+    # is paid like the answer. None: not known to think.
+    thinking_output_tokens: int | None = None
 
     def output_limit(self, wanted: int) -> int:
         return min(wanted, self.max_output_tokens or wanted)

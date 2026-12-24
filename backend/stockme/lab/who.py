@@ -63,7 +63,8 @@ def choose(forecasts: Sequence[LockedForecast]) -> Chosen:
     """All forecasts of one question, in the order in which they were locked.
 
     Only when they locked, who gave them, what they were asked and what they read can decide,
-    never what they say or how it turned out.
+    never what they say or how it turned out. A dispute about the report time decides nothing here
+    either: the owner settles it, and may have seen the numbers by then.
     """
     first = first_to_lock(forecasts)
     counting = [f for f in forecasts if f.id in first and f.locked_in_time]
@@ -150,6 +151,11 @@ class Chance(StrEnum):
     TOO_LATE = "too_late"
 
 
+DISPUTED = (
+    "It locked after an earlier report time that the source now names, so it does not count until "
+    "you decide."
+)
+ALONE_NOW = "The forecast that it stands beside does not count, so this one does not either."
 NOT_AGAIN = "A model that has answered this alone before cannot count any more."
 CHANCE_NOTES = {
     Chance.FAIR: "{who} can still be asked. The first answer after the agents keeps this place. It "
@@ -178,7 +184,9 @@ def who_says_what(
     still come. `known_on` is the day on which the answer will be known."""
     ours, alone, main = chosen.agents, chosen.one_model, chosen.beside_market
     says = {
-        Voice.AGENTS: Saying(_chance(ours), True)
+        Voice.AGENTS: Saying(
+            _chance(ours), not ours.time_disputed, DISPUTED if ours.time_disputed else None
+        )
         if ours
         else Saying(note="No team of agents has locked a forecast yet."),
         Voice.POLYMARKET: _market(question, main, market, looking),
@@ -194,9 +202,13 @@ def who_says_what(
     if alone and status is ModelStatus.LOCKED:
         why = unequal(ours, alone, {alone.id} if chosen.again else ()) if ours else None
         note = f"{WHY[why]}. It does not count." if why else ""
+        if not why and alone.time_disputed:
+            note = DISPUTED
         says[Voice.ONE_MODEL] = Saying(_chance(alone), not note, _joined(note, offer))
     else:
         says[Voice.ONE_MODEL] = Saying(note=_joined(MODEL_NOTES[status], offer))
+    if main and main.time_disputed:
+        says = {voice: _left_alone(saying) for voice, saying in says.items()}
     has_place = status in (ModelStatus.LOCKED, ModelStatus.OTHER_QUESTION)
     others = chosen.models - has_place
 
@@ -211,6 +223,10 @@ def who_says_what(
     if len(_heard(says)) > 1:
         text = f"{text} {_say_when(judged, known_on)}"
     return WhoSaysWhat(chosen, says, status, can_ask, others, None, [], text)
+
+
+def _left_alone(saying: Saying) -> Saying:
+    return Saying(saying.chance, note=ALONE_NOW) if saying.counts else saying
 
 
 def _status(chosen: Chosen, model_running: bool) -> ModelStatus:
@@ -319,6 +335,8 @@ def _say_difference(says: Mapping[Voice, Saying]) -> str:
         # Below 50%, a lower chance is not less confidence, but more in a no.
         where = "higher" if mine > his else "lower"
         said = f"The agents put the chance {_points(apart)} {where} than {name}."
+    if not says[Voice.AGENTS].counts:
+        return f"{said} The forecast of the agents does not count."
     return said if says[other].counts else f"{said} That answer does not count."
 
 

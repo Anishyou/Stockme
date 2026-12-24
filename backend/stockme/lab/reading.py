@@ -44,6 +44,7 @@ def compared_runs(records: Records, version: str, others: Collection[str]) -> se
         if (
             forecast.id in first
             and forecast.locked_in_time
+            and not forecast.time_disputed
             and forecast.event_id in records.results
             and forecast.version in {version, *others}
         ):

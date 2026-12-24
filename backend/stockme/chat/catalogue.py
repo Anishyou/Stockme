@@ -11,6 +11,7 @@ from sqlalchemy.orm import joinedload
 from stockme.db import SessionFactory
 from stockme.models import Company, EarningsEvent
 from stockme.sources.documents import Choice, choose_documents
+from stockme.sources.price_history import PastPrices, price_history
 
 
 @dataclass(frozen=True)
@@ -70,6 +71,12 @@ class Catalogue:
         async with self.reading() as session:
             now = (await session.scalars(select(func.clock_timestamp()))).one()
             return await choose_documents(session, company_id, now)
+
+    async def price_history(self, company_id: int) -> PastPrices | None:
+        """What a run gets beside its own documents."""
+        async with self.reading() as session:
+            now = (await session.scalars(select(func.clock_timestamp()))).one()
+            return await price_history(session, company_id, now)
 
     @asynccontextmanager
     async def reading(self) -> AsyncIterator[AsyncSession]:

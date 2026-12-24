@@ -190,6 +190,8 @@ function InThePast({ at }: { at: Date | null }) {
 
 interface ChangeProps {
   event: EarningsEvent;
+  /** A report time to begin with, in place of the one it has */
+  proposed?: string | null;
   /** It has runs or results, so its basis and currency stay */
   used: boolean;
   /** When the forecasts that count have locked. None may lock after the report. */
@@ -198,11 +200,11 @@ interface ChangeProps {
   onClose: () => void;
 }
 
-export function ChangeReportDialog({ event, used, locks, onChanged, onClose }: ChangeProps) {
+export function ChangeReportDialog({ event, proposed = null, used, locks, onChanged, onClose }: ChangeProps) {
   // A source can change the report while the form is open. Compared with how it was then,
   // only what somebody typed is different, and only that is sent.
   const [opened] = useState(event);
-  const [moment, setMoment] = useState(momentFrom(opened.report_at));
+  const [moment, setMoment] = useState(momentFrom(proposed ?? opened.report_at));
   const [estimate, setEstimate] = useState(trimmed(opened.eps_estimate ?? ""));
   const [measure, setMeasure] = useState<Measure>({
     basis: opened.eps_basis,

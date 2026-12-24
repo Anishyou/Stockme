@@ -11,9 +11,9 @@ from fastapi.responses import JSONResponse
 from sqlalchemy import Row, Select, String, case, func, select, type_coerce
 from sqlalchemy.exc import DBAPIError
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy.orm import joinedload, selectinload
+from sqlalchemy.orm import joinedload
 
-from stockme.api.chat import get_desk, show_estimate, show_reading
+from stockme.api.chat import show_counting, show_estimate, show_reading
 from stockme.api.companies import Limit, Offset
 from stockme.api.event_schemas import EventRunOut
 from stockme.api.events import runs_about
@@ -32,9 +32,11 @@ from stockme.api.price_schemas import (
     PriceWish,
     RecheckIn,
     RecheckOut,
+    RunCostIn,
     RunCostOut,
 )
 from stockme.api.runs import (
+    CurrentDesk,
     CurrentRunner,
     SettingsInUse,
     begin,
@@ -44,22 +46,20 @@ from stockme.api.runs import (
 )
 from stockme.api.schemas import AskedCloseOut, CompanyOut, RunIn
 from stockme.api.source_schemas import RunStarted
-from stockme.chat.desk import Desk
 from stockme.chat.estimate import Estimate, estimate, stored_papers
 from stockme.db import TOO_LATE_TO_ASK, UNIQUE_VIOLATION, Session, error_code, one_moment
-from stockme.forecasting.monthly import foresee_refusal
+from stockme.forecasting.monthly import foresee_refusal, only_free
 from stockme.forecasting.obstacles import BlockedBy, Obstacle
 from stockme.forecasting.price_prompts import PRICE_PROMPT_VERSION
+from stockme.forecasting.repeats import find_lineup, foresee_counting
 from stockme.lab.glance import ShownForecast, ShownResult, glance_at
 from stockme.markets import Polymarket
 from stockme.models import (
     Company,
     Country,
     Forecast,
-    Lineup,
     PriceQuestion,
     PriceResult,
-    Role,
     Run,
     RunStatus,
 )
@@ -291,7 +291,12 @@ async def _show_one(session: AsyncSession, question_id: int) -> PriceQuestionOut
 
 @router.post("/price-questions/{question_id}/runs", status_code=202)
 async def start_price_run(
-    question_id: int, body: RunIn, session: Session, settings: SettingsInUse, runner: CurrentRunner
+    question_id: int,
+    body: RunIn,
+    session: Session,
+    settings: SettingsInUse,
+    runner: CurrentRunner,
+    desk: CurrentDesk,
 ) -> RunStarted:
     question = await find_question(session, question_id)
     ready = await check_request(session, body, settings, runner)
@@ -304,7 +309,7 @@ async def start_price_run(
         currency=question.currency,
         started_at=now,
     )
-    return await begin(session, run, body, ready, question.company_id, runner)
+    return await begin(session, run, body, ready, question, runner, desk.ask_prices)
 
 
 @router.get("/price-questions/{question_id}/runs")
@@ -317,37 +322,43 @@ async def list_price_runs(
     return await runs_about(session, question_id, limit, offset)
 
 
-@router.get("/price-questions/{question_id}/estimate")
+@router.post("/price-questions/{question_id}/estimate")
 async def estimate_price_run(
     question_id: int,
-    lineup_id: int,
+    body: RunCostIn,
     session: Session,
     settings: SettingsInUse,
     runner: CurrentRunner,
-    desk: Annotated[Desk, Depends(get_desk)],
+    desk: CurrentDesk,
 ) -> RunCostOut:
     """With the stored documents that a run would read now. It stores and spends nothing."""
     question = await find_question(session, question_id)
-    lineup = await session.get(Lineup, lineup_id, options=[selectinload(Lineup.agents)])
-    if lineup is None:
-        raise HTTPException(404, "No lineup with this id")
+    agents = [(agent.role, agent.model) for agent in body.agents]
+    models = {model for _, model in agents}
+    providers = runner.tools.providers
     now = await database_clock(session)
     papers = stored_papers(await choose_documents(session, question.company_id, now))
-    agents = Counter((Role(agent.role), agent.model) for agent in lineup.agents)
-    price = await estimate(agents, question, papers, desk.ask_prices, settings.run_budget_usd)
-    obstacle = await _obstacle(
-        session,
-        question.lock_before <= now,
-        {agent.model for agent in lineup.agents},
-        price,
-        runner.tools.providers,
+    price = await estimate(
+        Counter(agents), question, papers, desk.ask_prices, settings.run_budget_usd
     )
+    late = question.lock_before <= now
+    obstacle = await _obstacle(session, late, models, price, providers)
+    counting = None
+    if not late:
+        counting = await foresee_counting(
+            session,
+            question,
+            await find_lineup(session, agents),
+            free=only_free(models, providers),
+            usual_usd=price.usual_usd,
+        )
     return RunCostOut(
         estimate=show_estimate(price),
         reading=show_reading(papers),
         can_start=obstacle is None,
         reason=obstacle.text if obstacle else None,
         blocked_by=obstacle.word if obstacle else None,
+        counting=show_counting(counting),
     )
 
 
@@ -360,7 +371,9 @@ async def _obstacle(
         return Obstacle(BlockedBy.NO_KEY, f"No API key is set for: {', '.join(missing)}")
     if refusal := await foresee_refusal(session, models, price.budget_usd, providers):
         return refusal
-    return Obstacle(BlockedBy.NO_PRICE, price.refused) if price.refused else None
+    if price.refused:
+        return Obstacle(BlockedBy.NO_PRICE, price.refused)
+    return Obstacle(BlockedBy.OVER_RUN_BUDGET, price.too_dear) if price.too_dear else None
 
 
 @router.get("/price-questions/{question_id}/results")

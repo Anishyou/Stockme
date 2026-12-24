@@ -139,6 +139,12 @@ class EventPatch(BaseModel):
     eps_estimate: Eps | None = None
     eps_basis: EpsBasis | None = Field(None, description="Only before the first run or result")
     currency: Currency | None = Field(None, description="Only before the first run or result")
+    refused_source_time: Moment | None = Field(
+        None,
+        description="Keeps our report time against the source. It has to be `report_at` of "
+        "`earlier_report` as it is now. Forecasts locked after it count again, unless the source "
+        "names yet another time. Null takes the refusal back",
+    )
 
     @field_validator("report_at", "eps_basis", "currency")
     @classmethod
@@ -169,18 +175,20 @@ class LineupAgentIn(BaseModel):
     model: Model = Field(examples=["openrouter:vendor/model", "fake:steady"])
 
 
+def has_a_judge(agents: list[LineupAgentIn]) -> list[LineupAgentIn]:
+    if all(agent.role is not Role.JUDGE for agent in agents):
+        raise ValueError("a lineup needs at least one judge")
+    return agents
+
+
+Agents = Annotated[list[LineupAgentIn], AfterValidator(has_a_judge)]
+
+
 class LineupIn(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     name: Name
-    agents: list[LineupAgentIn]
-
-    @field_validator("agents")
-    @classmethod
-    def has_a_judge(cls, agents: list[LineupAgentIn]) -> list[LineupAgentIn]:
-        if all(agent.role is not Role.JUDGE for agent in agents):
-            raise ValueError("a lineup needs at least one judge")
-        return agents
+    agents: Agents
 
 
 class LineupAgentOut(BaseModel):
@@ -226,6 +234,11 @@ class RunIn(BaseModel):
         description="Without it, the run gets the stored documents of its company",
     )
     budget_usd: Annotated[Decimal, Field(gt=0, max_digits=14, decimal_places=8)] | None = None
+    confirm_unscored: bool = Field(
+        default=False,
+        description="Needed for a run that costs money and will not be scored, because this "
+        "lineup has already locked a forecast there or is at work on one",
+    )
 
 
 class DocumentOut(BaseModel):
@@ -273,7 +286,8 @@ class ScoringOut(BaseModel):
     )
     not_scored_because: LeftOut | None = Field(
         description="not_first_run: its version locked an earlier one. locked_late: the report "
-        "turned out to be before the lock. not_reported_yet. result_missing: the report is out, "
+        "turned out to be before the lock. time_disputed: the calendar source says so, and the "
+        "owner has not decided yet. not_reported_yet. result_missing: the report is out, "
         "but nobody recorded its result. does_not_match: the result has another basis, currency "
         "or index. For closes_above, the end of the day asked about stands for the report"
     )

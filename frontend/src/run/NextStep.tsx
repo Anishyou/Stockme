@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type KeyboardEvent, type RefObject } from 
 import { Button } from "../ui/Button";
 import { costLine, Estimate } from "./Estimate";
 import css from "./NextStep.module.css";
+import { countingOf } from "./hurdle";
 import type { RunScreen } from "./useRunScreen";
 
 interface Props {
@@ -35,7 +36,7 @@ export function NextStep({ screen, short = false, onAddDocument, onBudget }: Pro
     <p>{missing[0]?.text ?? costLine({ agents, check })}</p>
   ) : (
     <>
-      <Estimate agents={agents} check={check} />
+      <Estimate agents={agents} check={check} counting={countingOf(check, hurdles)} />
       {missing.map((hurdle) => (
         <p key={hurdle.text}>{hurdle.text}</p>
       ))}
@@ -53,6 +54,9 @@ export function NextStep({ screen, short = false, onAddDocument, onBudget }: Pro
       )}
       {hurdles.some((hurdle) => hurdle.kind === "unchecked") && check.state === "failed" && (
         <Button onClick={helping(screen.checkAgain)}>Try again</Button>
+      )}
+      {hurdles.some((hurdle) => hurdle.kind === "repeat") && (
+        <Button onClick={helping(screen.confirmRepeat)}>Run it without a score</Button>
       )}
     </>
   );

@@ -73,6 +73,12 @@ It is shown, but takes no part in who was closer, and is not scored beside the a
   - The Lab counts these as `different_documents`. If the exchange has also opened or closed in
     between, only `different_sessions` is named, as on the page.
 
+- **A forecast that locked after an earlier report time that the source names** (032), of the agents or
+  of one model alone. It may have known the result, so it waits for the owner. It keeps its place all the
+  same, because the owner may have seen the numbers by then, and a decision must not choose who is
+  compared. If it is that of the agents, nothing beside it counts either, and nobody is called closer.
+  The Lab does not score it at all, so beside a version it reads as `no_forecast`.
+
 **When one model gets the same documents.** A run does not collect anything, so a model that is asked
 right after the agents gets the same stored documents, and a test holds that. It gets others if, since
 the *start* of the run of the agents,

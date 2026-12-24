@@ -1,20 +1,22 @@
-from collections.abc import Collection
+from collections.abc import Collection, Sequence
 from datetime import datetime
+from decimal import Decimal
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, Request
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 from sqlalchemy import func, select
 
-from stockme.api.schemas import EventOut, LineupIn, Plain
+from stockme.api.schemas import EventOut, LineupAgentIn, LineupIn, Plain
 from stockme.chat.catalogue import Catalogue
 from stockme.chat.desk import Desk
 from stockme.chat.estimate import DocumentSize, Estimate, Papers
 from stockme.chat.lineup import MOST_AGENTS, Defaults
 from stockme.config import Settings
 from stockme.db import SessionFactory
-from stockme.forecasting.monthly import foresee_refusal
+from stockme.forecasting.monthly import foresee_refusal, only_free
 from stockme.forecasting.obstacles import BlockedBy, Obstacle
+from stockme.forecasting.repeats import Counting, CountingWord, find_lineup, foresee_counting
 from stockme.models import EarningsEvent
 from stockme.providers import Prices, ProviderError, Providers, split_model
 from stockme.sources.documents import NothingToRead
@@ -87,6 +89,24 @@ class ReadingOut(BaseModel):
     warning: str | None = Field(description="The same as a sentence, as in `estimate.warnings`")
 
 
+class CountingOut(BaseModel):
+    """Whether the run would be scored. Only the first forecast that a lineup locks for a report
+    or price question is."""
+
+    word: CountingWord = Field(
+        description="first: this run would be the one that counts, said only if it costs money. "
+        "partly: one of the two questions about a report is locked already, or another open "
+        "run asks it too. running: another run of this lineup is on there. already_locked: all "
+        "that it would ask is locked already. time_disputed: the calendar source says that the "
+        "report is out, so it would not be scored until the owner decides"
+    )
+    text: str
+    needs_confirmation: bool = Field(
+        description="Whether the start needs `confirm_unscored`, because money would be spent "
+        "on a run that will not be scored"
+    )
+
+
 class ChatOut(BaseModel):
     reply: str
     changed: str = Field(
@@ -102,6 +122,15 @@ class ChatOut(BaseModel):
     can_start: bool
     reason: str | None = Field(description="Why the draft cannot be started")
     blocked_by: BlockedBy | None = Field(description="The same as a fixed word")
+    counting: CountingOut | None = Field(default=None, description="Null: nothing to say")
+
+
+def show_counting(counting: Counting | None) -> CountingOut | None:
+    if counting is None:
+        return None
+    return CountingOut(
+        word=counting.word, text=counting.text, needs_confirmation=counting.needs_confirmation
+    )
 
 
 def show_estimate(price: Estimate) -> EstimateOut:
@@ -144,10 +173,19 @@ def open_desk(settings: Settings, sessions: SessionFactory, providers: Providers
                 return Obstacle(BlockedBy.REPORTED, refusal)
             return await foresee_refusal(session, models, settings.run_budget_usd, providers)
 
+    async def count(
+        event: EarningsEvent, agents: Sequence[LineupAgentIn], usual_usd: Decimal | None
+    ) -> Counting | None:
+        async with catalogue.reading() as session:
+            lineup = await find_lineup(session, [(agent.role, agent.model) for agent in agents])
+            free = only_free({agent.model for agent in agents}, providers)
+            return await foresee_counting(session, event, lineup, free=free, usual_usd=usual_usd)
+
     return Desk(
         catalogue,
         ask_prices,
         foresee,
+        count,
         frozenset(providers),
         Defaults(settings),
         settings.run_budget_usd,
@@ -179,4 +217,5 @@ async def chat(body: ChatIn, desk: Annotated[Desk, Depends(get_desk)]) -> ChatOu
         can_start=answer.obstacle is None,
         reason=answer.obstacle.text if answer.obstacle else None,
         blocked_by=answer.obstacle.word if answer.obstacle else None,
+        counting=show_counting(answer.counting),
     )

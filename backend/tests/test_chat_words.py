@@ -126,6 +126,10 @@ async def no_refusal(_: EarningsEvent, __: Collection[str]) -> None:
     """As if no report was out and the monthly budget had room for everything."""
 
 
+async def nothing_to_say(*_: object) -> None:
+    """As if every run was free and the first of its lineup."""
+
+
 def say(
     *messages: str, companies: Sequence[CompanyEntry] = STARTER, lineup: LineupIn | None = None
 ) -> Answer:
@@ -134,6 +138,7 @@ def say(
         Shelf(companies),  # type: ignore[arg-type]
         ask_prices,
         no_refusal,
+        nothing_to_say,
         {"fake", "openrouter"},
         DEFAULTS,
         Decimal(2),

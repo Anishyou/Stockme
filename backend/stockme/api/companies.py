@@ -1,13 +1,22 @@
+from datetime import datetime
 from typing import Annotated
 
 from fastapi import APIRouter, HTTPException, Query
-from sqlalchemy import Select, String, case, func, select, type_coerce
+from sqlalchemy import Select, String, case, exists, func, select, type_coerce
 from sqlalchemy.exc import DBAPIError, IntegrityError
+from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import joinedload
 
-from stockme.api.event_schemas import EventState, EventWithState
+from stockme.api.event_schemas import (
+    EarlierReportOut,
+    EventDetailOut,
+    EventState,
+    EventWithState,
+    TimeDecisionOut,
+)
+from stockme.api.runs import database_clock
 from stockme.api.schemas import CompanyIn, CompanyOut, EventIn, EventOut, EventPatch
-from stockme.db import REPORT_CANNOT_REOPEN, Session, error_code
+from stockme.db import REPORT_CANNOT_REOPEN, Session, error_code, one_moment
 from stockme.lab.glance import has_fakes
 from stockme.models import (
     REPORT_QUESTIONS,
@@ -19,7 +28,9 @@ from stockme.models import (
     Run,
     RunStatus,
 )
+from stockme.sources.earlier_reports import find_earlier_report
 from stockme.sources.finnhub_earnings import SAME_REPORT, in_use
+from stockme.sources.models import EstimateSnapshot
 
 router = APIRouter(tags=["companies"])
 
@@ -139,16 +150,46 @@ async def list_events(
 
 
 @router.get("/events/{event_id}")
-async def show_one_event(event_id: int, session: Session) -> EventWithState:
+async def show_one_event(event_id: int, session: Session) -> EventDetailOut:
+    await one_moment(session)
+    return await read_event(session, event_id)
+
+
+async def read_event(session: AsyncSession, event_id: int) -> EventDetailOut:
     query = events_with_state().where(EarningsEvent.id == event_id)
     row = (await session.execute(query)).one_or_none()
     if row is None:
         raise HTTPException(404, "No event with this id")
-    return show_event(*row)
+    event = row[0]
+    earlier = await find_earlier_report(session, event)
+    return EventDetailOut(
+        **dict(show_event(*row)),
+        earlier_report=EarlierReportOut.model_validate(earlier) if earlier else None,
+        time_decision=await _time_decision(session, event),
+    )
+
+
+async def _time_decision(session: AsyncSession, event: EarningsEvent) -> TimeDecisionOut | None:
+    decided_at = event.time_decided_at
+    if decided_at is None:
+        return None
+    s = EstimateSnapshot
+    recorded = exists().where(Result.event_id == event.id, Result.recorded_at <= decided_at)
+    seen = exists().where(
+        s.company_id == event.company_id,
+        s.period == event.period,
+        s.eps_actual.is_not(None),
+        s.taken_at <= decided_at,
+    )
+    return TimeDecisionOut(
+        refused_source_time=event.refused_source_time,
+        decided_at=decided_at,
+        result_was_known=(await session.scalars(select(recorded | seen))).one(),
+    )
 
 
 @router.patch("/events/{event_id}")
-async def change_event(event_id: int, body: EventPatch, session: Session) -> EventOut:
+async def change_event(event_id: int, body: EventPatch, session: Session) -> EventDetailOut:
     """Send only what is to change. Data sources then leave that field alone. A value that is
     the same as before changes nothing."""
     event = await session.get(
@@ -160,6 +201,9 @@ async def change_event(event_id: int, body: EventPatch, session: Session) -> Eve
     if event is None:
         raise HTTPException(404, "No event with this id")
     sent = body.model_dump(exclude_unset=True)
+    decides = "refused_source_time" in sent
+    refused = sent.pop("refused_source_time", None)
+    was_open = await find_earlier_report(session, event) is not None
     changed = {field: value for field, value in sent.items() if value != getattr(event, field)}
     if changed.keys() & {"eps_basis", "currency"}:
         if await in_use(session, event):
@@ -175,6 +219,11 @@ async def change_event(event_id: int, body: EventPatch, session: Session) -> Eve
         if field in ("report_at", "eps_estimate"):
             setattr(event, f"{field}_follows_source", False)
     try:
+        await session.flush()
+        if decides:
+            await _refuse_source_time(session, event, refused)
+        elif "report_at" in changed:
+            await _note_correction(session, event, was_open=was_open)
         await session.commit()
     except DBAPIError as error:
         if error_code(error) != REPORT_CANNOT_REOPEN:
@@ -184,4 +233,33 @@ async def change_event(event_id: int, body: EventPatch, session: Session) -> Eve
             "The report time has passed and this event has runs or results, "
             "so it cannot move into the future",
         ) from error
-    return EventOut.model_validate(event)
+    return await read_event(session, event.id)
+
+
+async def _refuse_source_time(
+    session: AsyncSession, event: EarningsEvent, source_time: datetime | None
+) -> None:
+    """Only what the source names now, so that nothing else can be stored. None goes back."""
+    if source_time is None:
+        if event.refused_source_time is not None:
+            event.refused_source_time = None
+            event.time_decided_at = await database_clock(session)
+        return
+    earlier = await find_earlier_report(session, event)
+    if earlier is None and source_time == event.refused_source_time:
+        return
+    if earlier is None or source_time != earlier.report_at:
+        now = f"It now names {earlier.report_at.isoformat()}" if earlier else "It names none now"
+        raise HTTPException(409, f"The source does not name this as an earlier report time. {now}")
+    event.refused_source_time = source_time
+    event.time_decided_at = await database_clock(session)
+
+
+async def _note_correction(session: AsyncSession, event: EarningsEvent, *, was_open: bool) -> None:
+    """A new report time can settle the question, or open it again."""
+    if await find_earlier_report(session, event, refused_too=True) is None:
+        if was_open or event.refused_source_time is not None:
+            event.refused_source_time = None
+            event.time_decided_at = await database_clock(session)
+    elif event.refused_source_time is None and (event.time_decided_at or not was_open):
+        event.time_decided_at = await database_clock(session)

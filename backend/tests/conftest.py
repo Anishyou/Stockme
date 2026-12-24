@@ -1,12 +1,14 @@
 """Every test gets its own database, copied from one that ran the migrations."""
 
 import os
+import socket
 import uuid
 from collections.abc import AsyncIterator, Iterator
 from pathlib import Path
-from typing import Any
+from typing import Any, NoReturn
 
 import httpx
+import httpx2
 import pytest
 from alembic import command
 from alembic.config import Config
@@ -24,12 +26,23 @@ BACKEND = Path(__file__).parent.parent
 
 @pytest.fixture(autouse=True)
 def no_network(monkeypatch: pytest.MonkeyPatch) -> None:
-    """Whatever a test forgets to replace fails instead of reaching the internet."""
+    """Whatever a test forgets to replace fails instead of reaching the internet.
 
-    async def refuse(_: httpx.AsyncHTTPTransport, request: httpx.Request) -> httpx.Response:
+    The two libraries say which host it was. Below them, no socket of Python can connect at all,
+    also not to a proxy on this machine. Only the database is reached, by a library in C.
+    """
+
+    def refuse(_: object, request: httpx.Request | httpx2.Request) -> NoReturn:
         raise AssertionError(f"A test tried to reach {request.url.host}")
 
-    monkeypatch.setattr(httpx.AsyncHTTPTransport, "handle_async_request", refuse)
+    def refuse_socket(_: socket.socket, address: object) -> NoReturn:
+        raise AssertionError(f"A test tried to connect to {address}")
+
+    for library in (httpx, httpx2):
+        monkeypatch.setattr(library.AsyncHTTPTransport, "handle_async_request", refuse)
+        monkeypatch.setattr(library.HTTPTransport, "handle_request", refuse)
+    monkeypatch.setattr(socket.socket, "connect", refuse_socket)
+    monkeypatch.setattr(socket.socket, "connect_ex", refuse_socket)
 
 
 def run_on_server(server: URL, statement: str) -> None:

@@ -8,6 +8,7 @@ const FIELDS: Record<string, string> = {
   isin: "ISIN",
   period: "Period",
   report_at: "Report time",
+  refused_source_time: "Time of the source",
   eps_estimate: "Estimate",
   eps_basis: "Basis",
   currency: "Currency",

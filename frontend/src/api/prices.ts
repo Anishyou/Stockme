@@ -1,6 +1,7 @@
 import { all } from "./reports";
 import { ApiError, request } from "./request";
 import type {
+  Agent,
   MarketQuestion,
   PriceQuestion,
   PriceResult,
@@ -44,8 +45,8 @@ export const listMarketQuestions = async (company: number) =>
   (await request<{ questions: MarketQuestion[] }>("GET", `/companies/${company}/market-questions`))
     .questions;
 
-export const estimatePriceRun = (id: number, lineup: number) =>
-  request<RunCost>("GET", `/price-questions/${id}/estimate?lineup_id=${lineup}`);
+export const estimatePriceRun = (id: number, agents: Agent[]) =>
+  request<RunCost>("POST", `/price-questions/${id}/estimate`, { body: { agents } });
 
 /** Newest first, with everything that was corrected later */
 export const listPriceResults = (id: number) =>

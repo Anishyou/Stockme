@@ -2,13 +2,15 @@ import { useCallback, useEffect, useState } from "react";
 import { sendChat } from "../api/chat";
 import { estimatePriceRun } from "../api/prices";
 import { ApiError, messageOf } from "../api/request";
-import { saveLineup } from "../api/runs";
 import type { Agent, ChatAnswer, ChatDraft, DocumentSize } from "../api/types";
 import { afterPause, onReturn } from "../lib/browser";
 import { useAnswer } from "../lib/useAnswer";
 import { DEFAULT_AGENTS, inOrder } from "./lineup";
 
-type Facts = Pick<ChatAnswer, "estimate" | "reading" | "can_start" | "reason" | "blocked_by">;
+type Facts = Pick<ChatAnswer, "estimate" | "reading" | "can_start" | "reason" | "blocked_by"> & {
+  /** Whether the run would be scored */
+  counting?: ChatAnswer["counting"];
+};
 
 /** What the service says about a draft: its cost, what it would read, and whether it can start. */
 export type DraftCheck =
@@ -26,8 +28,6 @@ export type DraftCheck =
 
 /** Long enough that a few quick clicks on "one judge more" ask only once */
 const PAUSE = 300;
-/** The cost for a price question is worked out for a saved lineup, so not each step gets saved. */
-const PAUSE_TO_SAVE = 1200;
 const FIRST_RETRY = 4000;
 const LONGEST_RETRY = 60_000;
 /** Prices and stored documents can change at any time. Nothing starts at an older price. */
@@ -37,12 +37,12 @@ const ASK_AGAIN = 45_000;
 
 const NO_COST = "The cost could not be worked out.";
 
-function read({ estimate, reading, can_start, reason, blocked_by }: Facts): DraftCheck {
+function read({ estimate, reading, can_start, reason, blocked_by, counting }: Facts): DraftCheck {
   if (can_start && estimate.estimated_usd === null) {
     const why = estimate.warnings.find((warning) => warning !== reading?.warning);
     return { state: "failed", estimate, reading, reason: why ?? NO_COST };
   }
-  return { state: "checked", estimate, reading, can_start, reason, blocked_by };
+  return { state: "checked", estimate, reading, can_start, reason, blocked_by, counting };
 }
 
 /** What a check is about. `price` is the number of a price question, which the chat does not know. */
@@ -55,9 +55,10 @@ interface Asked {
 async function lookUp(asked: string): Promise<DraftCheck> {
   const { draft, price, sizes } = JSON.parse(asked) as Asked;
   try {
-    if (price === null) return read(await sendChat("", draft, sizes));
-    const { id } = await saveLineup(draft.lineup.name, inOrder(draft.lineup.agents));
-    return read(await estimatePriceRun(price, id));
+    // In the order in which they would be saved, or the service would not know them again.
+    const agents = inOrder(draft.lineup.agents);
+    if (price !== null) return read(await estimatePriceRun(price, agents));
+    return read(await sendChat("", { ...draft, lineup: { ...draft.lineup, agents } }, sizes));
   } catch (error) {
     if (error instanceof ApiError && error.unknownAddress) return { state: "none" };
     const reason = `${NO_COST} ${messageOf(error)}`;
@@ -97,7 +98,7 @@ export function useDraftCheck(
     const question = asked;
     let current = true;
     let failures = 0;
-    let stop = afterPause(price === null ? PAUSE : PAUSE_TO_SAVE, look, "also hidden");
+    let stop = afterPause(PAUSE, look, "also hidden");
 
     function look() {
       const at = Date.now();
@@ -115,7 +116,7 @@ export function useDraftCheck(
       current = false;
       stop();
     };
-  }, [asked, price, noChat, round, version]);
+  }, [asked, noChat, round, version]);
 
   // An old answer goes away by itself. A computer that slept runs no timers, so the way back
   // to this page looks at the clock as well.

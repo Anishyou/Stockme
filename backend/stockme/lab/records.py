@@ -2,12 +2,12 @@
 of queries."""
 
 from collections.abc import Mapping, Sequence
-from dataclasses import dataclass, replace
+from dataclasses import dataclass, fields, replace
 from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
 from typing import Any
 
-from sqlalchemy import ColumnElement, Row, String, case, false, func, select, type_coerce
+from sqlalchemy import ColumnElement, Row, String, case, false, func, select, true, type_coerce
 from sqlalchemy.dialects.postgresql import JSONB, distinct_on
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -36,6 +36,13 @@ from stockme.models import (
 from stockme.providers import Fake
 from stockme.questions.calendar import EXCHANGES
 from stockme.questions.closes import Closes, ClosingPrice
+from stockme.sources.earlier_reports import (
+    Line,
+    earlier_report,
+    first_sighting,
+    newest_line,
+    refusal,
+)
 
 
 @dataclass(frozen=True, slots=True)
@@ -83,6 +90,8 @@ class LockedForecast:
     locked_at: datetime
     locked_in_time: bool
     reported: bool  # The report time has passed, or the day asked about has ended.
+    # Locked after an earlier report time that the calendar source names. The owner decides.
+    time_disputed: bool = False
     # Only for price questions: how often trading had begun or ended since the last close.
     bells: int | None = None
     one_model: str | None = None  # The model, if its lineup is one judge and nobody else.
@@ -264,6 +273,7 @@ async def load_forecasts(
     session: AsyncSession, chosen: ColumnElement[bool]
 ) -> dict[Question, list[LockedForecast]]:
     """In the order in which they were locked."""
+    newest, seen = newest_line(), first_sighting()
     query = (
         select(
             Forecast.id,
@@ -297,12 +307,22 @@ async def load_forecasts(
             ).label("index_name"),
             LINEUPS.c.one_model,
             LINEUPS.c.made_up,
+            EarningsEvent.report_at,
+            EarningsEvent.refused_source_time,
+            EarningsEvent.time_decided_at,
+            *(column.label(f"newest_{column.name}") for column in newest.c),
+            *(column.label(f"seen_{column.name}") for column in seen.c),
         )
         .join(Run, Run.id == Forecast.run_id)
         .join(LINEUPS, LINEUPS.c.lineup_id == Run.lineup_id)
         .outerjoin(EarningsEvent, EarningsEvent.id == Forecast.event_id)
         .outerjoin(PriceQuestion, PriceQuestion.id == Forecast.event_id)
-        .outerjoin(Company, Company.id == PriceQuestion.company_id)
+        .outerjoin(
+            Company,
+            Company.id == func.coalesce(EarningsEvent.company_id, PriceQuestion.company_id),
+        )
+        .outerjoin(newest, true())
+        .outerjoin(seen, true())
         .where(chosen, Run.prompt_version.is_not(None))
         .order_by(Forecast.locked_at, Forecast.id)
     )
@@ -322,12 +342,27 @@ async def load_forecasts(
                 locked_at=row.locked_at,
                 locked_in_time=row.in_time,
                 reported=row.reported,
+                time_disputed=_is_disputed(row),
                 bells=_bells(row),
                 one_model=row.one_model,
                 made_up=row.made_up,
             )
         )
     return forecasts
+
+
+def _is_disputed(row: Row[*tuple[Any, ...]]) -> bool:
+    newest, seen = _line(row, "newest"), _line(row, "seen")
+    if newest is None:
+        return False
+    refused = refusal(row.refused_source_time, row.time_decided_at)
+    earlier = earlier_report(newest, seen, Country(row.country), row.report_at, refused)
+    return earlier is not None and earlier.report_at <= row.locked_at
+
+
+def _line(row: Row[*tuple[Any, ...]], which: str) -> Line | None:
+    values = [getattr(row, f"{which}_{field.name}") for field in fields(Line)]
+    return None if values[0] is None else Line(*values)
 
 
 def _bells(row: Row[*tuple[Any, ...]]) -> int | None:

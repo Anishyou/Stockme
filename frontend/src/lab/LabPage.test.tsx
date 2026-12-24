@@ -399,16 +399,16 @@ it("gives up the search after ten pairs, says so, and does not repeat it for the
 });
 
 it("counts what is scored and left out, in all and for each version", async () => {
-  const left = { not_first_run: 1, locked_late: 2, not_reported_yet: 3, result_missing: 4, does_not_match: 5 };
+  const left = { not_first_run: 1, locked_late: 2, time_disputed: 6, not_reported_yet: 3, result_missing: 4, does_not_match: 5 };
   open([version(2, "New version", { left_out: left }), version(1, "Current team", { events: 9, left_out: left })]);
   await headline("Undecided");
   const section = part("What the scores leave out");
   const totals = section.getAllByRole("definition").map((cell) => cell.textContent);
-  expect(totals).toEqual(["51", "8", "6", "4", "2", "10"]);
-  expect(section.getByRole("row", { name: /^Current team/, hidden: true })).toHaveTextContent("Current team943215");
+  expect(totals).toEqual(["51", "8", "6", "4", "12", "2", "10"]);
+  expect(section.getByRole("row", { name: /^Current team/, hidden: true })).toHaveTextContent("Current team9432615");
   const errors = screen.getByRole("table", { name: /^Error of each version/, hidden: true });
   const cells = within(within(errors).getByRole("row", { name: /^Current team/, hidden: true })).getAllByRole("cell", { hidden: true });
-  expect(cells.at(-2)).toHaveTextContent(/^15$/);
+  expect(cells.at(-2)).toHaveTextContent(/^21$/);
 });
 
 it("shows no dots before the chart is seen, since on the line they would look perfect", async () => {

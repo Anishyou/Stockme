@@ -485,7 +485,8 @@ async def test_no_agent_ever_sees_a_price(
     assert first["forecasts"][0]["market"]["price"] == "0.432198"
 
     paid.prompts.clear()
-    second = await finished(client, app, await start(client, event_id, *ALL_ROLES))
+    again = await start(client, event_id, *ALL_ROLES, confirm_unscored=True)
+    second = await finished(client, app, again)
     assert second["status"] == "done"
     assert len(paid.prompts) == len(ALL_ROLES)
 

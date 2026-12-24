@@ -41,6 +41,11 @@ const OF_REPORTS: Reason[] = [
     why: "The report turned out to be earlier than the lock.",
   },
   {
+    key: "time_disputed",
+    name: "Report time not clear",
+    why: "The source says that the report came before the lock. Its page asks you which time is right.",
+  },
+  {
     key: "not_first_run",
     name: "Not the first run",
     why: "Of several forecasts of a version for one report, the first counts.",
