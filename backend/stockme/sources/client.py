@@ -85,7 +85,7 @@ class Http:
             transport=transport,
             timeout=None,  # noqa: S113  (a time limit on the whole request is set below)
             # Other encodings can unpack a small piece into something gigantic.
-            headers={"User-Agent": "Stockme", "Accept-Encoding": "gzip"},
+            headers={"User-Agent": "research-client", "Accept-Encoding": "gzip"},
         )
         self._gates: dict[str, _Gate] = {}
         self._pauses = pauses

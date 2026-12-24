@@ -28,6 +28,7 @@ services:
       DEFAULT_MODEL: ${DEFAULT_MODEL:-fake:steady}
       JUDGE_MODELS: '${JUDGE_MODELS:-["fake:one","fake:two","fake:three","fake:four","fake:five"]}'
       COLLECT_DAILY: ${COLLECT_DAILY:-true}
+      SAVE_MARKET_PRICES: ${SAVE_MARKET_PRICES:-true}
     depends_on:
       db:
         condition: service_healthy

@@ -42,6 +42,9 @@ class Settings(BaseSettings):
     # Off unless switched on, so that no test and no second copy of the service
     # starts to use the network by itself. Docker Compose switches it on.
     collect_daily: bool = False
+    # Whether the market price of a question is saved when a forecast locks. Off for the
+    # same reason, and also switched on by Docker Compose.
+    save_market_prices: bool = False
 
     def sqlalchemy_url(self) -> URL:
         if self.database_url is not None:

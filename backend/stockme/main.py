@@ -15,6 +15,7 @@ from stockme.api import budget, chat, companies, events, health, lab, lineups, r
 from stockme.config import Settings, get_settings
 from stockme.forecasting.calls import Tools
 from stockme.forecasting.runner import Runner
+from stockme.markets import Polymarket, PriceSaver
 from stockme.providers import Providers, usable_providers
 from stockme.sources import SOURCES, Collector, Http, Source, usable_sources
 
@@ -47,14 +48,16 @@ def create_app(
     )
     sessions = async_sessionmaker(engine, expire_on_commit=False)
     providers = usable_providers(settings) if providers is None else providers
+    http = http or Http()
+    prices = PriceSaver(sessions, Polymarket(http), providers)
     runner = Runner(
         Tools(
             sessions=sessions,
             providers=providers,
             slots=asyncio.Semaphore(settings.max_parallel_calls),
-        )
+        ),
+        after_lock=prices.save if settings.save_market_prices else None,
     )
-    http = http or Http()
     collector = Collector(usable_sources(source_kinds, settings, http), sessions)
 
     @asynccontextmanager
@@ -74,6 +77,7 @@ def create_app(
     app.state.sessions = sessions
     app.state.runner = runner
     app.state.desk = chat.open_desk(settings, sessions, providers)
+    app.state.prices = prices
     app.state.collector = collector
     app.state.source_kinds = source_kinds
     app.add_middleware(
