@@ -1,0 +1,45 @@
+.steps {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 20px 24px 22px;
+  border: 1px solid var(--line-card);
+  border-radius: var(--radius-card);
+  background: var(--card);
+  color: var(--text-2);
+}
+
+.steps h2 {
+  color: var(--cream);
+  font-size: 18px;
+}
+
+.steps ol {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  max-width: 680px;
+  padding-left: 22px;
+  list-style: decimal;
+}
+
+.steps li::marker {
+  color: var(--text-4);
+}
+
+.steps code {
+  color: var(--cream);
+  font: 500 14px/1.5 ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  overflow-wrap: anywhere;
+}
+
+/* The command, on a line of its own. One click selects all of it. */
+.steps li > code {
+  display: block;
+  margin: 8px 0;
+  padding: 10px 14px;
+  border: 1px solid var(--line-card);
+  border-radius: var(--radius-field);
+  background: var(--night);
+  user-select: all;
+}

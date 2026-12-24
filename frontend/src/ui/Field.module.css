@@ -1,0 +1,35 @@
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+
+.field label,
+.hint {
+  font-size: 14px;
+  color: var(--text-4);
+}
+
+.input {
+  width: 100%;
+  min-height: 46px;
+  padding: 0 14px;
+  border: 1px solid var(--line-field);
+  border-radius: var(--radius-field);
+  background: var(--card);
+  /* Below 16px, phones zoom into the page when a field is chosen. */
+  font: 500 16px var(--body);
+}
+
+.input:disabled {
+  color: var(--text-4);
+}
+
+textarea.input {
+  min-height: 160px;
+  padding: 12px 14px;
+  font-weight: 400;
+  line-height: 1.5;
+  resize: vertical;
+}

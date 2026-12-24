@@ -1,0 +1,104 @@
+import type { RefCallback } from "react";
+import type { Agent, Question, Role, Run } from "../api/types";
+import { useInView, useWidth } from "../lib/browser";
+import { AnalystCard } from "./AnalystCard";
+import { DebaterCard } from "./DebaterCard";
+import css from "./Flow.module.css";
+import { groupOf } from "./group";
+import { Judges } from "./Judges";
+import { ANALYSTS, DEBATERS } from "./lineup";
+import { stageOf } from "./progress";
+import { Result } from "./Result";
+import type { Reveal } from "./useReveal";
+import { Wires } from "./Wires";
+
+export interface FlowProps {
+  draft: Agent[];
+  run: Run | null;
+  /** A finished picture: nothing moves */
+  still: boolean;
+  selected: Role;
+  onSelect: (role: Role) => void;
+  onJudges: (count: number) => void;
+  /** A start or cancel is on its way */
+  busy: boolean;
+  question: Question;
+  onQuestion: (question: Question) => void;
+  index: string;
+  reveal: Reveal;
+  /** The market price did not come, and nobody asks for it any more */
+  gaveUp: boolean;
+  judgesRef: RefCallback<HTMLElement>;
+}
+
+/** Analysts, then bull and bear, then the judges, then the locked answer. */
+export function Flow(props: FlowProps) {
+  const { draft, run, selected, onSelect, question, reveal } = props;
+  const [widthRef, width] = useWidth();
+  const [viewRef, inView] = useInView(0);
+  const stage = stageOf(run);
+  const group = (role: Role) => groupOf(role, draft, run);
+  const present = (role: Role) => group(role).agents.length > 0;
+  const forecast = run?.forecasts.find((f) => f.question === question) ?? null;
+
+  const looks = [css.flow, !inView && css.paused, props.still && css.still];
+  return (
+    <div ref={viewRef} className={looks.filter(Boolean).join(" ")}>
+      <div ref={widthRef} className={css.analysts}>
+        {ANALYSTS.map((role) => (
+          <AnalystCard
+            key={role}
+            group={group(role)}
+            selected={selected === role}
+            onSelect={onSelect}
+          />
+        ))}
+      </div>
+      <Wires
+        width={width}
+        from={ANALYSTS.map(present)}
+        to={DEBATERS.map(present)}
+        lit={stage === "argue" ? ["white", "white"] : null}
+      />
+      <div className={css.debaters}>
+        {DEBATERS.map((role) => (
+          <DebaterCard
+            key={role}
+            group={group(role)}
+            selected={selected === role}
+            onSelect={onSelect}
+          />
+        ))}
+      </div>
+      <Wires
+        width={width}
+        from={DEBATERS.map(present)}
+        to={[true]}
+        lit={stage === "judge" ? ["bull", "bear"] : null}
+      />
+      <Judges
+        viewRef={props.judgesRef}
+        group={group("judge")}
+        stage={stage}
+        width={width}
+        selected={selected === "judge"}
+        onSelect={onSelect}
+        onCount={props.onJudges}
+        busy={props.busy}
+        run={run}
+        forecast={forecast}
+        onQuestion={props.onQuestion}
+        index={props.index}
+        reveal={reveal}
+      />
+      <div className={css.gap} />
+      <Result
+        run={run}
+        forecast={forecast}
+        index={props.index}
+        revealed={reveal.done}
+        gaveUp={props.gaveUp}
+      />
+    </div>
+  );
+}

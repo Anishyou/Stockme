@@ -1,0 +1,60 @@
+/*
+ * The look of every screen. Values come from docs/design/m1, except for the lines of
+ * fields and the judges' dots. Those are lighter, so that they stand out by 3 to 1.
+ */
+:root {
+  /* Surfaces, from back to front */
+  --night: #07080c;
+  --side: #0d0f16;
+  --card: #12141d;
+  --group: #161924;
+  --bubble: #1b1e2a;
+  --card-done: #1f2331;
+  --pill: #2b2e3c;
+
+  /* Lines */
+  --line: #232633;
+  --line-card: #2b2e3c;
+  --wire: #3a3e50;
+  --line-field: #6b6f86;
+  --line-button: #5a5d6e;
+  --line-outline: #7a7784;
+
+  /* Text */
+  --bright: #ffffff;
+  --cream: #f3efe6;
+  --text-2: #d5d0c6;
+  --text-3: #c4bfb6;
+  --text-4: #b5b0a8;
+  --placeholder: #a19da6;
+
+  /* Cream means locked, or the main action. Ink is the text on it. */
+  --ink: #14120e;
+
+  /* Orange is the bull, blue is the bear */
+  --bull: #ff9d3c;
+  --bull-dark: #2c1d0d;
+  --bull-ink: #1a0f03;
+  --bear: #5cc8ff;
+  --bear-dark: #0c2634;
+  --bear-ink: #04141d;
+
+  /* Judges */
+  --dot: #6b6f86;
+  --dot-line: #8f8a98;
+
+  /* Type */
+  --body: "Inter Variable", Inter, system-ui, sans-serif;
+  --display: "Sora Variable", Sora, "Inter Variable", sans-serif;
+
+  /* Space and shape */
+  --header: 73px;
+  --edge: clamp(16px, 3vw, 44px);
+  --radius-field: 12px;
+  --radius-card: 18px;
+
+  /* Motion */
+  --ease-out: cubic-bezier(0.2, 0.8, 0.2, 1);
+  --ease-fall: cubic-bezier(0.5, 0, 0.9, 0.5);
+  --ease-fill: cubic-bezier(0.5, 0, 0.2, 1);
+}

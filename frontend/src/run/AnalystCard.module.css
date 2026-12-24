@@ -1,0 +1,95 @@
+.card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 8px;
+  min-width: 0;
+  min-height: 108px;
+  padding: 15px;
+  overflow: hidden;
+  border: 1px solid var(--line-card);
+  border-radius: var(--radius-card);
+  background: var(--card);
+  text-align: left;
+  font-size: 14px;
+  line-height: 1.4;
+  transition:
+    background 250ms,
+    border-color 250ms;
+}
+
+.card:hover {
+  border-color: var(--line-button);
+}
+
+.card[aria-pressed="true"] {
+  border-color: var(--cream);
+}
+
+.done {
+  background: var(--card-done);
+}
+
+.absent {
+  border-style: dashed;
+  background: transparent;
+}
+
+.top {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 2px 8px;
+}
+
+.name {
+  font: 600 16px var(--display);
+}
+
+.state {
+  color: var(--text-3);
+}
+
+.text {
+  color: var(--text-2);
+  overflow-wrap: anywhere;
+}
+
+.scan {
+  position: absolute;
+  left: 0;
+  bottom: 0;
+  width: 34%;
+  height: 3px;
+  background: var(--cream);
+  animation: scan 1100ms linear infinite;
+  animation-play-state: var(--loops, running);
+}
+
+@keyframes scan {
+  from {
+    transform: translateX(-100%);
+  }
+  to {
+    transform: translateX(320%);
+  }
+}
+
+@media (max-width: 600px) {
+  .card {
+    padding: 12px;
+  }
+}
+
+/* On the narrowest phones "documents" needs every pixel. */
+@media (max-width: 360px) {
+  .card {
+    padding: 12px 7px;
+    font-size: 13px;
+  }
+
+  .name {
+    font-size: 14px;
+  }
+}

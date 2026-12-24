@@ -1,0 +1,83 @@
+import type { Agent, Budget, NewDocument } from "../api/types";
+import { isFake } from "./lineup";
+import type { DraftCheck } from "./useDraftCheck";
+
+/** What keeps a draft from starting. */
+export interface Hurdle {
+  kind: "document" | "budget" | "refused" | "typing" | "checking" | "unchecked";
+  /** In plain words */
+  text: string;
+}
+
+interface Draft {
+  agents: Agent[];
+  /** Added by hand. Without any, a run reads the stored ones. */
+  documents: NewDocument[];
+  /** Null if it is not known */
+  budget: Budget | null;
+  check: DraftCheck;
+  /** The name of a model is only half written */
+  typing: boolean;
+}
+
+export const isFree = (agents: Agent[]) => agents.every((agent) => isFake(agent.model));
+
+const NOTHING_TO_READ = {
+  nothing_stored:
+    "Nothing recent is stored about this company, so the agents have nothing to read. Add a document by hand.",
+  all_too_long: "The stored documents are all too long for a run. Add a shorter one by hand.",
+};
+
+/** The service names addresses of its own API in these cases, which help nobody here. */
+const REPORTED =
+  "The source of the earnings dates says that this report is already out, so it can no longer be forecast. If that was another report, the report time here is wrong.";
+const noBudget = (budget: Budget | null) =>
+  budget?.limit_usd != null && !/[1-9]/.test(budget.limit_usd)
+    ? "These models cost money, and the monthly budget is $0. Raise it, or use free fake agents."
+    : "These models cost money, and there is no monthly budget yet. Until you set one, only free fake agents can run.";
+
+export const figuresOf = (check: DraftCheck) =>
+  check.state === "checked" || check.state === "failed" ? check.estimate : null;
+
+/** What a run without documents of its own would read now. Null if that is not known. */
+export const readingOf = (check: DraftCheck) =>
+  check.state === "checked" || check.state === "failed" ? check.reading : null;
+
+/** Warnings that no hurdle repeats. If the cost is not known, they only say why. */
+export function warningsOf(check: DraftCheck): string[] {
+  if (check.state !== "checked") return [];
+  const { blocked_by, estimate, reading } = check;
+  if (blocked_by === "no_key" || blocked_by === "no_price") return [];
+  return estimate.warnings.filter((warning) => warning !== reading?.warning);
+}
+
+/** All that is in the way of a start, the first step first. */
+export function hurdlesOf({ agents, documents, budget, check, typing }: Draft): Hurdle[] {
+  const hurdles: Hurdle[] = [];
+  const add = (kind: Hurdle["kind"], text: string) => hurdles.push({ kind, text });
+  const free = isFree(agents);
+  const refusal = check.state === "checked" && !check.can_start ? check : null;
+  const word = refusal?.blocked_by;
+  const why = refusal?.reason ?? "The service says that this cannot start.";
+
+  // Nothing helps against a report that is out, so nothing else is asked for.
+  if (word === "reported") return [{ kind: "refused", text: REPORTED }];
+  if (word === "report_time_passed") return [{ kind: "refused", text: why }];
+
+  const problem = documents.length === 0 ? readingOf(check)?.problem : null;
+  if (problem) add("document", NOTHING_TO_READ[problem]);
+  if (word === "no_budget") add("budget", noBudget(budget));
+  else if (refusal) add(word === "budget_too_low" ? "budget" : "refused", why);
+  if (typing) add("typing", "The model is not finished yet. Use it, or go back to the list.");
+
+  // What costs money waits until its price is on the screen, and stored documents until it is
+  // clear that there are any. Free agents with documents of their own need not wait.
+  if (check.state === "checking" && !(free && documents.length > 0)) {
+    add("checking", "Working out the cost");
+  } else if (!free && check.state === "failed") {
+    add("unchecked", check.reason);
+  } else if (!free && check.state === "none") {
+    add("unchecked", "This server cannot work out a cost, so only free fake agents can start from here.");
+  }
+  return hurdles;
+}

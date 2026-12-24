@@ -1,0 +1,261 @@
+import { useEffect, useState } from "react";
+import type { Question, Role } from "../api/types";
+import { useHasScrolled, useInView, useReducedMotion } from "../lib/browser";
+import { perShare } from "../lib/decimal";
+import { showMoment, showWhen } from "../lib/dates";
+import { Header } from "../ui/Header";
+import { Chat, type Message } from "./Chat";
+import { DocumentDialog } from "./DocumentDialog";
+import { Documents } from "./Documents";
+import { EarlierRuns } from "./EarlierRuns";
+import { EventPicker } from "./EventPicker";
+import { FirstSteps } from "./FirstSteps";
+import { Flow } from "./Flow";
+import { readingOf } from "./hurdle";
+import { isFake } from "./lineup";
+import { MonthlyBudget } from "./MonthlyBudget";
+import { NextStep } from "./NextStep";
+import { narrate, stageOf, type Stage } from "./progress";
+import css from "./RunPage.module.css";
+import { Spend } from "./Spend";
+import { StepPanel } from "./StepPanel";
+import { useKnownModels } from "./useKnownModels";
+import { FINISHED, useReveal } from "./useReveal";
+import { useRunScreen, type RunScreen } from "./useRunScreen";
+
+const PHASE: Record<Stage, string> = {
+  ready: "Ready to start",
+  read: "Reading",
+  argue: "Arguing",
+  judge: "Judging",
+  locked: "Locked",
+  stopped: "Stopped",
+};
+
+export function RunPage() {
+  const screen = useRunScreen();
+  const { run, live, event, agents, busy } = screen;
+  const [selected, setSelected] = useState<Role>("filings");
+  const [wanted, setWanted] = useState<Question>("eps_beat");
+  const [dialog, setDialog] = useState<"document" | "budget" | null>(null);
+  const known = useKnownModels(agents);
+  const reduced = useReducedMotion();
+  const [judgesRef, judgesInView] = useInView(0.35);
+
+  const locked = run?.status === "done";
+  // Only a lock that happens before the visitor's eyes is played. Others are a picture.
+  const playable = locked && live && !reduced;
+  const played = useReveal(
+    playable ? run.id : null,
+    run?.forecasts[0]?.votes.length ?? 0,
+    judgesInView,
+  );
+  const reveal = locked && !playable ? FINISHED : played;
+
+  // The result is below the edge of most screens, so the page goes there when the lock scene
+  // starts, and once more when the result has grown to its full size.
+  const seenToEnd = live ? (run?.id ?? null) : null;
+  const scrolledRef = useHasScrolled(seenToEnd);
+  useEffect(() => {
+    if (seenToEnd === null || !locked || scrolledRef.current) return;
+    const result = document.getElementById("result");
+    if (!result) return;
+    // The judges above it play the scene, so they need room as well.
+    const { top, bottom } = result.getBoundingClientRect();
+    if (bottom <= window.innerHeight && top >= window.innerHeight * 0.4) return;
+    result.scrollIntoView({ block: "end", behavior: reduced ? "auto" : "smooth" });
+  }, [seenToEnd, locked, reveal.done, reduced, scrolledRef]);
+
+  const question = run?.forecasts.some((f) => f.question === wanted)
+    ? wanted
+    : (run?.forecasts[0]?.question ?? wanted);
+
+  const notes = run
+    ? narrate(run, reveal.done).filter((note) => !screen.log.some((m) => m.id === note.id))
+    : [];
+  const messages = [...screen.log, ...notes.map((note): Message => ({ ...note, from: "app" }))];
+  if (screen.missing) {
+    const text = `There is no run with the number ${screen.runId ?? ""}.`;
+    messages.push({ id: `missing-${screen.runId ?? ""}`, from: "app", text });
+  }
+
+  const stage = stageOf(run);
+  const lockedAt = run?.forecasts[0]?.locked_at;
+  const phase = screen.loading
+    ? "Loading the run"
+    : lockedAt
+      ? `Locked ${showWhen(lockedAt)}`
+      : stage !== "ready"
+        ? PHASE[stage]
+        : !event || screen.past
+          ? ""
+          : screen.hurdles.some((hurdle) => hurdle.kind !== "checking")
+            ? "Not ready yet"
+            : PHASE.ready;
+  const index = event?.company.home_index ?? "index";
+
+  const waiting = busy
+    ? "One moment, your click is on its way"
+    : screen.asking
+      ? "Working on it"
+      : screen.loading
+        ? "Loading the run"
+        : null;
+
+  function select(role: Role) {
+    setSelected(role);
+    // Whoever opens a step wants to stay there.
+    scrolledRef.current = true;
+    document.getElementById("step")?.scrollIntoView({
+      block: "nearest",
+      behavior: reduced ? "auto" : "smooth",
+    });
+  }
+
+  const nextStep = {
+    screen,
+    onAddDocument: () => {
+      setDialog("document");
+    },
+    onBudget: () => {
+      setDialog("budget");
+    },
+  };
+  const closeDialog = () => {
+    setDialog(null);
+  };
+
+  return (
+    <div className={css.page}>
+      <Header current="Run">
+        {run && <Spend run={run} />}
+        <MonthlyBudget
+          budget={screen.budget.data}
+          open={dialog === "budget"}
+          onOpen={nextStep.onBudget}
+          onClose={closeDialog}
+          onChange={screen.budget.reload}
+        />
+      </Header>
+      <div className={css.body}>
+        <div className={css.chat}>
+          <Chat
+            messages={messages}
+            locked={screen.running}
+            waiting={waiting}
+            onSend={(text) => void screen.send(text)}
+          >
+            <NextStep {...nextStep} />
+          </Chat>
+        </div>
+        <main className={css.main}>
+          <div className={css.top}>
+            <div className={css.title}>
+              <h1>{title(screen)}</h1>
+              <p className={css.lead}>{lead(screen)}</p>
+              {event && agents.every((agent) => isFake(agent.model)) && (
+                <p className={css.lead}>Fake agents: every answer here is made up.</p>
+              )}
+            </div>
+            <div className={css.side}>
+              {phase && <strong>{phase}</strong>}
+              <div className={css.phone}>
+                <NextStep {...nextStep} short />
+              </div>
+              <EventPicker
+                events={screen.events.data ?? []}
+                event={event}
+                disabled={busy}
+                onChoose={screen.chooseEvent}
+              />
+            </div>
+          </div>
+          {screen.offline && (
+            <p role="status" className={css.offline}>
+              Connection lost. The run goes on, and this page keeps trying to reach it.
+            </p>
+          )}
+          {screen.companies && <FirstSteps companies={screen.companies} />}
+          {!screen.loading && (
+            <>
+              <Flow
+                draft={agents}
+                run={run}
+                still={locked && !playable}
+                selected={selected}
+                onSelect={select}
+                onJudges={screen.setJudges}
+                busy={busy}
+                question={question}
+                onQuestion={setWanted}
+                index={index}
+                reveal={reveal}
+                gaveUp={screen.gaveUp}
+                judgesRef={judgesRef}
+              />
+              <StepPanel
+                role={selected}
+                draft={agents}
+                run={run}
+                known={known}
+                revealed={reveal.done}
+                busy={busy}
+                onChange={screen.edit}
+                onTyping={screen.setTyping}
+              />
+              {event && (
+                <Documents
+                  documents={screen.documents}
+                  reading={readingOf(screen.check)}
+                  looking={screen.check.state === "checking"}
+                  leftOut={screen.leftOut}
+                  disabled={busy}
+                  onAdd={nextStep.onAddDocument}
+                  onRemove={run ? undefined : screen.removeDocument}
+                />
+              )}
+            </>
+          )}
+          <EarlierRuns
+            runs={screen.runs}
+            shown={run?.id ?? null}
+            disabled={busy}
+            onOpen={screen.openRun}
+          />
+        </main>
+      </div>
+      {dialog === "document" && (
+        <DocumentDialog onAdd={screen.addDocument} onClose={closeDialog} />
+      )}
+    </div>
+  );
+}
+
+function title({ event, events }: RunScreen): string {
+  if (event) return `${event.company.name}, before earnings`;
+  return events.data?.length === 0 ? "No report ahead yet" : "Pick a company";
+}
+
+/** The question in one sentence, or why there is none yet. */
+function lead({ run, event, events, past, companies }: RunScreen): string {
+  if (event) {
+    // The estimate and the date can change later. A forecast stands for what was asked.
+    const { eps_estimate, currency, report_at } = run?.forecasts[0] ?? event;
+    const { company } = event;
+    const ask = eps_estimate
+      ? `Will earnings per share beat the estimate of ${perShare(eps_estimate, currency)}?`
+      : `Will the stock beat the ${company.home_index} in the first session?`;
+    const when = showMoment(report_at);
+    // The source names no hour, so this is the earliest one that is plausible.
+    if (!run && !past && event.report_at_follows_source) {
+      return `${ask} The report is expected on ${when} at the earliest, and the forecast locks before that.`;
+    }
+    return `${ask} The report ${past ? "came" : "comes"} on ${when}.`;
+  }
+  if (events.error) return events.error.message;
+  if (!events.data) return "Loading the reports ahead.";
+  if (events.data.length > 0) return "Choose whose next report the agents should forecast.";
+  return companies?.length === 0
+    ? "This is a fresh start: no company has been added so far."
+    : "The agents forecast a report before it comes, so they need one that is still to come.";
+}

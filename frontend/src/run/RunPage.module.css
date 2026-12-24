@@ -1,0 +1,98 @@
+.page {
+  display: flex;
+  flex-direction: column;
+  min-height: 100vh;
+  /* The judges' dots are moved by layers as wide as their track, which stick out. */
+  overflow-x: clip;
+}
+
+.body {
+  display: flex;
+  flex: 1;
+  align-items: stretch;
+}
+
+.chat {
+  flex: 0 0 clamp(320px, 25vw, 380px);
+  background: var(--side);
+}
+
+.main {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 24px;
+  min-width: 0;
+  padding: 28px var(--edge) 40px;
+}
+
+.top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.title {
+  flex: 1 1 400px;
+}
+
+.top h1 {
+  font-size: 30px;
+  line-height: 1.15;
+  letter-spacing: -0.02em;
+  overflow-wrap: anywhere;
+}
+
+.lead {
+  margin-top: 6px;
+  color: var(--text-3);
+}
+
+.side {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 14px;
+  min-width: 0;
+}
+
+.phone {
+  display: none;
+}
+
+.offline {
+  padding: 11px 16px;
+  border: 1px solid var(--cream);
+  border-radius: 16px;
+}
+
+/* On phones the flow comes first and the chat below it. */
+@media (max-width: 900px) {
+  .body {
+    flex-direction: column;
+  }
+
+  .chat {
+    flex: none;
+    order: 2;
+  }
+
+  .main {
+    flex: none;
+    padding-top: 22px;
+  }
+
+  .title {
+    flex-basis: 100%;
+  }
+
+  .phone {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 14px;
+    color: var(--text-3);
+  }
+}

@@ -1,0 +1,436 @@
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { expect, it, vi } from "vitest";
+import {
+  RUNS,
+  START,
+  addDocument,
+  button,
+  chat,
+  fillDocument,
+  flowStep,
+  openReady,
+  paidAnswer,
+  pickEvent,
+  step,
+  user,
+} from "../test/page";
+import { EVENT, lockedRun, sampleRun } from "../test/samples";
+import { preferReducedMotion } from "../test/setup";
+import { chatAnswer, refuse, serve } from "../test/server";
+import { DEFAULT_AGENTS, setCount } from "./lineup";
+import { RunPage } from "./RunPage";
+
+it("goes from a company to a locked forecast, and starts only on a click", async () => {
+  const api = serve({});
+  render(<RunPage />);
+  await pickEvent();
+  expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("Example AG, before earnings");
+  await addDocument();
+  expect(api.sent(START)).toEqual([]);
+  api.set("GET /runs/3", lockedRun());
+  await user.click(button("Start the run"));
+
+  expect(await screen.findByText("69%")).toBeVisible();
+  expect(screen.getByRole("region", { name: "Result" })).toHaveTextContent("from 58% to 72%");
+  expect(chat().getByText(/Locked at 69%/)).toBeVisible();
+  expect(api.sent("POST /lineups")).toEqual([
+    { name: "3 analysts, a bull, a bear and 5 judges", agents: DEFAULT_AGENTS },
+  ]);
+  expect(api.sent(START)).toEqual([
+    {
+      lineup_id: 1,
+      documents: [
+        {
+          title: "Q4 statement",
+          url: "https://example.com/q4",
+          published_at: new Date("2026-01-30T09:00").toISOString(),
+          text: "Revenue grew.",
+        },
+      ],
+    },
+  ]);
+  expect(window.location.search).toBe("?event=7&run=3");
+});
+
+it("uses a lineup that was saved before, so that the Lab counts it as one", async () => {
+  const api = serve({ "GET /lineups": [{ id: 5, name: "Mine", agents: DEFAULT_AGENTS }] });
+  render(<RunPage />);
+  await pickEvent();
+  await addDocument();
+  await user.click(button("Start the run"));
+  await waitFor(() => {
+    expect(api.sent(START)).toMatchObject([{ lineup_id: 5 }]);
+  });
+  expect(api.sent("POST /lineups")).toEqual([]);
+});
+
+it("changes a step by hand, and shows it in the flow", async () => {
+  serve({});
+  render(<RunPage />);
+  await user.click(flowStep(/^News/));
+  const step = within(screen.getByRole("region", { name: "Selected step" }));
+  await user.click(step.getByRole("button", { name: "One agent more" }));
+  expect(flowStep(/^News/)).toHaveTextContent("2 × fake:steady");
+  await user.selectOptions(step.getByLabelText("Model"), "fake:two");
+  expect(flowStep(/^News/)).toHaveTextContent("2 × fake:two");
+  await user.selectOptions(step.getByLabelText("Model"), "Another model…");
+  await user.type(step.getByLabelText("Model"), "openrouter:vendor/clever");
+  await user.click(step.getByRole("button", { name: "Use it" }));
+  expect(step.getByLabelText("Model")).toHaveFocus();
+  expect(flowStep(/^News/)).toHaveTextContent("2 × clever");
+  await user.click(screen.getByRole("button", { name: "One judge more" }));
+  expect(flowStep(/^6 judges/)).toBeVisible();
+});
+
+it("takes the draft of the chat over and sends the one on the screen", async () => {
+  const seven = setCount(DEFAULT_AGENTS, "judge", 7);
+  const paid = seven.map((agent) => ({ ...agent, model: "openrouter:vendor/clever" }));
+  const api = serve({
+    "POST /chat": ({ message }: { message: string }) =>
+      message === "make it 7 judges"
+        ? chatAnswer({ changed: "Seven <i>judges</i>.", draft: draftWith(paid) })
+        : chatAnswer({ draft: draftWith(message === "" ? paid : seven) }),
+  });
+  const draftWith = (agents: typeof paid) => ({ event_id: 7, lineup: { name: "Draft", agents } });
+  render(<RunPage />);
+  await user.click(await screen.findByRole("button", { name: "One judge fewer" }));
+  await user.type(screen.getByRole("textbox", { name: /Try/ }), "make it 7 judges{Enter}");
+
+  expect(await chat().findByText("Seven <i>judges</i>.")).toBeVisible();
+  expect(flowStep(/^7 judges/)).toBeVisible();
+  expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("Example AG");
+  const [message] = api.sent("POST /chat").filter((b) => (b as { message: string }).message);
+  expect(message).toMatchObject({ draft: { event_id: null, lineup: { agents: { length: 11 } } } });
+  expect((await screen.findAllByText("Estimated cost $0.42"))[0]).toBeVisible();
+  expect(screen.getByText("Documents of 200 kB in all")).toBeInTheDocument();
+});
+
+it("does not start what the service says cannot start", async () => {
+  serve({
+    "POST /chat": chatAnswer({ can_start: false, reason: "No API key is set for openrouter." }),
+  });
+  render(<RunPage />);
+  await pickEvent();
+  await addDocument();
+  expect((await screen.findAllByText("No API key is set for openrouter."))[0]).toBeVisible();
+  expect(button("Start the run")).toHaveAttribute("aria-disabled", "true");
+});
+
+it("says why a run was refused", async () => {
+  serve({ [START]: refuse(409, "The month has only $0.10 left") });
+  render(<RunPage />);
+  await pickEvent();
+  await addDocument();
+  await user.click(button("Start the run"));
+  expect(await chat().findByText(/The month has only \$0.10 left/)).toBeVisible();
+  expect(button("Start the run")).toHaveAttribute("aria-disabled", "false");
+});
+
+it("takes a double click for one, so that it does not cancel what it started", async () => {
+  const api = serve({ "POST /runs/3/cancel": sampleRun({ status: "cancelled" }) });
+  render(<RunPage />);
+  await pickEvent();
+  await addDocument();
+  fireEvent.click(button("Start the run"), { detail: 1 });
+  await screen.findAllByRole("button", { name: "Cancel the run" });
+  fireEvent.click(button("Cancel the run"), { detail: 2 });
+  expect(api.sent("POST /runs/3/cancel")).toEqual([]);
+});
+
+it("cancels a run", async () => {
+  window.history.replaceState(null, "", "/?run=3");
+  const api = serve({ "POST /runs/3/cancel": sampleRun({ status: "cancelled" }) });
+  render(<RunPage />);
+  await screen.findAllByRole("button", { name: "Cancel the run" });
+  await user.click(button("Cancel the run"));
+  expect(await screen.findByText("You cancelled this run")).toBeVisible();
+  expect(api.sent("POST /runs/3/cancel")).toHaveLength(1);
+});
+
+it("says why a run failed", async () => {
+  window.history.replaceState(null, "", "/?run=3");
+  serve({ "GET /runs/3": sampleRun({ status: "failed", error: "The budget of $2 is reached" }) });
+  render(<RunPage />);
+  const result = await screen.findByRole("region", { name: "Result" });
+  expect(result).toHaveTextContent("The run failed");
+  expect(result).toHaveTextContent("The budget of $2 is reached. There is no forecast.");
+});
+
+it("shows claims as text with their source, and nothing secret", async () => {
+  window.history.replaceState(null, "", "/?run=3");
+  serve({ "GET /runs/3": lockedRun() });
+  const { container } = render(<RunPage />);
+  const step = within(await screen.findByRole("region", { name: "Selected step" }));
+  expect(step.getByText("<b>Claim</b> of filings")).toBeVisible();
+  expect(step.getByRole("link", { name: "Quarterly statement" })).toHaveAttribute(
+    "href",
+    "https://example.com/q4",
+  );
+  expect(screen.getByText("Odd link")).toBeVisible();
+  expect(screen.queryByRole("link", { name: "Odd link" })).toBeNull();
+  expect(container.innerHTML).not.toContain("do-not-show-this");
+  expect(screen.getByText(/This is a test, not a forecast/)).toBeVisible();
+});
+
+it("keeps the judges' words hidden until the lock", async () => {
+  window.history.replaceState(null, "", "/?run=3");
+  const locked = lockedRun();
+  const api = serve({ "GET /runs/3": sampleRun({ agents: locked.agents }) });
+  render(<RunPage />);
+  await user.click(await screen.findByRole("button", { name: /^3 judges/ }));
+  expect(screen.queryByText("Reason of fake:one")).toBeNull();
+  api.set("GET /runs/3", locked);
+  expect(await screen.findByText("Reason of fake:one", {}, { timeout: 3000 })).toBeVisible();
+  await user.click(screen.getByRole("button", { name: "Beats the DAX" }));
+  expect(screen.getByRole("region", { name: "Result" })).toHaveTextContent("55%");
+});
+
+it("sets the monthly budget", async () => {
+  const month = {
+    limit_usd: null,
+    spent_usd: "0.00000000",
+    open_runs_usd: "0",
+    left_usd: "0",
+    month_ends_at: "2027-05-01T00:00:00Z",
+  };
+  const api = serve({ "GET /budget": month, "PUT /budget": { ...month, limit_usd: "12.50" } });
+  render(<RunPage />);
+  await user.click(await screen.findByRole("button", { name: "Set a monthly budget" }));
+  api.set("GET /budget", { ...month, limit_usd: "12.50" });
+  await user.type(screen.getByLabelText(/Models may cost/), "12,50");
+  await user.click(screen.getByRole("button", { name: "Save" }));
+  expect(await screen.findByRole("button", { name: "This month $0.00 of $12.50" })).toBeVisible();
+  expect(api.sent("PUT /budget")).toEqual([{ limit_usd: "12.50" }]);
+});
+
+it("stays calm without a service, and comes back with it", async () => {
+  const api = serve({ "GET /events": new Response("Bad gateway", { status: 502 }) });
+  render(<RunPage />);
+  expect(await screen.findByText(/The service does not answer/)).toBeVisible();
+  expect(screen.queryByRole("button", { name: /budget/ })).toBeNull();
+  api.set("GET /events", [EVENT]);
+  expect(await screen.findByLabelText("Company and report", {}, { timeout: 4000 })).toBeVisible();
+});
+
+it("plays the lock scene for a run that locks before the visitor's eyes", async () => {
+  preferReducedMotion(false);
+  window.history.replaceState(null, "", "/?run=3");
+  const api = serve({ "GET /runs/3": sampleRun() });
+  render(<RunPage />);
+  await screen.findAllByRole("button", { name: "Cancel the run" });
+  api.set("GET /runs/3", lockedRun());
+  expect(await screen.findByText("All answers are in", {}, { timeout: 3000 })).toBeVisible();
+  expect(screen.queryByText("69%")).toBeNull();
+  expect(chat().queryByText(/Locked at/)).toBeNull();
+  expect(await screen.findByText(/drop out in pairs/, {}, { timeout: 4000 })).toBeVisible();
+  expect(screen.queryByText("69%")).toBeNull();
+  expect(await screen.findByText("69%", {}, { timeout: 4000 })).toBeVisible();
+}, 15_000);
+
+it("shows a run that had already locked without a scene", async () => {
+  preferReducedMotion(false);
+  window.history.replaceState(null, "", "/?run=3");
+  serve({ "GET /runs/3": lockedRun() });
+  render(<RunPage />);
+  await screen.findByRole("region", { name: "Result" });
+  expect(screen.getByText("69%")).toBeVisible();
+});
+
+it("changes nothing while a run is on, and says when the connection is lost", async () => {
+  window.history.replaceState(null, "", "/?run=3");
+  const api = serve({});
+  render(<RunPage />);
+  await screen.findAllByRole("button", { name: "Cancel the run" });
+  expect(screen.getByPlaceholderText("Tell it what to do")).toBeDisabled();
+  expect(screen.queryByRole("button", { name: "One judge more" })).toBeNull();
+  expect(step().getByRole("button", { name: "One agent more" })).toBeDisabled();
+  expect(step().getByLabelText("Agents")).toBeDisabled();
+  expect(step().getByLabelText("Model")).toBeDisabled();
+  expect(screen.queryByText(/Connection lost/)).toBeNull();
+  api.set("GET /runs/3", new Response("", { status: 502 }));
+  expect(await screen.findByText(/Connection lost/, {}, { timeout: 3000 })).toBeVisible();
+  expect(button("Cancel the run")).toBeVisible();
+}, 10_000);
+
+it("shows what was spent, not what is set aside", async () => {
+  window.history.replaceState(null, "", "/?run=3");
+  serve({ "GET /runs/3": sampleRun({ spent_usd: "0.12", reserved_usd: "0.55" }) });
+  render(<RunPage />);
+  expect(await screen.findByText("Spent $0.12 of $2.00")).toBeVisible();
+});
+
+it("keeps the month and the list of runs up to date", async () => {
+  window.history.replaceState(null, "", "/?run=3");
+  const month = {
+    limit_usd: "20",
+    spent_usd: "1",
+    open_runs_usd: "0",
+    left_usd: "19",
+    month_ends_at: "2027-05-01T00:00:00Z",
+  };
+  const api = serve({ "GET /budget": month, [RUNS]: [] });
+  render(<RunPage />);
+  await screen.findByRole("button", { name: "This month $1.00 of $20.00" });
+  api.set("GET /budget", { ...month, spent_usd: "1.5" });
+  api.set("GET /runs/3", sampleRun({ spent_usd: "0.6" }));
+  await screen.findByRole("button", { name: "This month $1.50 of $20.00" }, { timeout: 3000 });
+
+  // Another tab starts a run.
+  const other = {
+    id: 4,
+    lineup_id: 1,
+    lineup_name: "Other tab",
+    status: "running",
+    error: null,
+    started_at: "2027-04-01T10:00:00Z",
+    finished_at: null,
+    budget_usd: "2",
+    spent_usd: "0",
+  };
+  api.set(RUNS, [other]);
+  document.dispatchEvent(new Event("visibilitychange"));
+  expect(await screen.findByText(/Other tab/)).toBeVisible();
+}, 10_000);
+
+it("rounds the highest cost up, and shows the warnings of the service", async () => {
+  const warning = "The budget of $2.00 should be enough, but the run could be stopped.";
+  const estimate = {
+    ...chatAnswer().estimate,
+    at_most_usd: "24.25100000",
+    budget_usd: "25.00",
+    warnings: [warning],
+  };
+  serve({ "POST /chat": paidAnswer({ estimate }) });
+  await openReady();
+  const cost = (await screen.findAllByText("Estimated cost $0.42"))[0]?.parentElement;
+  expect(cost).toHaveTextContent("Estimated cost $0.42, at most $24.26");
+  expect(screen.getByText(warning)).toBeVisible();
+});
+
+it("does not speak of a lock that will not come", async () => {
+  window.history.replaceState(null, "", "/?run=3");
+  const { agents } = lockedRun();
+  serve({ "GET /runs/3": sampleRun({ status: "cancelled", agents }) });
+  render(<RunPage />);
+  await user.click(await screen.findByRole("button", { name: /^3 judges/ }));
+  expect(step().getAllByText(/never locked/)).toHaveLength(3);
+  expect(screen.queryByText(/until the lock/)).toBeNull();
+  expect(screen.queryByText("Reason of fake:one")).toBeNull();
+});
+
+it.each([
+  ["a date ahead", { date: "2999-01-01T00:00" }, /must not see the future/],
+  ["an address that runs code", { url: "javascript:alert(1)" }, /has to start with https/],
+  ["more text than the API takes", { text: "ab".repeat(500_001) }, /1,000,002 characters/],
+])("refuses a document with %s", async (_, change, words) => {
+  serve({});
+  render(<RunPage />);
+  await pickEvent();
+  await user.click(button("Add a document"));
+  fillDocument(change);
+  expect(await screen.findByRole("alert")).toHaveTextContent(words);
+  expect(screen.queryByText("Q4 statement")).toBeNull();
+});
+
+it("says which stored documents were too long for a run", async () => {
+  const left_out = [
+    { title: "Annual report", url: "https://example.com/ar", published_at: "2026-02-01T08:00:00Z" },
+  ];
+  serve({ [START]: { ...sampleRun(), left_out } });
+  await openReady();
+  await user.click(button("Start the run"));
+  expect(await screen.findByText("1 stored document left out, too long for this run")).toBeVisible();
+  expect(screen.getByRole("link", { name: "Annual report" })).toBeInTheDocument();
+});
+
+it("shows a locked run with the estimate that the judges were asked about", async () => {
+  window.history.replaceState(null, "", "/?run=3");
+  const moved = { ...EVENT, eps_estimate: "9.9900", report_at: "2027-04-29T07:00:00+02:00" };
+  serve({ "GET /events": [moved], "GET /runs/3": lockedRun() });
+  render(<RunPage />);
+  expect(await screen.findByText(/beat the estimate of €1.45\? The report comes on 22 Apr 2027/)).toBeVisible();
+  expect(screen.queryByText(/9\.99/)).toBeNull();
+});
+
+it("lets the median fall from the line of the judges, not the mean", async () => {
+  window.history.replaceState(null, "", "/?run=3");
+  serve({ "GET /runs/3": lockedRun() });
+  render(<RunPage />);
+  const line = await screen.findByRole("img", { name: /^Judges range/ });
+  expect(within(line).getByText("69")).toBeInTheDocument();
+  expect(within(line).queryByText("12")).toBeNull();
+});
+
+it("shows the estimate that a run has got if it changed just before the start", async () => {
+  const api = serve({});
+  await openReady();
+  expect(screen.getByText(/estimate of €1.45/)).toBeVisible();
+  api.set("GET /events", [{ ...EVENT, eps_estimate: "1.6000" }]);
+  await user.click(button("Start the run"));
+  expect(await screen.findByText(/estimate of €1.60/)).toBeVisible();
+});
+
+it("says that a date from the source is only expected", async () => {
+  serve({ "GET /events": [{ ...EVENT, report_at_follows_source: true }] });
+  render(<RunPage />);
+  await pickEvent();
+  expect(screen.getByText(/expected on 22 Apr 2027.* the forecast locks before that/)).toBeVisible();
+});
+
+it("goes to the result when it locks, but not if somebody has scrolled away", async () => {
+  const shown: string[] = [];
+  Element.prototype.scrollIntoView = function () {
+    shown.push(this.id);
+  };
+  for (const scrolls of [null, () => fireEvent.wheel(document.body), () => user.tab()]) {
+    window.history.replaceState(null, "", "/?run=3");
+    const api = serve({});
+    const { unmount } = render(<RunPage />);
+    await screen.findAllByRole("button", { name: "Cancel the run" });
+    expect(shown).toEqual([]);
+    await scrolls?.();
+    api.set("GET /runs/3", lockedRun());
+    await screen.findByText("69%", {}, { timeout: 3000 });
+    if (scrolls) expect(shown).toEqual([]);
+    else expect(shown).toContain("result");
+    shown.length = 0;
+    unmount();
+  }
+}, 10_000);
+
+it("does not move the page for a run that was locked long ago", async () => {
+  const scroll = vi.fn();
+  Element.prototype.scrollIntoView = scroll;
+  window.history.replaceState(null, "", "/?run=3");
+  serve({ "GET /runs/3": lockedRun() });
+  render(<RunPage />);
+  await screen.findByText("69%");
+  expect(scroll).not.toHaveBeenCalled();
+});
+
+it("keeps the keyboard on a minus button that has reached its end", async () => {
+  serve({});
+  await openReady();
+  const fewer = step().getByRole("button", { name: "One agent fewer" });
+  fewer.focus();
+  await user.keyboard("{Enter}{Enter}");
+  expect(step().getByLabelText("Agents")).toHaveValue(0);
+  expect(fewer).toHaveFocus();
+  expect(fewer).toHaveAttribute("aria-disabled", "true");
+});
+
+it("asks no more for what does not answer while nobody sees the page", async () => {
+  vi.useFakeTimers();
+  const hide = (hidden: boolean) => {
+    Object.defineProperty(document, "hidden", { configurable: true, value: hidden });
+  };
+  hide(true);
+  const api = serve({ "GET /events": new Response("", { status: 502 }) });
+  render(<RunPage />);
+  await act(() => vi.advanceTimersByTimeAsync(300_000));
+  expect(api.sent("GET /events")).toHaveLength(1);
+  hide(false);
+  document.dispatchEvent(new Event("visibilitychange"));
+  await act(() => vi.advanceTimersByTimeAsync(5000));
+  expect(api.sent("GET /events").length).toBeGreaterThan(1);
+});

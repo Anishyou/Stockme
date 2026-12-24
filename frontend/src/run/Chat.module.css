@@ -1,0 +1,155 @@
+.chat {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  padding: 24px;
+  background: var(--side);
+}
+
+.talk,
+.next {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.next {
+  align-items: flex-start;
+}
+
+.next:empty {
+  display: none;
+}
+
+.chat h2 {
+  font-size: 17px;
+}
+
+.messages {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.message {
+  align-self: flex-start;
+  max-width: 88%;
+  padding: 11px 16px;
+  border-radius: 16px;
+  background: var(--bubble);
+  overflow-wrap: anywhere;
+  white-space: pre-line;
+  animation: say 280ms var(--ease-out) both;
+}
+
+.me {
+  align-self: flex-end;
+  background: var(--cream);
+  color: var(--ink);
+}
+
+.problem {
+  border: 1px solid var(--cream);
+  background: transparent;
+}
+
+.form {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-top: auto;
+}
+
+.form label {
+  font-size: 14px;
+  color: var(--text-4);
+}
+
+.line {
+  display: flex;
+  gap: 8px;
+}
+
+.line input {
+  flex: 1;
+  min-width: 0;
+  min-height: 48px;
+  padding: 0 16px;
+  border: 1px solid var(--line-field);
+  border-radius: 24px;
+  background: var(--night);
+  font-size: 16px;
+}
+
+.line button {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 48px;
+  height: 48px;
+  border: 0;
+  border-radius: 24px;
+  background: var(--pill);
+  color: var(--bright);
+}
+
+.line svg {
+  width: 20px;
+  height: 20px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2.2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.line :disabled {
+  color: var(--dot-line);
+}
+
+/* Beside the flow, the chat stays on the screen while the flow scrolls. */
+@media (min-width: 901px) {
+  .chat {
+    position: sticky;
+    top: 0;
+    height: calc(100vh - var(--header));
+    overflow-y: auto;
+  }
+
+  /* Long talks scroll. The cost and the button below them stay in sight. */
+  .scroll {
+    display: flex;
+    /* Turned around, the end stays in sight by itself, also when the space changes. */
+    flex-direction: column-reverse;
+    min-height: 96px;
+    overflow-y: auto;
+  }
+
+  .chat,
+  .scroll {
+    scrollbar-width: thin;
+    scrollbar-color: var(--line-field) transparent;
+  }
+
+  .next {
+    flex: none;
+  }
+
+  /* On a low screen all of the chat scrolls, and what can be typed stays below it. */
+  .form {
+    position: sticky;
+    bottom: -24px;
+    flex: none;
+    margin-bottom: -24px;
+    padding: 10px 0 24px;
+    background: var(--side);
+  }
+}
+
+@keyframes say {
+  from {
+    opacity: 0;
+    transform: translateY(14px);
+  }
+}

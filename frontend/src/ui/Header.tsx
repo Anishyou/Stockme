@@ -1,0 +1,26 @@
+import type { ReactNode } from "react";
+import css from "./Header.module.css";
+
+/** Lab and the reports join this list with their pull requests. */
+const SCREENS = [{ name: "Run", href: "/" }];
+
+/** The top of every screen. What it shows on the right belongs to the screen. */
+export function Header({ current, children }: { current: string; children?: ReactNode }) {
+  return (
+    <header className={css.header}>
+      <div className={css.left}>
+        <a className={css.brand} href="/">
+          Stockme
+        </a>
+        <nav className={css.nav} aria-label="Screens">
+          {SCREENS.map(({ name, href }) => (
+            <a key={name} href={href} aria-current={name === current ? "page" : undefined}>
+              {name}
+            </a>
+          ))}
+        </nav>
+      </div>
+      <div className={css.right}>{children}</div>
+    </header>
+  );
+}

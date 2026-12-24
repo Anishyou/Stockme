@@ -1,0 +1,80 @@
+.main,
+.outline,
+.quiet,
+.round {
+  flex: none;
+  font-family: var(--body);
+  color: var(--cream);
+  transition:
+    background 200ms,
+    border-color 200ms;
+}
+
+/* Cream is kept for the main action. */
+.main {
+  min-height: 48px;
+  padding: 0 26px;
+  border: 0;
+  border-radius: 24px;
+  background: var(--cream);
+  color: var(--ink);
+  font-weight: 600;
+  font-size: 15px;
+}
+
+.main:hover:not(:disabled, [aria-disabled="true"]) {
+  background: var(--bright);
+}
+
+.main:is(:disabled, [aria-disabled="true"]) {
+  background: var(--pill);
+  color: var(--text-3);
+}
+
+.outline {
+  min-height: 44px;
+  padding: 0 20px;
+  border: 1px solid var(--line-outline);
+  border-radius: 22px;
+  background: transparent;
+  font-weight: 600;
+  font-size: 14px;
+}
+
+.outline:hover:not(:disabled, [aria-disabled="true"]),
+.round:hover:not(:disabled, [aria-disabled="true"]) {
+  border-color: var(--cream);
+}
+
+.outline:is(:disabled, [aria-disabled="true"]),
+.round:is(:disabled, [aria-disabled="true"]),
+.quiet:disabled {
+  border-color: var(--line-card);
+  color: var(--dot-line);
+}
+
+.quiet {
+  min-height: 44px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  font-weight: 500;
+  text-decoration: underline;
+  text-decoration-color: var(--line-outline);
+  text-underline-offset: 5px;
+}
+
+.quiet:hover:enabled {
+  text-decoration-color: currentColor;
+}
+
+.round {
+  width: 44px;
+  height: 44px;
+  border: 1px solid var(--line-button);
+  border-radius: 22px;
+  background: transparent;
+  font-weight: 500;
+  font-size: 22px;
+  line-height: 1;
+}

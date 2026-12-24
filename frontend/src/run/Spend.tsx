@@ -1,0 +1,17 @@
+import type { Run } from "../api/types";
+import { share, usd } from "../lib/decimal";
+import css from "./Spend.module.css";
+
+/** What the run on the screen has spent of its budget. */
+export function Spend({ run }: { run: Run }) {
+  return (
+    <div className={css.spend}>
+      <span className={css.text}>
+        Spent {usd(run.spent_usd)} of {usd(run.budget_usd)}
+      </span>
+      <span className={css.bar} aria-hidden="true">
+        <span style={{ transform: `scaleX(${share(run.spent_usd, run.budget_usd)})` }} />
+      </span>
+    </div>
+  );
+}

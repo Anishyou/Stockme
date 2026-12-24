@@ -1,0 +1,11 @@
+.form {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.problem {
+  padding: 11px 16px;
+  border: 1px solid var(--cream);
+  border-radius: var(--radius-field);
+}

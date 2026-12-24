@@ -1,0 +1,106 @@
+.card {
+  --own: var(--line-card);
+  --dark: var(--card);
+  --on: var(--ink);
+  --from: 0;
+
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+  min-height: 176px;
+  padding: 16px 18px;
+  border: 2px solid var(--own);
+  border-radius: var(--radius-card);
+  background: var(--dark);
+  text-align: left;
+  font-size: 14px;
+  line-height: 1.4;
+  transition:
+    background 250ms,
+    color 250ms;
+}
+
+.bull {
+  --own: var(--bull);
+  --dark: var(--bull-dark);
+  --on: var(--bull-ink);
+  --from: -26px;
+}
+
+.bear {
+  --own: var(--bear);
+  --dark: var(--bear-dark);
+  --on: var(--bear-ink);
+  --from: 26px;
+}
+
+.card[aria-pressed="true"] {
+  border-color: var(--cream);
+}
+
+.speaking {
+  background: var(--own);
+  color: var(--on);
+}
+
+.absent {
+  border-style: dashed;
+  background: transparent;
+}
+
+.top {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 2px 8px;
+}
+
+.name {
+  font: 600 20px var(--display);
+}
+
+.state {
+  overflow-wrap: anywhere;
+}
+
+.job {
+  color: var(--text-2);
+}
+
+.speaking .job {
+  color: inherit;
+}
+
+.claim {
+  padding: 8px 12px;
+  border-radius: 10px;
+  background: rgb(255 255 255 / 0.09);
+  font-weight: 500;
+  overflow-wrap: anywhere;
+  animation: enter 300ms var(--ease-out) both;
+}
+
+.speaking .claim {
+  background: rgb(255 255 255 / 0.32);
+}
+
+.clamp {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+}
+
+@keyframes enter {
+  from {
+    opacity: 0;
+    transform: translateX(var(--from));
+  }
+}
+
+@media (max-width: 600px) {
+  .card {
+    padding: 14px 12px;
+  }
+}

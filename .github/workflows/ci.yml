@@ -39,6 +39,26 @@ jobs:
         env:
           TEST_DATABASE_URL: postgresql+psycopg://postgres:test@localhost:5432/postgres
 
+  frontend:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: pipx install uv==0.11.32
+      - run: npm ci
+      # The types of the API come from its schema, so this needs the backend's code.
+      - run: npm run api:check
+      - run: npm run lint
+      - run: npm run types
+      - run: npm test
+      - run: npm run build
+
   containers:
     runs-on: ubuntu-latest
     timeout-minutes: 15
@@ -47,5 +67,7 @@ jobs:
       - run: cp .env.example .env
       - run: docker compose up --build --wait --wait-timeout 120
       - run: curl --fail --silent --show-error http://127.0.0.1:8000/api/health
+      - run: curl --fail --silent --show-error http://127.0.0.1:8080/api/health
+      - run: curl --fail --silent --show-error --output /dev/null http://127.0.0.1:8080/
       - if: failure()
         run: docker compose logs

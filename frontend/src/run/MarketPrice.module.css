@@ -1,0 +1,43 @@
+/* Stands on cream, beside the forecast and clearly smaller than it. */
+.market {
+  position: relative;
+  display: flex;
+  flex: 1 1 260px;
+  align-items: center;
+  gap: 14px;
+  max-width: 480px;
+  padding-left: 22px;
+  border-left: 1px solid var(--ink);
+  overflow-wrap: anywhere;
+}
+
+.price {
+  flex: none;
+  font: 600 30px/1 var(--display);
+  letter-spacing: -0.03em;
+}
+
+.market a,
+.market a:hover {
+  color: inherit;
+}
+
+.market a:focus-visible {
+  outline-color: currentColor;
+}
+
+.thin {
+  font-weight: 600;
+}
+
+/* Below the forecast instead of beside it */
+@media (max-width: 900px) {
+  .market {
+    flex-basis: 100%;
+    max-width: none;
+    margin-top: 8px;
+    padding: 14px 0 0;
+    border-top: 1px solid var(--ink);
+    border-left: 0;
+  }
+}

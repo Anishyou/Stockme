@@ -1,0 +1,111 @@
+import type { LeftOutDocument, NewDocument, Reading, RunDocument } from "../api/types";
+import { showDate } from "../lib/dates";
+import { count } from "../lib/words";
+import { Button } from "../ui/Button";
+import { ExternalLink } from "../ui/ExternalLink";
+import css from "./Documents.module.css";
+
+/** The API takes no more for one run. */
+const MOST = 100;
+
+interface Props {
+  /** Those the next run would read, or those that the run shown has read */
+  documents: (NewDocument | RunDocument)[];
+  /** What the next run would read without any added by hand. Null if it is not known. */
+  reading: Reading | null;
+  /** The service is being asked for it */
+  looking: boolean;
+  /** Stored ones that were too long for the run shown */
+  leftOut: LeftOutDocument[];
+  /** Nothing can change right now */
+  disabled: boolean;
+  onAdd: () => void;
+  /** Missing while a run is shown: what it read cannot change */
+  onRemove?: ((place: number) => void) | undefined;
+}
+
+/** Which documents the next run gets. Those added by hand take the place of the stored ones. */
+function nextRunReads({ documents, reading, looking }: Pick<Props, "documents" | "reading" | "looking">) {
+  if (documents.length > 0) {
+    return "The agents read only these, not what is stored about the company. They cannot search the web.";
+  }
+  if (looking) return "Looking up what is stored about this company.";
+  if (reading === null) return "The agents read what is stored about this company.";
+  if (reading.problem === "all_too_long") {
+    return "What is stored about this company is too long for a run. The agents cannot search the web.";
+  }
+  if (reading.problem) return "None yet. The agents cannot search the web.";
+  const { documents: stored, left_out: tooMany } = reading;
+  const without = tooMany > 0 ? `${tooMany} more would not fit. ` : "";
+  return `The agents read the ${count(stored, "document")} stored about this company. ${without}If you add your own, they read only those.`;
+}
+
+export function Documents(props: Props) {
+  const { documents, leftOut, disabled, onAdd, onRemove } = props;
+  return (
+    <section aria-label="Documents" className={css.documents}>
+      <div className={css.top}>
+        <div>
+          <h2>Documents</h2>
+          <p>
+            {onRemove
+              ? nextRunReads(props)
+              : "What the agents of this run have read."}
+          </p>
+        </div>
+        {onRemove && (
+          <Button disabled={disabled || documents.length >= MOST} onClick={onAdd}>
+            Add a document
+          </Button>
+        )}
+      </div>
+      {onRemove && documents.length >= MOST && (
+        <p className={css.date}>A run takes at most {MOST} documents.</p>
+      )}
+      {documents.length > 0 && (
+        <ul className={css.list}>
+          {documents.map((document, place) => (
+            <li key={place}>
+              <Source document={document} />
+              {onRemove && (
+                <Button
+                  look="quiet"
+                  disabled={disabled}
+                  aria-label={`Remove ${document.title}`}
+                  onClick={() => {
+                    onRemove(place);
+                  }}
+                >
+                  Remove
+                </Button>
+              )}
+            </li>
+          ))}
+        </ul>
+      )}
+      {leftOut.length > 0 && (
+        <details className={css.leftOut}>
+          <summary>
+            {count(leftOut.length, "stored document")} left out, too long for this run
+          </summary>
+          <ul className={css.list}>
+            {leftOut.map((document, place) => (
+              <li key={place}>
+                <Source document={document} />
+              </li>
+            ))}
+          </ul>
+        </details>
+      )}
+    </section>
+  );
+}
+
+function Source({ document }: { document: LeftOutDocument }) {
+  return (
+    <span>
+      <ExternalLink address={document.url}>{document.title}</ExternalLink>
+      <span className={css.date}>{showDate(document.published_at)}</span>
+    </span>
+  );
+}
