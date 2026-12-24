@@ -18,6 +18,7 @@ from stockme.lab.records import (
     Version,
 )
 from stockme.lab.summaries import (
+    JudgeCost,
     calibrate,
     compare_versions,
     rank_models,
@@ -317,12 +318,17 @@ def test_the_cost_of_a_model_is_that_of_the_answers_that_count() -> None:
         JudgeAnswer(unscored, "x", 0.5, None),
     ]
     records = locks.records([result(1), result(2)])
-    # Free is a price, an unclear one is not, and nothing is guessed from the others.
+    # Free is a price. An unclear one is counted and never guessed.
     costs = rank_models(records, answers, {"x", "y", "z", "never"}).costs
-    assert costs == {"x": cost("0.025"), "y": None, "z": cost(0), "never": None}
+    assert costs == {
+        "x": JudgeCost(cost("0.025"), 0),
+        "y": JudgeCost(cost("0.03"), 1),
+        "z": JudgeCost(cost(0), 0),
+        "never": JudgeCost(None, 0),
+    }
     # The mean is rounded to as many places as a cost has.
     cheap = [JudgeAnswer(first, "x", 0.5, cost("0.01")), JudgeAnswer(other, "x", 0.5, cost("1E-8"))]
-    assert rank_models(records, cheap, ()).costs == {"x": cost("0.00500000")}
+    assert rank_models(records, cheap, ()).costs == {"x": JudgeCost(cost("0.00500000"), 0)}
 
 
 def test_a_model_answers_by_the_lock_and_not_by_the_version() -> None:

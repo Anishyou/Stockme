@@ -218,6 +218,9 @@ async def test_runs_and_forecasts_name_what_they_belong_to(
     }
     assert (await desk.show(old))["version"] is None
 
+    moved = await desk.show(await desk.run(event_id, lineup))
+    assert {forecast["index_name"] for forecast in moved["forecasts"]} == {"S&P 500"}
+
 
 async def test_a_working_run_asks_no_extra_questions(
     client: AsyncClient, app: FastAPI, fake: ScriptedFake, queries: list[str]
@@ -301,9 +304,10 @@ async def test_an_event_that_is_not_there(client: AsyncClient) -> None:
 async def test_the_leaderboard_says_what_judging_an_event_costs(
     client: AsyncClient, app: FastAPI, fake: ScriptedFake
 ) -> None:
-    async def board() -> dict[str, str | None]:
+    async def board() -> list[tuple[str, str | None, int]]:
         shown = await client.get("/api/lab/leaderboard", params={"question": "eps_beat"})
-        return {e["model"]: e["cost_per_event_usd"] for e in shown.json()["entries"]}
+        entries = shown.json()["entries"]
+        return [(e["model"], e["cost_per_event_usd"], e["cost_unclear"]) for e in entries]
 
     async def run(event_id: int, lineup_id: int, *judges: Any) -> None:
         """Each call of a judge costs what is given, or fails in that way."""
@@ -329,7 +333,7 @@ async def test_the_leaderboard_says_what_judging_an_event_costs(
     good, bad = verdict(0.8, 0.2), "{}"
     lineup = await add_lineup(client, "news", "bull", "judge")
     first, second = [await add_event(client, ticker=ticker) for ticker in "AB"]
-    assert await board() == {}
+    assert await board() == []
     await run(first, lineup, (good, Decimal("0.01")))
     await run(first, lineup, (good, Decimal("0.09")))  # Repeated.
     await run(second, lineup, (bad, Decimal("0.07")), (bad, Decimal("0.07")))  # Failed.
@@ -337,16 +341,16 @@ async def test_the_leaderboard_says_what_judging_an_event_costs(
     await run(second, lineup, (bad, Decimal("0.02")), (good, Decimal("0.03")))
     await report_is_out(app, first)
     await report_is_out(app, second)
-    assert await board() == {}
+    assert await board() == []
     await add_result(client, first, EPS_RESULT)
-    assert await board() == {"fake:steady": "0.01000000"}
+    assert await board() == [("fake:steady", "0.01000000", 0)]
     await add_result(client, second, EPS_RESULT)
-    assert await board() == {"fake:steady": "0.03000000"}
+    assert await board() == [("fake:steady", "0.03000000", 0)]
 
-    # A call that broke off may have cost anything up to its limit.
+    # A call that broke off may have cost anything up to its limit, so it is only counted.
     third = await add_event(client, ticker="C")
     broken = ProviderError("Broke off", cost_usd=None, retry=True)
     await run(third, lineup, broken, (good, Decimal("0.01")))
     await report_is_out(app, third)
     await add_result(client, third, EPS_RESULT)
-    assert await board() == {"fake:steady": None}
+    assert await board() == [("fake:steady", "0.03000000", 1)]

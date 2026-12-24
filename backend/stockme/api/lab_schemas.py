@@ -120,8 +120,11 @@ class LeaderboardEntryOut(_Out):
     cost_per_event_usd: Plain | None = Field(
         description="What the answers behind `forecasts` cost on average: the calls of that one "
         "judge in that run, with its retries. Each answers both questions. Other agents, other "
-        "judges and repeated or failed runs are not in it. Empty without a judged event, or if "
-        "the cost of one of these calls is unclear"
+        "judges and repeated or failed runs are not in it. Empty if none has a known cost"
+    )
+    cost_unclear: int = Field(
+        description="How many of `forecasts` are not in this cost, because a call broke off and "
+        "its price is not known. They may have cost more than the others"
     )
 
 

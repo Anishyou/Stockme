@@ -114,7 +114,11 @@ async def show_leaderboard(
         not_ranked_because=board.not_ranked_because,
         entries=[
             LeaderboardEntryOut.model_validate(
-                {**asdict(entry), "cost_per_event_usd": ranking.costs[entry.model]}
+                asdict(entry)
+                | {
+                    "cost_per_event_usd": ranking.costs[entry.model].per_event,
+                    "cost_unclear": ranking.costs[entry.model].unclear,
+                }
             )
             for entry in board.entries
         ],

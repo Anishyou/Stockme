@@ -1,4 +1,3 @@
-from datetime import UTC, datetime
 from typing import Annotated
 
 from fastapi import APIRouter, HTTPException, Query
@@ -126,7 +125,7 @@ async def list_events(
         .offset(offset)
     )
     if upcoming:
-        query = query.where(EarningsEvent.report_at > datetime.now(UTC))
+        query = query.where(EarningsEvent.report_at > func.now())  # As for `state`.
     return [show_event(event, state) for event, state in await session.execute(query)]
 
 

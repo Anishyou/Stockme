@@ -94,12 +94,20 @@ class CalibrationReport:
 
 
 @dataclass(frozen=True, slots=True)
+class JudgeCost:
+    """The mean over the answers whose cost is known, and how many it leaves out."""
+
+    per_event: Decimal | None
+    unclear: int
+
+
+@dataclass(frozen=True, slots=True)
 class ModelRanking:
     """`costs` has one entry for each model on the board."""
 
     different_estimates: int
     board: Leaderboard
-    costs: Mapping[str, Decimal | None]
+    costs: Mapping[str, JudgeCost]
 
 
 def scoreboard(records: Records) -> list[ScoreboardRow]:
@@ -204,12 +212,10 @@ def rank_models(
     return ModelRanking(len(different), replace(board, entries=entries), costs)
 
 
-def _mean_cost(costs: Sequence[Decimal | None]) -> Decimal | None:
-    """Empty if one of them is unclear, because then the mean would be a guess."""
+def _mean_cost(costs: Sequence[Decimal | None]) -> JudgeCost:
     known = [cost for cost in costs if cost is not None]
-    if not known or len(known) < len(costs):
-        return None
-    return (sum(known, Decimal(0)) / len(known)).quantize(SMALLEST_COST)
+    mean = (sum(known, Decimal(0)) / len(known)).quantize(SMALLEST_COST) if known else None
+    return JudgeCost(mean, len(costs) - len(known))
 
 
 def _in_order(

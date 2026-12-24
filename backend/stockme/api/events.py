@@ -25,7 +25,8 @@ router = APIRouter(tags=["events"])
 # The triggers in migration 0003 decide, so that two requests at once cannot get around it.
 REFUSALS = {
     REPORT_NOT_OUT_YET: "The report time has not passed yet, so there is no result to record",
-    RESULT_EXISTS: "This question has a result already. To correct it, give a reason",
+    RESULT_EXISTS: "This question has a result already. To correct it, give a reason "
+    "and the number of the result that you correct",
     NOTHING_TO_CORRECT: "This question has no result yet, so there is nothing to correct. "
     "Leave out the reason and what it corrects",
     ESTIMATE_NOT_A_NUMBER: "The estimate of this event is not a number. Correct the event first",

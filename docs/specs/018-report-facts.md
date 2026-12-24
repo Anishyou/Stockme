@@ -29,7 +29,7 @@ rule for which forecast counts, and what the answer was, exists once: in `stockm
 - `GET /api/events/{id}/runs`: `version`, `prompt_version`, `locked_at`, `counts_for`
 - `GET /api/events` and the new `GET /api/events/{id}`: `state`
 - `POST /api/events/{id}/results`: `corrects`, together with `reason`
-- `GET /api/lab/leaderboard`: `cost_per_event_usd`
+- `GET /api/lab/leaderboard`: `cost_per_event_usd`, `cost_unclear`
 
 ## Decided while building
 - **Exactly 50% is exactly 0.5.** A median of 50.3% is a call, although a page that rounds
@@ -47,8 +47,9 @@ rule for which forecast counts, and what the answer was, exists once: in `stockm
   this needed no migration. Raw SQL can still correct without saying what.
 - **Cost per judged event** covers what `forecasts` on the leaderboard counts: for each event
   the calls of the one judge whose answer counts, in that run, with its retries. One call
-  answers both questions, so the cost is not split. Repeated and failed runs are not in it. If
-  one of these calls has an unclear cost, there is no number, unlike on the scoreboard, which
-  counts such calls with everything reserved.
+  answers both questions, so the cost is not split. Repeated and failed runs are not in it. An
+  answer with a call of unclear cost is left out of the mean and counted in `cost_unclear`,
+  since one timeout would otherwise blank the number for good. The scoreboard, which is about
+  all money spent, counts such calls with everything reserved.
 - **The page of a run** reads all forecasts and results of its event, in two more queries, and
   only once it has a forecast itself.
