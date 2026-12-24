@@ -19,11 +19,14 @@ import { narrate } from "./progress";
 import { useDefaultAgents, useDraftCheck } from "./useDraftCheck";
 import { useRun } from "./useRun";
 
-const HELLO: Message = {
-  id: "hello",
+const HELLO = "hello";
+const hello = (chosen: boolean): Message => ({
+  id: HELLO,
   from: "app",
-  text: "Pick a company, or tell me what to research. Nothing starts until you press start.",
-};
+  text: chosen
+    ? 'Tell me what to change, such as "use 9 judges". Nothing starts until you press start.'
+    : "Pick a company, or tell me what to research. Nothing starts until you press start.",
+});
 
 const TOO_LATE =
   "The lineup has changed since you asked, so this answer was not used. Ask again if you still want it.";
@@ -67,7 +70,7 @@ export function useRunScreen() {
   const [papers, setPapers] = useState<Record<number, NewDocument[]>>({});
   /** The service names them only once, in its answer to the start */
   const [leftOut, setLeftOut] = useState<Record<number, LeftOutDocument[]>>({});
-  const [log, setLog] = useState<Message[]>([HELLO]);
+  const [log, setLog] = useState<Message[]>([hello(false)]);
   /** A start or cancel is on its way. Until it is through, nothing else can change. */
   const [busy, setBusy] = useState(false);
   /** The chat has not answered yet */
@@ -113,6 +116,12 @@ export function useRunScreen() {
   const event = isPrice
     ? null
     : ([...(ahead.data ?? []), ...(past.data ?? [])].find((e) => e.id === eventId) ?? null);
+
+  const indexName = event?.company.home_index ?? "index";
+  /** The address names a report that does not exist. */
+  const noReport =
+    // The list holds no more than 500, so with that many it cannot be told.
+    !isPrice && eventId !== null && !event && ahead.data !== null && (past.data?.length ?? 500) < 500;
 
   // Questions about the share price. Without their list, the reports are still there.
   const questions = useAnswer(listOpenQuestions, visits);
@@ -167,10 +176,28 @@ export function useRunScreen() {
     tell(message("problem", text));
   }
 
+  // Without one of these there is nothing to forecast, and nobody could choose anything else.
+  const trouble =
+    (isPrice ? (asked.error?.status === 404 ? null : asked.error) : ahead.error ?? past.error) ??
+    // While it runs, the page says so in its own words.
+    (run ? null : following.error);
+  const usable = run !== null || event !== null || question !== null;
+  /** No report is ahead, and there is no question about a share price either. */
+  const isEmpty = !usable && !isPrice && ahead.data?.length === 0 && questions.data?.length === 0;
+
+  function retry() {
+    ahead.reload();
+    past.reload();
+    questions.reload();
+    asked.reload();
+    budget.reload();
+    following.lookAgain();
+  }
+
   /** Back to a draft. What the chat said about the run stays readable. */
   function leaveRun(shown: Run | null) {
     if (!shown) return;
-    const notes = narrate(shown, true).map((note): Message => ({ ...note, from: "app" }));
+    const notes = narrate(shown, true, indexName).map((note): Message => ({ ...note, from: "app" }));
     setLog((before) => [...before, ...notes.filter((n) => !before.some((m) => m.id === n.id))]);
   }
 
@@ -349,6 +376,13 @@ export function useRunScreen() {
     question,
     /** Why it is not there */
     questionError: asked.error,
+    noReport,
+    index: indexName,
+    /** Why the page cannot load what it is about, or could not load it again */
+    trouble,
+    /** Something to choose from, or to look at, is there. Without it no step can be used. */
+    blocked: !usable && ((trouble !== null && (isPrice || ahead.data === null)) || isEmpty),
+    retry,
     /** What is to be forecast has arrived, whatever its kind */
     chosen: event !== null || question !== null,
     /** The API refuses to forecast a report that is out, or a question after its deadline. */
@@ -364,7 +398,7 @@ export function useRunScreen() {
     leftOut: (run && leftOut[run.id]) ?? [],
     /** A run of this event that is on, but not on the screen */
     elsewhere: elsewhere?.id ?? null,
-    log,
+    log: log.map((one) => (one.id === HELLO ? hello(eventId !== null && !noReport) : one)),
     busy,
     asking,
     problem,

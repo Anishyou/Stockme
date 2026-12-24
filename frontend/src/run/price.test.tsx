@@ -33,7 +33,7 @@ it("says the right question from the draft to the lock", async () => {
   const api = open();
   await title("Will Sample Inc close above $418.63?");
   const main = screen.getByRole("main");
-  expect(main).toHaveTextContent(/On Monday, 26 January 2099, in New York.*has to lock before/);
+  expect(main).toHaveTextContent(/On Mon, 26 Jan 2099, in New York.*has to lock before/);
   expect(main).toHaveTextContent(/usually trade.* German time/);
   expect(flowStep(/^Bull/)).toHaveTextContent("Builds the strongest case that it closes above.");
   await waitFor(() => {
@@ -49,8 +49,12 @@ it("says the right question from the draft to the lock", async () => {
   await user.click(button("Start the run"));
   const result = await screen.findByRole("region", { name: "Result" });
   await waitFor(() => {
-    expect(result).toHaveTextContent(/69% ?likely to close above \$418\.63/);
+    expect(result).toHaveTextContent(/69% ?chance of closing above \$418\.63\. Sample Inc will probably close above \$418\.63\./);
   });
+  expect(within(result).getByRole("link", { name: "Read the report" })).toHaveAttribute(
+    "href",
+    expect.stringMatching(/^\/prices\?question=12/),
+  );
   expect(result).toHaveTextContent(/57% ?says Polymarket/);
   expect(api.sent(START)).toEqual([{ lineup_id: 1 }]);
   expect(window.location.search).toBe("?price=12&run=3");
@@ -102,7 +106,8 @@ it("reads only what is stored, and says how to get something to read", async () 
   });
   await title("Will Sample Inc close above $418.63?");
   expect(await screen.findAllByText(/no recent news of this company is stored/, undefined, { timeout: 4000 })).not.toHaveLength(0);
-  expect(await screen.findByText("EODHD_API_KEY")).toBeVisible();
+  expect(await screen.findByRole("button", { name: "How to connect it" })).toBeVisible();
+  expect(document.body).not.toHaveTextContent(/docker|\.env|_KEY/);
   expect(screen.queryByRole("button", { name: "Add a document" })).toBeNull();
   await user.click(button("Start the run"));
   expect(api.sent(START)).toEqual([]);
@@ -177,7 +182,7 @@ it("does not change what a report says", async () => {
   await title("Example AG, before earnings");
   const result = await screen.findByRole("region", { name: "Result" });
   await waitFor(() => {
-    expect(result).toHaveTextContent("likely to beat");
+    expect(result).toHaveTextContent("69%chance of a beat. Example AG will probably beat.");
   });
   expect(screen.getByRole("group", { name: "Question" })).toHaveTextContent("Beats the estimateBeats the DAX");
   expect(screen.getByRole("main")).not.toHaveTextContent("German time");

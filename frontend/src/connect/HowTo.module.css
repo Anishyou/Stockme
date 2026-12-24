@@ -1,0 +1,52 @@
+.topics {
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+}
+
+.part {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  color: var(--text-2);
+}
+
+.part + .part {
+  padding-top: 20px;
+  border-top: 1px solid var(--line-card);
+}
+
+.part h3 {
+  color: var(--cream);
+  font-size: 17px;
+}
+
+.part ol {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding-left: 22px;
+  list-style: decimal;
+}
+
+.part li::marker {
+  color: var(--text-4);
+}
+
+.code,
+.command {
+  color: var(--cream);
+  font: 500 14px/1.5 ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  overflow-wrap: anywhere;
+}
+
+/* The command, on a line of its own. One click selects all of it. */
+.command {
+  display: block;
+  margin: 8px 0;
+  padding: 10px 14px;
+  border: 1px solid var(--line-card);
+  border-radius: var(--radius-field);
+  background: var(--night);
+  user-select: all;
+}

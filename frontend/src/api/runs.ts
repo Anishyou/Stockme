@@ -31,6 +31,9 @@ function withoutStatements(run: RunAnswer): Run {
 export const listEvents = (upcoming: boolean) =>
   request<EarningsEvent[]>("GET", `/events?upcoming=${String(upcoming)}&limit=500`);
 
+/** What can stand before the colon of a model */
+export const listProviders = () => request<string[]>("GET", "/providers");
+
 export const listCompanies = () => request<Company[]>("GET", "/companies?limit=500");
 
 /** Reports and price questions share their numbers, but not their addresses. */

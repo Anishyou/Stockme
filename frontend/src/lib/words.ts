@@ -9,6 +9,9 @@ export function list(items: string[]): string {
   return `${items.slice(0, -1).join(", ")} and ${items.at(-1) ?? ""}`;
 }
 
+/** For lists of companies. A small letter does not put adidas behind all others. */
+export const byName = (a: { name: string }, b: { name: string }) => a.name.localeCompare(b.name, "en");
+
 /** With a capital, to begin a sentence */
 export const capital = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
 

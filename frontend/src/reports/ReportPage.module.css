@@ -22,16 +22,15 @@
 }
 
 .offline {
-  margin: 16px var(--side-room) 0;
-  padding: 11px 16px;
-  border: 1px solid var(--cream);
-  border-radius: 16px;
+  max-width: var(--widest);
+  margin: 16px auto 0;
+  padding: 0 var(--side-room);
 }
 
 .top {
   display: flex;
   flex-wrap: wrap;
-  align-items: center;
+  align-items: flex-start;
   justify-content: space-between;
   gap: 44px 72px;
   max-width: var(--widest);

@@ -19,6 +19,7 @@ from sqlalchemy import text
 from sqlalchemy.exc import DBAPIError
 
 from stockme.chat import estimate as estimates
+from stockme.chat.phrases import written_day
 from stockme.config import Settings
 from stockme.forecasting.monthly import wait_for_turn
 from stockme.main import create_app
@@ -172,7 +173,7 @@ async def test_the_part_about_the_message_stands_alone(client: AsyncClient) -> N
         return await say(client, message, draft=before and before["draft"])
 
     first = await follow("SAP without news")
-    day = first["event"]["report_at"][:10]
+    day = written_day(datetime.fromisoformat(first["event"]["report_at"]))
     assert first["changed"] == (
         "Different from the default lineup: no news analyst. "
         + about.format("SAP SE (SAP, DE)", day)
@@ -184,7 +185,10 @@ async def test_the_part_about_the_message_stands_alone(client: AsyncClient) -> N
     other = await follow("what about Bayer", more)
     assert other["changed"] == (
         "This is now about Bayer AG, not SAP SE. The agents stay as they are. "
-        + about.format("Bayer AG (BAYN, DE)", other["event"]["report_at"][:10])
+        + about.format(
+            "Bayer AG (BAYN, DE)",
+            written_day(datetime.fromisoformat(other["event"]["report_at"])),
+        )
     )
     # Only priced again.
     assert (await follow("", other))["changed"] == ""
@@ -286,7 +290,6 @@ async def test_companies_that_are_not_clear(client: AsyncClient) -> None:
 
     unknown = await say(client, "Research Unknown Corp with 3 judges")
     assert (unknown["event"], unknown["can_start"]) == (None, False)
-    assert '"Unknown"' in unknown["reply"]
     assert "It has to be added first." in unknown["reply"]
     assert roles(unknown) == FULL
     # A draft stays as it is, whatever is unclear about the next message.

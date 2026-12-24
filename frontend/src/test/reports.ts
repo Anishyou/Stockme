@@ -6,6 +6,7 @@ export const AHEAD: ReportDetail = {
   ...EVENT,
   report_at: "2099-04-22T07:00:00+02:00",
   state: "locked",
+  made_up: false,
   earlier_report: null,
   time_decision: null,
 };
@@ -13,6 +14,7 @@ export const OUT: ReportDetail = {
   ...EVENT,
   report_at: "2020-04-22T07:00:00+02:00",
   state: "result_missing",
+  made_up: false,
   earlier_report: null,
   time_decision: null,
 };
@@ -58,6 +60,7 @@ export const listed = (change: Partial<EventRun> = {}): EventRun => ({
   id: 3,
   lineup_id: 1,
   lineup_name: "Three judges",
+  made_up: false,
   prompt_version: "1",
   version: "1:1",
   locked_at: "2020-04-01T10:05:00Z",
@@ -108,7 +111,7 @@ export const indexResult = (change: Partial<Result> = {}): Result => ({
 export const source = (change: Partial<Source> = {}): Source => ({
   name: "finnhub-news",
   usable: false,
-  problem: "Set FINNHUB_API_KEY to use this source",
+  problem: "This source is not connected yet",
   daily: false,
   countries: ["US"],
   allowance: null,

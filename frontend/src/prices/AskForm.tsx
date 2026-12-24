@@ -7,15 +7,16 @@ import { useVisits } from "../lib/browser";
 import { perShare } from "../lib/decimal";
 import { isUnfinished, readNumber, type Limits } from "../lib/typedNumber";
 import { useAnswer } from "../lib/useAnswer";
-import { sentence } from "../lib/words";
 import list from "../reports/ReportList.module.css";
 import { NumberField } from "../reports/NumberField";
 import { Button } from "../ui/Button";
 import { Choice } from "../ui/Choice";
 import { Field } from "../ui/Field";
+import { Trouble } from "../ui/Trouble";
 import { LIST } from "./address";
+import { hasPrices } from "./arrival";
 import css from "./AskForm.module.css";
-import { SwitchOn, hasPrices } from "./GetData";
+import { NotConnected } from "./GetData";
 import { MarketQuestions } from "./MarketQuestions";
 import { Obstacle, Preview } from "./Preview";
 import { usePreview } from "./usePreview";
@@ -84,7 +85,6 @@ export function AskForm({
 
   const known = companies.data;
   const company = known?.find((one) => one.id === chosen) ?? null;
-  const sorted = known?.toSorted((a, b) => a.name.localeCompare(b.name)) ?? [];
   const read = readNumber(typed, PRICE);
   const level = read && "value" in read && /^[^-]*[1-9]/.test(read.value) ? read.value : null;
 
@@ -161,10 +161,7 @@ export function AskForm({
         </div>
       </div>
       {companies.error && (
-        <p role="alert">
-          {sentence(companies.error.message)}
-          {companies.error.lost && " This page keeps trying."}
-        </p>
+        <Trouble error={companies.error} old={known !== null} onRetry={companies.reload} />
       )}
       {!known && !companies.error && <p className={list.quiet}>Loading the companies.</p>}
       {known?.length === 0 && (
@@ -183,7 +180,7 @@ export function AskForm({
         >
           {sources && !hasPrices(sources) && !problem?.needsPrices && !obstacle?.needsPrices && (
             <div className={css.notice}>
-              <SwitchOn />
+              <NotConnected />
             </div>
           )}
           {/* What is being asked stays as it is until the answer is there. */}
@@ -206,7 +203,7 @@ export function AskForm({
                       Choose one
                     </option>
                   )}
-                  {sorted.map((one) => (
+                  {known.map((one) => (
                     <option key={one.id} value={one.id}>
                       {one.name} ({one.ticker})
                     </option>

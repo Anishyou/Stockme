@@ -1,10 +1,10 @@
 import type { RefCallback } from "react";
 import type { Forecast, Question, Role, Run, SubjectKind } from "../api/types";
-import { percent } from "../lib/decimal";
+import { dotText, percent } from "../lib/decimal";
 import { count } from "../lib/words";
 import { Button } from "../ui/Button";
 import type { Group } from "./group";
-import { layOut } from "./judgeLayout";
+import { layOut, whatCounts, type Layout } from "./judgeLayout";
 import { JudgeTrack } from "./JudgeTrack";
 import css from "./Judges.module.css";
 import { MOST_BY_HAND, modelsOf } from "./lineup";
@@ -55,9 +55,13 @@ export function Judges({
     const vote = forecast?.votes.find((v) => v.agent === judge.position);
     return vote ? percent(vote.probability) : null;
   });
+  const median = forecast ? percent(forecast.median) : null;
   const layout = layOut(
     answers ?? group.agents.map(() => null),
     Math.max(200, width - AROUND_TRACK),
+    median,
+    // The row for those who wait goes once the last answer has left it.
+    reveal.cut > 0 || reveal.met,
   );
   const spoken = group.ran?.map((judge) => judge.state === "done") ?? [];
   const running = run?.status === "running";
@@ -79,7 +83,7 @@ export function Judges({
         >
           <span className={css.name}>{count(size, "judge")}</span>
           <span className={css.text}>
-            {describe(stage, reveal, layout.pairs, spoken, modelsOf(group.agents).length)}
+            {describe(stage, reveal, layout, spoken, modelsOf(group.agents).length)}
           </span>
         </button>
         <div className={css.controls}>
@@ -122,7 +126,8 @@ export function Judges({
       <JudgeTrack
         layout={layout}
         spoken={spoken}
-        median={forecast ? percent(forecast.median) : null}
+        median={median}
+        shown={forecast ? dotText(forecast.median) : undefined}
         reveal={reveal}
         ends={ENDS[forecast?.question ?? (kind === "price" ? "closes_above" : "eps_beat")]}
       />
@@ -133,7 +138,7 @@ export function Judges({
 function describe(
   stage: Stage,
   reveal: Reveal,
-  pairs: number,
+  { pairs, between }: Layout,
   spoken: boolean[],
   models: number,
 ): string {
@@ -142,7 +147,7 @@ function describe(
   if (stage === "judge") return `${done} of ${judges} have answered`;
   if (stage === "stopped") return `${done} of ${judges} had answered`;
   if (stage === "locked") {
-    if (reveal.done) return judges === 1 ? "A single answer" : "The middle answer counts";
+    if (reveal.done) return whatCounts(judges, between !== null);
     if (reveal.cut > 0 && pairs > 0) return "Outer answers drop out in pairs";
     return "All answers are in";
   }

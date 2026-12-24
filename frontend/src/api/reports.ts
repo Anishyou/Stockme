@@ -1,3 +1,4 @@
+import { byName } from "../lib/words";
 import { request } from "./request";
 import { runsOf } from "./runs";
 import type {
@@ -35,7 +36,8 @@ export const listReports = () => all<Report>("/events");
 
 export const showReport = (id: number) => request<ReportDetail>("GET", `/events/${id}`);
 
-export const listAllCompanies = () => all<Company>("/companies");
+/** By name */
+export const listAllCompanies = async () => (await all<Company>("/companies")).sort(byName);
 
 /** Newest first */
 export const listAllRuns = (kind: SubjectKind, id: number) => all<EventRun>(runsOf(kind, id));

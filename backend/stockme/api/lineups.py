@@ -7,12 +7,19 @@ from stockme.api.schemas import LineupIn, LineupOut
 from stockme.db import Session
 from stockme.forecasting.repeats import find_lineup
 from stockme.models import Lineup, LineupAgent
+from stockme.providers import PROVIDERS
 
 router = APIRouter(tags=["lineups"])
 
 # Taken to save a lineup, so that two at once do not both find it missing. Any number will do,
 # as long as nothing else locks the same one.
 SAVING_A_LINEUP = 10_032
+
+
+@router.get("/providers")
+async def list_providers() -> list[str]:
+    """What can stand before the colon of a model. A lineup with any other one is refused."""
+    return [provider.name for provider in PROVIDERS]
 
 
 @router.post(

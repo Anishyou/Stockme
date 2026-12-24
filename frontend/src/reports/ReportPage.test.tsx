@@ -63,7 +63,7 @@ it("shows the locked forecast, its arguments and what comes next", async () => {
   const forecast = within(screen.getByRole("region", { name: "Forecast" }));
   expect(forecast.getByText("69%")).toBeVisible();
   expect(forecast.getByText(/estimate of €1.45 per share/)).toBeVisible();
-  expect(forecast.getByText(/55%, close to a coin flip/)).toBeVisible();
+  expect(forecast.getByText(/55% chance of beating the DAX. Example AG could go either way/)).toBeVisible();
   expect(forecast.getByText(/Polymarket/)).toBeVisible();
   expect(screen.getByText("<b>Claim</b> of bull")).toBeVisible();
   expect(screen.getByText(/record here what it said/)).toBeVisible();
@@ -94,7 +94,7 @@ it("says what to do without a forecast", async () => {
   await headline("Will Example AG beat?");
   expect(screen.getByRole("link", { name: "Prepare a run" })).toHaveAttribute("href", "/?event=7");
   expect(screen.getByText("No agents have worked on this report yet.")).toBeVisible();
-  expect(await screen.findByText(/No source is switched on/)).toHaveTextContent("Set FINNHUB_API_KEY");
+  expect(await screen.findByText(/No source of news, dates or prices is connected yet/)).not.toHaveTextContent("KEY");
 });
 
 it("says that a past report can no longer be forecast", async () => {
@@ -653,7 +653,7 @@ it("shows both times if the source names an earlier one, and corrects ours", asy
   const api = open({ ...DISPUTED, [RUNS]: [listed({ locked_at: "2020-04-21T10:00:00Z" })], [CHANGE]: OUT });
   await headline("We said 69%. It does not count yet.");
   const forecast = screen.getByRole("region", { name: "Forecast" });
-  expect(forecast).toHaveTextContent("now says 21 April 2020. That is 20 Apr 2020, 22:00 at the earliest. Here it is 22 Apr 2020, 05:00.");
+  expect(forecast).toHaveTextContent("now says 21 Apr 2020. That is 20 Apr 2020, 22:00 at the earliest. Here it is 22 Apr 2020, 05:00.");
   await user.click(screen.getByRole("button", { name: "Correct the time" }));
   expect(dialog().getByText(/^A forecast has locked after this time/)).toBeVisible();
   await settle();
@@ -689,14 +689,14 @@ it("says when the source had the figure before our time", async () => {
   const seen = { ...earlier, hour: null, seen_at: "2020-04-21T16:00:00Z" };
   open({ ...DISPUTED, [REPORT]: { ...OUT, earlier_report: seen } });
   expect(await screen.findByText(/already had the reported figure on 21 Apr 2020, 16:00/)).toHaveTextContent(
-    "for a report of 21 April 2020. That is 20 Apr 2020, 22:00 at the earliest. Here it is 22 Apr 2020, 05:00.",
+    "for a report of 21 Apr 2020. That is 20 Apr 2020, 22:00 at the earliest. Here it is 22 Apr 2020, 05:00.",
   );
 });
 
 it("says openly that a time was chosen after the result, and takes it back", async () => {
   const kept = { ...OUT, time_decision: decision({ result_was_known: true }) };
   const api = open({ [REPORT]: kept, [CHANGE]: OUT });
-  const said = await screen.findByText(/You kept the one here on 23 April/);
+  const said = await screen.findByText(/You kept the one here on 23 Apr/);
   expect(said).toHaveTextContent("A result was already known then, so this choice was not blind.");
   const back = decision({ refused_source_time: null, result_was_known: true });
   api.set(REPORT, { ...OUT, earlier_report: earlier, time_decision: back });

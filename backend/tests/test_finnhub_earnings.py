@@ -1065,7 +1065,7 @@ async def test_without_a_key_it_is_off(enter: Enter) -> None:
     async with enter(finnhub_api_key=SecretStr(" ")) as world:
         (shown,) = (await world.client.get("/api/sources")).json()
         assert (shown["name"], shown["usable"]) == ("finnhub-earnings", False)
-        assert shown["problem"] == "Set FINNHUB_API_KEY to use this source"
+        assert shown["problem"] == "This source is not connected yet"
 
 
 async def test_both_finnhub_sources_share_one_limit(

@@ -1,6 +1,7 @@
 """Small pieces of the replies."""
 
 from collections.abc import Iterable, Sequence
+from datetime import date
 from decimal import ROUND_HALF_UP, ROUND_UP, Decimal
 
 LONGEST_QUOTE = 60
@@ -32,6 +33,14 @@ def some(parts: Sequence[str], word: str = "and") -> str:
     if len(parts) > MOST_NAMED:
         parts = [*parts[:MOST_NAMED], f"{len(parts) - MOST_NAMED:,} more"]
     return listed(parts, word)
+
+
+MONTHS = ("Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec")
+
+
+def written_day(day: date) -> str:
+    """'23 Jan 2027', as everywhere in the interface."""
+    return f"{day.day} {MONTHS[day.month - 1]} {day.year}"
 
 
 def dollars(amount: Decimal, *, at_most: bool = False) -> str:

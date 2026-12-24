@@ -54,5 +54,6 @@ it("describes a lineup in words", () => {
 
 it("shortens model names but never hides that one is fake", () => {
   expect(shortModel("openrouter:vendor/model:free")).toBe("model:free");
-  expect(shortModel("fake:steady")).toBe("fake:steady");
+  expect(shortModel("fake:steady")).toBe("Test model");
+  expect(shortModel("fake:one")).toBe("Test model one");
 });

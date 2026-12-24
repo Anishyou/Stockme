@@ -18,10 +18,11 @@ export function readPlace(): Place {
 
 export const LIST = "/prices";
 export const askLink = (company?: number) => `${LIST}?ask${company === undefined ? "" : `=${company}`}`;
-export const questionLink = (question: number) => `${LIST}?question=${question}`;
+/** With a version, such as "12:p1", it opens at that forecast. */
+export const questionLink = (question: number, version?: string | null) =>
+  `${LIST}?question=${question}${version ? `&${new URLSearchParams({ version }).toString()}` : ""}`;
 
 /** Stays in the address, so that a reload shows the same. It is no step for the Back button. */
 export function writeVersion(question: number, version: string) {
-  const query = new URLSearchParams({ version });
-  window.history.replaceState(null, "", `${questionLink(question)}&${query.toString()}`);
+  window.history.replaceState(null, "", questionLink(question, version));
 }

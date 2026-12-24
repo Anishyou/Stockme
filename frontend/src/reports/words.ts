@@ -1,5 +1,5 @@
-import type { Call, EpsBasis, Forecast, Result } from "../api/types";
-import { chanceText, minus, percent, perShare, round, trimmed } from "../lib/decimal";
+import type { Call, Country, EpsBasis, Forecast, Result } from "../api/types";
+import { chanceText, minus, perShare, round, trimmed } from "../lib/decimal";
 import { count } from "../lib/words";
 
 export const BASIS: Record<EpsBasis, string> = {
@@ -8,20 +8,8 @@ export const BASIS: Record<EpsBasis, string> = {
   ifrs: "IFRS",
 };
 
-/** "Will SAP beat?" turned into what we expect. In the middle, nobody should read a side. */
-export function expectation(company: string, forecast: Forecast, index: string): string {
-  const chance = percent(forecast.median);
-  const target = forecast.question === "eps_beat" ? "" : ` the ${index}`;
-  if (chance > 55) return `${company} will probably beat${target}`;
-  if (chance < 45) return `${company} will probably not beat${target}`;
-  return `${company} could go either way`;
-}
-
-export function closeness(median: string): string {
-  const chance = percent(median);
-  if (chance >= 45 && chance <= 55) return "close to a coin flip";
-  return chance > 55 ? "more likely than not" : "less likely than not";
-}
+/** After "companies from" */
+export const FROM: Record<Country, string> = { US: "the United States", DE: "Germany" };
 
 export const CALL: Record<Call, string> = {
   right: "Right call.",

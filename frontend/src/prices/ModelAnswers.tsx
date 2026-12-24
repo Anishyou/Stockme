@@ -1,7 +1,7 @@
 import type { Forecast, Run } from "../api/types";
 import { percent } from "../lib/decimal";
 import { useShowAll } from "../lib/useShowAll";
-import { isFake, shortModel } from "../run/lineup";
+import { shortModel } from "../run/lineup";
 import { Button } from "../ui/Button";
 import css from "./ModelAnswers.module.css";
 
@@ -21,7 +21,6 @@ export function ModelAnswers({ run, forecast }: { run: Run; forecast: Forecast }
             <li key={position}>
               <span className={css.name}>
                 <bdi title={model}>{shortModel(model)}</bdi>
-                {isFake(model) && <span className={css.test}> made up</span>}
               </span>
               <span className={css.lane} aria-hidden="true">
                 <span style={{ width: `${chance}%` }} />

@@ -51,6 +51,20 @@ def plausible_date(value: datetime) -> datetime:
     return value
 
 
+# In which companies report and shares are quoted. A slip such as "EUT" would be found only when
+# the result does not match, and then it is too late to change it.
+CURRENCIES = (
+    "AED ARS AUD BRL CAD CHF CLP CNY COP CZK DKK EGP EUR GBP HKD HUF IDR ILS INR ISK JPY KRW "
+    "KWD MXN MYR NOK NZD PEN PHP PLN QAR RON SAR SEK SGD THB TRY TWD USD VND ZAR"
+)
+
+
+def known_currency(code: str) -> str:
+    if code not in CURRENCIES.split():
+        raise ValueError(f"{code} is not a currency that this app knows. Such as EUR or USD")
+    return code
+
+
 def known_provider(model: str) -> str:
     names = sorted(provider.name for provider in PROVIDERS)
     if split_model(model)[0] not in names:
@@ -74,7 +88,8 @@ Isin = Annotated[
     ),
 ]
 Period = Annotated[str, StringConstraints(pattern=r"^20[0-9]{2}-(Q[1-4]|H[12]|FY)$")]
-Currency = Annotated[str, StringConstraints(to_upper=True, pattern=r"^[A-Za-z]{3}$")]
+CurrencyCode = Annotated[str, StringConstraints(to_upper=True, pattern=r"^[A-Za-z]{3}$")]
+Currency = Annotated[CurrencyCode, AfterValidator(known_currency)]
 Eps = Annotated[Decimal, Field(max_digits=14, decimal_places=4)]
 # Written out in full. Left alone, a zero with eight places becomes "0E-8".
 Plain = Annotated[Decimal, PlainSerializer(lambda value: f"{value:f}", return_type=str)]

@@ -30,7 +30,7 @@ async def list_sources(request: Request, collector: CurrentCollector) -> list[So
         SourceOut(
             name=kind.name,
             usable=kind.name in usable,
-            problem=None if kind.name in usable else f"Set {kind.needs} to use this source",
+            problem=None if kind.name in usable else "This source is not connected yet",
             daily=kind.daily and request.app.state.settings.collect_daily,
             countries=sorted(usable.get(kind.name, kind).countries),
             allowance=AllowanceOut.model_validate(allowance)
@@ -52,9 +52,7 @@ async def collect(
     await session.close()  # Gives the connection back while the sources work.
     outcomes = await collector.collect(company)
     if not outcomes:
-        raise HTTPException(
-            409, f"No usable source covers companies from {company.country}, see GET /api/sources"
-        )
+        raise HTTPException(409, f"No connected source covers companies from {company.country}")
     return [CollectedOut.model_validate(outcome) for outcome in outcomes]
 
 

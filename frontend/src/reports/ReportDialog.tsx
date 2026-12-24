@@ -9,7 +9,7 @@ import { Dialog } from "../ui/Dialog";
 import { Field } from "../ui/Field";
 import { changesTo, newMeasure } from "./changes";
 import css from "./Form.module.css";
-import { MeasureFields, type Measure } from "./MeasureFields";
+import { HOME_CURRENCY, MeasureFields, type Measure } from "./MeasureFields";
 import { MomentField, instant, momentFrom } from "./MomentField";
 import { EPS, NumberField } from "./NumberField";
 import { useSave } from "./useSave";
@@ -23,7 +23,6 @@ const PARTS: Record<string, string> = {
   H2: "Second half (H2)",
   FY: "Full year (FY)",
 };
-const HOME_CURRENCY = { US: "USD", DE: "EUR" };
 
 const TIME_HINT =
   "If only the day is known, take the earliest time that is plausible. A forecast has to lock before it.";
@@ -166,6 +165,7 @@ export function NewReportDialog({ companies, company: first, onAdded, onClose }:
             if (next.currency !== measure.currency) setCurrency(next.currency);
           }}
           hint={BASIS_HINT}
+          country={company?.country}
         />
         {problem && (
           <p role="alert" className={css.problem}>
@@ -288,6 +288,7 @@ export function ChangeReportDialog({ event, proposed = null, used, locks, onChan
           value={measure}
           onChange={setMeasure}
           hint={BASIS_HINT}
+          country={event.company.country}
           fixed={used ? "Basis and currency stay, because this report has runs or results." : null}
         />
         {lost && change.eps_estimate === undefined && (

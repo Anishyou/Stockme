@@ -2,9 +2,11 @@ from datetime import UTC, datetime, timedelta
 from typing import Any
 
 import pytest
+from fastapi import FastAPI
 from httpx import AsyncClient
+from sqlalchemy import text
 
-from tests.helpers import EPS_RESULT, YESTERDAY, add_event, add_result, start_run
+from tests.helpers import EPS_RESULT, YESTERDAY, add_event, add_result, report_is_out, start_run
 
 SAMPLE = {"name": "Example AG", "ticker": "exa", "country": "DE", "isin": "DE0001234567"}
 
@@ -175,3 +177,35 @@ async def test_basis_stays_once_there_is_a_result(client: AsyncClient) -> None:
     await add_result(client, event_id, EPS_RESULT)
     refused = await client.patch(f"/api/events/{event_id}", json={"eps_basis": "gaap"})
     assert refused.status_code == 409
+
+
+async def test_a_currency_that_does_not_exist_is_refused(client: AsyncClient) -> None:
+    url = f"/api/companies/{await add_company(client)}/events"
+    for code in ("ZZZ", "qqq"):
+        refused = await client.post(url, json=event(currency=code))
+        assert refused.status_code == 422
+        assert f"{code.upper()} is not a currency that this app knows" in refused.text
+    # A German company may well report in dollars.
+    added = (await client.post(url, json=event(currency="usd"))).json()
+    assert added["currency"] == "USD"
+    refused = await client.patch(f"/api/events/{added['id']}", json={"currency": "ZZZ"})
+    assert refused.status_code == 422
+    assert "ZZZ is not a currency" in refused.text
+
+
+async def test_an_event_with_an_odd_currency_stays_usable(
+    client: AsyncClient, app: FastAPI
+) -> None:
+    """Such codes were accepted once, and forecasts may stand on them."""
+    event_id = await add_event(client)
+    async with app.state.sessions.begin() as session:
+        await session.execute(text("UPDATE earnings_events SET currency = 'ZZZ'"))
+    assert (await client.get(f"/api/events/{event_id}")).json()["currency"] == "ZZZ"
+    assert (await client.get("/api/events")).json()[0]["currency"] == "ZZZ"
+    await report_is_out(app, event_id)
+    results = f"/api/events/{event_id}/results"
+    unknown = await client.post(results, json={**EPS_RESULT, "currency": "QQQ"})
+    assert unknown.status_code == 422
+    assert "QQQ is not a currency" in unknown.json()["detail"]
+    kept = await add_result(client, event_id, {**EPS_RESULT, "currency": "ZZZ"})
+    assert kept["currency"] == "ZZZ"

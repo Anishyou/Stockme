@@ -112,8 +112,8 @@
 @media (min-width: 901px) {
   .chat {
     position: sticky;
-    top: 0;
-    height: calc(100vh - var(--header));
+    top: var(--band, 0px);
+    height: calc(100vh - var(--header) - var(--band, 0px));
     overflow-y: auto;
   }
 

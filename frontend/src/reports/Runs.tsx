@@ -1,6 +1,7 @@
 import type { EventRun, SubjectKind } from "../api/types";
 import { showMoment } from "../lib/dates";
 import { ButtonLink } from "../ui/ButtonLink";
+import { TestMark } from "../ui/TestBand";
 import { runLink } from "../run/address";
 import css from "./Band.module.css";
 import { labelOf } from "./versions";
@@ -47,7 +48,8 @@ export function Runs({ kind, id, runs, out }: Props) {
             <div>
               <h3>{worth(run)}</h3>
               <p className={css.small}>
-                <bdi>{run.lineup_name}</bdi> ({labelOf(run, runs).replace("Lineup", "lineup")}), {showMoment(run.started_at)}
+                <bdi>{run.lineup_name}</bdi> ({labelOf(run, runs).replace("Lineup", "lineup")}), {showMoment(run.started_at)}{" "}
+                {run.made_up && <TestMark />}
               </p>
             </div>
             <a

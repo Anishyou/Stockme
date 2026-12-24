@@ -62,8 +62,10 @@ it("goes on at the first new row after the whole list is shown", async () => {
 it("shows an empty database how to begin", async () => {
   open({ "GET /companies": [] });
   const first = within(await screen.findByRole("region", { name: "First steps" }));
-  expect(first.getByText("docker compose exec api python -m stockme.starter")).toBeVisible();
   expect(first.getByRole("button", { name: "Add a company" })).toBeVisible();
+  expect(document.body).not.toHaveTextContent(/docker|python|\.env|_KEY/);
+  await user.click(first.getByRole("button", { name: "How to add the first 20" }));
+  expect(dialog().getByText("docker compose exec api python -m stockme.starter")).toBeVisible();
 });
 
 it("adds a company once, and leads on to its report", async () => {
@@ -150,9 +152,66 @@ it("says that a time in the past cannot be forecast any more", async () => {
   expect(dialog().getByText(/no agent can forecast this report any more/)).toBeVisible();
 });
 
-it("says once that no source is switched on", async () => {
+it("says once that no source is connected, and shows the steps on request", async () => {
   open();
-  const text = await screen.findByText(/No source is switched on/);
+  const text = await screen.findByText(/No source of news, dates or prices is connected yet/);
   expect(text).toHaveTextContent("Until then, nothing is collected.");
   expect(screen.queryByRole("button", { name: /Collect now/ })).toBeNull();
+  expect(document.body).not.toHaveTextContent(/docker|\.env|_KEY/);
+  await user.click(screen.getByRole("button", { name: "How to connect it" }));
+  expect(screen.getByRole("dialog", { name: "Connect Finnhub" })).toHaveTextContent("FINNHUB_API_KEY=");
+});
+
+it("marks forecasts that fake agents made up", async () => {
+  open({ "GET /events": [{ ...AHEAD, made_up: true }, { ...AHEAD, id: 8, period: "2027-Q2" }] });
+  const [test, real] = await screen.findAllByRole("link", { name: /Forecast locked/ });
+  expect(test).toHaveTextContent(/Forecast locked ?Test$/);
+  expect(real).toHaveTextContent(/Forecast locked$/);
+});
+
+it("sorts companies as people do, small letters as well", async () => {
+  const named = (id: number, name: string) => ({ ...US, id, name, ticker: name.toUpperCase() });
+  open({ "GET /companies": [named(1, "SAP"), named(2, "Bayer"), named(3, "adidas")] });
+  await user.click(await screen.findByRole("button", { name: "Add a report" }));
+  const options = within(dialog().getByLabelText("Company")).getAllByRole("option");
+  expect(options.map((option) => option.textContent).join()).toMatch(/adidas.*Bayer.*SAP/);
+});
+
+it("refuses a currency that does not exist, and allows an unusual one", async () => {
+  const api = open({
+    "POST /companies/2/events": refuse(422, [
+      { loc: ["body", "currency"], msg: "Value error, ZZZ is not a currency that this app knows. Such as EUR or USD" },
+    ]),
+  });
+  await user.click(await screen.findByRole("button", { name: "Add a report" }));
+  type("Company", "2");
+  expect(dialog().queryByText(/usually report in/)).toBeNull();
+  type("Currency", "eur");
+  expect(dialog().getByLabelText("Currency")).toHaveAccessibleDescription(
+    "Companies from the United States usually report in USD. EUR is fine if this one does.",
+  );
+  type("Currency", "zzz");
+  type("Fiscal year", "2027");
+  type("Period", "Q1");
+  type("Report time", "2099-01-05T16:00");
+  type("Basis", "gaap");
+  await press("Add the report");
+  expect(await dialog().findByRole("alert")).toHaveTextContent(
+    "Currency: ZZZ is not a currency that this app knows. Such as EUR or USD.",
+  );
+  expect(api.sent("POST /companies/2/events")).toHaveLength(1);
+});
+
+it.each([
+  ["cannot be reached", () => { throw new TypeError("Failed to fetch"); }, "The server cannot be reached. Is it running?"],
+  ["breaks down", refuse(500, "Internal Server Error"), "Something went wrong on the server."],
+])("says so when the server %s, and recovers", async (_, broken, text) => {
+  const api = open({ "GET /events": broken });
+  const alert = await screen.findByRole("alert");
+  expect(alert).toHaveTextContent(text);
+  expect(alert).not.toHaveTextContent("Internal");
+  api.set("GET /events", [AHEAD]);
+  await user.click(within(alert).getByRole("button", { name: "Try again" }));
+  expect(await screen.findByRole("region", { name: "Ahead" })).toBeVisible();
+  expect(screen.queryByText(text)).toBeNull();
 });

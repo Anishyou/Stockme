@@ -4,6 +4,15 @@
   gap: 8px;
 }
 
+.problem {
+  color: var(--cream);
+  font-size: 14px;
+}
+
+.problem:empty {
+  display: none;
+}
+
 .buttons {
   display: flex;
   gap: 16px;

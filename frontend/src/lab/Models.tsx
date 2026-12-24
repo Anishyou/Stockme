@@ -7,6 +7,7 @@ import type { Part } from "../lib/part";
 import { useAnswer } from "../lib/useAnswer";
 import { capital, count, sentence } from "../lib/words";
 import { isFake, shortModel } from "../run/lineup";
+import { TestMark } from "../ui/TestBand";
 import { Failed } from "./Failed";
 import css from "./Models.module.css";
 import { Names } from "./Names";
@@ -232,7 +233,12 @@ function Row({ entry }: { entry: LeaderboardEntry }) {
     <tr>
       <th scope="row">
         <bdi title={plain(model)}>{plain(shortModel(model))}</bdi>
-        {isFake(model) && <span className={css.detail}>Free test model, makes its answers up</span>}
+        {isFake(model) && (
+          <>
+            {" "}
+            <TestMark />
+          </>
+        )}
         {standing === "behind_leader" && behind !== null && interval && (
           <span className={css.detail}>
             {size(behind)} above the lowest error, range {score(interval.low)} to {score(interval.high)}

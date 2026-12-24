@@ -17,6 +17,7 @@ from stockme.api.event_schemas import (
 from stockme.api.runs import database_clock
 from stockme.api.schemas import CompanyIn, CompanyOut, EventIn, EventOut, EventPatch
 from stockme.db import REPORT_CANNOT_REOPEN, Session, error_code, one_moment
+from stockme.lab.glance import has_fakes
 from stockme.models import (
     REPORT_QUESTIONS,
     Company,
@@ -37,8 +38,8 @@ Limit = Annotated[int, Query(ge=1, le=500)]
 Offset = Annotated[int, Query(ge=0)]
 
 
-def events_with_state() -> Select[EarningsEvent, str]:
-    """Each event with where it stands, all in one query."""
+def events_with_state() -> Select[EarningsEvent, str, bool]:
+    """Each event with where it stands and whether that is only a test, all in one query."""
     # Each question has one first result, whatever was corrected later.
     answered = (
         select(func.count())
@@ -59,13 +60,21 @@ def events_with_state() -> Select[EarningsEvent, str]:
         (at_work, EventState.RUNNING),
         else_=EventState.NO_FORECAST,
     )
-    return select(EarningsEvent, type_coerce(state, String)).options(
+    is_real = (
+        select(Forecast.id)
+        .join(Run, Run.id == Forecast.run_id)
+        .where(Forecast.event_id == EarningsEvent.id, ~has_fakes(Run.lineup_id))
+        .exists()
+    )
+    return select(EarningsEvent, type_coerce(state, String), locked & ~is_real).options(
         joinedload(EarningsEvent.company)
     )
 
 
-def show_event(event: EarningsEvent, state: str) -> EventWithState:
-    return EventWithState(**dict(EventOut.model_validate(event)), state=EventState(state))
+def show_event(event: EarningsEvent, state: str, made_up: bool) -> EventWithState:
+    return EventWithState(
+        **dict(EventOut.model_validate(event)), state=EventState(state), made_up=made_up
+    )
 
 
 @router.post("/companies", status_code=201)
@@ -137,7 +146,7 @@ async def list_events(
     )
     if upcoming:
         query = query.where(EarningsEvent.report_at > func.now())  # As for `state`.
-    return [show_event(event, state) for event, state in await session.execute(query)]
+    return [show_event(*row) for row in await session.execute(query)]
 
 
 @router.get("/events/{event_id}")
@@ -151,10 +160,10 @@ async def read_event(session: AsyncSession, event_id: int) -> EventDetailOut:
     row = (await session.execute(query)).one_or_none()
     if row is None:
         raise HTTPException(404, "No event with this id")
-    event, state = row
+    event = row[0]
     earlier = await find_earlier_report(session, event)
     return EventDetailOut(
-        **dict(show_event(event, state)),
+        **dict(show_event(*row)),
         earlier_report=EarlierReportOut.model_validate(earlier) if earlier else None,
         time_decision=await _time_decision(session, event),
     )

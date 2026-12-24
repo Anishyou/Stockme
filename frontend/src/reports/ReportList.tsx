@@ -1,13 +1,15 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { listAllCompanies, listReports, listSources } from "../api/reports";
 import type { Company, EarningsEvent, EventState, Report } from "../api/types";
+import { HowTo } from "../connect/HowTo";
 import { useVisits } from "../lib/browser";
 import { showMoment } from "../lib/dates";
 import { perShare } from "../lib/decimal";
 import { useAnswer } from "../lib/useAnswer";
-import { count, sentence } from "../lib/words";
-import { StarterCommand } from "../run/FirstSteps";
+import { count } from "../lib/words";
 import { Button } from "../ui/Button";
+import { TestMark } from "../ui/TestBand";
+import { Trouble } from "../ui/Trouble";
 import { reportLink } from "./address";
 import { CollectNow, sourcesFor } from "./Collect";
 import { COUNTRIES, CompanyDialog } from "./CompanyDialog";
@@ -87,7 +89,7 @@ export function ReportList() {
         )}
       </div>
       {news && <News news={news} onAddReport={addReport} />}
-      {error && <p role="alert">{sentence(error.message)} This page keeps trying.</p>}
+      {error && <Trouble error={error} old={all !== null && known !== null} onRetry={reload} />}
       {(!all || !known) && !error && <p className={css.quiet}>Loading the reports.</p>}
       {known?.length === 0 && <Beginning onAddCompany={addCompany} />}
       {all && known && known.length > 0 && (
@@ -166,12 +168,12 @@ function Beginning({ onAddCompany }: { onAddCompany: () => void }) {
   return (
     <section aria-label="First steps" className={css.beginning}>
       <h2>No company yet</h2>
-      <p>A report belongs to a company, so that comes first.</p>
-      <div>
-        <StarterCommand />
-      </div>
-      <p>This page notices them by itself. Or begin with one of your own:</p>
-      <div>
+      <p>
+        A report belongs to a company, so that comes first. Add the first 20 with one command, or
+        begin with one of your own.
+      </p>
+      <div className={css.buttons}>
+        <HowTo topics={["companies"]}>How to add the first 20</HowTo>
         <Button look="main" onClick={onAddCompany}>
           Add a company
         </Button>
@@ -195,7 +197,15 @@ function Row({ report }: { report: Report }) {
           ? "No estimate"
           : `Estimate ${perShare(report.eps_estimate, report.currency)}`}
       </span>
-      <span className={css.state}>{STATES[report.state]}</span>
+      <span className={css.state}>
+        {STATES[report.state]}
+        {report.made_up && (
+          <>
+            {" "}
+            <TestMark />
+          </>
+        )}
+      </span>
     </a>
   );
 }
@@ -211,11 +221,16 @@ function Companies({
 }) {
   const sources = useAnswer(listSources).data;
   // Without any source at all, one sentence says it for every company.
-  const off = sources && !sources.some((source) => source.usable);
+  const off = sources && !sources.some((source) => source.usable) ? sourcesFor(sources, "US") : null;
   return (
     <details className={css.companies}>
       <summary>{count(companies.length, "company", "companies")}</summary>
-      {off && <p className={css.quiet}>{sourcesFor(sources, "US").why} Until then, nothing is collected.</p>}
+      {off && (
+        <div className={css.off}>
+          <p>{off.why} Until then, nothing is collected.</p>
+          <HowTo topics={off.topics} />
+        </div>
+      )}
       <ul>
         {companies.map((company) => (
           <li key={company.id}>

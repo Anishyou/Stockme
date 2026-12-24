@@ -32,7 +32,7 @@ it("goes from a company to a locked forecast, and starts only on a click", async
 
   expect(await screen.findByText("69%")).toBeVisible();
   expect(screen.getByRole("region", { name: "Result" })).toHaveTextContent("from 58% to 72%");
-  expect(chat().getByText(/Locked at 69%/)).toBeVisible();
+  expect(chat().getByText(/Locked: 69% chance of a beat/)).toBeVisible();
   expect(api.sent("POST /lineups")).toEqual([
     { name: "3 analysts, a bull, a bear and 5 judges", agents: DEFAULT_AGENTS },
   ]);
@@ -70,9 +70,9 @@ it("changes a step by hand, and shows it in the flow", async () => {
   await user.click(flowStep(/^News/));
   const step = within(screen.getByRole("region", { name: "Selected step" }));
   await user.click(step.getByRole("button", { name: "One agent more" }));
-  expect(flowStep(/^News/)).toHaveTextContent("2 × fake:steady");
+  expect(flowStep(/^News/)).toHaveTextContent("2 × Test model");
   await user.selectOptions(step.getByLabelText("Model"), "fake:two");
-  expect(flowStep(/^News/)).toHaveTextContent("2 × fake:two");
+  expect(flowStep(/^News/)).toHaveTextContent("2 × Test model two");
   await user.selectOptions(step.getByLabelText("Model"), "Another model…");
   await user.type(step.getByLabelText("Model"), "openrouter:vendor/clever");
   await user.click(step.getByRole("button", { name: "Use it" }));
@@ -169,7 +169,9 @@ it("shows claims as text with their source, and nothing secret", async () => {
   expect(screen.getByText("Odd link")).toBeVisible();
   expect(screen.queryByRole("link", { name: "Odd link" })).toBeNull();
   expect(container.innerHTML).not.toContain("do-not-show-this");
-  expect(screen.getByText(/This is a test, not a forecast/)).toBeVisible();
+  // Said once, and in sight the whole time
+  expect(screen.getAllByText(/are fake|made up|make up|a test/)).toHaveLength(1);
+  expect(screen.getByRole("note")).toHaveTextContent("These agents are fake and make up every answer.");
 });
 
 it("keeps the judges' words hidden until the lock", async () => {
@@ -206,7 +208,8 @@ it("sets the monthly budget", async () => {
 it("stays calm without a service, and comes back with it", async () => {
   const api = serve({ "GET /events": new Response("Bad gateway", { status: 502 }) });
   render(<RunPage />);
-  expect(await screen.findByText(/The service does not answer/)).toBeVisible();
+  expect(await screen.findByRole("alert")).toHaveTextContent("The server cannot be reached. Is it running?");
+  expect(flowStep(/^News/).closest("[inert]")).not.toBeNull();
   expect(screen.queryByRole("button", { name: /budget/ })).toBeNull();
   api.set("GET /events", [EVENT]);
   expect(await screen.findByLabelText("Company and report", {}, { timeout: 4000 })).toBeVisible();
@@ -221,7 +224,7 @@ it("plays the lock scene for a run that locks before the visitor's eyes", async 
   api.set("GET /runs/3", lockedRun());
   expect(await screen.findByText("All answers are in", {}, { timeout: 3000 })).toBeVisible();
   expect(screen.queryByText("69%")).toBeNull();
-  expect(chat().queryByText(/Locked at/)).toBeNull();
+  expect(chat().queryByText(/Locked/)).toBeNull();
   expect(await screen.findByText(/drop out in pairs/, {}, { timeout: 4000 })).toBeVisible();
   expect(screen.queryByText("69%")).toBeNull();
   expect(await screen.findByText("69%", {}, { timeout: 4000 })).toBeVisible();
@@ -438,4 +441,82 @@ it("asks no more for what does not answer while nobody sees the page", async () 
   document.dispatchEvent(new Event("visibilitychange"));
   await act(() => vi.advanceTimersByTimeAsync(5000));
   expect(api.sent("GET /events").length).toBeGreaterThan(1);
+});
+
+it("tells a crash from a server that is away, and can be asked to look again", async () => {
+  const api = serve({ "GET /events": new Response("Internal Server Error", { status: 500 }) });
+  render(<RunPage />);
+  const alert = await screen.findByRole("alert");
+  expect(alert).toHaveTextContent("Something went wrong on the server.");
+  expect(document.body).not.toHaveTextContent("Internal Server Error");
+  expect(screen.queryByRole("button", { name: "Start the run" })).toBeNull();
+  api.set("GET /events", [EVENT]);
+  await user.click(within(alert).getByRole("button", { name: "Try again" }));
+  expect(await screen.findByLabelText("Company and report")).toBeVisible();
+  expect(screen.queryByText(/Something went wrong/)).toBeNull();
+  expect(document.querySelector("main [inert]")).toBeNull();
+});
+
+it("says that a report is not there", async () => {
+  window.history.replaceState(null, "", "/?event=99999");
+  serve({});
+  render(<RunPage />);
+  expect(await screen.findByRole("heading", { level: 1, name: "There is no such report" })).toBeVisible();
+  expect(screen.queryByRole("button", { name: "Start the run" })).toBeNull();
+});
+
+it("leads from the result to its report, and to the same lineup there", async () => {
+  window.history.replaceState(null, "", "/?event=7&run=3");
+  serve({ "GET /runs/3": lockedRun(), [RUNS]: [] });
+  render(<RunPage />);
+  const result = within(await screen.findByRole("region", { name: "Result" }));
+  expect(await result.findByRole("link", { name: "Read the report" })).toHaveAttribute(
+    "href",
+    "/reports?event=7&version=1%3A1",
+  );
+});
+
+it("says in words what a chance below the middle means", async () => {
+  window.history.replaceState(null, "", "/?event=7&run=3");
+  const run = lockedRun();
+  serve({ "GET /runs/3": { ...run, forecasts: run.forecasts.map((f) => ({ ...f, median: "0.41" })) } });
+  render(<RunPage />);
+  expect(await screen.findByRole("region", { name: "Result" })).toHaveTextContent(
+    "41%chance of a beat. Example AG will probably not beat.",
+  );
+});
+
+it.each<[string[], string | null]>([
+  [["fake:one"], "1 of these 8 agents is fake and makes up its answer, so the result is not a real forecast."],
+  [["fake:one", "fake:two"], "2 of these 8 agents are fake and make up their answers"],
+  [[], null],
+])("warns as long as anybody in the lineup is fake: %s", async (fakes, words) => {
+  window.history.replaceState(null, "", "/?event=7&run=3");
+  const run = lockedRun();
+  const agents = run.agents.map((a) => (fakes.includes(a.model) ? a : { ...a, model: "openrouter:v/a" }));
+  serve({ "GET /runs/3": { ...run, agents } });
+  render(<RunPage />);
+  await screen.findByText("69%");
+  if (words) expect(screen.getByRole("note")).toHaveTextContent(`Test mode. ${words}`);
+  else expect(screen.queryByRole("note")).toBeNull();
+});
+
+it("refuses a model of a provider that does not exist, before it is in the draft", async () => {
+  serve({ "GET /providers": ["anthropic", "openrouter", "fake"] });
+  render(<RunPage />);
+  await user.click(flowStep(/^News/));
+  await user.selectOptions(step().getByLabelText("Model"), "Another model…");
+  await user.type(step().getByLabelText("Model"), "openai:gpt-9");
+  const words = 'There is no provider "openai" here. A model starts with anthropic, openrouter or fake.';
+  expect(await step().findByText(words)).toBeVisible();
+  await user.click(step().getByRole("button", { name: "Use it" }));
+  // Going on elsewhere does not take it either.
+  await user.click(flowStep(/^News/));
+  expect(flowStep(/^News/)).toHaveTextContent("Test model");
+  expect(flowStep(/^News/)).not.toHaveTextContent("gpt");
+  await user.clear(step().getByLabelText("Model"));
+  await user.type(step().getByLabelText("Model"), "openrouter:openai/gpt-9");
+  expect(step().queryByText(/There is no provider/)).toBeNull();
+  await user.click(step().getByRole("button", { name: "Use it" }));
+  expect(flowStep(/^News/)).toHaveTextContent("gpt-9");
 });

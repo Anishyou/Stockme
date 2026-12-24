@@ -1,6 +1,8 @@
 import { readAddress } from "../run/address";
 
-export const reportLink = (event: number) => `/reports?event=${event}`;
+/** With a version, such as "12:1", it opens at that forecast. */
+export const reportLink = (event: number, version?: string | null) =>
+  `/reports?event=${event}${version ? `&${new URLSearchParams({ version }).toString()}` : ""}`;
 
 export interface Place {
   /** Null shows the list. 0 stands for an address that names no report. */
@@ -19,6 +21,5 @@ export function readPlace(): Place {
 
 /** Stays in the address, so that a reload shows the same. It is no step for the Back button. */
 export function writeVersion(event: number, version: string) {
-  const query = new URLSearchParams({ version });
-  window.history.replaceState(null, "", `${reportLink(event)}&${query.toString()}`);
+  window.history.replaceState(null, "", reportLink(event, version));
 }
