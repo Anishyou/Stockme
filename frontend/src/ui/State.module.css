@@ -1,0 +1,46 @@
+.state {
+  --dot: var(--blue);
+
+  display: inline-flex;
+  align-items: baseline;
+  gap: 7px;
+  max-width: 100%;
+  padding: 2px 10px;
+  border-radius: 12px;
+  background: var(--tint);
+  color: var(--on-tint);
+  font-weight: 600;
+  font-size: var(--type-small);
+  line-height: 1.45;
+}
+
+.state::before {
+  flex: none;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--dot);
+  content: "";
+  transform: translateY(-1px);
+}
+
+.good {
+  --dot: var(--good-dot);
+
+  background: var(--good-tint);
+  color: var(--good);
+}
+
+.warn {
+  --dot: var(--warn-dot);
+
+  background: var(--warn-tint);
+  color: var(--warn);
+}
+
+.bad {
+  --dot: var(--bad-dot);
+
+  background: var(--bad-tint);
+  color: var(--bad);
+}

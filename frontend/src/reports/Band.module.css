@@ -2,46 +2,48 @@
 .band {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(440px, 100%), 1fr));
-  gap: 56px 72px;
+  align-items: start;
+  gap: 24px;
   max-width: var(--widest);
   margin: 0 auto;
-  padding: 60px var(--side-room) 72px;
+  padding: 0 var(--side-room) 64px;
 }
 
 .column {
   display: flex;
   flex-direction: column;
-  gap: 56px;
+  gap: 24px;
   min-width: 0;
 }
 
 .block {
+  composes: card from "../ui/Box.module.css";
   display: flex;
   flex-direction: column;
-  gap: 18px;
+  gap: 14px;
   min-width: 0;
+  padding: 24px 28px 26px;
   overflow-wrap: anywhere;
 }
 
 .block h2 {
-  font-size: var(--type-section);
-  letter-spacing: -0.02em;
+  font-size: var(--type-card);
 }
 
 .lead {
-  color: var(--text-3);
+  color: var(--text-quiet);
 }
 
 .facts > div {
   display: grid;
   grid-template-columns: 110px minmax(0, 1fr);
   gap: 16px;
-  padding: 12px 0;
-  border-top: 1px solid var(--line-card);
+  padding: 11px 0;
+  border-top: 1px solid var(--edge-line);
 }
 
 .facts dt {
-  color: var(--text-3);
+  color: var(--text-quiet);
 }
 
 .facts dd {
@@ -51,7 +53,7 @@
 .facts dd span,
 .small {
   display: block;
-  color: var(--text-4);
+  color: var(--text-quiet);
   font-weight: 400;
   font-size: var(--type-small);
 }
@@ -62,8 +64,12 @@
   align-items: flex-start;
   justify-content: space-between;
   gap: 12px 24px;
-  padding: 16px 0;
-  border-top: 1px solid var(--line-card);
+  padding: 14px 0;
+  border-top: 1px solid var(--edge-line);
+}
+
+.item:last-child {
+  padding-bottom: 0;
 }
 
 .item > :first-child {
@@ -79,7 +85,7 @@
 .item summary {
   width: fit-content;
   padding: 8px 0;
-  color: var(--text-3);
+  color: var(--blue);
   cursor: pointer;
 }
 
@@ -88,20 +94,23 @@
   flex-direction: column;
   gap: 14px;
   padding: 6px 0 4px 16px;
-  border-left: 1px solid var(--line-card);
-  color: var(--text-2);
-}
-
-.fact {
-  color: var(--text-2);
-}
-
-.quiet a {
-  color: var(--text-2);
+  border-left: 2px solid var(--edge-line);
 }
 
 .tall {
   display: inline-flex;
   align-items: center;
   min-height: 44px;
+  text-decoration: none;
+}
+
+.tall:hover {
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+}
+
+@media (max-width: 600px) {
+  .block {
+    padding: 20px 18px 22px;
+  }
 }

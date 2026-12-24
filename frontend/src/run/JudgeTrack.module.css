@@ -10,7 +10,8 @@
   bottom: 24px;
   left: 0;
   height: 2px;
-  background: var(--line-field);
+  border-radius: 1px;
+  background: var(--edge-button);
 }
 
 /* As wide as the track, so that moving by 69% puts the dot at 69%. */
@@ -52,7 +53,7 @@
   position: absolute;
   bottom: 24px;
   height: 2px;
-  background: var(--cream);
+  background: var(--blue);
 }
 
 .dot {
@@ -64,9 +65,10 @@
   justify-content: center;
   width: var(--size);
   height: var(--size);
-  border: 2px solid var(--dot-line);
+  border: 2px solid var(--edge-strong);
   border-radius: 50%;
-  color: var(--bright);
+  background: var(--surface);
+  color: var(--surface);
   font: 600 var(--type-axis)/1 var(--body);
   transition:
     background 220ms,
@@ -74,32 +76,31 @@
     color 220ms;
 }
 
-.spoken {
-  border-color: transparent;
-  background: var(--dot);
-}
-
+/* Grey, because blue is the one that counts */
+.spoken,
 .shown {
-  border-color: transparent;
+  border-color: var(--text-quiet);
+  background: var(--text-quiet);
 }
 
 /* An outer answer that has dropped out: only an outline, but as big and easy to read */
 .out {
-  border-color: var(--dot-line);
-  background: var(--card);
-  color: var(--text-3);
+  border-color: var(--edge-strong);
+  background: var(--surface);
+  color: var(--text-quiet);
 }
 
 /* One of the two that the median lies between */
 .middle {
-  border-color: var(--cream);
-  background: var(--card);
+  border-color: var(--blue);
+  background: var(--surface);
+  color: var(--text);
 }
 
 .winner {
-  border-color: transparent;
-  background: var(--cream);
-  color: var(--ink);
+  border-color: var(--blue-fill);
+  background: var(--blue-fill);
+  color: var(--on-blue);
 }
 
 /* Nobody gave this answer, so it does not look like the dot of a judge. */
@@ -111,7 +112,7 @@
   position: absolute;
   bottom: -4px;
   font-size: var(--type-axis);
-  color: var(--text-4);
+  color: var(--text-quiet);
 }
 
 .low {

@@ -15,7 +15,7 @@
   height: 8px;
   overflow: hidden;
   border-radius: 4px;
-  background: var(--line);
+  background: var(--surface-2);
 }
 
 /* The number says the same, and the header has no room for both. */
@@ -47,7 +47,7 @@
 .bar span {
   display: block;
   height: 8px;
-  background: var(--cream);
+  background: var(--blue);
   transform-origin: left;
   transition: transform 300ms linear;
 }

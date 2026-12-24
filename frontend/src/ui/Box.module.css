@@ -1,0 +1,31 @@
+/* What many parts of the app are made of. They take it over with "composes". */
+
+/* A white card on the grey page */
+.card {
+  border: 1px solid var(--edge-line);
+  border-radius: var(--radius-card);
+  background: var(--surface);
+  box-shadow: var(--shadow-card);
+}
+
+/* A line that has to be read: good news, something to know, or something that went wrong */
+.good,
+.warn,
+.bad {
+  padding: 11px 16px;
+  border-radius: var(--radius-field);
+  color: var(--text);
+  overflow-wrap: anywhere;
+}
+
+.good {
+  background: var(--good-tint);
+}
+
+.warn {
+  background: var(--warn-tint);
+}
+
+.bad {
+  background: var(--bad-tint);
+}

@@ -11,18 +11,22 @@ html {
 
 body {
   margin: 0;
-  background: var(--night);
-  color: var(--cream);
+  background: var(--page);
+  color: var(--text);
   font: 400 var(--type-body)/1.5 var(--body);
-  color-scheme: dark;
 }
 
 h1,
 h2,
 h3 {
   margin: 0;
-  font-family: var(--display);
-  font-weight: 600;
+  font-weight: 650;
+  letter-spacing: -0.01em;
+}
+
+h1 {
+  font-weight: 700;
+  letter-spacing: -0.025em;
 }
 
 p,
@@ -40,11 +44,13 @@ ol {
 }
 
 a {
-  color: var(--cream);
+  color: var(--blue);
+  text-decoration-thickness: 1px;
+  text-underline-offset: 3px;
 }
 
 a:hover {
-  color: var(--bright);
+  text-decoration-thickness: 2px;
 }
 
 button,
@@ -64,13 +70,23 @@ button:is(:disabled, [aria-disabled="true"]) {
 }
 
 ::placeholder {
-  color: var(--placeholder);
+  color: var(--text-quiet);
   opacity: 1;
 }
 
 :is(a, button, input, select, textarea, summary, [tabindex]):focus-visible {
-  outline: 2px solid var(--bright);
+  outline: 2px solid var(--blue);
   outline-offset: 2px;
+}
+
+/* The word over a group. The capitals are only its look, the text is written as usual. */
+.over {
+  color: var(--text-quiet);
+  font-weight: 600;
+  font-size: var(--type-group);
+  line-height: 1.5;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
 }
 
 /* Only for screen readers */

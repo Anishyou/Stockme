@@ -1,19 +1,29 @@
-/* Stands on cream, beside the forecast and clearly smaller than it */
+/* Stands on blue, below the forecast and clearly smaller than it */
 .market {
   position: relative;
   display: flex;
-  flex: 1 1 260px;
+  flex: 1 1 100%;
   align-items: center;
-  gap: 14px;
-  max-width: 480px;
-  padding-left: 22px;
-  border-left: 1px solid var(--ink);
+  gap: 16px;
+  margin-top: 10px;
+  padding-top: 16px;
   overflow-wrap: anywhere;
+}
+
+.market::before {
+  position: absolute;
+  top: 0;
+  right: 0;
+  left: 0;
+  height: 1px;
+  background: currentColor;
+  opacity: 0.35;
+  content: "";
 }
 
 .price {
   flex: none;
-  font: 600 30px/1 var(--display);
+  font: 700 28px/1 var(--body);
   letter-spacing: -0.03em;
 }
 
@@ -28,16 +38,4 @@
 
 .thin {
   font-weight: 600;
-}
-
-/* Below the forecast instead of beside it */
-@media (max-width: 900px) {
-  .market {
-    flex-basis: 100%;
-    max-width: none;
-    margin-top: 8px;
-    padding: 14px 0 0;
-    border-top: 1px solid var(--ink);
-    border-left: 0;
-  }
 }

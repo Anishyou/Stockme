@@ -3,31 +3,31 @@
   flex-direction: column;
   gap: 16px;
   padding: 24px;
-  background: var(--side);
+  background: var(--surface);
 }
 
 .talk {
   display: flex;
   flex-direction: column;
-  gap: 12px;
+  gap: 14px;
 }
 
 .chat h2 {
+  padding-bottom: 14px;
+  border-bottom: 1px solid var(--edge-line);
   font-size: var(--type-card);
 }
 
 .messages {
   display: flex;
   flex-direction: column;
-  gap: 12px;
+  gap: 14px;
 }
 
+/* What the app says is plain text. What somebody typed is a bubble. */
 .message {
   align-self: flex-start;
-  max-width: 88%;
-  padding: 11px 16px;
-  border-radius: 16px;
-  background: var(--bubble);
+  max-width: 100%;
   overflow-wrap: anywhere;
   white-space: pre-line;
   animation: say 280ms var(--ease-out) both;
@@ -35,13 +35,14 @@
 
 .me {
   align-self: flex-end;
-  background: var(--cream);
-  color: var(--ink);
+  max-width: 88%;
+  padding: 9px 14px;
+  border-radius: 16px 16px 4px;
+  background: var(--tint);
 }
 
 .problem {
-  border: 1px solid var(--cream);
-  background: transparent;
+  composes: bad from "../ui/Box.module.css";
 }
 
 .form {
@@ -52,24 +53,37 @@
 }
 
 .form label {
+  color: var(--text-quiet);
   font-size: var(--type-small);
-  color: var(--text-4);
 }
 
+/* One round field with its button in it */
 .line {
   display: flex;
   gap: 8px;
+  padding: 4px;
+  border: 1px solid var(--edge-strong);
+  border-radius: 28px;
+  background: var(--page);
+}
+
+.line:has(input:focus-visible) {
+  outline: 2px solid var(--blue);
+  outline-offset: 2px;
 }
 
 .line input {
   flex: 1;
   min-width: 0;
-  min-height: 48px;
-  padding: 0 16px;
-  border: 1px solid var(--line-field);
-  border-radius: 24px;
-  background: var(--night);
+  min-height: 44px;
+  padding: 0 0 0 16px;
+  border: 0;
+  background: none;
   font-size: var(--type-body);
+}
+
+.line input:focus-visible {
+  outline: none;
 }
 
 .line button {
@@ -77,12 +91,17 @@
   flex: none;
   align-items: center;
   justify-content: center;
-  width: 48px;
-  height: 48px;
+  width: 44px;
+  height: 44px;
   border: 0;
-  border-radius: 24px;
-  background: var(--pill);
-  color: var(--bright);
+  border-radius: 50%;
+  background: var(--blue-fill);
+  color: var(--on-blue);
+  transition: background 200ms;
+}
+
+.line button:hover {
+  background: var(--blue-press);
 }
 
 .line svg {
@@ -95,14 +114,16 @@
   stroke-linejoin: round;
 }
 
-.line :disabled {
-  color: var(--dot-line);
+.line button:is(:disabled, [aria-disabled="true"]) {
+  background: var(--surface-2);
+  color: var(--text-quiet);
 }
 
 /* Below the flow it begins where that begins. */
 @media (max-width: 900px) {
   .chat {
     padding: 24px var(--edge);
+    border-top: 1px solid var(--edge-line);
   }
 }
 
@@ -127,7 +148,7 @@
   .chat,
   .scroll {
     scrollbar-width: thin;
-    scrollbar-color: var(--line-field) transparent;
+    scrollbar-color: var(--edge-strong) transparent;
   }
 
   /* On a low screen all of the chat scrolls, and what can be typed stays below it. */
@@ -137,7 +158,7 @@
     flex: none;
     margin-bottom: -24px;
     padding: 10px 0 24px;
-    background: var(--side);
+    background: var(--surface);
   }
 }
 

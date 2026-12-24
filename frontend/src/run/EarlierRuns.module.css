@@ -1,9 +1,9 @@
 .runs {
+  composes: card from "../ui/Box.module.css";
   display: flex;
   flex-direction: column;
   gap: 12px;
-  padding-top: 22px;
-  border-top: 1px solid var(--line);
+  padding: 22px 24px 24px;
 }
 
 .runs h2 {
@@ -22,17 +22,23 @@
   gap: 16px;
   min-height: 52px;
   padding: 6px 0;
-  border-top: 1px solid var(--line);
+  border-top: 1px solid var(--edge-line);
   overflow-wrap: anywhere;
 }
 
 .shown {
   flex: none;
-  color: var(--text-4);
+  color: var(--text-quiet);
 }
 
 .name {
   display: block;
   font-size: var(--type-small);
-  color: var(--text-4);
+  color: var(--text-quiet);
+}
+
+@media (max-width: 600px) {
+  .runs {
+    padding: 18px 16px;
+  }
 }

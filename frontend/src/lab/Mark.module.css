@@ -3,19 +3,25 @@
   flex: none;
   width: 14px;
   height: 14px;
-  border: 2px solid var(--cream);
+  border: 2px solid var(--blue);
   border-radius: 50%;
 }
 
 .first {
-  background: var(--cream);
+  background: var(--blue);
 }
 
 .second {
-  background: var(--card);
+  background: var(--surface);
+}
+
+/* An index fund, beside the agents */
+.fund {
+  border-color: var(--text-quiet);
+  background: var(--surface);
 }
 
 .other {
-  border-color: var(--dot-line);
-  background: var(--dot-line);
+  border-color: var(--edge-strong);
+  background: var(--edge-strong);
 }

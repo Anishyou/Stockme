@@ -1,24 +1,29 @@
+/* Side by side on one grey ground. The chosen one is a white pill with blue words. */
 .switch {
   display: flex;
   flex-wrap: wrap;
-  gap: 6px;
-  padding: 5px;
-  border-radius: 28px;
-  background: var(--group);
+  gap: 2px;
+  padding: 3px;
+  border-radius: 13px;
+  background: var(--surface-2);
 }
 
 .switch :is(button, a) {
-  min-height: 44px;
-  padding: 0 18px;
-  border: 0;
-  border-radius: 22px;
-  background: transparent;
-  color: var(--text-2);
-  font-weight: 600;
+  min-height: 40px;
+  padding: 0 14px;
+  border: 1px solid transparent;
+  border-radius: var(--radius-field);
+  background: none;
+  color: var(--text-quiet);
+  font-weight: 500;
   font-size: var(--type-small);
   transition:
     background 200ms,
     color 200ms;
+}
+
+.switch :is(button, a):hover:not(:disabled) {
+  color: var(--text);
 }
 
 /* Equal parts beside each other, so that no choice drops into a second line by itself */
@@ -32,6 +37,7 @@
 
   .switch :is(button, a) {
     justify-content: center;
+    min-height: 44px;
     padding: 4px 8px;
     line-height: 1.25;
     text-align: center;
@@ -51,7 +57,11 @@
   text-decoration: none;
 }
 
-.switch :is([aria-pressed="true"], [aria-current="page"]) {
-  background: var(--cream);
-  color: var(--ink);
+.switch :is([aria-pressed="true"], [aria-current="page"]),
+.switch :is([aria-pressed="true"], [aria-current="page"]):hover:not(:disabled) {
+  border-color: var(--edge-line);
+  background: var(--surface);
+  box-shadow: var(--shadow-card);
+  color: var(--blue);
+  font-weight: 600;
 }

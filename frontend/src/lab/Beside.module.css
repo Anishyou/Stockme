@@ -1,7 +1,7 @@
 .beside {
   display: flex;
   flex-direction: column;
-  gap: 20px;
+  gap: 16px;
 }
 
 .beside h2 {
@@ -10,7 +10,7 @@
 
 .lead {
   margin-top: 4px;
-  color: var(--text-3);
+  color: var(--text-quiet);
   overflow-wrap: anywhere;
 }
 
@@ -38,13 +38,12 @@
 }
 
 .box {
+  composes: card from "../ui/Box.module.css";
   display: flex;
   flex-direction: column;
-  gap: 16px;
+  gap: 14px;
   min-width: 0;
-  padding: 24px;
-  border-radius: var(--radius-card);
-  background: var(--card);
+  padding: 22px 24px;
 }
 
 .box h3 {
@@ -53,7 +52,7 @@
 
 .box h3 :is(bdi, small) {
   display: block;
-  color: var(--text-4);
+  color: var(--text-quiet);
   font: 400 var(--type-small) var(--body);
   overflow-wrap: anywhere;
 }
@@ -65,7 +64,7 @@
 }
 
 .box dt {
-  color: var(--text-2);
+  color: var(--text-quiet);
   font-size: var(--type-small);
 }
 
@@ -85,7 +84,7 @@
 .lane {
   height: 10px;
   border-radius: 5px;
-  background: var(--group);
+  background: var(--surface-2);
 }
 
 .lane > span {
@@ -95,23 +94,23 @@
 }
 
 .ours .lane > span {
-  background: var(--cream);
+  background: var(--blue);
 }
 
 .theirs .lane > span {
-  background: var(--dot-line);
+  background: var(--edge-strong);
 }
 
 /* Not decided, so the numbers do not stand out. */
 .open strong {
-  color: var(--text-3);
+  color: var(--text-quiet);
   font-weight: 400;
 }
 
 .box summary {
   width: fit-content;
   padding: 10px 0;
-  color: var(--text-2);
+  color: var(--blue);
   font-size: var(--type-small);
   cursor: pointer;
 }
@@ -120,7 +119,7 @@
   display: flex;
   flex-direction: column;
   gap: 10px;
-  color: var(--text-3);
+  color: var(--text-quiet);
   font-size: var(--type-small);
   overflow-wrap: anywhere;
 }

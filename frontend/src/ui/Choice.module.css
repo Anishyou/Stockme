@@ -1,12 +1,13 @@
-/* A mark and a lighter line tell which one is chosen, not only the colour. */
+/* A mark and a blue line tell which one is chosen, not only the ground. */
 .choice {
   display: flex;
   align-items: flex-start;
   gap: 12px;
   min-height: 44px;
   padding: 12px 14px;
-  border: 1px solid var(--line-field);
+  border: 1px solid var(--edge-button);
   border-radius: var(--radius-field);
+  background: var(--surface);
   cursor: pointer;
   transition:
     background 200ms,
@@ -14,16 +15,16 @@
 }
 
 .choice:hover {
-  border-color: var(--cream);
+  border-color: var(--edge-strong);
 }
 
 .choice:has(input:checked) {
-  border-color: var(--cream);
-  background: var(--card-done);
+  border-color: var(--blue);
+  background: var(--tint);
 }
 
 .choice:has(input:focus-visible) {
-  outline: 2px solid var(--bright);
+  outline: 2px solid var(--blue);
   outline-offset: 2px;
 }
 
@@ -31,8 +32,8 @@
   flex: none;
   width: 18px;
   height: 18px;
-  margin: 2px 0 0;
-  accent-color: var(--cream);
+  margin: 3px 0 0;
+  accent-color: var(--blue);
 }
 
 .choice input:focus-visible {
@@ -46,6 +47,6 @@
 
 .about {
   display: block;
-  color: var(--text-3);
+  color: var(--text-quiet);
   font-size: var(--type-small);
 }

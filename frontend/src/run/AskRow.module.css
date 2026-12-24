@@ -3,31 +3,37 @@
   flex: 1 1 auto;
   flex-wrap: wrap;
   align-items: center;
-  gap: 12px;
+  gap: 10px;
   min-width: 0;
 }
 
 .company,
 .span {
   max-width: 100%;
-  min-height: 44px;
-  padding: 0 14px;
-  border: 1px solid var(--line-field);
-  border-radius: 22px;
-  background: var(--card);
+  min-height: 46px;
+  padding: 0 12px;
+  border: 1px solid var(--edge-strong);
+  border-radius: var(--radius-field);
+  background: var(--surface);
   font: 500 var(--type-body) var(--body);
   text-overflow: ellipsis;
 }
 
+.company:disabled,
+.span:disabled {
+  background: var(--surface-2);
+  color: var(--text-quiet);
+}
+
 .company {
-  width: 200px;
+  width: 184px;
 }
 
 .span {
-  width: 170px;
+  width: 154px;
 }
 
-@media (max-width: 1260px) and (min-width: 601px) {
+@media (max-width: 1380px) and (min-width: 601px) {
   .choices {
     display: contents;
   }

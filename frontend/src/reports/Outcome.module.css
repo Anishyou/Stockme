@@ -1,15 +1,16 @@
+/* What happened, in one white card: the facts at the left and what they say about us beside them */
 .outcome {
-  background: var(--cream);
-  color: var(--ink);
+  max-width: var(--widest);
+  margin: 0 auto;
+  padding: 0 var(--side-room) 24px;
 }
 
 .inside {
+  composes: card from "../ui/Box.module.css";
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(320px, 100%), 1fr));
-  gap: 32px 72px;
-  max-width: var(--widest);
-  margin: 0 auto;
-  padding: 40px var(--side-room) 44px;
+  gap: 28px 56px;
+  padding: 26px 28px 28px;
   animation: rise 420ms var(--ease-out) both;
 }
 
@@ -19,20 +20,19 @@
 
 .inside h2 {
   font-size: var(--type-section);
-  line-height: 1.2;
-  letter-spacing: -0.02em;
+  line-height: 1.25;
   overflow-wrap: anywhere;
 }
 
 .text {
-  margin-top: 16px;
+  margin-top: 12px;
 }
 
 .bars {
   display: grid;
   grid-template-columns: auto minmax(0, 1fr) auto;
   gap: 12px;
-  margin-top: 20px;
+  margin-top: 18px;
 }
 
 .bars li {
@@ -50,7 +50,7 @@
 
 .lane {
   position: relative;
-  height: 22px;
+  height: 16px;
 }
 
 .bar {
@@ -58,12 +58,13 @@
   top: 0;
   height: 100%;
   min-width: 2px;
-  background: var(--bar-quiet);
+  border-radius: 4px;
+  background: var(--edge-strong);
   animation: wipe 500ms var(--ease-out) 200ms both;
 }
 
 .fact {
-  background: var(--ink);
+  background: var(--blue);
   animation-delay: 420ms;
 }
 
@@ -77,5 +78,11 @@
 @keyframes wipe {
   from {
     transform: scaleX(0);
+  }
+}
+
+@media (max-width: 600px) {
+  .inside {
+    padding: 20px 18px 22px;
   }
 }

@@ -6,12 +6,13 @@
 }
 
 .voices {
-  margin-top: 14px;
+  composes: card from "../ui/Box.module.css";
+  margin-top: 8px;
+  padding: 22px 26px 24px;
 }
 
 .voices h2 {
-  font-size: var(--type-section);
-  letter-spacing: -0.02em;
+  font-size: var(--type-card);
 }
 
 .voices :is(h2, h3) span {
@@ -25,13 +26,12 @@
 
 .question + .question {
   padding-top: 18px;
-  border-top: 1px solid var(--line);
+  border-top: 1px solid var(--edge-line);
 }
 
 /* Said before the first bar, so that nobody takes them for the team on the rest of the page */
 .another {
   max-width: 560px;
-  color: var(--cream);
   font-weight: 600;
 }
 
@@ -59,7 +59,7 @@
 
 .model {
   display: block;
-  color: var(--text-4);
+  color: var(--text-quiet);
   font-size: var(--type-small);
   overflow-wrap: anywhere;
 }
@@ -67,29 +67,25 @@
 /* From 0 to 100%. The mark is 50%, where nobody takes a side. */
 .lane {
   position: relative;
-  height: 12px;
-  border-radius: 6px;
-  background: var(--bubble);
+  height: 10px;
+  border-radius: 5px;
+  background: var(--surface-2);
 }
 
 .lane > span {
   display: block;
   height: 100%;
-  border-radius: 6px;
-  background: var(--dot-line);
+  border-radius: 5px;
+  background: var(--edge-strong);
 }
 
 .agents .lane > span {
-  background: var(--cream);
-}
-
-.one_model .lane > span {
-  background: var(--dot);
+  background: var(--blue);
 }
 
 /* It is shown, but does not count, so it is an outline only. */
 .voices .aside > span {
-  border: 1px dashed var(--dot-line);
+  border: 1px dashed var(--edge-strong);
   background: none;
 }
 
@@ -99,7 +95,7 @@
   bottom: -4px;
   left: 50%;
   width: 1px;
-  background: var(--cream);
+  background: var(--text-quiet);
   content: "";
 }
 
@@ -117,7 +113,7 @@
   flex-direction: column;
   gap: 4px;
   min-width: 0;
-  color: var(--text-3);
+  color: var(--text-quiet);
   font-size: var(--type-small);
   overflow-wrap: anywhere;
 }
@@ -151,9 +147,7 @@
   align-items: center;
   /* High enough for a finger, without moving the rows apart */
   min-height: 32px;
-  color: var(--text-2);
-  text-decoration: underline;
-  text-underline-offset: 3px;
+  color: var(--blue);
   cursor: pointer;
 }
 
@@ -165,18 +159,22 @@
 .closest {
   margin-left: 10px;
   padding: 1px 10px;
-  border: 1px solid var(--cream);
   border-radius: 12px;
-  color: var(--cream);
+  background: var(--good-tint);
+  color: var(--good);
   font-weight: 600;
 }
 
 .text {
-  color: var(--text-3);
+  color: var(--text-quiet);
   font-size: var(--type-small);
 }
 
 @media (max-width: 600px) {
+  .voices {
+    padding: 20px 18px 22px;
+  }
+
   .voices li {
     grid-template-columns: minmax(0, 1fr) auto;
   }

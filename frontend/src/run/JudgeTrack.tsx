@@ -21,7 +21,7 @@ const sized = (size: number) => ({ "--size": `${size}px` }) as CSSProperties;
 
 /**
  * One dot for each judge on a line from a sure no to a sure yes. In the end the median stands
- * on the line in cream. With an odd number of judges it is one of their dots. With an even
+ * on the line in blue. With an odd number of judges it is one of their dots. With an even
  * number it lies between two of them, so it gets a shape of its own. If those two are the same, one
  * of them stands for both, and the other has the outline of a middle answer.
  */

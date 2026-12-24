@@ -1,8 +1,9 @@
 .ask {
+  composes: card from "../ui/Box.module.css";
   display: flex;
   flex-direction: column;
   gap: 14px;
-  color: var(--text-2);
+  padding: 20px 22px;
 }
 
 /* The choices at the left and the start at the right. On phones one below the other. */
@@ -20,11 +21,12 @@
 
 .phase {
   margin-right: auto;
-  color: var(--cream);
+  font-weight: 650;
+  font-size: var(--type-card);
 }
 
 .line {
-  color: var(--text-4);
+  color: var(--text-quiet);
   font-size: var(--type-small);
   overflow-wrap: anywhere;
 }
@@ -50,7 +52,7 @@
 
 .more {
   gap: 0 22px;
-  margin-top: -10px;
+  margin: -10px 0 -12px;
   font-size: var(--type-small);
 }
 
@@ -59,8 +61,15 @@
   display: inline-flex;
   align-items: center;
   min-height: 44px;
-  color: var(--text-2);
+  color: var(--blue);
+  font-weight: 500;
+  text-decoration: none;
   cursor: pointer;
+}
+
+.more :is(a, summary):hover {
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
 }
 
 .more details[open] {
@@ -73,19 +82,15 @@
   gap: 10px;
   max-width: 760px;
   padding-bottom: 12px;
-  color: var(--text-3);
+  color: var(--text-quiet);
 }
 
 .problem {
-  padding: 11px 16px;
-  border: 1px solid var(--cream);
-  border-radius: 16px;
-  color: var(--cream);
-  overflow-wrap: anywhere;
+  composes: bad from "../ui/Box.module.css";
 }
 
 /* No room for all of it in one row: the kinds first, then the company with the button. */
-@media (max-width: 1260px) and (min-width: 601px) {
+@media (max-width: 1380px) and (min-width: 601px) {
   .row:not(.ofRun) {
     display: grid;
     grid-template-columns: minmax(0, 200px) minmax(0, 170px) 1fr;
@@ -99,6 +104,10 @@
 }
 
 @media (max-width: 600px) {
+  .ask {
+    padding: 16px;
+  }
+
   .phase {
     width: 100%;
   }

@@ -1,16 +1,18 @@
 .models {
+  composes: card from "../ui/Box.module.css";
   display: flex;
   flex-direction: column;
   gap: 16px;
   min-width: 0;
+  padding: 24px 28px;
 }
 
 .models h2 {
-  font-size: var(--type-section);
+  font-size: var(--type-card);
 }
 
 .lead {
-  color: var(--text-3);
+  color: var(--text-quiet);
 }
 
 h2 + .lead {
@@ -29,13 +31,13 @@ h2 + .lead {
 
 .models :is(th, td) {
   padding: 13px 14px 13px 0;
-  border-bottom: 1px solid var(--line-card);
+  border-bottom: 1px solid var(--edge-line);
   text-align: left;
   vertical-align: top;
 }
 
 .models thead th {
-  color: var(--text-4);
+  color: var(--text-quiet);
   font-weight: 500;
   vertical-align: bottom;
 }
@@ -45,14 +47,14 @@ h2 + .lead {
 }
 
 .models tbody th {
-  font: 600 var(--type-body)/1.4 var(--display);
+  font-weight: 600;
   overflow-wrap: anywhere;
 }
 
 .models .group th {
   padding-top: 20px;
-  color: var(--text-2);
-  font: 600 var(--type-small) var(--body);
+  color: var(--text-quiet);
+  font-size: var(--type-small);
 }
 
 .models tbody:last-child tr:last-child > * {
@@ -66,22 +68,16 @@ h2 + .lead {
 
 .detail {
   display: block;
-  color: var(--text-4);
+  color: var(--text-quiet);
   font: 400 var(--type-small)/1.45 var(--body);
-}
-
-.choose {
-  color: var(--text-2);
 }
 
 .choose summary {
   display: inline-flex;
   align-items: center;
   min-height: 44px;
+  color: var(--blue);
   font-weight: 500;
-  text-decoration: underline;
-  text-decoration-color: var(--line-outline);
-  text-underline-offset: 5px;
   border-radius: 4px;
   cursor: pointer;
 }
@@ -97,10 +93,10 @@ h2 + .lead {
   max-width: 100%;
   min-height: 44px;
   padding: 8px 16px;
-  border: 1px solid var(--line-field);
+  border: 1px solid var(--edge-strong);
   border-radius: 22px;
-  background: transparent;
-  color: var(--text-3);
+  background: var(--surface);
+  color: var(--text-quiet);
   font-weight: 500;
   font-size: var(--type-small);
   overflow-wrap: anywhere;
@@ -111,13 +107,19 @@ h2 + .lead {
 
 /* A tick as well, so that the colour is not the only sign. */
 .chips button[aria-pressed="true"] {
-  border-color: var(--pill);
-  background: var(--pill);
-  color: var(--bright);
+  border-color: var(--blue);
+  background: var(--tint);
+  color: var(--on-tint);
 }
 
 .chips button[aria-pressed="true"]::before {
   content: "✓ " / "";
+}
+
+@media (max-width: 900px) {
+  .models {
+    padding: 22px 18px;
+  }
 }
 
 /* "Questions" is a long word for a column on the smallest phones. */

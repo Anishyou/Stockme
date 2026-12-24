@@ -56,7 +56,7 @@ export function HowItWent({
         <ValueChart setup={setup} agents={agents} index={index} worst={worst} />
         <dl className={css.facts}>
           <div>
-            <dt>Worst stretch</dt>
+            <dt className="over">Worst stretch</dt>
             <dd>
               <strong>
                 {change(worst.loss)}, {changeOf(worst.loss, worst.high)}
@@ -65,14 +65,14 @@ export function HowItWent({
             </dd>
           </div>
           <div>
-            <dt>Lowest value</dt>
+            <dt className="over">Lowest value</dt>
             <dd>
               <strong>{euro(lowest)}</strong>
               {euro(room)} above your limit, which counts from what you put in.
             </dd>
           </div>
           <div>
-            <dt>Against an index fund</dt>
+            <dt className="over">Against an index fund</dt>
             <dd>
               <strong>{change(lead)}</strong>
               {lead > 0

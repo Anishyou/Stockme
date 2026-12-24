@@ -16,6 +16,8 @@
 
   /* Lines. Fields and marks need the strong one, which stands out by 3 to 1. */
   --edge-line: #e1e7f1;
+  /* Buttons, whose words say already what they are */
+  --edge-button: #c9d2e1;
   --edge-strong: #7f8ba1;
 
   /* The one blue: text and lines, then the ground of buttons and panels with white on it */
@@ -47,6 +49,9 @@
   --bear-line: #7c3aed;
   --bear-tint: #f3edff;
 
+  /* The locked ball, a blue one with white on it, from the light to the shade */
+  --ball: radial-gradient(circle at 32% 24%, #346ff0 0%, #2563eb 38%, #1b49c6 100%);
+
   --shadow-card: 0 1px 2px rgb(16 24 40 / 0.05);
   --shadow-high: 0 10px 30px rgb(16 24 40 / 0.14);
   --scrim: rgb(10 15 28 / 0.4);
@@ -60,10 +65,11 @@
   --text: #eef2fa;
   --text-quiet: #9aa4b8;
   --edge-line: #222e4c;
+  --edge-button: #3a486b;
   --edge-strong: #66738f;
   --blue: #7ba3ff;
   --blue-fill: #2b62e6;
-  --blue-press: #4a7cf2;
+  --blue-press: #3a6cec;
   --tint: #16244a;
   --on-tint: #a9c1ff;
   --good: #3ccf7e;
@@ -86,78 +92,23 @@
   --scrim: rgb(2 5 12 / 0.65);
 }
 
-/* The former look. Goes with the last screen that uses it. */
+/* What is the same in both versions */
 :root {
-  /* Surfaces, from back to front */
-  --night: #07080c;
-  --side: #0d0f16;
-  --card: #12141d;
-  --group: #161924;
-  --bubble: #1b1e2a;
-  --card-done: #1f2331;
-  --pill: #2b2e3c;
-
-  /* Lines */
-  --line: #232633;
-  --line-card: #2b2e3c;
-  --wire: #3a3e50;
-  --line-field: #6b6f86;
-  --line-button: #5a5d6e;
-  --line-outline: #7a7784;
-
-  /* Text */
-  --bright: #ffffff;
-  --cream: #f3efe6;
-  --text-2: #d5d0c6;
-  --text-3: #c4bfb6;
-  --text-4: #b5b0a8;
-  --placeholder: #a19da6;
-
-  /* Cream means locked, or the main action. Ink is the text on it. */
-  --ink: #14120e;
-
-  /* Orange is the bull, blue is the bear */
-  --bull: #ff9d3c;
-  --bull-dark: #2c1d0d;
-  --bull-ink: #1a0f03;
-  --bear: #5cc8ff;
-  --bear-dark: #0c2634;
-  --bear-ink: #04141d;
-
-  /* Judges */
-  --dot: #6b6f86;
-  --dot-line: #8f8a98;
-
-  /* The locked ball, from the light to the shade, and the ink on it */
-  --ball-light: #fffdf7;
-  --ball-lit: #f3ead9;
-  --ball-shade: #d8c8ae;
-  --ball-dark: #8f7c62;
-  --ball-ink: #1a150d;
-  --sphere: radial-gradient(
-    circle at 32% 24%,
-    var(--ball-light) 0%,
-    var(--ball-lit) 34%,
-    var(--ball-shade) 68%,
-    var(--ball-dark) 100%
-  );
-  /* The bar of the estimate on cream */
-  --bar-quiet: #b9b1a2;
-
   /* Type */
   --body: "Inter Variable", Inter, system-ui, sans-serif;
-  --display: "Sora Variable", Sora, "Inter Variable", sans-serif;
   /* The only sizes of text in the app. Large figures are pictures and have their own. */
-  --type-title: 40px;
-  --type-section: 22px;
+  --type-title: 32px;
+  --type-section: 20px;
   --type-card: 18px;
   --type-body: 16px;
   --type-small: 14px;
   /* Only for the axis of a chart */
   --type-axis: 13px;
+  /* Only for a word over a group, in wide capitals */
+  --type-group: 12px;
 
   /* Space and shape */
-  --header: 73px;
+  --header: 69px;
   --edge: clamp(16px, 3vw, 44px);
   /* Pages that are one column of bands */
   --side-room: clamp(16px, 4vw, 48px);
@@ -176,6 +127,6 @@
 
 @media (max-width: 600px) {
   :root {
-    --type-title: 30px;
+    --type-title: 26px;
   }
 }

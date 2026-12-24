@@ -1,11 +1,12 @@
 /* The one place where somebody has to act */
 .waiting {
-  border: 1px solid var(--line-outline);
+  outline: 1px solid var(--edge-strong);
+  outline-offset: -1px;
 }
 
 .orders > li {
   padding: 18px 0;
-  border-top: 1px solid var(--line-card);
+  border-top: 1px solid var(--edge-line);
 }
 
 .orders > li:last-child {
@@ -13,21 +14,19 @@
 }
 
 .orders h3 {
-  font-size: var(--type-card);
+  font-size: var(--type-body);
 }
 
 .size {
-  color: var(--text-3);
+  color: var(--text-quiet);
 }
 
 .why,
 .status {
   margin-top: 8px;
-  color: var(--text-2);
 }
 
 .status {
-  color: var(--cream);
   font-weight: 500;
 }
 

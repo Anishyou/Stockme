@@ -5,7 +5,7 @@
 }
 
 .lead {
-  color: var(--text-2);
+  color: var(--text-quiet);
 }
 
 .facts div {
@@ -13,13 +13,14 @@
   justify-content: space-between;
   gap: 16px;
   padding: 10px 0;
-  border-top: 1px solid var(--line);
+  border-top: 1px solid var(--edge-line);
 }
 
 .facts dt {
-  color: var(--text-3);
+  color: var(--text-quiet);
 }
 
 .facts dd {
+  font-weight: 500;
   font-variant-numeric: tabular-nums;
 }

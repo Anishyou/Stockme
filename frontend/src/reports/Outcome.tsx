@@ -21,7 +21,7 @@ interface Props {
   who: string;
 }
 
-/** What really happened, on cream, because it is as settled as the lock. */
+/** What really happened, and how that compares with what was asked. */
 export function Outcome({ event, eps, index, who }: Props) {
   if (!eps.result && !index.result) return null;
   // The headline of the page is about the first question that was forecast.

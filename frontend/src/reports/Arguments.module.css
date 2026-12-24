@@ -1,54 +1,66 @@
 .arguments {
-  background: var(--side);
-}
-
-.inside {
   display: flex;
   flex-direction: column;
-  gap: 44px;
+  gap: 24px;
   max-width: var(--widest);
   margin: 0 auto;
-  padding: 60px var(--side-room) 56px;
+  padding: 0 var(--side-room) 24px;
 }
 
 .sides {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(360px, 100%), 1fr));
-  gap: 48px 72px;
+  gap: 24px;
 }
 
 .side {
-  --own: var(--bull);
+  --own: var(--bull-line);
+  --word: var(--bull-text);
+  --ground: var(--bull-tint);
   --from: -28px;
 
   display: flex;
   flex-direction: column;
   gap: 6px;
   min-width: 0;
+  padding: 24px 28px 14px;
+  overflow: hidden;
+  border: 1px solid var(--edge-line);
+  border-top: 4px solid var(--own);
+  border-radius: var(--radius-card);
+  background: var(--ground);
 }
 
 .bear {
-  --own: var(--bear);
+  --own: var(--bear-line);
+  --word: var(--bear-text);
+  --ground: var(--bear-tint);
   --from: 28px;
 }
 
 .side h2 {
-  margin-bottom: 12px;
-  color: var(--own);
+  margin-bottom: 8px;
+  color: var(--word);
   font-size: var(--type-section);
-  line-height: 1;
-  letter-spacing: -0.03em;
 }
 
 /* They come from their own side when somebody gets here, one after the other. */
 .side li {
   display: flex;
   flex-direction: column;
-  gap: 6px;
-  padding: 18px 0;
-  border-top: 1px solid var(--line-card);
+  gap: 4px;
+  padding: 10px 0;
   overflow-wrap: anywhere;
   animation: enter 320ms var(--ease-out) both paused;
+}
+
+/* A line in the colour of its side, so faint that it only parts them */
+.side li::before {
+  height: 1px;
+  margin-bottom: 14px;
+  background: var(--own);
+  opacity: 0.25;
+  content: "";
 }
 
 .seen .side li {
@@ -57,25 +69,29 @@
 
 .claim {
   font-weight: 600;
-  font-size: var(--type-card);
-  line-height: 1.35;
+  line-height: 1.4;
+}
+
+.source,
+.none {
+  color: var(--text-quiet);
 }
 
 .source {
-  color: var(--text-4);
   font-size: var(--type-small);
 }
 
 .none {
-  color: var(--text-3);
+  padding-bottom: 14px;
 }
 
 .rest {
-  border-top: 1px solid var(--line-card);
+  composes: card from "../ui/Box.module.css";
+  padding: 6px 28px;
 }
 
-.rest details {
-  border-bottom: 1px solid var(--line-card);
+.rest details + details {
+  border-top: 1px solid var(--edge-line);
 }
 
 .rest details[open] {
@@ -83,14 +99,14 @@
 }
 
 .rest summary {
-  padding: 16px 0;
-  color: var(--text-3);
+  padding: 14px 0;
+  color: var(--text-quiet);
   cursor: pointer;
 }
 
 .rest summary strong {
   margin: 0 8px 0 4px;
-  color: var(--cream);
+  color: var(--text);
   font-weight: 600;
 }
 
@@ -98,5 +114,15 @@
   from {
     opacity: 0;
     transform: translateX(var(--from));
+  }
+}
+
+@media (max-width: 600px) {
+  .side {
+    padding: 20px 18px 8px;
+  }
+
+  .rest {
+    padding: 4px 18px;
   }
 }

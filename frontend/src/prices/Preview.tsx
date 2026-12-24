@@ -12,7 +12,7 @@ export function Preview({ question }: { question: Asked }) {
       <dl>
         {[day, lastClose, lock].map(([name, value, about]) => (
           <div key={name}>
-            <dt>{name}</dt>
+            <dt className="over">{name}</dt>
             <dd>
               {value}
               <span>{about}</span>

@@ -1,7 +1,7 @@
 .prices {
   display: grid;
   gap: 12px;
-  margin-top: 20px;
+  margin-top: 16px;
 }
 
 .prices > div {
@@ -11,14 +11,15 @@
   justify-content: space-between;
   gap: 2px 20px;
   padding-top: 12px;
-  border-top: 1px solid var(--bar-quiet);
+  border-top: 1px solid var(--edge-line);
+}
+
+.prices dt {
+  color: var(--text-quiet);
 }
 
 .prices dd {
-  font: 600 var(--type-section)/1.2 var(--display);
+  font-weight: 650;
+  font-size: var(--type-card);
   font-variant-numeric: tabular-nums;
-}
-
-.lab {
-  color: var(--ink);
 }

@@ -3,10 +3,11 @@
   flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: 12px 28px;
+  gap: 8px 28px;
   min-height: var(--header);
-  padding: 14px var(--frame);
-  border-bottom: 1px solid var(--line);
+  padding: 12px var(--frame);
+  border-bottom: 1px solid var(--edge-line);
+  background: var(--surface);
 }
 
 .left {
@@ -17,49 +18,96 @@
 }
 
 .brand {
-  font: 700 var(--type-card) var(--display);
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 44px;
+  color: var(--text);
+  font-weight: 700;
+  font-size: var(--type-card);
+  letter-spacing: -0.02em;
   text-decoration: none;
+}
+
+.brand img {
+  flex: none;
+  width: 28px;
+  height: 28px;
 }
 
 .nav {
   display: flex;
-  gap: 4px;
+  gap: 2px;
 }
 
 .nav a {
+  position: relative;
   display: flex;
   align-items: center;
   min-height: 44px;
-  padding: 0 18px;
-  border-radius: 22px;
-  color: var(--text-2);
+  padding: 0 14px;
+  border-radius: var(--radius-field);
+  color: var(--text-quiet);
   font-weight: 500;
   text-decoration: none;
+  transition: color 200ms;
+}
+
+.nav a:hover {
+  color: var(--text);
 }
 
 .nav a[aria-current="page"] {
-  background: var(--pill);
-  color: var(--bright);
+  color: var(--blue);
   font-weight: 600;
+}
+
+/* The bar is as wide as the word above it. */
+.nav a[aria-current="page"]::after {
+  position: absolute;
+  right: 14px;
+  bottom: 5px;
+  left: 14px;
+  height: 2px;
+  border-radius: 1px;
+  background: currentColor;
+  content: "";
 }
 
 /* The screen is only a sample of what may come. */
 .preview {
   margin-left: 8px;
   padding: 1px 8px;
-  border: 1px solid var(--line-outline);
   border-radius: 10px;
-  color: var(--text-3);
+  background: var(--surface-2);
+  color: var(--text-quiet);
   font-weight: 500;
-  font-size: var(--type-small);
+  font-size: var(--type-group);
 }
 
 .right {
   display: flex;
+  flex: 1 1 auto;
   flex-wrap: wrap;
   align-items: center;
-  gap: 8px 22px;
-  color: var(--text-3);
+  justify-content: flex-end;
+  gap: 8px 20px;
+  color: var(--text-quiet);
+  font-size: var(--type-small);
+}
+
+.right > :last-child {
+  margin-right: -8px;
+}
+
+/* A line between what the screen shows here and the switch */
+.right > :not(:first-child):last-child::before {
+  align-self: center;
+  width: 1px;
+  height: 26px;
+  margin-right: 12px;
+  background: var(--edge-line);
+  content: "";
 }
 
 /* From here on all of it stands in one row. In the narrow part of that, everything moves closer. */
@@ -76,8 +124,12 @@
 }
 
 @media (min-width: 901px) and (max-width: 1240px) {
+  .header {
+    column-gap: 16px;
+  }
+
   .left {
-    gap: 14px;
+    gap: 12px;
   }
 
   .nav {
@@ -85,38 +137,36 @@
   }
 
   .nav a {
-    padding: 0 12px;
+    padding: 0 10px;
+  }
+
+  .nav a[aria-current="page"]::after {
+    right: 10px;
+    left: 10px;
   }
 
   .right {
-    gap: 14px;
+    gap: 12px;
   }
-}
-
-.right:empty {
-  display: none;
 }
 
 @media (max-width: 900px) {
   .header {
-    column-gap: 16px;
-    padding-block: 10px;
+    column-gap: 8px;
+    padding-block: 8px;
   }
 
   .left {
     gap: 16px;
   }
-
-  .nav a {
-    padding: 0 12px;
-  }
 }
 
-/* On small windows the name and all screens stay in one line, so the mark goes below its link. */
+/* On small windows the sign and all screens stay in one line, so the mark goes below its link. */
 @media (max-width: 800px) {
   .left {
+    flex: none;
     flex-wrap: nowrap;
-    gap: 10px;
+    gap: 6px;
   }
 
   .nav {
@@ -124,40 +174,44 @@
   }
 
   .nav a {
-    position: relative;
-    padding: 0 clamp(5px, calc((100vw - 372px) / 10), 14px);
-    /* Less round, so that the mark fits in */
-    border-radius: 14px;
+    --room: clamp(4px, calc((100vw - 330px) / 10), 14px);
+
+    padding: 0 var(--room);
+  }
+
+  .nav a[aria-current="page"]::after {
+    right: var(--room);
+    left: var(--room);
   }
 
   .preview {
     position: absolute;
     right: 0;
-    bottom: 4px;
+    bottom: 2px;
     left: 0;
     margin: 0;
     padding: 0;
-    border: 0;
+    background: none;
     /* Smaller than any other text, because it has to fit below its word */
     font-size: 11px;
     line-height: 1;
     text-align: center;
   }
-}
 
-/* There is no room for the name beside five screens, so phones show the sign of the app. */
-@media (max-width: 440px) {
-  /* What is left beside the sign and the five words, on both sides of each of them */
-  .nav a {
-    padding: 0 clamp(4px, calc((100vw - 272px) / 10), 14px);
-    font-size: var(--type-small);
+  /* There the word below the link takes the place of the bar. */
+  .nav a[aria-current="page"]:has(.preview)::after {
+    display: none;
   }
 
-  .brand {
-    flex: none;
-    width: 28px;
-    height: 44px;
-    background: url("/icon.svg") center / contain no-repeat;
+  .nav a[aria-current="page"] .preview {
+    color: inherit;
+  }
+}
+
+/* There is no room for the name beside five screens and the switch, so phones show the sign. */
+@media (max-width: 560px) {
+  .nav a {
+    font-size: var(--type-small);
   }
 
   .brand span {

@@ -1,17 +1,16 @@
 .judges {
+  composes: card from "../ui/Box.module.css";
   position: relative;
   z-index: 2;
   display: flex;
   flex-direction: column;
   gap: 14px;
   padding: 18px 20px 20px;
-  border: 1px solid var(--line-card);
-  border-radius: var(--radius-card);
-  background: var(--card);
 }
 
 .selected {
-  border-color: var(--cream);
+  border-color: var(--blue);
+  outline: 1px solid var(--blue);
 }
 
 .top {
@@ -37,16 +36,17 @@
 
 .title:hover .name {
   text-decoration: underline;
-  text-decoration-color: var(--line-outline);
+  text-decoration-thickness: 1px;
   text-underline-offset: 5px;
 }
 
 .name {
-  font: 600 var(--type-card) var(--display);
+  font-weight: 650;
+  font-size: var(--type-card);
 }
 
 .text {
-  color: var(--text-3);
+  color: var(--text-quiet);
 }
 
 .controls {

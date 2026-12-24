@@ -2,17 +2,16 @@
   display: inline-flex;
   align-items: center;
   min-height: 44px;
-  color: var(--text-2);
-  font-weight: 500;
-  text-decoration: underline;
-  text-decoration-color: var(--line-outline);
-  text-underline-offset: 5px;
   border-radius: 4px;
+  color: var(--blue);
+  font-weight: 500;
   cursor: pointer;
 }
 
 .details summary:hover {
-  text-decoration-color: currentColor;
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 4px;
 }
 
 .scroll {
@@ -28,13 +27,13 @@
 
 .scroll :is(th, td) {
   padding: 9px 18px 9px 0;
-  border-bottom: 1px solid var(--line-card);
+  border-bottom: 1px solid var(--edge-line);
   text-align: left;
   vertical-align: top;
 }
 
 .scroll thead th {
-  color: var(--text-4);
+  color: var(--text-quiet);
   font-weight: 500;
 }
 

@@ -2,7 +2,8 @@ import type { Role, SubjectKind } from "../api/types";
 import css from "./DebaterCard.module.css";
 import { modelsText, type Group } from "./group";
 import { NAMES, jobOf } from "./lineup";
-import { claimsOf, groupState } from "./progress";
+import { claimsOf, groupState, toneOf } from "./progress";
+import { State } from "../ui/State";
 
 const SHOWN = 2;
 
@@ -22,6 +23,7 @@ export function DebaterCard({
     ? groupState(ran)
     : { busy: false, done: false, text: absent ? "Left out" : modelsText(agents) };
   const claims = ran ? claimsOf(ran) : [];
+  const tone = toneOf(ran);
   const more = claims.length - SHOWN;
   const looks = [css.card, css[role], absent && css.absent, state.busy && css.speaking];
   return (
@@ -35,7 +37,7 @@ export function DebaterCard({
     >
       <span className={css.top}>
         <span className={css.name}>{NAMES[role]}</span>
-        <span className={css.state}>{state.text}</span>
+        {tone ? <State tone={tone}>{state.text}</State> : <span className={css.state}>{state.text}</span>}
       </span>
       {claims.length === 0 && (
         <span className={css.job}>
@@ -52,6 +54,7 @@ export function DebaterCard({
         </span>
       ))}
       {more > 0 && <span className={css.job}>and {more} more</span>}
+      {state.busy && <span className={css.scan} />}
     </button>
   );
 }

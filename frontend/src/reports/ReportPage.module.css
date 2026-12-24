@@ -12,12 +12,10 @@
   gap: 16px;
   max-width: var(--widest);
   margin: 0 auto;
-  padding: 52px var(--side-room);
-  color: var(--text-2);
+  padding: 40px var(--side-room);
 }
 
 .alone h1 {
-  color: var(--cream);
   font-size: var(--type-title);
 }
 
@@ -32,17 +30,17 @@
   flex-wrap: wrap;
   align-items: flex-start;
   justify-content: space-between;
-  gap: 44px 72px;
+  gap: 28px 40px;
   max-width: var(--widest);
   margin: 0 auto;
-  padding: 40px var(--side-room) 56px;
+  padding: 26px var(--side-room) 24px;
 }
 
 .words {
   display: flex;
   flex: 1 1 440px;
   flex-direction: column;
-  gap: 18px;
+  gap: 14px;
   min-width: 0;
 }
 
@@ -56,7 +54,8 @@
   flex-wrap: wrap;
   gap: 4px 20px;
   align-items: center;
-  color: var(--text-3);
+  color: var(--text-quiet);
+  font-size: var(--type-small);
 }
 
 .where span {
@@ -68,26 +67,29 @@
   display: inline-flex;
   align-items: center;
   min-height: 44px;
-  color: var(--text-2);
+  text-decoration: none;
+}
+
+.where a:hover {
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
 }
 
 .words h1 {
   max-width: 760px;
   font-size: var(--type-title);
-  line-height: 1.04;
-  letter-spacing: -0.03em;
+  line-height: 1.15;
   overflow-wrap: anywhere;
   text-wrap: balance;
 }
 
 .lead {
-  max-width: 560px;
-  color: var(--text-2);
+  max-width: 620px;
+  color: var(--text-quiet);
 }
 
 .notes {
-  max-width: 560px;
-  color: var(--cream);
+  max-width: 620px;
   font-weight: 600;
 }
 
@@ -96,8 +98,8 @@
   flex-direction: column;
   align-items: flex-start;
   gap: 14px;
-  max-width: 560px;
-  color: var(--text-3);
+  max-width: 620px;
+  color: var(--text-quiet);
 }
 
 .choices {
@@ -107,7 +109,7 @@
 }
 
 .state {
-  color: var(--cream);
+  color: var(--text);
   font-weight: 600;
 }
 
@@ -115,8 +117,8 @@
   display: flex;
   flex-direction: column;
   gap: 12px;
-  max-width: 560px;
-  color: var(--text-3);
+  max-width: 620px;
+  color: var(--text-quiet);
 }
 
 .versions > div {
@@ -131,23 +133,24 @@
   gap: 2px;
   min-height: 44px;
   padding: 10px 16px;
-  border: 1px solid var(--line-card);
-  border-radius: var(--radius-card);
-  background: var(--card);
+  border: 1px solid var(--edge-button);
+  border-radius: var(--radius-field);
+  background: var(--surface);
   text-align: left;
   overflow-wrap: anywhere;
 }
 
 .versions button:hover {
-  border-color: var(--line-button);
+  border-color: var(--edge-strong);
 }
 
 .versions button[aria-pressed="true"] {
-  border-color: var(--cream);
+  border-color: var(--blue);
+  background: var(--tint);
 }
 
 .versions button span {
-  color: var(--text-3);
+  color: var(--text-quiet);
   font-size: var(--type-small);
 }
 

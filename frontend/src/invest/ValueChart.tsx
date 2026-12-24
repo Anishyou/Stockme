@@ -79,7 +79,7 @@ export function ValueChart({
         </div>
         <div>
           <dt>
-            <Mark look="second" /> Index fund
+            <Mark look="fund" /> Index fund
           </dt>
           <dd>
             <strong>{euro(now.index)}</strong> {changeOf(now.index - amount, amount)}

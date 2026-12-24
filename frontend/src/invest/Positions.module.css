@@ -10,7 +10,7 @@
 
 .table :is(th, td) {
   padding: 12px 0 12px 20px;
-  border-top: 1px solid var(--line-card);
+  border-top: 1px solid var(--edge-line);
   text-align: right;
   vertical-align: top;
 }
@@ -23,7 +23,7 @@
 .table thead :is(th, td) {
   padding-top: 0;
   border-top: 0;
-  color: var(--text-4);
+  color: var(--text-quiet);
   font-weight: 500;
   font-size: var(--type-small);
 }
@@ -41,20 +41,20 @@
 }
 
 .table .total > * {
-  border-top-color: var(--line-outline);
+  border-top-color: var(--edge-button);
   font-weight: 600;
 }
 
 .table .group > * {
   padding-top: 28px;
   border-top: 0;
-  color: var(--text-3);
+  color: var(--text-quiet);
   font-size: var(--type-small);
 }
 
 .note {
   display: block;
-  color: var(--text-3);
+  color: var(--text-quiet);
   font-weight: 400;
   font-size: var(--type-small);
 }
@@ -66,7 +66,7 @@
 .percent {
   display: inline-block;
   min-width: 68px;
-  color: var(--text-2);
+  color: var(--text-quiet);
   font-weight: 400;
 }
 
@@ -97,14 +97,14 @@
   bottom: 0;
   left: 50%;
   width: 1px;
-  background: var(--line-button);
+  background: var(--edge-strong);
 }
 
 .track span {
   position: absolute;
   top: 18px;
   height: 10px;
-  background: var(--cream);
+  background: var(--blue);
 }
 
 .gain {

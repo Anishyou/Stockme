@@ -78,9 +78,9 @@ export function Results({ event, results, out, onRecord }: Props) {
 function Entry({ result }: { result: Result }) {
   return (
     <>
-      <p className={css.fact}>{factsOf(result)}</p>
+      <p>{factsOf(result)}</p>
       {result.reason && (
-        <p className={css.fact}>
+        <p>
           Corrected, because: <bdi>{result.reason}</bdi>
         </p>
       )}

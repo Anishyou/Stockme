@@ -1,6 +1,6 @@
 import css from "./Wires.module.css";
 
-type Light = "white" | "bull" | "bear";
+type Light = "plain" | "bull" | "bear";
 
 /** The middle of each of a number of equal columns, as a share of the width */
 const middles = (columns: number) =>

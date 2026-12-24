@@ -1,18 +1,19 @@
 .gate {
+  composes: card from "../ui/Box.module.css";
   display: grid;
   grid-template-columns: minmax(0, 372px) minmax(0, 1fr);
   gap: 24px;
-  margin: 32px 0 24px;
+  padding: 26px 28px 12px;
 }
 
 .intro h2 {
-  font-size: var(--type-section);
-  line-height: 1.2;
+  font-size: var(--type-card);
+  line-height: 1.3;
 }
 
 .intro p {
-  margin-top: 8px;
-  color: var(--text-2);
+  margin-top: 6px;
+  color: var(--text-quiet);
 }
 
 .conditions {
@@ -21,8 +22,7 @@
 
 .conditions li {
   position: relative;
-  padding: 16px 0 16px 44px;
-  border-top: 1px solid var(--line-card);
+  padding: 0 0 16px 36px;
   counter-increment: condition;
 }
 
@@ -30,21 +30,27 @@
   content: counter(condition);
   position: absolute;
   left: 0;
-  color: var(--text-4);
-  font: 600 var(--type-body)/1.5 var(--display);
+  color: var(--text-quiet);
+  font-weight: 650;
+}
+
+.conditions li + li {
+  padding-top: 16px;
+  border-top: 1px solid var(--edge-line);
 }
 
 .conditions h3 {
-  font-size: var(--type-card);
+  font-size: var(--type-body);
 }
 
 .conditions p {
   margin-top: 2px;
-  color: var(--text-2);
+  color: var(--text-quiet);
 }
 
 @media (max-width: 1000px) {
   .gate {
+  composes: card from "../ui/Box.module.css";
     grid-template-columns: minmax(0, 1fr);
   }
 }

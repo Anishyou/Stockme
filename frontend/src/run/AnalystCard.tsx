@@ -2,7 +2,8 @@ import type { Role } from "../api/types";
 import css from "./AnalystCard.module.css";
 import { modelsText, type Group } from "./group";
 import { NAMES } from "./lineup";
-import { claimsText, groupState } from "./progress";
+import { claimsText, groupState, toneOf } from "./progress";
+import { State } from "../ui/State";
 
 export function AnalystCard({
   group: { role, agents, ran },
@@ -20,7 +21,8 @@ export function AnalystCard({
     : ran && state.done
       ? claimsText(ran)
       : modelsText(agents);
-  const looks = [css.card, absent && css.absent, state.done && css.done].filter(Boolean);
+  const tone = toneOf(ran);
+  const looks = [css.card, absent && css.absent].filter(Boolean);
   return (
     <button
       type="button"
@@ -32,7 +34,7 @@ export function AnalystCard({
     >
       <span className={css.top}>
         <span className={css.name}>{NAMES[role]}</span>
-        <span className={css.state}>{state.text}</span>
+        {tone ? <State tone={tone}>{state.text}</State> : <span className={css.state}>{state.text}</span>}
       </span>
       <span className={css.text}>{text}</span>
       {state.busy && <span className={css.scan} />}

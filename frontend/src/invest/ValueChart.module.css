@@ -10,18 +10,18 @@
   display: flex;
   align-items: center;
   gap: 8px;
-  color: var(--text-2);
+  color: var(--text-quiet);
   font-size: var(--type-small);
 }
 
 .read dd {
-  color: var(--text-3);
+  color: var(--text-quiet);
   font-variant-numeric: tabular-nums;
 }
 
 .read strong {
   margin-right: 4px;
-  color: var(--cream);
+  color: var(--text);
   font-weight: 600;
   font-size: var(--type-section);
 }
@@ -39,7 +39,7 @@
 .tick {
   position: absolute;
   left: 0;
-  color: var(--text-4);
+  color: var(--text-quiet);
   font-size: var(--type-axis);
   line-height: 1;
   transform: translateY(-50%);
@@ -70,26 +70,26 @@
 }
 
 .grid {
-  stroke: var(--line-card);
+  stroke: var(--edge-line);
 }
 
 .zero {
-  stroke: var(--line-button);
+  stroke: var(--edge-strong);
 }
 
 .limit {
-  stroke: var(--text-4);
+  stroke: var(--text-quiet);
   stroke-width: 1.5px;
   stroke-dasharray: 6 4;
 }
 
 .agents {
-  stroke: var(--cream);
+  stroke: var(--blue);
   stroke-width: 2.5px;
 }
 
 .index {
-  stroke: var(--dot-line);
+  stroke: var(--text-quiet);
   stroke-width: 1.5px;
 }
 
@@ -97,7 +97,7 @@
   position: absolute;
   left: 0;
   padding-bottom: 4px;
-  color: var(--text-3);
+  color: var(--text-quiet);
   font-size: var(--type-axis);
   transform: translateY(-100%);
 }
@@ -106,14 +106,14 @@
   position: absolute;
   top: 0;
   bottom: 0;
-  background: var(--card-done);
+  background: var(--surface-2);
 }
 
 .worst span {
   position: absolute;
   top: 6px;
   left: 50%;
-  color: var(--text-2);
+  color: var(--text-quiet);
   font-size: var(--type-axis);
   white-space: nowrap;
   transform: translateX(-50%);
@@ -124,29 +124,30 @@
   top: 0;
   bottom: 0;
   width: 1px;
-  background: var(--line-outline);
+  background: var(--edge-strong);
 }
 
 .dot {
   position: absolute;
   width: 11px;
   height: 11px;
-  border: 2px solid var(--cream);
+  border: 2px solid var(--blue);
   border-radius: 50%;
-  background: var(--cream);
-  box-shadow: 0 0 0 2px var(--card);
+  background: var(--blue);
+  box-shadow: 0 0 0 2px var(--surface);
   transform: translate(-50%, -50%);
 }
 
 .open {
-  background: var(--card);
+  border-color: var(--text-quiet);
+  background: var(--surface);
 }
 
 .scale {
   display: grid;
   grid-template-columns: repeat(3, 1fr);
   margin: 8px 0 6px 52px;
-  color: var(--text-4);
+  color: var(--text-quiet);
   font-size: var(--type-axis);
 }
 

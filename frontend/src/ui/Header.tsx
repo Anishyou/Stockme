@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
 import css from "./Header.module.css";
+import { ThemeSwitch } from "./ThemeSwitch";
 
 /** All screens of the app */
 const SCREENS: { name: string; href: string; preview?: boolean }[] = [
@@ -9,12 +10,13 @@ const SCREENS: { name: string; href: string; preview?: boolean }[] = [
   { name: "Invest", href: "/invest", preview: true },
 ];
 
-/** The top of every screen. What it shows on the right belongs to the screen. */
+/** The top of every screen. What stands before the switch on the right belongs to the screen. */
 export function Header({ current, children }: { current: string; children?: ReactNode }) {
   return (
     <header className={css.header}>
       <div className={css.left}>
         <a className={css.brand} href="/">
+          <img src="/icon.svg" alt="" />
           <span>Stockme</span>
         </a>
         <nav className={css.nav} aria-label="Screens">
@@ -32,7 +34,10 @@ export function Header({ current, children }: { current: string; children?: Reac
           <a href="/welcome">About</a>
         </nav>
       </div>
-      <div className={css.right}>{children}</div>
+      <div className={css.right}>
+        {children}
+        <ThemeSwitch />
+      </div>
     </header>
   );
 }

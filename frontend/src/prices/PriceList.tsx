@@ -11,6 +11,7 @@ import css from "../reports/ReportList.module.css";
 import { Rows } from "../reports/Rows";
 import { SIDES, levelOf, sideOf } from "../run/question";
 import { ButtonLink } from "../ui/ButtonLink";
+import { State, type Tone } from "../ui/State";
 import { TestMark } from "../ui/TestBand";
 import { Trouble } from "../ui/Trouble";
 import { LIST, questionLink } from "./address";
@@ -19,6 +20,9 @@ import own from "./PriceList.module.css";
 import { HORIZONS, closeOf, standing, verdict } from "./words";
 
 const OPEN: PriceState[] = ["no_forecast", "running", "locked"];
+
+/** A closing price comes by itself, so nobody has to act while it is missing. */
+const TONES: Partial<Record<PriceState, Tone>> = { running: "on", locked: "on" };
 
 /** The next day first, then the ones that are over, the last one first. */
 async function loadList() {
@@ -73,6 +77,7 @@ export function PriceList() {
 
 function Row({ question }: { question: PriceQuestion }) {
   const { company, state, level_kind, last_close, currency, forecast, result } = question;
+  const tone = TONES[state];
   return (
     <a className={`${css.row ?? ""} ${own.row ?? ""}`} href={questionLink(question.id)}>
       <span className={css.name}>
@@ -108,7 +113,7 @@ function Row({ question }: { question: PriceQuestion }) {
         )}
       </span>
       <span className={css.state}>
-        {result ? verdict(question) : standing(state, question)}
+        {result ? verdict(question) : tone ? <State tone={tone}>{standing(state, question)}</State> : standing(state, question)}
         {result && <span className={css.small}>Closed at {closeOf(result)}</span>}
         {(state === "no_forecast" || state === "running") && (
           <span className={css.small}>Lock before {showMoment(question.lock_before)}</span>

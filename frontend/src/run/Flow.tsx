@@ -65,7 +65,7 @@ export function Flow(props: FlowProps) {
         width={width}
         from={ANALYSTS.map(present)}
         to={DEBATERS.map(present)}
-        lit={stage === "argue" ? ["white", "white"] : null}
+        lit={stage === "argue" ? ["plain", "plain"] : null}
       />
       <div className={css.debaters}>
         {DEBATERS.map((role) => (

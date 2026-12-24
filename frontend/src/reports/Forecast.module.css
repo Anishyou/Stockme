@@ -1,39 +1,42 @@
 .answer {
+  composes: card from "../ui/Box.module.css";
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 26px;
+  gap: 22px;
+  padding: 30px 26px 24px;
 }
 
-.sphere {
+/* The locked ball: blue as the lock, with white on it */
+.ball {
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  width: 268px;
-  height: 268px;
+  width: 248px;
+  height: 248px;
   border-radius: 50%;
-  background: var(--sphere);
-  color: var(--ball-ink);
+  background: var(--ball);
+  color: var(--on-blue);
   text-align: center;
   animation: arrive 520ms var(--ease-out) both;
 }
 
-.sphere strong {
-  font: 600 86px/0.95 var(--display);
+.ball strong {
+  font: 700 80px/0.95 var(--body);
   letter-spacing: -0.05em;
 }
 
-.sphere .long {
-  font-size: 66px;
+.ball .long {
+  font-size: 60px;
 }
 
-.sphere .longer {
-  font-size: 46px;
+.ball .longer {
+  font-size: 44px;
 }
 
-.sphere span {
-  max-width: 180px;
+.ball span {
+  max-width: 172px;
   margin-top: 8px;
   font-weight: 500;
   line-height: 1.3;
@@ -44,20 +47,15 @@
 }
 
 .second {
-  display: flex;
-  flex-direction: column;
-  gap: 14px;
-  color: var(--text-3);
+  composes: block from "./Band.module.css";
+  color: var(--text-quiet);
 }
 
-.second h2 {
-  color: var(--cream);
-  font-size: var(--type-section);
-  letter-spacing: -0.02em;
+.second :is(h2, strong) {
+  color: var(--text);
 }
 
 .second strong {
-  color: var(--cream);
   font-weight: 600;
 }
 

@@ -9,6 +9,7 @@ import { chanceText, perShare } from "../lib/decimal";
 import { useAnswer } from "../lib/useAnswer";
 import { count } from "../lib/words";
 import { Button } from "../ui/Button";
+import { State, type Tone } from "../ui/State";
 import { TestMark } from "../ui/TestBand";
 import { Trouble } from "../ui/Trouble";
 import { readAdd, reportLink } from "./address";
@@ -30,6 +31,13 @@ const STATES: Record<EventState, string> = {
   result_missing: "Result missing",
   result_incomplete: "Half of the result missing",
   result_recorded: "Result recorded",
+};
+/** Somebody has to look up what a report said. */
+const TONES: Partial<Record<EventState, Tone>> = {
+  running: "on",
+  locked: "on",
+  result_missing: "warn",
+  result_incomplete: "warn",
 };
 const AHEAD: EventState[] = ["no_forecast", "running", "locked"];
 
@@ -195,6 +203,7 @@ function Beginning({ onAddCompany }: { onAddCompany: () => void }) {
 
 function Row({ report }: { report: Report }) {
   const { forecast } = report;
+  const tone = TONES[report.state];
   return (
     <a className={`${css.row ?? ""} ${wide.row ?? ""}`} href={reportLink(report.id)}>
       <span className={css.name}>
@@ -211,7 +220,7 @@ function Row({ report }: { report: Report }) {
       </span>
       <span>{forecast && <Chance report={report} forecast={forecast} />}</span>
       <span className={css.state}>
-        {STATES[report.state]}
+        {tone ? <State tone={tone}>{STATES[report.state]}</State> : STATES[report.state]}
         {/* A forecast that does not count is not shown, but it was a test all the same. */}
         {report.made_up && !forecast?.made_up && (
           <>

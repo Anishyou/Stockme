@@ -1,11 +1,5 @@
 .answers {
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-}
-
-.answers h2 {
-  font-size: var(--type-section);
+  composes: block from "../reports/Band.module.css";
 }
 
 .answers ul {
@@ -28,7 +22,6 @@
 }
 
 .name {
-  color: var(--text-2);
   overflow-wrap: anywhere;
 }
 
@@ -37,14 +30,14 @@
   position: relative;
   height: 10px;
   border-radius: 5px;
-  background: var(--group);
+  background: var(--surface-2);
 }
 
 .lane > span {
   display: block;
   height: 100%;
   border-radius: 5px;
-  background: var(--dot-line);
+  background: var(--edge-strong);
 }
 
 .lane::after {
@@ -53,6 +46,6 @@
   bottom: -3px;
   left: 50%;
   width: 1px;
-  background: var(--cream);
+  background: var(--text-quiet);
   content: "";
 }
