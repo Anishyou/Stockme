@@ -6,11 +6,19 @@
   color: var(--text-2);
 }
 
-.form {
+.form,
+.choices {
   display: flex;
   flex-direction: column;
   gap: 28px;
   max-width: 860px;
+}
+
+.choices {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
 }
 
 .group {

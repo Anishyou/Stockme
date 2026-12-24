@@ -18,6 +18,9 @@ async function loadWork(id: number) {
   return { runs, versions: await loadVersions(runs) };
 }
 
+/** What the score of a forecast says as long as it has seen no result */
+const NO_RESULT = ["result_missing", "not_reported_yet"];
+
 /** One part of the page */
 function usePart<T>(ask: (id: number) => Promise<T>, id: number, visits: string) {
   const load = useCallback(() => ask(id), [ask, id]);
@@ -57,7 +60,13 @@ export function usePrice(id: number, wanted: string | null) {
   const isOn = running !== null || question?.state === "running";
   const isMissing = state === "result_missing" || (state === "result_recorded" && !result);
   useAgain(asked, isOn ? EVERY : isMissing ? EVERY_MINUTE : null);
-  useAgain(work, isOn ? EVERY : null);
+  // Whether we were right stands with the runs. They can be older than the result.
+  const isBehind =
+    result !== null &&
+    work.data?.versions.some(({ counting }) =>
+      NO_RESULT.includes(counting.closes_above?.forecast.scoring?.not_scored_because ?? ""),
+    ) === true;
+  useAgain(work, isOn || isBehind ? EVERY : null);
   useAgain(results, isMissing ? EVERY_MINUTE : null);
 
   const { reload: askAgain } = asked;

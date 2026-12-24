@@ -186,115 +186,118 @@ export function AskForm({
               <SwitchOn />
             </div>
           )}
-          <Field label="Company">
-            {(field) => (
-              <select
-                {...field}
-                value={company?.id ?? ""}
-                onChange={(event) => {
-                  setProblem(null);
-                  setPicked(null);
-                  const next = known.find((one) => one.id === Number(event.target.value));
-                  setChosen(next?.id ?? null);
-                  if (next?.country !== "US" && way === "market") setWay("last_close");
-                }}
-              >
-                {!company && (
-                  <option value="" disabled>
-                    Choose one
-                  </option>
-                )}
-                {sorted.map((one) => (
-                  <option key={one.id} value={one.id}>
-                    {one.name} ({one.ticker})
-                  </option>
-                ))}
-              </select>
-            )}
-          </Field>
-          <fieldset className={css.group}>
-            <legend>What do you want to know?</legend>
-            <div className={css.ways}>
-              <Choice
-                group="way"
-                name="Will it go up?"
-                about="The price to beat is the last close"
-                checked={way === "last_close"}
-                onChoose={change(() => {
-                  setWay("last_close");
-                })}
-              />
-              <Choice
-                group="way"
-                name="Will it be above another price?"
-                about="You choose the price to beat"
-                checked={way === "chosen"}
-                onChoose={change(() => {
-                  setWay("chosen");
-                })}
-              />
-              <Choice
-                group="way"
-                name="The same as Polymarket asks"
-                about={
-                  company && company.country !== "US"
-                    ? "Only for US shares. Polymarket asks about no others"
-                    : "Then its price can be compared with the forecast"
-                }
-                disabled={company !== null && company.country !== "US"}
-                checked={way === "market"}
-                onChoose={change(() => {
-                  setWay("market");
-                })}
-              />
-            </div>
-          </fieldset>
-          {way === "chosen" && (
-            <NumberField
-              label={`Price to beat${company ? `, in ${company.country === "US" ? "dollars" : "euros"}` : ""}`}
-              hint="The close has to be above it. Exactly this price is a no."
-              limits={PRICE}
-              value={typed}
-              show={(value) => (company ? perShare(value, company.country === "US" ? "USD" : "EUR") : value)}
-              onChange={(next) => {
-                setProblem(null);
-                setTyped(next);
-              }}
-            />
-          )}
-          {way === "market" ? (
-            company ? (
-              <MarketQuestions
-                key={company.id}
-                company={company}
-                picked={picked}
-                onPick={(question) => {
-                  setProblem(null);
-                  setPicked(question);
-                }}
-              />
-            ) : (
-              <p className={css.note}>Choose a company, and its open questions show up here.</p>
-            )
-          ) : (
+          {/* What is being asked stays as it is until the answer is there. */}
+          <fieldset className={css.choices} disabled={asking}>
+            <Field label="Company">
+              {(field) => (
+                <select
+                  {...field}
+                  value={company?.id ?? ""}
+                  onChange={(event) => {
+                    setProblem(null);
+                    setPicked(null);
+                    const next = known.find((one) => one.id === Number(event.target.value));
+                    setChosen(next?.id ?? null);
+                    if (next?.country !== "US" && way === "market") setWay("last_close");
+                  }}
+                >
+                  {!company && (
+                    <option value="" disabled>
+                      Choose one
+                    </option>
+                  )}
+                  {sorted.map((one) => (
+                    <option key={one.id} value={one.id}>
+                      {one.name} ({one.ticker})
+                    </option>
+                  ))}
+                </select>
+              )}
+            </Field>
             <fieldset className={css.group}>
-              <legend>How far ahead?</legend>
+              <legend>What do you want to know?</legend>
               <div className={css.ways}>
-                {AHEAD.map(([ahead, about]) => (
-                  <Choice
-                    key={ahead}
-                    group="horizon"
-                    name={HORIZONS[ahead]}
-                    about={about}
-                    checked={horizon === ahead}
-                    onChoose={change(() => {
-                      setHorizon(ahead);
-                    })}
-                  />
-                ))}
+                <Choice
+                  group="way"
+                  name="Will it go up?"
+                  about="The price to beat is the last close"
+                  checked={way === "last_close"}
+                  onChoose={change(() => {
+                    setWay("last_close");
+                  })}
+                />
+                <Choice
+                  group="way"
+                  name="Will it be above another price?"
+                  about="You choose the price to beat"
+                  checked={way === "chosen"}
+                  onChoose={change(() => {
+                    setWay("chosen");
+                  })}
+                />
+                <Choice
+                  group="way"
+                  name="The same as Polymarket asks"
+                  about={
+                    company && company.country !== "US"
+                      ? "Only for US shares. Polymarket asks about no others"
+                      : "Then its price can be compared with the forecast"
+                  }
+                  disabled={company !== null && company.country !== "US"}
+                  checked={way === "market"}
+                  onChoose={change(() => {
+                    setWay("market");
+                  })}
+                />
               </div>
             </fieldset>
-          )}
+            {way === "chosen" && (
+              <NumberField
+                label={`Price to beat${company ? `, in ${company.country === "US" ? "dollars" : "euros"}` : ""}`}
+                hint="The close has to be above it. Exactly this price is a no."
+                limits={PRICE}
+                value={typed}
+                show={(value) => (company ? perShare(value, company.country === "US" ? "USD" : "EUR") : value)}
+                onChange={(next) => {
+                  setProblem(null);
+                  setTyped(next);
+                }}
+              />
+            )}
+            {way === "market" ? (
+              company ? (
+                <MarketQuestions
+                  key={company.id}
+                  company={company}
+                  picked={picked}
+                  onPick={(question) => {
+                    setProblem(null);
+                    setPicked(question);
+                  }}
+                />
+              ) : (
+                <p className={css.note}>Choose a company, and its open questions show up here.</p>
+              )
+            ) : (
+              <fieldset className={css.group}>
+                <legend>How far ahead?</legend>
+                <div className={css.ways}>
+                  {AHEAD.map(([ahead, about]) => (
+                    <Choice
+                      key={ahead}
+                      group="horizon"
+                      name={HORIZONS[ahead]}
+                      about={about}
+                      checked={horizon === ahead}
+                      onChoose={change(() => {
+                        setHorizon(ahead);
+                      })}
+                    />
+                  ))}
+                </div>
+              </fieldset>
+            )}
+          </fieldset>
           {problem && company && (
             <div ref={answer} tabIndex={-1} role="alert" className={css.problem}>
               <Obstacle problem={problem} company={company} onCollected={collectedNow} />

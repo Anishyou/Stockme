@@ -5,7 +5,7 @@ import { useVisits } from "../lib/browser";
 import { useAnswer } from "../lib/useAnswer";
 
 /** Typing, and the arrow keys on the cards, change the wish many times in a row. */
-const PAUSE = 300;
+const PAUSE = 500;
 
 /** What the question would say if it were asked now, or why it cannot be. Nothing is stored. */
 export function usePreview(company: Company | null, wish: PriceWish | null) {

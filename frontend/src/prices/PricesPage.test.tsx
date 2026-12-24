@@ -247,6 +247,9 @@ it("asks only once, however often the form is sent", async () => {
   await screen.findByRole("button", { name: "Asking" });
   fireEvent.submit(form);
   expect(api.sent(ASK)).toHaveLength(1);
+  // And what is on show stays the question that was sent.
+  expect(screen.getByRole("combobox", { name: "Company" })).toBeDisabled();
+  expect(screen.getByRole("radio", { name: /About a month/ })).toBeDisabled();
 });
 
 it("lets go of a question of Polymarket when the company changes", async () => {
@@ -387,6 +390,25 @@ it("shows how close the forecast was once the result is there", async () => {
   expect(happened).toHaveTextContent("We were 31 points away from what happened, Polymarket 43 points.");
   expect(screen.getByRole("region", { name: "Result" })).toHaveTextContent("$430.00");
   expect(screen.queryByText(/Waits for/)).toBeNull();
+});
+
+it("finds out by itself what happened, and whether we were right", async () => {
+  vi.useFakeTimers({ shouldAdvanceTime: true });
+  const api = openQuestion({ ...OVER, state: "result_missing" }, {
+    "GET /runs/3": priceRun({ question: OVER, scoring: left("result_missing") }),
+  });
+  await headline("Sample Inc will probably close above $418.63");
+  api.set("GET /price-questions/12", OVER);
+  api.set("GET /price-questions/12/results", [priceResult()]);
+  api.set("GET /runs/3", priceRun({ question: OVER, scoring: scored("right") }));
+  await act(() => vi.advanceTimersByTimeAsync(60_100));
+  await headline(/^We said 69%/);
+  await act(() => vi.advanceTimersByTimeAsync(4100));
+  await headline(/Right call\.$/);
+  // Now everything is known, so nobody has to be asked again.
+  const before = api.sent("GET /runs/3").length;
+  await act(() => vi.advanceTimersByTimeAsync(120_000));
+  expect(api.sent("GET /runs/3")).toHaveLength(before);
 });
 
 it.each([
