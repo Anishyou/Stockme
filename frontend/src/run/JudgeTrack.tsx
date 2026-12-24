@@ -12,12 +12,14 @@ interface Props {
   /** Which judges have answered. What they said stays hidden until the lock. */
   spoken: boolean[];
   median: number | null;
+  /** The median in more digits, where whole percent would say too little */
+  shown?: string;
   reveal: Reveal;
   ends: [string, string];
 }
 
 /** One dot for each judge on a line from a sure no to a sure yes. */
-export function JudgeTrack({ layout, spoken, median, reveal, ends }: Props) {
+export function JudgeTrack({ layout, spoken, median, shown: exact, reveal, ends }: Props) {
   const size = { "--size": `${layout.size}px` } as CSSProperties;
   const big = layout.size >= 36;
   const middle = layout.dots.filter((dot) => dot.answer !== null && dot.middle);
@@ -59,7 +61,7 @@ export function JudgeTrack({ layout, spoken, median, reveal, ends }: Props) {
               className={looks.filter(Boolean).join(" ")}
               style={size}
             >
-              {shown && big ? (won ? median : dot.answer) : ""}
+              {shown && big ? (won ? (exact ?? median) : dot.answer) : ""}
             </span>
           </span>
         );

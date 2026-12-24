@@ -1,0 +1,58 @@
+import { request } from "./request";
+import type {
+  Collected,
+  Company,
+  EarningsEvent,
+  EventRun,
+  NewCompany,
+  NewReport,
+  NewResult,
+  Report,
+  ReportChange,
+  Result,
+  Source,
+} from "./types";
+
+const PAGE = 500;
+/** The first collection of a company can take minutes. */
+const COLLECTING = 600_000;
+
+/** The API gives at most 500 at a time, and the oldest reports first. */
+async function all<T>(path: string): Promise<T[]> {
+  const found: T[] = [];
+  for (;;) {
+    const page = await request<T[]>("GET", `${path}?offset=${found.length}&limit=${PAGE}`);
+    found.push(...page);
+    if (page.length < PAGE) return found;
+  }
+}
+
+/** By report time, the oldest first */
+export const listReports = () => all<Report>("/events");
+
+export const showReport = (id: number) => request<Report>("GET", `/events/${id}`);
+
+export const listAllCompanies = () => all<Company>("/companies");
+
+/** Newest first */
+export const listAllRuns = (event: number) => all<EventRun>(`/events/${event}/runs`);
+
+/** Newest first, with everything that was corrected later */
+export const listResults = (event: number) => request<Result[]>("GET", `/events/${event}/results`);
+
+export const addCompany = (body: NewCompany) => request<Company>("POST", "/companies", { body });
+
+export const addReport = (company: number, body: NewReport) =>
+  request<EarningsEvent>("POST", `/companies/${company}/events`, { body });
+
+/** Send only what is to change: a field that is sent stops following the source. */
+export const changeReport = (event: number, body: ReportChange) =>
+  request<EarningsEvent>("PATCH", `/events/${event}`, { body });
+
+export const addResult = (event: number, body: NewResult) =>
+  request<Result>("POST", `/events/${event}/results`, { body });
+
+export const listSources = () => request<Source[]>("GET", "/sources");
+
+export const collect = (company: number) =>
+  request<Collected[]>("POST", `/companies/${company}/collect`, { patience: COLLECTING });

@@ -1,0 +1,21 @@
+.fallback {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  max-width: 640px;
+  padding: 72px var(--side-room);
+  color: var(--text-2);
+  font-size: 16px;
+  line-height: 1.55;
+}
+
+.fallback h1 {
+  color: var(--cream);
+  font-size: 30px;
+}
+
+.buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+}

@@ -38,11 +38,15 @@ function explain(body: unknown, status: number): string {
 }
 
 export async function request<T>(
-  method: "GET" | "POST" | "PUT",
+  method: "GET" | "POST" | "PUT" | "PATCH",
   path: string,
-  { body, signal }: { body?: unknown; signal?: AbortSignal } = {},
+  {
+    body,
+    signal,
+    patience = PATIENCE,
+  }: { body?: unknown; signal?: AbortSignal; patience?: number } = {},
 ): Promise<T> {
-  const limit = AbortSignal.timeout(PATIENCE);
+  const limit = AbortSignal.timeout(patience);
   let response: Response;
   let answer: unknown;
   try {

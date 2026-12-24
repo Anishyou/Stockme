@@ -1,0 +1,173 @@
+.page {
+  /* The arguments come in from the side. */
+  overflow-x: clip;
+  font-size: 16px;
+  line-height: 1.55;
+}
+
+.alone {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 16px;
+  max-width: var(--widest);
+  margin: 0 auto;
+  padding: 52px var(--side-room);
+  color: var(--text-2);
+}
+
+.alone h1 {
+  color: var(--cream);
+  font-size: 30px;
+}
+
+.offline {
+  margin: 16px var(--side-room) 0;
+  padding: 11px 16px;
+  border: 1px solid var(--cream);
+  border-radius: 16px;
+}
+
+.top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 44px 72px;
+  max-width: var(--widest);
+  margin: 0 auto;
+  padding: 40px var(--side-room) 56px;
+}
+
+.words {
+  display: flex;
+  flex: 1 1 440px;
+  flex-direction: column;
+  gap: 18px;
+  min-width: 0;
+}
+
+.answer {
+  flex: 0 1 380px;
+  min-width: 0;
+}
+
+.where {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 20px;
+  align-items: center;
+  color: var(--text-3);
+}
+
+.where span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.where a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  color: var(--text-2);
+}
+
+.words h1 {
+  max-width: 760px;
+  font-size: clamp(34px, 4vw, 56px);
+  line-height: 1.04;
+  letter-spacing: -0.03em;
+  overflow-wrap: anywhere;
+  text-wrap: balance;
+}
+
+.lead {
+  max-width: 560px;
+  color: var(--text-2);
+}
+
+h1 + .lead {
+  font-size: 18px;
+}
+
+.notes {
+  max-width: 560px;
+  color: var(--cream);
+  font-weight: 600;
+}
+
+.next {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 14px;
+  max-width: 560px;
+  color: var(--text-3);
+}
+
+.versions {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  max-width: 560px;
+  color: var(--text-3);
+}
+
+.versions > div {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.versions button {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-height: 44px;
+  padding: 10px 16px;
+  border: 1px solid var(--line-card);
+  border-radius: var(--radius-card);
+  background: var(--card);
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+
+.versions button:hover {
+  border-color: var(--line-button);
+}
+
+.versions button[aria-pressed="true"] {
+  border-color: var(--cream);
+}
+
+.versions button span {
+  color: var(--text-3);
+  font-size: 14px;
+}
+
+/* On phones the number comes right after the headline, and everything else below it. */
+@media (max-width: 900px) {
+  .top {
+    flex-direction: column;
+    flex-wrap: nowrap;
+    align-items: stretch;
+    gap: 18px;
+    padding-top: 20px;
+  }
+
+  .words {
+    display: contents;
+  }
+
+  .words > section {
+    order: 2;
+    margin-top: 14px;
+  }
+
+  .answer {
+    order: 1;
+    align-self: center;
+    width: min(100%, 420px);
+    margin-top: 14px;
+  }
+}

@@ -1,0 +1,102 @@
+.arguments {
+  background: var(--side);
+}
+
+.inside {
+  display: flex;
+  flex-direction: column;
+  gap: 44px;
+  max-width: var(--widest);
+  margin: 0 auto;
+  padding: 60px var(--side-room) 56px;
+}
+
+.sides {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(360px, 100%), 1fr));
+  gap: 48px 72px;
+}
+
+.side {
+  --own: var(--bull);
+  --from: -28px;
+
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+
+.bear {
+  --own: var(--bear);
+  --from: 28px;
+}
+
+.side h2 {
+  margin-bottom: 12px;
+  color: var(--own);
+  font-size: 44px;
+  line-height: 1;
+  letter-spacing: -0.03em;
+}
+
+/* They come from their own side when somebody gets here, one after the other. */
+.side li {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 18px 0;
+  border-top: 1px solid var(--line-card);
+  overflow-wrap: anywhere;
+  animation: enter 320ms var(--ease-out) both paused;
+}
+
+.seen .side li {
+  animation-play-state: running;
+}
+
+.claim {
+  font-weight: 600;
+  font-size: 18px;
+  line-height: 1.35;
+}
+
+.source {
+  color: var(--text-4);
+  font-size: 14px;
+}
+
+.none {
+  color: var(--text-3);
+}
+
+.rest {
+  border-top: 1px solid var(--line-card);
+}
+
+.rest details {
+  border-bottom: 1px solid var(--line-card);
+}
+
+.rest details[open] {
+  padding-bottom: 24px;
+}
+
+.rest summary {
+  padding: 16px 0;
+  color: var(--text-3);
+  cursor: pointer;
+}
+
+.rest summary strong {
+  margin: 0 8px 0 4px;
+  color: var(--cream);
+  font-weight: 600;
+}
+
+@keyframes enter {
+  from {
+    opacity: 0;
+    transform: translateX(var(--from));
+  }
+}

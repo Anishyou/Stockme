@@ -1,0 +1,94 @@
+import { listAllRuns, listResults, showReport } from "../api/reports";
+import { showRun } from "../api/runs";
+import type { EventRun, Forecast, Question, Report, Result, Run } from "../api/types";
+import { isFake } from "../run/lineup";
+
+/** A locked forecast with the run that made it */
+export interface Counting {
+  run: Run;
+  forecast: Forecast;
+}
+
+/** What one version, a lineup with its prompts, said about a report. */
+export interface Version {
+  /** As the Lab names it, such as "12:1" */
+  key: string;
+  /** For people. The prompts are only in it if the same lineup had others as well. */
+  label: string;
+  /** What the lineup was called when it was saved */
+  name: string;
+  /** Some of its agents make their answers up, so it is a test */
+  fake: boolean;
+  /** Its forecast that counts, for each question. The API says which one that is. */
+  counting: Partial<Record<Question, Counting>>;
+  /** The run whose arguments the page shows */
+  run: Run;
+}
+
+export interface Loaded {
+  event: Report;
+  /** Newest first */
+  runs: EventRun[];
+  /** Newest first, corrected ones as well */
+  results: Result[];
+  /** In the order in which they first locked */
+  versions: Version[];
+}
+
+/** "Lineup 12", and its prompts only if that alone would name two versions. */
+export function labelOf(run: EventRun, runs: EventRun[]): string {
+  const same = runs.filter((other) => other.lineup_id === run.lineup_id);
+  const prompts = new Set(same.flatMap((other) => other.prompt_version ?? []));
+  return prompts.size > 1 && run.prompt_version !== null
+    ? `Lineup ${run.lineup_id} with prompts ${run.prompt_version}`
+    : `Lineup ${run.lineup_id}`;
+}
+
+const byLock = (a: EventRun, b: EventRun) =>
+  new Date(a.locked_at ?? 0).getTime() - new Date(b.locked_at ?? 0).getTime() || a.id - b.id;
+
+/** The forecasts for the two questions can come from two runs, see spec 018. */
+async function loadVersion(key: string, counted: EventRun[], runs: EventRun[]): Promise<Version | null> {
+  const counting: Version["counting"] = {};
+  await Promise.all(
+    counted.map(async ({ id, counts_for }) => {
+      const run = await showRun(id);
+      for (const forecast of run.forecasts) {
+        if (counts_for.includes(forecast.question)) counting[forecast.question] = { run, forecast };
+      }
+    }),
+  );
+  const run = (counting.eps_beat ?? counting.beats_index)?.run;
+  const [first] = counted;
+  if (!run || !first) return null;
+  return {
+    key,
+    label: labelOf(first, runs),
+    name: first.lineup_name,
+    fake: run.agents.some((agent) => isFake(agent.model)),
+    counting,
+    run,
+  };
+}
+
+/** Everything the page of one report shows. */
+export async function loadReport(id: number): Promise<Loaded> {
+  const [event, runs, results] = await Promise.all([showReport(id), listAllRuns(id), listResults(id)]);
+  const counted = runs.filter((run) => run.counts_for.length > 0).sort(byLock);
+  const keys = [...new Set(counted.flatMap((run) => run.version ?? []))];
+  const versions = await Promise.all(
+    keys.map((key) => loadVersion(key, counted.filter((run) => run.version === key), runs)),
+  );
+  return { event, runs, results, versions: versions.filter((version) => version !== null) };
+}
+
+/**
+ * The version on the page: the one that was asked for, or else the first to lock. That is
+ * settled before any result is known, and later runs cannot change it. Tests with fake
+ * agents only step in if there is nothing else.
+ */
+export const choose = (versions: Version[], wanted: string | null): Version | null =>
+  versions.find((version) => version.key === wanted) ??
+  versions.find((version) => !version.fake) ??
+  versions[0] ??
+  null;

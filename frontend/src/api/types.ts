@@ -4,6 +4,9 @@ type Schemas = components["schemas"];
 
 export type Company = Schemas["CompanyOut"];
 export type EarningsEvent = Schemas["EventOut"];
+/** One with the word for where it stands */
+export type Report = Schemas["EventWithState"];
+export type EventState = Schemas["EventState"];
 export type Role = Schemas["Role"];
 export type AgentState = Schemas["AgentState"];
 export type Agent = Schemas["LineupAgentIn"];
@@ -24,11 +27,23 @@ export type Reading = NonNullable<ChatAnswer["reading"]>;
 export type Estimate = ChatAnswer["estimate"];
 export type Question = Schemas["Question"];
 
+export type Country = Schemas["Country"];
+export type EpsBasis = Schemas["EpsBasis"];
+/** What really happened. Never changed: a correction is another one with a higher number. */
+export type Result = Schemas["ResultOut"];
+export type NewResult = Schemas["EpsResultIn"] | Schemas["IndexResultIn"];
+export type NewCompany = Schemas["CompanyIn"];
+export type NewReport = Schemas["EventIn"];
+export type ReportChange = Schemas["EventPatch"];
+export type Source = Schemas["SourceOut"];
+export type Collected = Schemas["CollectedOut"];
+
 /** What an outside market thought of the same question right after the lock */
 export type Market = Schemas["MarketOut"];
 
 /** Without its statement: that holds the salt, which stays private until the report. */
 export type Forecast = Omit<Schemas["ForecastOut"], "statement">;
+export type Call = Schemas["Call"];
 export type Run = Omit<Schemas["RunOut"], "forecasts"> & { forecasts: Forecast[] };
 
 export type Scoreboard = Schemas["ScoreboardOut"];

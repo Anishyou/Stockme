@@ -1,0 +1,107 @@
+/* The lower half of the page: results and runs beside the facts and the documents. */
+.band {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(440px, 100%), 1fr));
+  gap: 56px 72px;
+  max-width: var(--widest);
+  margin: 0 auto;
+  padding: 60px var(--side-room) 72px;
+}
+
+.column {
+  display: flex;
+  flex-direction: column;
+  gap: 56px;
+  min-width: 0;
+}
+
+.block {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.block h2 {
+  font-size: 24px;
+  letter-spacing: -0.02em;
+}
+
+.lead {
+  color: var(--text-3);
+}
+
+.facts > div {
+  display: grid;
+  grid-template-columns: 110px minmax(0, 1fr);
+  gap: 16px;
+  padding: 12px 0;
+  border-top: 1px solid var(--line-card);
+}
+
+.facts dt {
+  color: var(--text-3);
+}
+
+.facts dd {
+  font-weight: 500;
+}
+
+.facts dd span,
+.small {
+  display: block;
+  color: var(--text-4);
+  font-weight: 400;
+  font-size: 14px;
+}
+
+.item {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px 24px;
+  padding: 16px 0;
+  border-top: 1px solid var(--line-card);
+}
+
+.item > :first-child {
+  flex: 1 1 240px;
+  min-width: 0;
+}
+
+.item h3 {
+  font-weight: 600;
+  font-size: 16px;
+}
+
+.item summary {
+  width: fit-content;
+  padding: 8px 0;
+  color: var(--text-3);
+  cursor: pointer;
+}
+
+.history {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 6px 0 4px 16px;
+  border-left: 1px solid var(--line-card);
+  color: var(--text-2);
+}
+
+.fact {
+  color: var(--text-2);
+}
+
+.quiet a {
+  color: var(--text-2);
+}
+
+.tall {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+}

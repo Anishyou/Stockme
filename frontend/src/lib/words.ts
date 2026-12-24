@@ -9,5 +9,8 @@ export function list(items: string[]): string {
   return `${items.slice(0, -1).join(", ")} and ${items.at(-1) ?? ""}`;
 }
 
+/** With a capital, to begin a sentence */
+export const capital = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
+
 /** Reasons from the service come with or without a full stop. */
 export const sentence = (text: string) => (/[.!?]$/.test(text) ? text : `${text}.`);

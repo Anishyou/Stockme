@@ -1,9 +1,10 @@
 import type { ReactNode } from "react";
 import css from "./Header.module.css";
 
-/** The reports join this list with their pull request. */
+/** All screens of the app */
 const SCREENS = [
   { name: "Run", href: "/" },
+  { name: "Reports", href: "/reports" },
   { name: "Lab", href: "/lab" },
 ];
 

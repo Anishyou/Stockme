@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { isMore, percent, perShare, round, share, usd, usdUp } from "./decimal";
+import { chanceText, isMore, percent, perShare, round, share, usd, usdUp } from "./decimal";
 
 describe("money", () => {
   it.each([
@@ -57,4 +57,23 @@ it("compares amounts exactly", () => {
   expect(isMore("2.00000001", "2.00")).toBe(true);
   expect(isMore("2.00000000", "2")).toBe(false);
   expect(isMore("10", "9.5")).toBe(true);
+});
+
+it.each([
+  ["0.5", "50%"],
+  ["0.500000", "50%"],
+  // All of these are a call, so none of them may look like a coin flip.
+  ["0.503", "50.3%"],
+  ["0.4960", "49.6%"],
+  ["0.4951", "49.5%"],
+  ["0.4999", "49.99%"],
+  ["0.50004", "50.004%"],
+  ["0.499999", "49.9999%"],
+  ["0.494", "49%"],
+  ["0.506", "51%"],
+  ["0.69", "69%"],
+  ["1", "100%"],
+  ["0.004", "0%"],
+])("writes a chance of %s as %s", (chance, text) => {
+  expect(chanceText(chance)).toBe(text);
 });

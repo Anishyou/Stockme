@@ -6,7 +6,7 @@ const shortDay = new Intl.DateTimeFormat("en-GB", {
   year: "numeric",
 });
 
-/** All in the visitor's own time zone. */
+/** All in the visitor's own time zone. For a time in another one, see zones.ts. */
 export const showTime = (moment: string) => time.format(new Date(moment));
 
 export const showDate = (moment: string) => shortDay.format(new Date(moment));
