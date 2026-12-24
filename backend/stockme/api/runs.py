@@ -9,6 +9,7 @@ from sqlalchemy.orm import defer, joinedload, selectinload
 from stockme.api.schemas import DocumentOut, ForecastOut, RunAgentOut, RunIn, RunOut, VoteOut
 from stockme.config import Settings
 from stockme.db import Session
+from stockme.forecasting.prompts import PROMPT_VERSION
 from stockme.forecasting.runner import Runner
 from stockme.models import (
     AgentCall,
@@ -83,6 +84,7 @@ async def start_run(
     run = Run(
         event_id=event.id,
         lineup_id=lineup.id,
+        prompt_version=PROMPT_VERSION,
         status=RunStatus.RUNNING,
         budget_usd=budget,
         eps_estimate=event.eps_estimate,
