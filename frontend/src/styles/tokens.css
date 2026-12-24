@@ -43,9 +43,20 @@
   --dot: #6b6f86;
   --dot-line: #8f8a98;
 
-  /* The locked answer on the page of a report, and the bar of the estimate on cream */
-  --sphere: radial-gradient(circle at 32% 24%, #fffdf7 0%, #f3ead9 34%, #d8c8ae 68%, #8f7c62 100%);
-  --sphere-ink: #1a150d;
+  /* The locked ball, from the light to the shade, and the ink on it */
+  --ball-light: #fffdf7;
+  --ball-lit: #f3ead9;
+  --ball-shade: #d8c8ae;
+  --ball-dark: #8f7c62;
+  --ball-ink: #1a150d;
+  --sphere: radial-gradient(
+    circle at 32% 24%,
+    var(--ball-light) 0%,
+    var(--ball-lit) 34%,
+    var(--ball-shade) 68%,
+    var(--ball-dark) 100%
+  );
+  /* The bar of the estimate on cream */
   --bar-quiet: #b9b1a2;
 
   /* Type */

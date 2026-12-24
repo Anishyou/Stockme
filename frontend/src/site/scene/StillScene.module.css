@@ -1,0 +1,119 @@
+/* The places of the ball are those of frameFor in stage.ts. */
+.still {
+  position: absolute;
+  top: 47%;
+  left: 68%;
+  width: calc(5.4 * 0.46 * min(30cqw, 45cqh));
+  fill: var(--cream);
+  font-family: var(--body);
+  transform: translate(-50%, -50%);
+}
+
+@container (width < 900px) {
+  .still {
+    top: calc(138px + 1.3 * 20cqw);
+    left: 46%;
+    width: calc(5.4 * 20cqw);
+  }
+
+  /* As in the scene, there is no room for names on phones. */
+  .still .name,
+  .out text {
+    display: none;
+  }
+
+  .still .middle text {
+    font-size: 0.19px;
+  }
+}
+
+.pale {
+  fill: var(--cream);
+  stop-color: var(--cream);
+}
+
+.bull {
+  fill: var(--bull);
+  stop-color: var(--bull);
+}
+
+.bear {
+  fill: var(--bear);
+  stop-color: var(--bear);
+}
+
+.light {
+  stop-color: var(--ball-light);
+}
+
+.lit {
+  stop-color: var(--ball-lit);
+}
+
+.shade {
+  stop-color: var(--ball-shade);
+}
+
+.dark {
+  stop-color: var(--ball-dark);
+}
+
+.orbit,
+.scale {
+  fill: none;
+  stroke: var(--cream);
+  stroke-opacity: 0.16;
+  stroke-width: 0.006;
+}
+
+.scale {
+  stroke-opacity: 0.3;
+}
+
+.name {
+  fill: var(--text-3);
+  font-weight: 500;
+  font-size: 0.075px;
+  text-anchor: middle;
+}
+
+.seam {
+  fill: none;
+  stroke: var(--ball-ink);
+  stroke-opacity: 0.5;
+  stroke-width: 0.014;
+}
+
+.number {
+  fill: var(--ball-ink);
+  font: 600 0.6px var(--display);
+  letter-spacing: -0.024px;
+  text-anchor: middle;
+}
+
+.caption {
+  fill: var(--ball-ink);
+  font-weight: 600;
+  font-size: 0.115px;
+  text-anchor: middle;
+}
+
+.middle text {
+  fill: var(--bright);
+  font-weight: 600;
+  font-size: 0.085px;
+}
+
+.out {
+  fill: var(--dot-line);
+  font-weight: 500;
+  font-size: 0.075px;
+}
+
+.left {
+  text-anchor: end;
+}
+
+.right {
+  text-anchor: start;
+}

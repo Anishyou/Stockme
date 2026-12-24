@@ -1,0 +1,71 @@
+.calls {
+  margin: 30px 0 24px;
+}
+
+.calls li {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(280px, 100%), 1fr));
+  align-items: center;
+  gap: 10px 48px;
+  padding: 24px 0;
+  border-top: 1px solid var(--line-card);
+}
+
+.calls h3 {
+  font-size: 20px;
+}
+
+.said {
+  margin-top: 4px;
+  color: var(--text-2);
+}
+
+.said strong {
+  color: var(--bright);
+}
+
+.track {
+  margin: 0 22px;
+}
+
+.ends {
+  display: flex;
+  justify-content: space-between;
+  margin: 2px -14px 0;
+  color: var(--text-4);
+  font-size: 13px;
+}
+
+/* One call after the other */
+.calls li:nth-child(2) * {
+  transition-delay: 120ms;
+}
+
+.calls li:nth-child(3) * {
+  transition-delay: 240ms;
+}
+
+.calls li:nth-child(4) * {
+  transition-delay: 360ms;
+}
+
+.proof {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(280px, 100%), 1fr));
+  gap: 12px 48px;
+  margin: 64px 0 40px;
+  color: var(--text-2);
+}
+
+.proof h3 {
+  color: var(--cream);
+  font-size: clamp(22px, 2vw, 28px);
+}
+
+.proof p + p {
+  margin-top: 12px;
+}
+
+.proof strong {
+  color: var(--cream);
+}

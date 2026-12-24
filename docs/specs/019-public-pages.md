@@ -1,0 +1,69 @@
+# 019 Landing page and Coming next
+
+**Goal:** a visitor understands within a minute what Stockme does and why its record can be
+trusted. The mockups are `docs/design/m1/Main.dc.html` and `Next.dc.html`.
+
+## The pages
+- **Landing page:** the lock scene in 3D, the four moves (read, argue, lock, score) as a
+  looping sample run, wrong calls beside right ones, and the way into the app.
+- **Coming next:** five planned features, each with a small loop.
+
+## Rules
+- **They can go online alone.** Both are static, ask no API and hold nothing of the app: no
+  code that starts a run, no address of the backend. Going online itself is a separate
+  decision of the owner and not part of this.
+- **Everything shown is a sample and says so**, where it is shown. No real company beside an
+  invented number. No promise of a return, and "not investment advice" on both pages.
+- The words are true today. What is not built yet is called planned.
+- 3D is on the landing page only. Its code loads after the text can be read, and the app never
+  loads it. Without WebGL, or if it fails, a still picture says the same.
+- Motion as in spec 008: only while visible, can be paused, and with reduced motion a finished
+  still picture.
+- Colours, type and easing from the tokens. Phone, keyboard, contrast and screen reader as in
+  spec 008.
+
+## Done when
+- Both pages work in the built container, on desktop and on a phone-sized screen, with 3D,
+  without WebGL and with reduced motion
+- The text of the landing page is readable before the 3D code has arrived
+- The app's own files have not grown, apart from the links
+- Lint, types, tests and build pass
+
+## Decided while building
+- **Two pages beside the app.** `welcome.html` and `next.html` are entries of their own in the
+  same Vite project, with their code in `frontend/src/site/`. nginx and the dev server give
+  them the addresses `/welcome` and `/next`. They share the tokens, `ui/` and a few helpers
+  with the app. A test follows every import and fails if they reach the app or the API, or if
+  the app reaches three.js.
+- **The link to the app** is `/`. It is the only thing on the pages that knows of the app, in
+  `site/links.ts`. Before they go online without it, this link has to lead somewhere else.
+- **The app's files.** The app loads the same code as before, plus one link, "About". What both
+  use, such as React, is now a file of its own.
+- **When there is no 3D:** reduced motion, no WebGL, code that does not arrive, a lost graphics
+  context, or fewer than 18 frames a second, even with a coarser picture. Then the finished
+  scene is a drawing. This also happens on computers without a graphics card.
+- **What the scene costs:** seven draw calls, at most 1.5 pixels per point, and noise that is
+  looked up instead of worked out for every pixel. It draws nothing while it is paused, out of
+  sight, or finished.
+- **One switch for all motion.** "Pause the scene" and "Pause the loops" are the same switch.
+  A press on the scene's own buttons plays it again.
+- **Judges.** Up to 25, not 40 as in the mockup. With more than five, and on phones, only the
+  middle answer shows its number, since the others would cover each other.
+- **The status line** is read out only after a press, not each time the loop comes around.
+
+### Words that differ from the mockup
+| Mockup | Now | Why |
+|---|---|---|
+| Four moves, and no way to cheat | Four moves, locked before the result | Whoever owns the database can get around the lock (002), and no fingerprint is published yet. The page says both |
+| Agents fight over one question | Will this company beat expectations? AI agents argue both sides | A run answers two questions |
+| Analysts read company reports, news and estimates | …reports and news, and check them against the estimate | That is what they are told to do |
+| 15 claims, all with a source | 15 claims, each with its source | Clearer |
+| Wrong calls stay on the page | …stay in the record | No page with real results is public yet |
+| Real results start in spring 2027 | The first real season is planned for spring 2027 | It is a plan |
+| A locked forecast can't be changed | A locked forecast stays as it is | As above |
+| Every judge runs on its own model | Every judge can run on its own model | The lineup decides |
+| Planned for version 1 (ranking) | Waits for the first results | The scoring is built (003, 005) |
+| Coverage: After version 1 | Step by step | 100 companies belong to version 1 |
+| Everything stays on paper | Today there is no connection to a broker | There is no paper portfolio yet either |
+
+The other plans now say "will". The dots for the coverage are to scale: each is 20 stocks.
