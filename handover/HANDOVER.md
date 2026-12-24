@@ -31,7 +31,7 @@ been called and no real season has begun.** Each part has a spec with the same n
 | 032 Before the first paid runs | Merged |
 | 033 Past share prices for the agents | Merged |
 | 034 Our agents, Polymarket and one model alone | Merged. Its screens are 035 |
-| 035 Redesign: ask in one row, see who says what | On `factory/035-redesign`, not merged. The findings of the first reviews are built in |
+| 035 Redesign: ask in one row, see who says what | Merged |
 | 011 SEC filings | On `factory/011-edgar`, not reviewed and not merged |
 | What changed since last quarter, post-mortem | Not started. In the mockups, not on the screens |
 
@@ -62,6 +62,8 @@ been called and no real season has begun.** Each part has a spec with the same n
    trading day of the three years is the same.
 
 ## Open questions for the owner
+- **The headline of the About page** still speaks of earnings only. Suggested: "Ask AI agents whether a
+  share goes up".
 - **May a question about a share price be deleted?** Today never. The builder suggests: only as
   long as no run has started for it.
 - **For the real Invest feature, much later:** at the loss limit, should the agents ask for a sale
@@ -70,15 +72,19 @@ been called and no real season has begun.** Each part has a spec with the same n
   beyond three months.
 
 ## What comes next
-1. **EODHD:** the news of the German companies are counted in spec 030. See whether the prices of
+1. **The first paid run**, started by the owner: all agents on `anthropic:claude-haiku-5-5`, one judge,
+   about $0.02. Compare its cost with Anthropic's console. The 4,000 tokens for thinking are a guess
+   until then (032). It is also the first proof that the key works, since the cloud environment
+   could not reach Anthropic.
+2. **EODHD:** the news of the German companies are counted in spec 030. See whether the prices of
    the other nine arrive as well, then decide whether a paid plan (about $20 a month) is worth
    it. The free one has news for two companies a day.
-2. **SEC filings** (011), as soon as there is a contact. After that form 6-K for SAP and Deutsche
+3. **SEC filings** (011), as soon as there is a contact. After that form 6-K for SAP and Deutsche
    Bank, and the filings of companies that go public (S-1).
-3. **Kalshi as a second market to compare with.** Prepared, but without open markets on 24 December
+4. **Kalshi as a second market to compare with.** Prepared, but without open markets on 24 December
    2026: Microsoft, Texas Instruments, Pfizer, Verizon and JPMorgan. Look again in January. They ask
    about GAAP diluted EPS, so the basis has to match ours. No key is needed.
-4. **Not started:** what changed since the last quarter, and the post-mortem after a result.
+5. **Not started:** what changed since the last quarter, and the post-mortem after a result.
 
 ## The owner's direction of 24 December 2026
 - Ask whether a share will go up, let several models predict, compare with Polymarket and other
@@ -96,8 +102,8 @@ been called and no real season has begun.** Each part has a spec with the same n
   Capital on request.
 - Anthropic only for now, since OpenRouter is not available to the owner (24 December 2026).
   OpenRouter works by setting its key. OpenAI has no direct connection yet.
-- Any number of agents. Spending is limited instead, per run.
-- Two modes: Run for forecasting, Lab for testing and improving.
+- Any number of agents. Spending is limited instead, per run and per month.
+- Two modes: Ask for forecasting, Lab for testing and improving.
 - Extra features: model leaderboard, what-changed detector, automatic post-mortem.
 - TypeScript frontend, Python backend, Postgres, Docker.
 - Look: dark and cinematic, with motion that explains.
