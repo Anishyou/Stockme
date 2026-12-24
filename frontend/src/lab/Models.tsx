@@ -85,7 +85,7 @@ function Board({
       <p className={css.lead}>
         {alone
           ? "How well the judges of each model forecast."
-          : `Models as judges, only on ${terms.thing}s that all of them judged. What they read can differ between lineups.`}
+          : `Models as judges, only on ${terms.thing}s that all of them judged. What they read can differ between teams.`}
       </p>
       {unknown.length > 0 && (
         <p className={css.lead}>

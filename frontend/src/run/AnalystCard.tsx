@@ -16,7 +16,7 @@ export function AnalystCard({
   const absent = agents.length === 0;
   const state = ran ? groupState(ran) : { busy: false, done: false, text: absent ? "Left out" : "Ready" };
   const text = absent
-    ? "Not in this lineup"
+    ? "Not in this team"
     : ran && state.done
       ? claimsText(ran)
       : modelsText(agents);

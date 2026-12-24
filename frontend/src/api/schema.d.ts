@@ -433,6 +433,28 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/companies/{company_id}/price-questions/estimate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Estimate New Price Run
+         * @description The same for a question that nobody has asked yet, so that its cost and all that is in the
+         *     way are known before it is stored for good. It stores and spends nothing. It is refused where
+         *     the preview is.
+         */
+        post: operations["estimate_new_price_run_api_companies__company_id__price_questions_estimate_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/price-questions/{question_id}/results": {
         parameters: {
             query?: never;
@@ -2141,6 +2163,26 @@ export interface components {
             cost_usd: string;
         };
         /**
+         * RunCostOfNewIn
+         * @description The question that would be asked, and the agents that would answer it
+         */
+        RunCostOfNewIn: {
+            /** @description Takes the usual day: about a week, a month or three months on */
+            horizon?: components["schemas"]["Horizon"] | null;
+            /**
+             * Day
+             * @description A trading day, in place of the horizon. It decides the horizon
+             */
+            day?: string | null;
+            /**
+             * Level
+             * @description Without it, the last known close, so the question is who goes up
+             */
+            level?: number | string | null;
+            /** Agents */
+            agents: components["schemas"]["LineupAgentIn"][];
+        };
+        /**
          * RunCostOut
          * @description What a run of a lineup on this question would cost, and whether it could start now.
          */
@@ -3557,6 +3599,59 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    estimate_new_price_run_api_companies__company_id__price_questions_estimate_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                company_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RunCostOfNewIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RunCostOut"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AskRefusedOut"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AskRefusedOut"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AskRefusedOut"] | components["schemas"]["BadInputOut"];
                 };
             };
         };

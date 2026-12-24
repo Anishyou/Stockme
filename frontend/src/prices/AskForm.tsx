@@ -166,7 +166,7 @@ export function AskForm({
       {!known && !companies.error && <p className={list.quiet}>Loading the companies.</p>}
       {known?.length === 0 && (
         <p>
-          No company has been added so far. <a href="/reports">Add one on the page Reports</a> and come
+          No company has been added so far. <a href="/reports">Add one on the page Earnings</a> and come
           back here.
         </p>
       )}

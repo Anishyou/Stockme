@@ -119,7 +119,7 @@ it.each([
 ])("finds the run it started although %s", async (_, answer) => {
   const api = serve({ [RUNS]: [listed({ id: 2, status: "done" })], [START]: answer });
   await openReady();
-  await screen.findByRole("region", { name: "Runs of this event" });
+  await screen.findByRole("region", { name: "Earlier runs" });
   api.set(RUNS, [listed(), listed({ id: 2, status: "done" })]);
   await user.click(button("Start the run"));
   await screen.findAllByRole("button", { name: "Cancel the run" });
@@ -132,7 +132,7 @@ it("finds a lost run that has already ended, because it is newer than the click"
   const before = listed({ id: 2, status: "done" });
   const api = serve({ [RUNS]: [before], [START]: lose, "GET /runs/3": lockedRun() });
   await openReady();
-  await screen.findByRole("region", { name: "Runs of this event" });
+  await screen.findByRole("region", { name: "Earlier runs" });
   api.set(RUNS, [listed({ status: "done" }), before]);
   await user.click(button("Start the run"));
   expect(await screen.findByText("69%")).toBeVisible();
@@ -142,7 +142,7 @@ it("looks a second time for a run that was slow to show up", async () => {
   const before = listed({ id: 2, status: "done" });
   const api = serve({ [RUNS]: [before], [START]: lose });
   await openReady();
-  await screen.findByRole("region", { name: "Runs of this event" });
+  await screen.findByRole("region", { name: "Earlier runs" });
   const looks = api.sent(RUNS).length;
   await user.click(button("Start the run"));
   await waitFor(() => {
@@ -327,7 +327,7 @@ it("does not start at a price that was old when somebody came back", async () =>
 it("does not send other documents than those it shows", async () => {
   const api = serve({ [RUNS]: [listed({ status: "done" })], "GET /runs/3": lockedRun() });
   await openReady();
-  const runs = await screen.findByRole("region", { name: "Runs of this event" });
+  const runs = await screen.findByRole("region", { name: "Earlier runs" });
   await user.click(within(runs).getByRole("button"));
   const papers = () => screen.getByRole("region", { name: "Documents" });
   await within(papers()).findByText("Quarterly statement");

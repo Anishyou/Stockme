@@ -61,8 +61,8 @@ const page = () => screen.getByRole("main");
 it("explains what will appear while there is nothing", async () => {
   open([]);
   await headline("No forecasts yet");
-  expect(part("What it takes").getByRole("link", { name: "Run screen" })).toHaveAttribute("href", "/");
-  expect(part("What it takes").getByRole("link", { name: "Reports screen" })).toHaveAttribute("href", "/reports");
+  expect(part("What it takes").getByRole("link", { name: "Ask" })).toHaveAttribute("href", "/");
+  expect(part("What it takes").getByRole("link", { name: "Earnings" })).toHaveAttribute("href", "/reports");
   expect(part("What will appear here").getByText(/30 shared results/)).toBeVisible();
   expect(screen.queryByText("What the scores leave out")).toBeNull();
 });

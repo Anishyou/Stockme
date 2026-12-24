@@ -48,7 +48,7 @@ it("says the right question from the draft to the lock", async () => {
   await waitFor(() => {
     expect(result).toHaveTextContent(/69% ?chance of closing above \$418\.63\. Sample Inc will probably close above \$418\.63\./);
   });
-  expect(within(result).getByRole("link", { name: "Read the report" })).toHaveAttribute(
+  expect(within(result).getByRole("link", { name: "See who says what" })).toHaveAttribute(
     "href",
     expect.stringMatching(/^\/prices\?question=12/),
   );
@@ -56,7 +56,7 @@ it("says the right question from the draft to the lock", async () => {
   expect(api.sent(START)).toEqual([{ lineup_id: 1 }]);
   expect(window.location.search).toBe("?price=12&run=3");
   expect(screen.queryByRole("group", { name: "Question" })).toBeNull();
-  expect(await screen.findByRole("region", { name: "Runs of this question" })).toBeInTheDocument();
+  expect(await screen.findByRole("region", { name: "Earlier runs" })).toBeInTheDocument();
   expect(main).not.toHaveTextContent(/earnings|estimate of|beat|index/i);
   await user.click(flowStep(/^3 judges/));
   expect(step().getByText(/72%/)).toHaveTextContent("to close above the price asked about");

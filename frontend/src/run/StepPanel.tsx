@@ -46,7 +46,7 @@ export function StepPanel(props: Props) {
         <div className={css.about}>
           <h2>{NAMES[role]}</h2>
           <p>{jobOf(role, kind)}</p>
-          {locked && <p>The lineup can change again when this run has ended.</p>}
+          {locked && <p>The team can change again when this run has ended.</p>}
         </div>
         <Field label="Agents">
           {(field) => (

@@ -29,7 +29,7 @@ const hello = (chosen: boolean): Message => ({
 });
 
 const TOO_LATE =
-  "The lineup has changed since you asked, so this answer was not used. Ask again if you still want it.";
+  "The team or the question has changed since you asked, so this answer was not used. Ask again if you still want it.";
 
 /** It would take the page to a report, which is another question than the one on it. */
 const ONLY_REPORTS =
@@ -259,7 +259,7 @@ export function useRunScreen() {
     } catch (error) {
       tell(
         error instanceof ApiError && error.unknownAddress
-          ? message("app", "This server has no chat yet. Click a step to change the lineup.")
+          ? message("app", "This server has no chat yet. Click a step to change the team.")
           : message("problem", wentWrong(error)),
       );
     }

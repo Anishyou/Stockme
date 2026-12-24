@@ -49,7 +49,7 @@ function Side({ role, run }: { role: Debater; run: Run }) {
   return (
     <div className={`${css.side ?? ""} ${css[role] ?? ""}`}>
       <h2>{NAMES[role]}</h2>
-      {agents.length === 0 && <p className={css.none}>This lineup had no {role}.</p>}
+      {agents.length === 0 && <p className={css.none}>This team had no {role}.</p>}
       {agents.length > 0 && claims.length === 0 && (
         <p className={css.none}>Found nothing it could back with a source.</p>
       )}

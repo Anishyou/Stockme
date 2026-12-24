@@ -109,7 +109,7 @@ function Call({ forecast, elsewhere }: Pick<Judged, "forecast" | "elsewhere">) {
     return (
       <p className={css.text}>
         {elsewhere
-          ? "This lineup gave no forecast for it, but another one above did."
+          ? "This team gave no forecast for it, but another one above did."
           : "Nobody forecast this, so there is no call of ours to judge."}
       </p>
     );

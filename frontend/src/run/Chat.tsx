@@ -73,7 +73,7 @@ export function Chat({
       >
         <label htmlFor="ask">
           {locked
-            ? "You can change the lineup when this run has ended"
+            ? "You can change the team when this run has ended"
             : (waiting ?? tip)}
         </label>
         <div className={css.line}>

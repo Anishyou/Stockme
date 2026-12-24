@@ -470,7 +470,7 @@ it("leads from the result to its report, and to the same lineup there", async ()
   serve({ "GET /runs/3": lockedRun(), [RUNS]: [] });
   render(<RunPage />);
   const result = within(await screen.findByRole("region", { name: "Result" }));
-  expect(await result.findByRole("link", { name: "Read the report" })).toHaveAttribute(
+  expect(await result.findByRole("link", { name: "See who says what" })).toHaveAttribute(
     "href",
     "/reports?event=7&version=1%3A1",
   );

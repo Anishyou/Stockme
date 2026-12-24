@@ -13,7 +13,7 @@ export function Beginning({ terms, arrival }: { terms: Terms; arrival: Arrival }
         {terms.isPrice ? (
           <ol>
             <li>
-              Ask a question on the page <a href="/prices">Share prices</a>.
+              Choose a share on the page <a href="/">Ask</a>.
             </li>
             <li>Let the agents lock a forecast, outside trading hours if it should be compared.</li>
             <li>
@@ -24,11 +24,11 @@ export function Beginning({ terms, arrival }: { terms: Terms; arrival: Arrival }
         ) : (
           <ol>
             <li>
-              Lock a forecast before a report. That is what the <a href="/">Run screen</a> does.
+              Let the agents lock a forecast before a report, on the page <a href="/">Ask</a>.
             </li>
             <li>Wait until the report is out.</li>
             <li>
-              Record the result on the <a href="/reports">Reports screen</a>.
+              Record the result on the page <a href="/reports">Earnings</a>.
             </li>
           </ol>
         )}

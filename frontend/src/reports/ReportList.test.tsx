@@ -106,7 +106,7 @@ it("keeps the form open when a company is there already", async () => {
 });
 
 async function fillReport() {
-  await user.click(await screen.findByRole("button", { name: "Add a report" }));
+  await user.click(await screen.findByRole("button", { name: "Add an earnings date" }));
   type("Company", "2");
   type("Fiscal year", "2099");
   type("Period", "Q2");
@@ -172,7 +172,7 @@ it("marks forecasts that fake agents made up", async () => {
 it("sorts companies as people do, small letters as well", async () => {
   const named = (id: number, name: string) => ({ ...US, id, name, ticker: name.toUpperCase() });
   open({ "GET /companies": [named(1, "SAP"), named(2, "Bayer"), named(3, "adidas")] });
-  await user.click(await screen.findByRole("button", { name: "Add a report" }));
+  await user.click(await screen.findByRole("button", { name: "Add an earnings date" }));
   const options = within(dialog().getByLabelText("Company")).getAllByRole("option");
   expect(options.map((option) => option.textContent).join()).toMatch(/adidas.*Bayer.*SAP/);
 });
@@ -183,7 +183,7 @@ it("refuses a currency that does not exist, and allows an unusual one", async ()
       { loc: ["body", "currency"], msg: "Value error, ZZZ is not a currency that this app knows. Such as EUR or USD" },
     ]),
   });
-  await user.click(await screen.findByRole("button", { name: "Add a report" }));
+  await user.click(await screen.findByRole("button", { name: "Add an earnings date" }));
   type("Company", "2");
   expect(dialog().queryByText(/usually report in/)).toBeNull();
   type("Currency", "eur");

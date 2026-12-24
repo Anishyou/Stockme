@@ -44,7 +44,7 @@ export function Result({ run, forecast, company, index, revealed, gaveUp }: Prop
           className={css.report}
           href={(run.kind === "price" ? questionLink : reportLink)(run.event_id, run.version)}
         >
-          Read the report
+          See who says what
         </a>
       )}
       {locked && forecast.market && <MarketPrice market={forecast.market} gaveUp={gaveUp} />}
@@ -99,7 +99,7 @@ function Open({ run }: { run: Run | null }) {
     return (
       <>
         <p className={css.headline}>You cancelled this run</p>
-        <p>There is no forecast. An unfinished panel is not the lineup you asked for.</p>
+        <p>There is no forecast. An unfinished panel is not the team you asked for.</p>
       </>
     );
   }

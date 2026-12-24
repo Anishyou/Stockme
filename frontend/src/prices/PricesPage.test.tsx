@@ -474,7 +474,7 @@ it("does not send anybody to watch a run that is too late to lock", async () => 
     "GET /runs/3": priceRunning(),
   });
   expect(await screen.findByText(/Too late for a forecast/)).toBeVisible();
-  expect(await screen.findByRole("region", { name: "Runs" })).toBeVisible();
+  expect(await screen.findByRole("region", { name: "Earlier runs" })).toBeVisible();
   expect(screen.queryByRole("link", { name: "Watch the run" })).toBeNull();
 });
 
@@ -558,7 +558,7 @@ it("says that it is too late, and leads to a new question", async () => {
 
 it.each([
   ["runs", "The runs and forecasts could not be loaded", "Result"],
-  ["results", "The result could not be loaded", "Runs"],
+  ["results", "The result could not be loaded", "Earlier runs"],
 ])("keeps the rest of the page when the %s fail", async (what, text, rest) => {
   const api = openQuestion(QUESTION, { [`GET /price-questions/12/${what}`]: refuse(500, "Broken") });
   expect(await screen.findByText(new RegExp(text))).toHaveTextContent("Something went wrong on the server.");

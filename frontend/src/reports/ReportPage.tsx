@@ -32,7 +32,7 @@ export function ReportPage({ id, version: first }: { id: number; version: string
   const page = useReport(id, wanted);
   const { data, error, out, version, eps, index, running } = page;
   const event = data?.event;
-  const name = event ? `${event.company.name}, ${event.period}` : "Report";
+  const name = event ? `${event.company.name}, ${event.period}` : "Earnings";
   useEffect(() => {
     document.title = `${name} · Stockme`;
   }, [name]);
@@ -54,7 +54,7 @@ export function ReportPage({ id, version: first }: { id: number; version: string
       <main className={css.alone}>
         <h1>{missing ? "There is no such report" : error ? "The report cannot be shown" : "Loading the report"}</h1>
         {error && !missing && <Trouble error={error} onRetry={page.reload} />}
-        {error && <a href="/reports">All reports</a>}
+        {error && <a href="/reports">All earnings</a>}
       </main>
     );
   }
@@ -79,7 +79,7 @@ export function ReportPage({ id, version: first }: { id: number; version: string
       <section aria-label="Forecast" className={css.top}>
         <div className={css.words}>
           <p className={css.where}>
-            <a href="/reports">All reports</a>
+            <a href="/reports">All earnings</a>
             <span>{name}</span>
           </p>
           <h1 ref={headline} tabIndex={-1}>

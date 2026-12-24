@@ -135,7 +135,7 @@ export function RunPage() {
 
   return (
     <div className={`${css.page ?? ""} ${test === null ? "" : (css.testing ?? "")}`}>
-      <Header current="Run">
+      <Header current="Ask">
         {run && <Spend run={run} />}
         <MonthlyBudget
           budget={screen.budget.data}
@@ -253,7 +253,6 @@ export function RunPage() {
             </div>
           )}
           <EarlierRuns
-            kind={kind}
             runs={screen.runs}
             shown={run?.id ?? null}
             disabled={busy}

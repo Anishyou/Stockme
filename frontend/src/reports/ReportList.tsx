@@ -46,7 +46,7 @@ export function ReportList() {
   const [open, setOpen] = useState<Open | null>(null);
   const [news, setNews] = useState<News | null>(null);
   useEffect(() => {
-    document.title = "Reports · Stockme";
+    document.title = "Earnings · Stockme";
   }, []);
 
   const error = reports.error ?? companies.error;
@@ -71,7 +71,7 @@ export function ReportList() {
       <div className={css.top}>
         <div>
           <Kinds current="/reports" />
-          <h1>Reports</h1>
+          <h1>Earnings</h1>
           <p>What we forecast before each report, and whether we were right.</p>
         </div>
         {known && known.length > 0 && (
@@ -82,7 +82,7 @@ export function ReportList() {
                 addReport(null);
               }}
             >
-              Add a report
+              Add an earnings date
             </Button>
             <Button onClick={addCompany}>Add a company</Button>
           </div>
@@ -242,12 +242,12 @@ function Companies({
             </span>
             <div className={css.buttons}>
               <Button
-                aria-label={`Add a report of ${company.name}`}
+                aria-label={`Add an earnings date of ${company.name}`}
                 onClick={() => {
                   onAddReport(company);
                 }}
               >
-                Add a report
+                Add an earnings date
               </Button>
               {sources && sourcesFor(sources, company.country).usable.length > 0 && (
                 <CollectNow company={company} onDone={onDone} />

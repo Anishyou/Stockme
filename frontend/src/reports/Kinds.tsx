@@ -2,11 +2,11 @@ import css from "../ui/Switch.module.css";
 import list from "./ReportList.module.css";
 
 const KINDS = [
-  { name: "Earnings", href: "/reports" },
   { name: "Share prices", href: "/prices" },
+  { name: "Earnings", href: "/reports" },
 ];
 
-/** The two lists of what is forecast. They share one place in the header, which has no room left. */
+/** The two parts of Forecasts */
 export function Kinds({ current }: { current: string }) {
   return (
     <nav aria-label="What is forecast" className={list.kinds}>

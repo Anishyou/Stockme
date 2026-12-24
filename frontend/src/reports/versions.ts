@@ -35,13 +35,13 @@ export interface Loaded {
   versions: Version[];
 }
 
-/** "Lineup 12", and its prompts only if that alone would name two versions. */
+/** "Team 12", and its prompts only if that alone would name two versions. */
 export function labelOf(run: EventRun, runs: EventRun[]): string {
   const same = runs.filter((other) => other.lineup_id === run.lineup_id);
   const prompts = new Set(same.flatMap((other) => other.prompt_version ?? []));
   return prompts.size > 1 && run.prompt_version !== null
-    ? `Lineup ${run.lineup_id} with prompts ${run.prompt_version}`
-    : `Lineup ${run.lineup_id}`;
+    ? `Team ${run.lineup_id} with prompts ${run.prompt_version}`
+    : `Team ${run.lineup_id}`;
 }
 
 const byLock = (a: EventRun, b: EventRun) =>

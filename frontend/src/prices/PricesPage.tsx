@@ -21,7 +21,7 @@ export function PricesPage() {
   }, []);
   return (
     <>
-      <Header current="Reports" />
+      <Header current="Forecasts" />
       {place.at === "list" ? (
         <PriceList />
       ) : place.at === "ask" ? (

@@ -123,7 +123,7 @@ export function nameVersions(versions: ScoredVersion[], lineups: Lineup[]): Map<
     versions.map((version) => {
       const same = versions.filter((v) => short(plain(v.lineup_name)) === short(plain(version.lineup_name)));
       const parts = [
-        same.some((v) => v.lineup_id !== version.lineup_id) ? `lineup ${version.lineup_id}` : "",
+        same.some((v) => v.lineup_id !== version.lineup_id) ? `team ${version.lineup_id}` : "",
         same.some(
           (v) => v.lineup_id === version.lineup_id && v.prompt_version !== version.prompt_version,
         )

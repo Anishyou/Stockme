@@ -14,10 +14,9 @@ import { Fallback } from "./ui/Fallback";
 const root = document.getElementById("root");
 if (!root) throw new Error("index.html has no element with the id root");
 
-// Each screen is a page of its own. The header lists most of them. Any other address is the Run screen.
+// Each screen is a page of its own. The header lists most of them. Any other address asks.
 const SCREENS: Record<string, typeof RunPage> = {
   "/reports": ReportsPage,
-  // Beside the reports, not in the header: phones have no room for a sixth screen.
   "/prices": PricesPage,
   "/lab": LabPage,
   "/invest": InvestPage,

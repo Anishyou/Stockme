@@ -75,7 +75,7 @@ export function NewReportDialog({ companies, company: first, onAdded, onClose }:
   }
 
   return (
-    <Dialog title="Add a report" busy={saving} onClose={onClose}>
+    <Dialog title="Add an earnings date" busy={saving} onClose={onClose}>
       <form
         className={css.form}
         onChange={forget}

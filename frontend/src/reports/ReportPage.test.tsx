@@ -551,9 +551,9 @@ it("lets the owner choose between lineups and keeps the choice in the address", 
     "GET /runs/4": { ...other, forecasts },
   });
   await headline("We said 69%. Example AG beat. Right call.");
-  await user.click(screen.getByRole("button", { name: /Lineup 2/ }));
+  await user.click(screen.getByRole("button", { name: /Team 2/ }));
   await headline("We said 31%. Example AG beat. Wrong call.");
-  expect(screen.getByRole("button", { name: /Lineup 2/ })).toHaveAttribute("aria-pressed", "true");
+  expect(screen.getByRole("button", { name: /Team 2/ })).toHaveAttribute("aria-pressed", "true");
   expect(new URLSearchParams(window.location.search).get("version")).toBe("2:1");
 });
 
@@ -566,7 +566,7 @@ it("does not say that nobody forecast what another lineup did", async () => {
     "GET /runs/4": reportRun({ id: 4 }),
   });
   const happened = within(await screen.findByRole("region", { name: "What happened" }));
-  expect(happened.getByText(/This lineup gave no forecast for it, but another one above did/)).toBeVisible();
+  expect(happened.getByText(/This team gave no forecast for it, but another one above did/)).toBeVisible();
   expect(happened.queryByText(/Nobody/)).toBeNull();
 });
 
@@ -584,10 +584,10 @@ it("says what each run is worth", async () => {
     ],
     "GET /runs/5": reportRun({ id: 5 }),
   });
-  const runs = within(await screen.findByRole("region", { name: "Runs" }));
-  expect(runs.getAllByText("Locked, the first of its lineup")).toHaveLength(1);
-  expect(runs.getAllByText("Locked, but not the first of its lineup")).toHaveLength(1);
-  expect(runs.getAllByText("Locked, the first of its lineup for the earnings")).toHaveLength(1);
+  const runs = within(await screen.findByRole("region", { name: "Earlier runs" }));
+  expect(runs.getAllByText("Locked, the first of its team")).toHaveLength(1);
+  expect(runs.getAllByText("Locked, but not the first of its team")).toHaveLength(1);
+  expect(runs.getAllByText("Locked, the first of its team for the earnings")).toHaveLength(1);
 });
 
 it("reads the clock again when somebody comes back after a long sleep", async () => {
@@ -633,5 +633,5 @@ it("says calmly that there is no such report", async () => {
   window.history.replaceState(null, "", "/reports?event=99");
   open();
   await headline("There is no such report");
-  expect(screen.getByRole("link", { name: "All reports" })).toHaveAttribute("href", "/reports");
+  expect(screen.getByRole("link", { name: "All earnings" })).toHaveAttribute("href", "/reports");
 });
