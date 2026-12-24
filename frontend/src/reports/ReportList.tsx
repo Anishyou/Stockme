@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { listAllCompanies, listReports, listSources } from "../api/reports";
 import type { Company, EarningsEvent, EventState, Report } from "../api/types";
 import { useVisits } from "../lib/browser";
@@ -133,9 +133,9 @@ export function ReportList() {
 }
 
 function News({ news, onAddReport }: { news: News; onAddReport: (company: Company) => void }) {
-  // The button that opened the form can be gone. The keyboard goes on from here.
+  // The button that opened the form can be gone. The keyboard goes on from here, at once.
   const line = useRef<HTMLParagraphElement>(null);
-  useEffect(() => {
+  useLayoutEffect(() => {
     line.current?.focus();
   }, [news]);
   if ("event" in news) {
