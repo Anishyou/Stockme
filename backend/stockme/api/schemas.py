@@ -188,7 +188,12 @@ class RunIn(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     lineup_id: int
-    documents: list[DocumentIn] = Field(min_length=1, max_length=100)
+    documents: list[DocumentIn] | None = Field(
+        default=None,
+        min_length=1,
+        max_length=100,
+        description="Without it, the run gets the stored documents of its company",
+    )
     budget_usd: Annotated[Decimal, Field(gt=0, max_digits=14, decimal_places=8)] | None = None
 
 

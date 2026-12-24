@@ -31,6 +31,10 @@ class Settings(BaseSettings):
     # Shared by all runs, because the limits of a provider are shared too.
     max_parallel_calls: int = Field(default=8, ge=1)
 
+    # Off unless switched on, so that no test and no second copy of the service
+    # starts to use the network by itself. Docker Compose switches it on.
+    collect_daily: bool = False
+
     def sqlalchemy_url(self) -> URL:
         if self.database_url is not None:
             return make_url(self.database_url.get_secret_value())

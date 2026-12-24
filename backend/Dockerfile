@@ -19,5 +19,6 @@ EXPOSE 8000
 HEALTHCHECK --interval=5s --timeout=3s --start-period=20s --retries=10 \
   CMD ["python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/api/health', timeout=2)"]
 
-# "exec" lets uvicorn receive the stop signal and shut down cleanly.
-CMD ["sh", "-c", "alembic upgrade head && exec uvicorn stockme.main:app --host 0.0.0.0 --port 8000"]
+# "exec" lets uvicorn receive the stop signal and shut down cleanly. It does not wait
+# long for open requests, since a collection takes minutes and Docker kills after ten seconds.
+CMD ["sh", "-c", "alembic upgrade head && exec uvicorn stockme.main:app --host 0.0.0.0 --port 8000 --timeout-graceful-shutdown 2"]

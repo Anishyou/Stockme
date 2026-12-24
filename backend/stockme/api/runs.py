@@ -1,3 +1,5 @@
+from collections.abc import Sequence
+from datetime import UTC, datetime
 from decimal import Decimal
 from typing import Annotated
 
@@ -6,7 +8,16 @@ from sqlalchemy import func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import defer, joinedload, selectinload
 
-from stockme.api.schemas import DocumentOut, ForecastOut, RunAgentOut, RunIn, RunOut, VoteOut
+from stockme.api.schemas import (
+    DocumentIn,
+    DocumentOut,
+    ForecastOut,
+    RunAgentOut,
+    RunIn,
+    RunOut,
+    VoteOut,
+)
+from stockme.api.source_schemas import LeftOutDocument, RunStarted
 from stockme.config import Settings
 from stockme.db import Session
 from stockme.forecasting.monthly import refuse_run
@@ -25,6 +36,8 @@ from stockme.models import (
     Vote,
 )
 from stockme.providers import split_model
+from stockme.sources.documents import choose_documents
+from stockme.sources.models import SourceDocument
 
 router = APIRouter(tags=["runs"])
 
@@ -54,7 +67,7 @@ def refuse_other_websites(request: Request, settings: SettingsInUse) -> None:
 @router.post("/events/{event_id}/runs", status_code=202)
 async def start_run(
     event_id: int, body: RunIn, session: Session, settings: SettingsInUse, runner: CurrentRunner
-) -> RunOut:
+) -> RunStarted:
     event = await session.get(EarningsEvent, event_id)
     if event is None:
         raise HTTPException(404, "No event with this id")
@@ -74,13 +87,7 @@ async def start_run(
     now = (await session.scalars(select(func.clock_timestamp()))).one()
     if event.report_at <= now:
         raise HTTPException(409, "The report time has passed, so this can no longer be forecast")
-    late = [str(n) for n, d in enumerate(body.documents, start=1) if d.published_at > now]
-    if late:
-        raise HTTPException(
-            422,
-            "Agents must not see the future. Dated after the start of this run: "
-            f"document {', '.join(late)}",
-        )
+    documents, left_out = await gather_documents(session, body.documents, event, now)
 
     models = {agent.model for agent in lineup.agents}
     if refusal := await refuse_run(session, models, budget, runner.tools.providers):
@@ -103,14 +110,43 @@ async def start_run(
                 published_at=document.published_at,
                 text=document.text,
             )
-            for number, document in enumerate(body.documents, start=1)
+            for number, document in enumerate(documents, start=1)
         ],
         agents=[RunAgent(agent_id=a.id, state=AgentState.WAITING) for a in lineup.agents],
     )
     session.add(run)
     await session.commit()
     runner.start(run.id)
-    return await read_run(session, run.id)
+    shown = await read_run(session, run.id)
+    return RunStarted(**dict(shown), left_out=left_out)
+
+
+async def gather_documents(
+    session: AsyncSession, given: list[DocumentIn] | None, event: EarningsEvent, now: datetime
+) -> tuple[Sequence[DocumentIn | SourceDocument], list[LeftOutDocument]]:
+    """Those of the request, or else the stored ones, with those that did not fit."""
+    if given is not None:
+        late = [str(n) for n, d in enumerate(given, start=1) if d.published_at > now]
+        if late:
+            raise HTTPException(
+                422,
+                "Agents must not see the future. Dated after the start of this run: "
+                f"document {', '.join(late)}",
+            )
+        return given, []
+
+    choice = await choose_documents(session, event.company_id, now)
+    if not choice.taken:
+        since = f"{choice.since.astimezone(UTC):%Y-%m-%d %H:%M} UTC"
+        raise HTTPException(
+            409,
+            f"All documents stored since {since} are too long for a run. "
+            "Send shorter ones with the request"
+            if choice.left_out
+            else f"No stored document of this company was published since {since}. Collect some "
+            f"with POST /api/companies/{event.company_id}/collect or send them with the request",
+        )
+    return choice.taken, [LeftOutDocument.model_validate(d) for d in choice.left_out]
 
 
 @router.get("/runs/{run_id}")
