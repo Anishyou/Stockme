@@ -8,6 +8,7 @@ from sqlalchemy import func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import defer, joinedload, selectinload
 
+from stockme.api.market_schemas import show_market
 from stockme.api.schemas import (
     DocumentIn,
     DocumentOut,
@@ -23,12 +24,14 @@ from stockme.db import Session
 from stockme.forecasting.monthly import refuse_run
 from stockme.forecasting.prompts import PROMPT_VERSION
 from stockme.forecasting.runner import Runner
+from stockme.markets import MarketPrice
 from stockme.models import (
     AgentCall,
     AgentState,
     EarningsEvent,
     Forecast,
     Lineup,
+    Question,
     Run,
     RunAgent,
     RunDocument,
@@ -150,8 +153,10 @@ async def gather_documents(
 
 
 @router.get("/runs/{run_id}")
-async def show_run(run_id: int, session: Session) -> RunOut:
-    return await read_run(session, run_id)
+async def show_run(run_id: int, session: Session, runner: CurrentRunner) -> RunOut:
+    # Asked first. The other way round, a price saved in between would look forgotten.
+    working = runner.is_working(run_id)
+    return await read_run(session, run_id, working=working)
 
 
 @router.post("/runs/{run_id}/cancel", dependencies=[Depends(refuse_other_websites)])
@@ -171,7 +176,7 @@ async def cancel_run(run_id: int, session: Session, runner: CurrentRunner) -> Ru
     return run
 
 
-async def read_run(session: AsyncSession, run_id: int) -> RunOut:
+async def read_run(session: AsyncSession, run_id: int, *, working: bool = False) -> RunOut:
     # The run comes first: once it reads as done, its forecasts are there as well.
     run = await session.scalar(
         select(Run)
@@ -206,6 +211,14 @@ async def read_run(session: AsyncSession, run_id: int) -> RunOut:
         .options(selectinload(Forecast.votes).joinedload(Vote.agent))
         .order_by(Forecast.id)
     )
+    markets = {
+        price.forecast_id: price
+        for price in await session.scalars(
+            select(MarketPrice)
+            .join(Forecast, Forecast.id == MarketPrice.forecast_id)
+            .where(Forecast.run_id == run_id)
+        )
+    }
     nothing = (0, Decimal(0), Decimal(0))
     return RunOut(
         id=run.id,
@@ -223,7 +236,10 @@ async def read_run(session: AsyncSession, run_id: int) -> RunOut:
             show_agent(agent, *costs.get(agent.agent_id, nothing)[:2])
             for agent in sorted(run.agents, key=lambda a: a.agent.position)
         ],
-        forecasts=[show_forecast(forecast, run.event) for forecast in forecasts],
+        forecasts=[
+            show_forecast(forecast, run.event, markets.get(forecast.id), working)
+            for forecast in forecasts
+        ],
     )
 
 
@@ -243,7 +259,9 @@ def show_agent(agent: RunAgent, calls: int, cost: Decimal) -> RunAgentOut:
     )
 
 
-def show_forecast(forecast: Forecast, event: EarningsEvent) -> ForecastOut:
+def show_forecast(
+    forecast: Forecast, event: EarningsEvent, market: MarketPrice | None, working: bool
+) -> ForecastOut:
     return ForecastOut.model_validate(
         {
             **{name: getattr(forecast, name) for name in FORECAST_FIELDS},
@@ -257,6 +275,9 @@ def show_forecast(forecast: Forecast, event: EarningsEvent) -> ForecastOut:
                 )
                 for vote in sorted(forecast.votes, key=lambda v: v.agent.position)
             ],
+            "market": show_market(market, working=working)
+            if forecast.question == Question.EPS_BEAT
+            else None,
         }
     )
 
