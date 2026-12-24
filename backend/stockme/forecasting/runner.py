@@ -1,6 +1,6 @@
 import asyncio
 import logging
-from collections.abc import Sequence
+from collections.abc import Awaitable, Callable, Sequence
 from contextlib import suppress
 
 from sqlalchemy import ColumnElement, func, select, update
@@ -12,7 +12,7 @@ from stockme.forecasting.budget import Budget
 from stockme.forecasting.calls import Caller, Tools, finish
 from stockme.forecasting.lock import lock_forecasts
 from stockme.forecasting.pipeline import ask_agents
-from stockme.forecasting.plan import RunStopped, load_plan
+from stockme.forecasting.plan import Plan, RunStopped, load_plan
 from stockme.models import AgentCall, AgentState, Run, RunAgent, RunStatus
 
 log = logging.getLogger(__name__)
@@ -30,8 +30,13 @@ class Runner:
     One process is assumed: a second one would end the runs of the first when it starts.
     """
 
-    def __init__(self, tools: Tools) -> None:
+    def __init__(
+        self, tools: Tools, after_lock: Callable[[Plan], Awaitable[None]] | None = None
+    ) -> None:
         self.tools = tools
+        # Called once the forecasts of a run are committed. By then the run is done, so
+        # nothing that happens in there can change it any more.
+        self._after_lock = after_lock
         self._tasks: dict[int, asyncio.Task[None]] = {}
         self._closing = asyncio.Event()
 
@@ -43,6 +48,10 @@ class Runner:
         task = asyncio.create_task(self._work(run_id), name=f"run {run_id}")
         self._tasks[run_id] = task
         task.add_done_callback(lambda _: self._tasks.pop(run_id, None))
+
+    def is_working(self, run_id: int) -> bool:
+        """Also true for a run that is done, until what follows the lock has ended."""
+        return run_id in self._tasks
 
     async def wait(self, run_id: int) -> None:
         if task := self._tasks.get(run_id):
@@ -82,6 +91,8 @@ class Runner:
             plan = await load_plan(self.tools.sessions, run_id)
             caller = Caller(run_id, self.tools, Budget(plan.budget_usd))
             await lock_forecasts(self.tools.sessions, plan, await ask_agents(plan, caller))
+            if self._after_lock:
+                await self._after_lock(plan)
         except RunStopped as stopped:
             error = str(stopped)
         except Exception:

@@ -72,7 +72,9 @@ def database(server: URL, template: str) -> Iterator[URL]:
 @pytest.fixture
 def settings(database: URL) -> Settings:
     return Settings(
-        database_url=SecretStr(database.render_as_string(hide_password=False)), collect_daily=False
+        database_url=SecretStr(database.render_as_string(hide_password=False)),
+        collect_daily=False,
+        save_market_prices=False,
     )
 
 
