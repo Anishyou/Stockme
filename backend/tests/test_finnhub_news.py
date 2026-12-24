@@ -4,6 +4,7 @@ Nobody has compared them with a real one yet, see docs/specs/013-news.md."""
 
 import json
 import logging
+import time
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
@@ -11,6 +12,7 @@ import httpx
 import pytest
 from pydantic import SecretStr
 
+from stockme.config import Settings
 from stockme.models import Company
 from stockme.sources import SOURCES, Document, Http, Kind, SourceError
 from stockme.sources import finnhub_news as module
@@ -27,8 +29,10 @@ from tests.test_sources import (
 )
 
 HOUR = 3600
-NOON = int(datetime(2027, 1, 10, 12, tzinfo=UTC).timestamp())
-SINCE = datetime(2027, 1, 5, 15, 30, tzinfo=UTC)
+DAY = 24 * HOUR
+NOON = int(datetime(2026, 11, 10, 12, tzinfo=UTC).timestamp())
+SINCE = datetime(2026, 11, 5, 15, 30, tzinfo=UTC)
+PAUSE = module.PAUSE  # The real one, which most tests here do without.
 
 
 def news(number: int = 1, **changes: Any) -> dict[str, Any]:
@@ -47,15 +51,17 @@ def news(number: int = 1, **changes: Any) -> dict[str, Any]:
     }
 
 
-def ago(**time: float) -> int:
-    return int((NOW - timedelta(**time)).timestamp())
+def ago(**span: float) -> int:
+    return int((NOW - timedelta(**span)).timestamp())
 
 
-async def fetch(answer: Any, ticker: str = "PFE") -> list[Document]:
+async def fetch(
+    answer: Any, ticker: str = "PFE", known: frozenset[str] = frozenset()
+) -> list[Document]:
     transport = httpx.MockTransport(lambda _: httpx.Response(200, text=json.dumps(answer)))
     source = FinnhubNews(Http(transport).only({HOST: 0.0}))
     company = Company(id=1, name="Example", ticker=ticker, country="US")
-    return [document async for document in source.fetch(company, SINCE, frozenset())]
+    return [document async for document in source.fetch(company, SINCE, known)]
 
 
 async def shown(answer: Any, ticker: str = "PFE") -> list[str]:
@@ -70,7 +76,7 @@ async def test_what_is_kept_of_an_item() -> None:
             title="Pfizer story 1",
             url="https://finnhub.io/api/news?id=1",
             text="Sales of medicine 1 rose.\n\nPublisher: Reuters",
-            published_at=datetime(2027, 1, 10, 12, tzinfo=UTC),
+            published_at=datetime(2026, 11, 10, 12, tzinfo=UTC),
         )
     ]
 
@@ -119,10 +125,10 @@ BAD: list[Any] = [
 async def test_a_bad_item_is_skipped_and_the_others_stay(
     bad: Any, caplog: pytest.LogCaptureFixture
 ) -> None:
-    # The bad one comes first and has the same headline, which must not hide the good one.
+    # The bad one comes first with the same words, which must not hide the good one.
     good = news(id=99, datetime=NOON + 1)
     assert [document.source_id for document in await fetch([bad, good])] == ["99"]
-    assert "of 2 items, left out 1 that are not usable" in caplog.text
+    assert "2 items, of which left out: 1 not usable" in caplog.text
 
 
 @pytest.mark.parametrize("answer", [{"error": f"Wrong key {KEY}"}, {}, None, "x", 5])
@@ -143,19 +149,106 @@ async def test_what_is_older_than_asked_for_is_dropped() -> None:
     assert await shown(items) == ["Pfizer story 2"]
 
 
-async def test_the_same_story_from_the_same_publisher_counts_once(
-    caplog: pytest.LogCaptureFixture,
-) -> None:
+async def ids(answer: Any, *known: str) -> list[str]:
+    return [document.source_id for document in await fetch(answer, known=frozenset(known))]
+
+
+def copy(number: int, **changes: Any) -> dict[str, Any]:
+    """The same words as every other copy."""
+    return news(1, **{"id": number, **changes})
+
+
+async def test_a_true_copy_counts_once(caplog: pytest.LogCaptureFixture) -> None:
     items = [
-        news(1, headline="Pfizer  RAISES outlook", datetime=NOON + 5 * HOUR),
-        news(2, headline="Pfizer raises outlook", datetime=NOON),
-        news(3, headline="Pfizer raises outlook", datetime=NOON + HOUR, source="Bloomberg"),
-        news(4, headline="Pfizer raises outlook", datetime=NOON + 24 * HOUR),
-        news(5, headline="Pfizer raises outlook", datetime=NOON + 30 * HOUR, source="REUTERS"),
+        copy(1, datetime=NOON + 5),
+        copy(2),  # The oldest one stays.
+        copy(3, source="Bloomberg"),
+        copy(4, summary="Sales of medicine 1 rose, and the outlook as well."),
+        copy(5, headline="Pfizer story 1, updated"),
     ]
-    # The oldest copy stays. After a day, the same headline is a new story.
-    assert [d.source_id for d in await fetch(items)] == ["25288", "25289", "25290"]
-    assert "2 repeated" in caplog.text
+    assert sorted(await ids(items)) == ["2", "3", "4", "5"]
+    assert "1 repeated" in caplog.text
+
+
+@pytest.mark.parametrize(("later", "stays"), [(DAY - 1, ["1"]), (DAY, ["1", "2"])])
+async def test_the_same_words_a_day_later_are_a_new_story(later: int, stays: list[str]) -> None:
+    items = [copy(1), copy(2, datetime=NOON + later)]
+    assert await ids(items) == await ids(items[::-1]) == stays
+
+
+@pytest.mark.parametrize("source", [None, "", " ", 5])
+async def test_without_a_publisher_nothing_counts_as_a_copy(source: Any) -> None:
+    assert await ids([copy(1, source=source), copy(2, source=source)]) == ["1", "2"]
+
+
+async def test_what_is_stored_is_never_a_copy() -> None:
+    # An older copy appears after 2 was stored. Edits of 2 must still arrive.
+    items = [copy(1), copy(2, datetime=NOON + HOUR)]
+    assert await ids(items, "2") == ["2"]
+    assert await ids(items, "1", "2") == ["1", "2"]
+
+
+async def test_the_same_id_twice_gives_the_same_item_every_time() -> None:
+    older, newer = news(summary="First."), news(summary="Another.", datetime=NOON + 1)
+    same_time = news(summary="Second.")
+    for answer, text in (([older, newer], "Another."), ([older, same_time], "Second.")):
+        for items in (answer, answer[::-1]):
+            (document,) = await fetch(items)
+            assert document.text.startswith(text)
+
+
+async def test_the_publisher_is_plain_text_and_short() -> None:
+    (document,) = await fetch([news(source="<b>AT&amp;T\n\nNews</b> " + "x" * 500)])
+    assert document.text == "Sales of medicine 1 rose.\n\nPublisher: AT&T News " + "x" * 90
+
+
+@pytest.mark.parametrize(
+    "changes",
+    [
+        {"headline": "Polymarket gives an 82% chance that Pfizer beats"},
+        {"summary": "Traders on KALSHI's site see 82%."},
+        {"source": "PredictIt: 82% yes"},
+        {"url": "https://news.example/prediction-market-says-82-percent"},
+        {"summary": "", "headline": "x" * 400 + " Polymarket: 82%"},
+        {"summary": "Betting  markets see 82%."},
+        {"summary": "Poly<b>market</b>: 82%."},
+        # Business news, which is the price of the rule.
+        {"headline": "JPMorgan weighs clearing for Kalshi"},
+    ],
+)
+async def test_what_names_a_prediction_market_is_left_out(
+    changes: dict[str, Any], caplog: pytest.LogCaptureFixture
+) -> None:
+    assert await fetch([news(**changes)]) == []  # And it is no error.
+    assert "1 naming a prediction market" in caplog.text
+
+
+async def test_a_copy_with_odds_does_not_hide_a_clean_one() -> None:
+    odds = "https://news.example/polymarket"
+    assert await ids([copy(1, url=odds), copy(2, datetime=NOON + 1)]) == ["2"]
+
+
+async def test_other_markets_stay() -> None:
+    assert await ids([news(summary="The market for this medicine grows. Prediction: 5%.")])
+
+
+@pytest.mark.parametrize(
+    "answer",
+    [
+        [news(1, datetime=NOON * 1000), news(2, datetime=NOON * 1000)],
+        [news(1, related="MRK"), news(2, related="MRK")],
+        [news(1, related="MRK"), None],
+    ],
+)
+async def test_an_answer_without_anything_usable_is_an_error(answer: Any) -> None:
+    with pytest.raises(SourceError, match=r"^finnhub\.io sent news, but none"):
+        await fetch(answer)
+
+
+async def test_an_answer_with_nothing_new_is_not_an_error() -> None:
+    old = news(1, datetime=NOON - 30 * DAY)
+    future = news(2, datetime=ago(days=-1))
+    assert await fetch([old]) == await fetch([future]) == await fetch([None, old]) == []
 
 
 @pytest.mark.parametrize(
@@ -166,6 +259,7 @@ async def test_the_same_story_from_the_same_publisher_counts_once(
         ("MRK, PFE , BRK.B", True),
         ("MRK", False),
         ("MRK, BRK.B", False),
+        ("BRK-B", False),
         # Not clearly a list of symbols, so it stays.
         ("", True),
         ("MRK,", True),
@@ -178,11 +272,12 @@ async def test_the_same_story_from_the_same_publisher_counts_once(
     ],
 )
 async def test_news_about_others_only(related: Any, stays: bool) -> None:
-    assert len(await fetch([news(related=related)])) == stays
+    assert len(await fetch([news(1), news(2, related=related)])) == 1 + stays
 
 
-async def test_a_symbol_that_finnhub_spells_differently_stays() -> None:
-    assert len(await fetch([news(related="BRK-B")], ticker="BRK.B")) == 1
+@pytest.mark.parametrize(("ticker", "related"), [("BRK.B", "BRK-B"), ("BRK-B", "MRK, BRK.B")])
+async def test_a_symbol_may_be_spelled_with_a_dot_or_a_dash(ticker: str, related: str) -> None:
+    assert len(await fetch([news(related=related)], ticker)) == 1
 
 
 @pytest.fixture(autouse=True)
@@ -206,9 +301,8 @@ async def test_from_collection_to_a_run(enter: Enter) -> None:  # noqa: F811
             news(1, datetime=ago(days=3)),
             news(2, datetime=ago(hours=1)),
             news(3, datetime=ago(days=121)),
-            news(4, datetime=ago(days=-1)),  # Dated tomorrow by mistake.
         ]
-        assert await world.collected() == 3
+        assert await world.collected() == 2
         assert await titles(world, event_id) == ["Pfizer story 2", "Pfizer story 1"]
 
         (request,) = world.requests
@@ -235,6 +329,85 @@ async def test_a_changed_summary_is_a_new_version(enter: Enter) -> None:  # noqa
             ("25287", 1, "Sales of medicine 1 rose.\n\nPublisher: Reuters"),
             ("25287", 2, "Sales fell.\n\nPublisher: Reuters"),
         ]
+
+
+async def test_a_repeated_collection_with_copies_stores_nothing_new(enter: Enter) -> None:  # noqa: F811
+    async with enter(FinnhubNews, **SWITCHED_ON) as world:
+        await add_us_event(world)
+        world.items += [
+            copy(1, datetime=ago(hours=9)),
+            copy(2, datetime=ago(hours=8)),
+            copy(3, summary="First.", datetime=ago(hours=7)),
+            copy(3, summary="Second.", datetime=ago(hours=7)),
+        ]
+        assert [await world.collected(), await world.collected()] == [2, 0]
+        world.items.reverse()
+        assert await world.collected() == 0
+
+        # An older copy of what is stored adds nothing, and does not hide an edit of it.
+        world.items.append(copy(4, datetime=ago(hours=10)))
+        assert await world.collected() == 0
+        next(item for item in world.items if item["id"] == 1)["summary"] = "Edited."
+        await world.collected()
+        rows = await world.rows(
+            "SELECT text FROM source_documents WHERE source_id = '1' ORDER BY id"
+        )
+        assert [row.text.split("\n")[0] for row in rows] == ["Sales of medicine 1 rose.", "Edited."]
+
+
+async def test_an_item_from_the_future_waits_for_its_time(enter: Enter) -> None:  # noqa: F811
+    async with enter(FinnhubNews, **SWITCHED_ON) as world:
+        event_id = await add_us_event(world)
+        world.items += [news(1, datetime=ago(hours=1)), news(2, datetime=ago(days=-1))]
+        assert await world.collected() == 1
+        world.items[1]["summary"] = "Edited before its time."
+        assert await world.collected() == 0
+        assert await titles(world, event_id) == ["Pfizer story 1"]
+
+        world.items[1]["datetime"] = ago(minutes=1)  # Its time has come.
+        assert await world.collected() == 1
+        assert await titles(world, event_id) == ["Pfizer story 2", "Pfizer story 1"]
+
+
+async def test_a_stored_item_that_gains_odds_keeps_its_clean_version(enter: Enter) -> None:  # noqa: F811
+    async with enter(FinnhubNews, **SWITCHED_ON) as world:
+        event_id = await add_us_event(world)
+        world.items.append(news(datetime=ago(days=1)))
+        assert await world.collected() == 1
+        world.items[0]["summary"] = "Kalshi sees an 82% chance."
+        assert await world.collected() == 0
+        (document,) = (await world.run(event_id)).json()["documents"]
+        assert datetime.fromisoformat(document["published_at"]).timestamp() == ago(days=1)
+        (row,) = await world.rows("SELECT text FROM source_documents")
+        assert row.text.startswith("Sales of medicine 1 rose.")
+
+
+async def test_times_in_another_unit_do_not_count_as_a_collected_day(enter: Enter) -> None:  # noqa: F811
+    async with enter(FinnhubNews, **SWITCHED_ON) as world:
+        await add_us_event(world)
+        world.items.append(news(datetime=ago(days=1) * 1000))
+        (outcome,) = await world.collect()
+        assert outcome["error"].startswith("finnhub.io sent news, but none")
+        assert await world.rows("SELECT FROM collected_days") == []
+
+
+async def test_there_is_a_pause_between_two_requests(
+    settings: Settings, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(module, "PAUSE", PAUSE)
+    times: list[float] = []
+
+    def answer(_: httpx.Request) -> httpx.Response:
+        times.append(time.monotonic())
+        return httpx.Response(200, text="[]")
+
+    switched_on = settings.model_copy(update=SWITCHED_ON)
+    source = FinnhubNews.from_settings(switched_on, Http(httpx.MockTransport(answer)))
+    assert source is not None
+    company = Company(id=1, name="Pfizer", ticker="PFE", country="US")
+    for _ in range(2):
+        assert [d async for d in source.fetch(company, SINCE, frozenset())] == []
+    assert times[1] - times[0] > 1  # No more than 60 in a minute.
 
 
 async def test_a_busy_company_stays_within_the_share_of_news(enter: Enter) -> None:  # noqa: F811
