@@ -90,7 +90,7 @@
 }
 
 /* No room for all of it in one row: the kinds first, then the company with the button. */
-@media (max-width: 1380px) and (min-width: 601px) {
+@media (max-width: 1420px) and (min-width: 601px) {
   .row:not(.ofRun) {
     display: grid;
     grid-template-columns: minmax(0, 200px) minmax(0, 170px) 1fr;

@@ -26,14 +26,14 @@
 }
 
 .company {
-  width: 184px;
+  width: 194px;
 }
 
 .span {
   width: 172px;
 }
 
-@media (max-width: 1380px) and (min-width: 601px) {
+@media (max-width: 1420px) and (min-width: 601px) {
   .choices {
     display: contents;
   }
