@@ -3,7 +3,6 @@ import { chanceText } from "../lib/decimal";
 import { callOf, chanceOf } from "../run/question";
 import css from "./Forecast.module.css";
 import { Scale } from "./Scale";
-import { callText, deed } from "./words";
 
 /** The locked answer, large. The number is only here once there is a lock. */
 export function Answer({
@@ -52,7 +51,7 @@ export function SecondAnswer({
         The second question: does the share beat the {index} in the first session?{" "}
         <strong>
           {result && call
-            ? `${who} said ${chance}. It ${deed(result, null, index)}. ${callText(call, forecast.median)}`
+            ? `${who} said ${chance}. What happened stands above.`
             : `${chance} ${chanceOf("beats_index", index, null)}. ${callOf(company, forecast, index, null)}.`}
         </strong>
       </p>

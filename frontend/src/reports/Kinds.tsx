@@ -2,7 +2,7 @@ import css from "../ui/Switch.module.css";
 import list from "./ReportList.module.css";
 
 const KINDS = [
-  { name: "Share prices", href: "/prices" },
+  { name: "Share price", href: "/prices" },
   { name: "Earnings", href: "/reports" },
 ];
 

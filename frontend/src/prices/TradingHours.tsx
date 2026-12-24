@@ -44,8 +44,8 @@ export function TradingHours({ country, className }: { country: Country; classNa
           A forecast that locks in these hours
         </>
       )}{" "}
-      still gets its score. But the Lab leaves it out when it compares with price only, and compares
-      it only with forecasts that lock in the same trading hours. What counts is the lock at the end
+      still gets its score. But the Lab leaves it out when it compares with the price
+      alone, and compares it only with forecasts that lock in the same trading hours. What counts is the lock at the end
       of the run, not the start.
     </p>
   );

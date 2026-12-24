@@ -3,6 +3,7 @@ import { collect } from "../api/reports";
 import { ApiError } from "../api/request";
 import type { Collected, Company, Country, Source } from "../api/types";
 import { HowTo, topicOf, type Topic } from "../connect/HowTo";
+import { hasPrices } from "../prices/arrival";
 import { capital, list, sentence } from "../lib/words";
 import { Button } from "../ui/Button";
 import css from "./Band.module.css";
@@ -100,12 +101,16 @@ interface Props {
   sources: Source[] | null;
   /** Documents can still be added by hand */
   byHand: boolean;
+  /** Without closing prices there will be no result. */
+  needsPrices?: boolean;
   onDone: () => void;
 }
 
-export function Collect({ company, sources, byHand, onDone }: Props) {
+export function Collect({ company, sources, byHand, needsPrices = false, onDone }: Props) {
   if (!sources) return null;
-  const { usable, why, topics } = sourcesFor(sources, company.country);
+  const { usable, why, topics: asked } = sourcesFor(sources, company.country);
+  const noPrices = needsPrices && !hasPrices(sources);
+  const topics = noPrices ? [...new Set<Topic>(["eodhd", ...asked])] : asked;
   return (
     <section aria-label="Documents" className={css.block}>
       <h2>Documents</h2>
@@ -114,6 +119,7 @@ export function Collect({ company, sources, byHand, onDone }: Props) {
           `The agents read what is stored about ${company.name}. Connected: ${list(usable.map((s) => nameOf(s.name)))}.`}
         {why && byHand && " You can still add documents by hand when you prepare a run."}
         {!why && usable.some((source) => source.daily) && " It is also collected once a day by itself."}
+        {!why && noPrices && " A price service is not among them."}
       </p>
       {topics.length > 0 && <HowTo topics={topics} />}
       {!why && <CollectNow company={company} onDone={onDone} />}

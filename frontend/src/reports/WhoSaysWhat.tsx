@@ -2,14 +2,15 @@ import type { ApiError } from "../api/request";
 import type { SubjectKind, Voice, WhoSaysWhat as Said } from "../api/types";
 import { chanceText } from "../lib/decimal";
 import { count } from "../lib/words";
+import { modelName } from "../lib/models";
 import { aloneLink } from "../run/address";
-import { shortModel } from "../run/lineup";
 import { ButtonLink } from "../ui/ButtonLink";
 import { ExternalLink } from "../ui/ExternalLink";
 import { TestMark } from "../ui/TestBand";
 import { Trouble } from "../ui/Trouble";
 import type { Version } from "./versions";
 import css from "./WhoSaysWhat.module.css";
+import { shortOf } from "./words";
 
 const VOICES: Voice[] = ["agents", "polymarket", "one_model"];
 const NAMES: Record<Voice, string> = {
@@ -38,20 +39,26 @@ export function WhoSaysWhat({ kind, id, voices: { data, error, reload }, version
   const answered = data?.filter((said) => said.agents.chance !== null || said.one_model.chance !== null);
   if (!data && error) return <Trouble what="Who says what" error={error} onRetry={reload} />;
   if (!answered?.length) return null;
-  const agents = answered[0]?.agents.version ?? null;
-  const another = otherShown(shown, versions, agents);
   const first = answered.find((said) => said.one_model.can_ask);
+  const isTest = answered.every((said) => said.made_up);
+  const others = answered.map((said) => otherShown(shown, versions, said));
+  const forAll = others.every((text) => text === others[0]);
   return (
     <section aria-label="Who says what" className={css.voices}>
       <h2>
-        Who says what {answered.every((said) => said.made_up) && <TestMark />}
+        Who says what {isTest && <TestMark />}
       </h2>
-      {another && <p className={css.another}>{another}</p>}
-      {answered.map((said) => (
+      {forAll && others[0] && <p className={css.another}>{others[0]}</p>}
+      {answered.map((said, place) => (
         <div key={said.question} className={css.question}>
           {answered.length > 1 && (
-            <h3>{said.question === "eps_beat" ? "Does it beat the estimate?" : `Does the share beat the ${index}?`}</h3>
+            <h3>
+              {said.question === "eps_beat" ? "Does it beat the estimate?" : `Does the share beat the ${index}?`}{" "}
+              {/* Real agents can have answered one question, and only fake ones the other. */}
+              {!isTest && said.made_up && <TestMark />}
+            </h3>
           )}
+          {!forAll && others[place] && <p className={css.another}>{others[place]}</p>}
           <ul>
             {VOICES.map((voice) => (
               <Row
@@ -60,13 +67,14 @@ export function WhoSaysWhat({ kind, id, voices: { data, error, reload }, version
                 voice={voice}
                 // One run answers both questions about a report, so one button is enough.
                 ask={voice === "one_model" && said === first ? aloneLink(kind, id) : null}
+                // The rules are the same for both questions, so they stand here once.
+                again={answered.slice(0, place).some((other) => other[voice].note === said[voice].note)}
               />
             ))}
           </ul>
-          <p className={css.text}>
-            {said.answer !== null && `The answer was ${said.answer ? "yes" : "no"}. `}
-            {said.text}
-          </p>
+          {(said.polymarket.chance !== null || said.one_model.chance !== null) && (
+            <p className={css.text}>{said.text}</p>
+          )}
         </div>
       ))}
     </section>
@@ -74,15 +82,55 @@ export function WhoSaysWhat({ kind, id, voices: { data, error, reload }, version
 }
 
 /** The page can show another team than the one that is compared here. Then it has to say so. */
-function otherShown(shown: Version, versions: Version[], agents: string | null): string | null {
-  if (agents === null || shown.key === agents) return null;
-  const ours = versions.find((version) => version.key === agents)?.label ?? "the first team that locked";
+function otherShown(shown: Version, versions: Version[], { agents: { version }, made_up }: Said): string | null {
+  if (version == null || shown.key === version) return null;
+  const ours = versions.find(({ key }) => key === version)?.label ?? "the first team that locked";
   const large = shown.alone ? `${shown.label}, one model alone` : shown.label;
-  return `The rest of this page shows ${large}. Here, our agents are always ${ours}, because it locked first.`;
+  const why = made_up ? "because only fake agents have answered this" : "because it locked first";
+  return `The rest of this page shows ${large}. Here, our agents are always ${ours}, ${why}.`;
 }
 
-function Row({ said, voice, ask }: { said: Said; voice: Voice; ask: string | null }) {
-  const { chance, counts, note, off_by } = said[voice];
+const sentencesIn = (text: string) => text.split(/(?<=\.) /);
+
+/**
+ * One short line about what a row lacks, and the whole reason with its rules if that is more.
+ * Why an answer does not count is never only behind the button.
+ */
+function lineOf(said: Said, voice: Voice): { line: string; why: string | null } {
+  const { chance, counts, note } = said[voice];
+  if (!note) return { line: "", why: null };
+  const all = sentencesIn(note);
+  const status = voice === "one_model" ? said.one_model.status : null;
+  let line = all[0] ?? "";
+  if (chance === null) {
+    // One that answered too late says so itself.
+    if (status === "none" && /^No model/.test(note)) line = said.one_model.can_ask ? "Not asked yet." : "Not asked.";
+    if (status === "other_question") line = "Asked about another estimate or index.";
+    const { market } = said.polymarket;
+    if (voice === "polymarket" && said.made_up && said.question !== "beats_index" && (market?.status ?? "not_asked") === "not_asked") {
+      line = "Not looked up for test runs.";
+    }
+  } else if (!counts) {
+    const until = all.findIndex((sentence) => /not count/.test(sentence));
+    line = all.slice(0, until + 1 || 1).join(" ");
+  }
+  return { line, why: note === line ? null : note };
+}
+
+function Row({
+  said,
+  voice,
+  ask,
+  again,
+}: {
+  said: Said;
+  voice: Voice;
+  ask: string | null;
+  /** Its reason stands with the question above already. */
+  again: boolean;
+}) {
+  const { chance, counts, off_by } = said[voice];
+  const { line, why } = lineOf(said, voice);
   const market = voice === "polymarket" ? said.polymarket.market : null;
   const model = voice === "one_model" ? said.one_model.model : null;
   const isClosest = said.closest.includes(voice);
@@ -92,7 +140,7 @@ function Row({ said, voice, ask }: { said: Said; voice: Voice; ask: string | nul
         {NAMES[voice]}
         {model && (
           <bdi className={css.model} title={model}>
-            {shortModel(model)}
+            {modelName(model)}
           </bdi>
         )}
       </span>
@@ -105,9 +153,9 @@ function Row({ said, voice, ask }: { said: Said; voice: Voice; ask: string | nul
         </>
       )}
       <div className={css.more}>
-        {off_by !== null && (
+        {off_by !== null && said.answer !== null && (
           <p>
-            {off_by} {off_by === 1 ? "point" : "points"} away
+            {shortOf(off_by, said.answer)}
             {isClosest && (
               <strong className={css.closest}>
                 {said.closest.length > 1 ? "Equally close" : "Closest"}
@@ -115,11 +163,23 @@ function Row({ said, voice, ask }: { said: Said; voice: Voice; ask: string | nul
             )}
           </p>
         )}
-        {note && <p>{note}</p>}
+        {line && (
+          <div className={css.said}>
+            <p>{line}</p>
+            {why && !again && (
+              <details className={css.why}>
+                <summary>
+                  Why<span className="unseen">: {NAMES[voice]}</span>
+                </summary>
+                <p>{why}</p>
+              </details>
+            )}
+          </div>
+        )}
         {voice === "one_model" && said.one_model.others > 0 && (
           <p>
             {count(said.one_model.others, "other model")} answered alone.{" "}
-            <a href={said.question === "closes_above" ? "/lab?question=closes_above" : "/lab"}>The Lab shows each.</a>
+            <a href={`/lab?question=${said.question}`}>The Lab shows each.</a>
           </p>
         )}
         {market?.url && (

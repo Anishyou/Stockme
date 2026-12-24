@@ -1,4 +1,5 @@
-import { isFake, modelsOf, shortModel } from "../run/lineup";
+import { modelName } from "../lib/models";
+import { isFake, modelsOf } from "../run/lineup";
 import { TestMark } from "../ui/TestBand";
 import css from "./ReportPage.module.css";
 import type { Version } from "./versions";
@@ -54,5 +55,5 @@ function models({ run }: Version): string {
   const names = modelsOf(run.agents);
   const [first = ""] = names;
   if (names.every(isFake)) return names.length === 1 ? "on a test model" : "on test models";
-  return names.length === 1 ? `on ${shortModel(first)}` : `on ${names.length} models`;
+  return names.length === 1 ? `on ${modelName(first)}` : `on ${names.length} models`;
 }

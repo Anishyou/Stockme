@@ -35,7 +35,10 @@ export function PriceResults({ question, results: [current, ...before], over, ar
                 ? arrival === "itself"
                   ? "Not known yet. The server looks for it every hour."
                   : `Not known yet. It ${COMES[arrival]}.`
-                : `The day ends at ${showMoment(question.closes_at)}. After that, the price ${COMES[arrival]}. Nobody types it in.`}
+                : `The day ends at ${showMoment(question.closes_at)}. ${
+                    // Above it stands already that nothing can arrive.
+                    arrival === "not connected" ? "" : `After that, the price ${COMES[arrival]}. `
+                  }Nobody types the price in.`}
             </p>
           )}
           {before.length > 0 && (

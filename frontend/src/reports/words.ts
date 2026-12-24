@@ -21,9 +21,16 @@ export function callText(call: Call, median: string): string {
   const said = chanceText(median).replace("%", "");
   // The call is right if the answer was on the side of the forecast.
   const wasYes = (call === "right") === Number(said) > 50;
-  const off = call !== "no_call" && wasYes ? trimmed(minus("100", said) ?? said) : said;
-  return `Too close to call, and ${off} points off.`;
+  if (call === "no_call") return "Too close to call, right in the middle.";
+  return `Too close to call, ${shortOf(wasYes ? trimmed(minus("100", said) ?? said) : said, wasYes)}.`;
 }
+
+/**
+ * How far a chance was from the answer. "38 points away" would sound wrong beside a right call,
+ * while nobody is surprised that 62% is short of a sure yes.
+ */
+export const shortOf = (points: number | string, answer: boolean) =>
+  `${points} ${Number(points) === 1 ? "point" : "points"} short of a sure ${answer ? "yes" : "no"}`;
 
 type Facts = Pick<Result, "question" | "reported_eps" | "share_change_pct" | "index_change_pct">;
 

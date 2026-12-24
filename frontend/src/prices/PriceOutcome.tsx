@@ -1,8 +1,7 @@
 import type { Forecast, PriceQuestion, PriceResult } from "../api/types";
 import { showDay } from "../lib/dates";
-import { chanceText, perShare, trimmed } from "../lib/decimal";
+import { perShare, trimmed } from "../lib/decimal";
 import cream from "../reports/Outcome.module.css";
-import { callText } from "../reports/words";
 import { levelOf } from "../run/question";
 import css from "./PriceOutcome.module.css";
 import { counted, deed, gapText, wasSplit } from "./words";
@@ -12,21 +11,21 @@ interface Props {
   result: PriceResult;
   /** What counts of ours, if anything. Unknown as long as the runs are not there. */
   forecast: Forecast | null | "unknown";
-  /** "We", or the name of another team */
-  who: string;
 }
 
 /** What really happened, and how close the forecast came to it. */
-export function PriceOutcome({ question, result, forecast, who }: Props) {
+export function PriceOutcome({ question, result, forecast }: Props) {
   const gap = gapText(question, result);
   const did = deed(question, result);
   return (
     <section aria-label="What happened" className={cream.outcome}>
       <div className={cream.inside}>
         <div>
+          {/* The headline of the page says already which way it went, and who was right. */}
           <h2>
-            It {did}
-            {gap && `, by ${gap}`}
+            {gap && forecast && forecast !== "unknown"
+              ? `${gap} ${did.startsWith("closed above") ? "above" : "below"} the price to beat`
+              : `It ${did}${gap && `, by ${gap}`}`}
           </h2>
           <dl className={css.prices}>
             <div>
@@ -51,14 +50,14 @@ export function PriceOutcome({ question, result, forecast, who }: Props) {
             </p>
           )}
         </div>
-        {forecast !== "unknown" && <Close forecast={forecast} who={who} />}
+        {forecast !== "unknown" && <Close forecast={forecast} />}
       </div>
     </section>
   );
 }
 
 /** How it ended for the forecast. Who else was how close stands under "Who says what". */
-function Close({ forecast, who }: { forecast: Forecast | null; who: string }) {
+function Close({ forecast }: { forecast: Forecast | null }) {
   const answer = forecast?.scoring?.answer;
   if (!forecast) {
     return (
@@ -80,19 +79,15 @@ function Close({ forecast, who }: { forecast: Forecast | null; who: string }) {
       </div>
     );
   }
-  const call = forecast.scoring?.call;
   return (
     <div>
-      <h2>
-        The answer was {answer ? "yes" : "no"}, {who === "We" ? "we" : who} said {chanceText(forecast.median)}
-      </h2>
+      <h2>One question proves little</h2>
       <p className={cream.text}>
-        {call && <strong>{callText(call, forecast.median)} </strong>}
-        One question proves little, so the{" "}
+        Even a good forecaster is often wrong, and a bad one often right. The{" "}
         <a className={css.lab} href="/lab?question=closes_above">
           Lab
         </a>{" "}
-        adds them up.
+        adds up all questions.
       </p>
     </div>
   );

@@ -14,7 +14,7 @@
   letter-spacing: -0.02em;
 }
 
-.voices h2 span {
+.voices :is(h2, h3) span {
   margin-left: 8px;
   vertical-align: 3px;
 }
@@ -50,11 +50,7 @@
 
 /* Nothing to draw, so the words begin where the name does. */
 .voices .silent {
-  align-items: start;
-}
-
-.silent .more {
-  padding-top: 2px;
+  align-items: baseline;
 }
 
 .agents .name {
@@ -136,6 +132,34 @@
   align-items: center;
   gap: 8px 14px;
   margin-top: 6px;
+}
+
+/* The short line with the button behind it. What that opens takes a line of its own. */
+.said {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 12px;
+}
+
+.why[open] {
+  flex-basis: 100%;
+}
+
+.why summary {
+  display: inline-flex;
+  align-items: center;
+  /* High enough for a finger, without moving the rows apart */
+  min-height: 32px;
+  color: var(--text-2);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+
+.why p {
+  max-width: 560px;
+  padding-bottom: 6px;
 }
 
 .closest {

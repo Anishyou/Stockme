@@ -1,7 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import type { ApiError } from "../api/request";
 import type { PriceQuestion, PriceState } from "../api/types";
-import { HowTo } from "../connect/HowTo";
 import { showDay } from "../lib/dates";
 import { Arguments } from "../reports/Arguments";
 import band from "../reports/Band.module.css";
@@ -67,7 +66,7 @@ export function PricePage({
               : "Loading the question"}
         </h1>
         {error && !missing && <Trouble error={error} onRetry={page.reload} />}
-        {error && <a href={LIST}>All price questions</a>}
+        {error && <a href={LIST}>All share price forecasts</a>}
       </main>
     );
   }
@@ -93,7 +92,7 @@ export function PricePage({
       <section aria-label="Forecast" className={css.top}>
         <div className={css.words}>
           <p className={css.where}>
-            <a href={LIST}>All price questions</a>
+            <a href={LIST}>All share price forecasts</a>
             <span>{name}</span>
           </p>
           <h1 ref={headline} tabIndex={-1}>
@@ -106,7 +105,7 @@ export function PricePage({
           {forecast?.locked_during_trading && (
             <p className={css.next}>
               This forecast locked during trading hours, when a newer price than the last close could be
-              known. It still gets its score, but the Lab does not compare it with price only.
+              known. It still gets its score, but the Lab does not compare it with the price alone.
             </p>
           )}
           {work.data && work.data.versions.length > 1 && version && (
@@ -151,7 +150,6 @@ export function PricePage({
           question={question}
           result={result}
           forecast={work.data ? forecast : "unknown"}
-          who={who}
         />
       )}
       {version && <Arguments key={version.run.id} run={version.run} />}
@@ -178,7 +176,8 @@ export function PricePage({
           <Collect
             company={question.company}
             sources={page.sources}
-            byHand={false}
+            byHand={!late}
+            needsPrices
             onDone={page.reload}
           />
         </div>
@@ -223,7 +222,7 @@ function NextStep({
       <p>
         <strong className={css.state}>{standing(state, question)}.</strong>{" "}
         {state === "locked"
-          ? `Nothing can change the forecast now. The closing price of that day ${COMES[arrival]}.`
+          ? `Nothing can change the forecast now. The closing price ${arrival === "not connected" ? "" : "of that day "}${COMES[arrival]}.`
           : state === "result_missing"
             ? `${
                 arrival === "itself"
@@ -236,7 +235,6 @@ function NextStep({
                 ? "The number stays hidden until the lock."
                 : "A run has to lock one before the deadline."}
       </p>
-      {state === "locked" && arrival === "not connected" && <HowTo topics={["eodhd"]} />}
       {running !== null && state === "locked" && <p>Another run is on.</p>}
       {state === "no_forecast" && (
         <>
@@ -250,7 +248,8 @@ function NextStep({
           Ask a new question
         </ButtonLink>
       )}
-      {state === "result_missing" && (
+      {/* How to connect it stands with the documents. */}
+      {state === "result_missing" && arrival !== "not connected" && (
         <GetData company={question.company} missing="prices" onDone={onNews} />
       )}
     </div>

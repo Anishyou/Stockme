@@ -16,6 +16,7 @@ import { Trouble } from "../ui/Trouble";
 import { LIST } from "./address";
 import { hasPrices } from "./arrival";
 import css from "./AskForm.module.css";
+import { CompanyOptions } from "./CompanyOptions";
 import { NotConnected } from "./GetData";
 import { MarketQuestions } from "./MarketQuestions";
 import { Obstacle, Preview } from "./Preview";
@@ -154,7 +155,7 @@ export function AskForm({
       <div className={list.top}>
         <div>
           <a className={css.back} href={LIST}>
-            All price questions
+            All share price forecasts
           </a>
           <h1>Ask about another price</h1>
           <p>
@@ -206,11 +207,7 @@ export function AskForm({
                       Choose one
                     </option>
                   )}
-                  {known.map((one) => (
-                    <option key={one.id} value={one.id}>
-                      {one.name} ({one.ticker})
-                    </option>
-                  ))}
+                  <CompanyOptions companies={known} nameOf={({ name, ticker }) => `${name} (${ticker})`} />
                 </select>
               )}
             </Field>

@@ -30,7 +30,7 @@ async function loadList() {
 export function PriceList() {
   const { data, error, reload } = useAnswer(loadList, String(useVisits()));
   useEffect(() => {
-    document.title = "Share prices · Stockme";
+    document.title = "Share price forecasts · Stockme";
   }, []);
   const empty = data && data.open.length + data.past.length === 0;
   const sources = useAnswer(empty ? listSources : null).data;
@@ -39,7 +39,7 @@ export function PriceList() {
       <div className={css.top}>
         <div>
           <Kinds current={LIST} />
-          <h1>Share prices</h1>
+          <h1>Share price forecasts</h1>
           <p>Will a share go up? Ask, let the agents forecast, wait, and see how close it was.</p>
         </div>
         {!empty && <ButtonLink href="/">Ask a question</ButtonLink>}

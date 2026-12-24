@@ -43,10 +43,10 @@ it("parts what is ahead from what is out, and says where each one stands", async
     within(screen.getByRole("region", { name }))
       .getAllByRole("link")
       .map((row) => /Q\d|[A-Z][a-z ]+$/g[Symbol.match](row.textContent)?.join(" "));
-  await screen.findByRole("region", { name: "Ahead" });
-  expect(rows("Ahead")).toEqual(["Q1 Forecast locked", "Q2 Agents at work", "Q3 No forecast yet"]);
+  await screen.findByRole("region", { name: "Open" });
+  expect(rows("Open")).toEqual(["Q1 Waits for the report", "Q2 Agents at work", "Q3 No forecast yet"]);
   // The last one to come out stands first.
-  expect(rows("Out")).toEqual(["Q3 Result recorded", "Q2 Half of the result missing", "Q1 Result missing"]);
+  expect(rows("Past")).toEqual(["Q3 Result recorded", "Q2 Half of the result missing", "Q1 Result missing"]);
   const asked = api.sent("GET /events/1/runs").length + api.sent("GET /events/1/results").length;
   expect(asked).toBe(0);
 });
@@ -54,7 +54,7 @@ it("parts what is ahead from what is out, and says where each one stands", async
 it("goes on at the first new row after the whole list is shown", async () => {
   open({ "GET /events": Array.from({ length: 23 }, (_, i) => ({ ...AHEAD, id: i + 1 })) });
   await user.click(await screen.findByRole("button", { name: "Show all 23" }));
-  const rows = within(screen.getByRole("region", { name: "Ahead" })).getAllByRole("link");
+  const rows = within(screen.getByRole("region", { name: "Open" })).getAllByRole("link");
   expect(rows).toHaveLength(23);
   expect(rows[20]).toHaveFocus();
 });
@@ -164,9 +164,25 @@ it("says once that no source is connected, and shows the steps on request", asyn
 
 it("marks forecasts that fake agents made up", async () => {
   open({ "GET /events": [{ ...AHEAD, made_up: true }, { ...AHEAD, id: 8, period: "2027-Q2" }] });
-  const [test, real] = await screen.findAllByRole("link", { name: /Forecast locked/ });
-  expect(test).toHaveTextContent(/Forecast locked ?Test$/);
-  expect(real).toHaveTextContent(/Forecast locked$/);
+  const [test, real] = await screen.findAllByRole("link", { name: /Waits for the report/ });
+  expect(test).toHaveTextContent(/Waits for the report ?Test$/);
+  expect(real).toHaveTextContent(/Waits for the report$/);
+});
+
+it("says the chance of each forecast, as the list of share prices does", async () => {
+  const forecast = { question: "eps_beat", median: "0.690000", made_up: true };
+  open({
+    "GET /events": [
+      { ...AHEAD, made_up: true, forecast },
+      { ...AHEAD, id: 8, forecast: { question: "beats_index", median: "0.310000", made_up: false } },
+      { ...OUT, id: 9, forecast },
+    ],
+  });
+  const ahead = within(await screen.findByRole("region", { name: "Open" })).getAllByRole("link");
+  expect(ahead[0]).toHaveTextContent(/69% chance ?Test.*Waits for the report$/);
+  expect(ahead[1]).toHaveTextContent(/31% chance.*Against the/);
+  expect(ahead[1]).not.toHaveTextContent("Test");
+  expect(within(screen.getByRole("region", { name: "Past" })).getByRole("link")).toHaveTextContent("We said 69%");
 });
 
 it("sorts companies as people do, small letters as well", async () => {
@@ -211,7 +227,7 @@ it("refuses a currency that does not exist, and allows an unusual one", async ()
 });
 
 it.each([
-  ["cannot be reached", () => { throw new TypeError("Failed to fetch"); }, "The server cannot be reached. Is it running?"],
+  ["cannot be reached", () => { throw new TypeError("Failed to fetch"); }, "Stockme cannot be reached right now."],
   ["breaks down", refuse(500, "Internal Server Error"), "Something went wrong on the server."],
 ])("says so when the server %s, and recovers", async (_, broken, text) => {
   const api = open({ "GET /events": broken });
@@ -220,6 +236,6 @@ it.each([
   expect(alert).not.toHaveTextContent("Internal");
   api.set("GET /events", [AHEAD]);
   await user.click(within(alert).getByRole("button", { name: "Try again" }));
-  expect(await screen.findByRole("region", { name: "Ahead" })).toBeVisible();
+  expect(await screen.findByRole("region", { name: "Open" })).toBeVisible();
   expect(screen.queryByText(text)).toBeNull();
 });

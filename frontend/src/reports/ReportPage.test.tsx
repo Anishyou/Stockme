@@ -62,7 +62,7 @@ beforeEach(() => {
 it("shows the locked forecast, its arguments and what comes next", async () => {
   const run = lockedRun();
   open({ [REPORT]: AHEAD, "GET /runs/3": reportRun({ forecasts: run.forecasts }) });
-  await headline("Example AG will probably beat");
+  await headline("Example AG will probably beat the estimate");
   const forecast = within(screen.getByRole("region", { name: "Forecast" }));
   expect(forecast.getAllByText("69%")[0]).toBeVisible();
   expect(forecast.getByText(/estimate of €1.45 per share/)).toBeVisible();
@@ -89,7 +89,7 @@ it("shows no number of a run that is not locked, and looks again until it is", a
 
   api.set(RUNS, [listed()]);
   await act(() => vi.advanceTimersByTimeAsync(4100));
-  await headline("Example AG will probably beat");
+  await headline("Example AG will probably beat the estimate");
 });
 
 it("says what to do without a forecast", async () => {
@@ -114,9 +114,10 @@ it("judges both questions once the results are there", async () => {
   const happened = within(screen.getByRole("region", { name: "What happened" }));
   expect(happened.getByRole("heading", { name: "It beat, by 7 cents" })).toBeVisible();
   expect(happened.getByRole("heading", { name: "The stock fell behind the DAX, by 1.6 points" })).toBeVisible();
-  expect(happened.getByText("Right call.")).toBeVisible();
+  // The headline says it already.
+  expect(screen.getAllByText(/Right call/)).toHaveLength(1);
   // It could go either way before the result, so it is not wrong after it.
-  expect(happened.getByText("Too close to call, and 55 points off.")).toBeVisible();
+  expect(happened.getByText("Too close to call, 55 points short of a sure no.")).toBeVisible();
 });
 
 it("does not judge a forecast that was too late", async () => {
@@ -597,7 +598,7 @@ it("says what each run is worth", async () => {
 it("reads the clock again when somebody comes back after a long sleep", async () => {
   vi.useFakeTimers({ shouldAdvanceTime: true });
   open({ [REPORT]: AHEAD });
-  await headline("Example AG will probably beat");
+  await headline("Example AG will probably beat the estimate");
   // Asleep, the clock goes on but no timer does.
   vi.setSystemTime(new Date("2099-05-01T00:00:00Z"));
   comeBack();
@@ -613,7 +614,7 @@ it("believes the service that a report is out, even if the clock here is behind"
 it("never sets a timer that is longer than a browser can count", async () => {
   const timer = vi.spyOn(globalThis, "setTimeout");
   open({ [REPORT]: AHEAD });
-  await headline("Example AG will probably beat");
+  await headline("Example AG will probably beat the estimate");
   await waitFor(() => {
     // Anything longer would fire at once, again and again.
     expect(Math.max(...timer.mock.calls.map(([, ms]) => ms ?? 0))).toBe(2 ** 31 - 1);
@@ -626,9 +627,9 @@ it("turns at the report time, also if that is more than one timer away", async (
   const day = 86_400_000;
   vi.setSystemTime(new Date(AHEAD.report_at).getTime() - 30 * day);
   open({ [REPORT]: AHEAD });
-  await headline("Example AG will probably beat");
+  await headline("Example AG will probably beat the estimate");
   await act(() => vi.advanceTimersByTimeAsync(29 * day));
-  expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("will probably beat");
+  expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("will probably beat the estimate");
   await act(() => vi.advanceTimersByTimeAsync(day));
   await headline(/We said 69%/);
 });
@@ -637,14 +638,14 @@ it("says calmly that there is no such report", async () => {
   window.history.replaceState(null, "", "/reports?event=99");
   open();
   await headline("There is no such report");
-  expect(screen.getByRole("link", { name: "All earnings" })).toHaveAttribute("href", "/reports");
+  expect(screen.getByRole("link", { name: "All earnings forecasts" })).toHaveAttribute("href", "/reports");
 });
 
 it.each([true, false])("keeps the band on the page of a report that fake agents forecast: %s", async (fake) => {
   const run = lockedRun();
   const agents = fake ? run.agents : run.agents.map((agent) => ({ ...agent, model: "openrouter:v/a" }));
   open({ [REPORT]: AHEAD, "GET /runs/3": reportRun({ agents }) });
-  await headline("Example AG will probably beat");
+  await headline("Example AG will probably beat the estimate");
   if (fake) expect(screen.getByRole("note")).toHaveTextContent("Test mode. These agents are fake");
   else expect(screen.queryByRole("note")).toBeNull();
 });

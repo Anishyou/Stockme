@@ -31,7 +31,7 @@ const rows = async () => (await section()).getAllByRole("listitem").map((row) =>
 
 it("sets the three beside each other, with the sentence of the service", async () => {
   open(THREE);
-  expect(await rows()).toEqual(["Our agents69%", "Polymarket57%", "One model aloneclever61%"]);
+  expect(await rows()).toEqual(["Our agents69%", "Polymarket57%", "One model alonevendor/clever via OpenRouter61%"]);
   expect((await section()).getByText(THREE.text)).toBeVisible();
   expect((await section()).queryByRole("link")).toBeNull();
 });
@@ -42,8 +42,12 @@ it("keeps the row of Polymarket when it has nothing, and says why", async () => 
 });
 
 it("only leads to a run of one model alone, and starts nothing", async () => {
-  const note = "It is best asked right after the agents.";
+  const note = "No model has answered this alone. It is best asked right after the agents.";
   const api = open(voices({ one_model: { note } }));
+  expect((await section()).getByText("Not asked yet.")).toBeVisible();
+  // Every rule stays readable, one press away.
+  expect((await section()).getByText(note)).not.toBeVisible();
+  await user.click((await section()).getByText(/^Why/));
   expect((await section()).getByText(note)).toBeVisible();
   expect((await section()).getByRole("link", { name: "Ask one model alone" })).toHaveAttribute("href", "/?price=12&alone");
   expect(api.sent("POST /price-questions/12/runs")).toEqual([]);
@@ -52,7 +56,7 @@ it("only leads to a run of one model alone, and starts nothing", async () => {
 it("shows an answer that does not count, and says so", async () => {
   const note = "It has read other documents than the agents. It does not count.";
   open(voices({ one_model: { ...THREE.one_model, counts: false, note } }));
-  expect((await rows())[2]).toBe(`One model aloneclever61%${note}`);
+  expect((await rows())[2]).toBe(`One model alonevendor/clever via OpenRouter61%${note}`);
 });
 
 it("offers another model where the place is taken by an answer that cannot count", async () => {
@@ -78,7 +82,7 @@ it("looks again while a model is at work for the place of an early one", async (
   api.set(PATH, THREE);
   await act(() => vi.advanceTimersByTimeAsync(4100));
   await waitFor(async () => {
-    expect((await rows())[2]).toBe("One model aloneclever61%");
+    expect((await rows())[2]).toBe("One model alonevendor/clever via OpenRouter61%");
   });
 });
 
@@ -93,11 +97,11 @@ it("says after the result how far away each was and who was closest, near 50% to
     one_model: { ...THREE.one_model, off_by: 1 },
   });
   expect(await rows()).toEqual([
-    "Our agents69%31 points awayClosest",
-    "Polymarket49.6%50.4 points away",
-    "One model aloneclever61%1 point away",
+    "Our agents69%31 points short of a sure yesClosest",
+    "Polymarket49.6%50.4 points short of a sure yes",
+    "One model alonevendor/clever via OpenRouter61%1 point short of a sure yes",
   ]);
-  expect((await section()).getByText("The answer was yes. The agents were closest.")).toBeVisible();
+  expect((await section()).getByText("The agents were closest.")).toBeVisible();
 });
 
 it("marks answers that were made up", async () => {
@@ -158,9 +162,84 @@ it("answers both questions about a report", async () => {
   render(<ReportsPage />);
   const said = await section();
   expect(said.getAllByRole("heading", { level: 3 }).map((h) => h.textContent)).toEqual([
-    "Does it beat the estimate?",
-    "Does the share beat the DAX?",
+    "Does it beat the estimate? ",
+    "Does the share beat the DAX? ",
   ]);
   expect((await rows())[4]).toBe("PolymarketPolymarket never asks this.");
   expect(said.getByRole("link", { name: "Ask one model alone" })).toHaveAttribute("href", `/?event=${EVENT.id}&alone`);
+});
+
+const report = (said: object[], runs = [listed()]) => {
+  window.history.replaceState(null, "", "/reports?event=7");
+  serve({
+    "GET /events/7": AHEAD,
+    "GET /events/7/runs": runs,
+    "GET /events/7/results": [],
+    "GET /events/7/who-says-what": said,
+    "GET /runs/3": reportRun({ forecasts: lockedRun().forecasts }),
+    "GET /sources": [],
+  });
+  render(<ReportsPage />);
+};
+
+it("marks the one question that only fake agents have answered", async () => {
+  report([
+    voices({ question: "eps_beat", made_up: true, agents: { version: "9:1", run_id: 9 } }),
+    voices({ question: "beats_index", made_up: false }),
+  ]);
+  const said = await section();
+  expect(said.getAllByRole("heading").map((h) => h.textContent)).toEqual([
+    "Who says what ",
+    "Does it beat the estimate? Test",
+    "Does the share beat the DAX? ",
+  ]);
+  // The rest of the page is about the real team, so the note belongs to the first question only.
+  expect(said.getAllByText(/The rest of this page shows/)).toHaveLength(1);
+  expect(said.getByText(/because only fake agents have answered this\.$/)).toBeVisible();
+});
+
+it("says a rule once on the page of a report, and no closing sentence about empty rows", async () => {
+  const text = "There is nobody to compare the agents with yet.";
+  report([voices({ question: "eps_beat", text }), voices({ question: "beats_index", text })]);
+  const said = await section();
+  expect(said.getAllByText("Not asked yet.")).toHaveLength(2);
+  expect(said.getAllByText(/^Why/)).toHaveLength(1);
+  expect(said.queryByText(text)).toBeNull();
+});
+
+it("says that a model has answered, but too late", async () => {
+  const note = "One model has answered this alone, but it locked too late to count. Now it is too late to ask another one.";
+  open(voices({ one_model: { note, can_ask: false } }));
+  expect((await rows())[2]).toContain("One model has answered this alone, but it locked too late to count.");
+  expect((await rows())[2]).not.toContain("Not asked");
+});
+
+const nothing = {
+  price: null,
+  bid: null,
+  ask: null,
+  volume: null,
+  liquidity: null,
+  thin: null,
+  url: null,
+  question: null,
+  eps: null,
+  eps_basis: null,
+  fetched_at: null,
+};
+
+it.each([null, { ...nothing, status: "not_asked" as const }])(
+  "says of a test run in a few words that nobody looked at Polymarket",
+  async (market) => {
+    open(voices({ made_up: true, polymarket: { market, note: "Fake agents answered. So nobody looked." } }));
+    expect((await section()).getByText("Not looked up for test runs.")).toBeVisible();
+  },
+);
+
+it("keeps the reason of the API if somebody did look", async () => {
+  const market = { ...nothing, status: "no_market" as const };
+  open(voices({ made_up: true, polymarket: { market, note: "Polymarket has no such question." } }));
+  const said = await section();
+  expect(said.getByText("Polymarket has no such question.")).toBeVisible();
+  expect(said.queryByText("Not looked up for test runs.")).toBeNull();
 });

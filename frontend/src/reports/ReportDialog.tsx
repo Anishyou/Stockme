@@ -167,15 +167,17 @@ export function NewReportDialog({ companies, company: first, onAdded, onClose }:
           hint={BASIS_HINT}
           country={company?.country}
         />
-        {problem && (
-          <p role="alert" className={css.problem}>
-            {problem}
-          </p>
-        )}
-        <div className={css.buttons}>
-          <Button look="main" type="submit" idle={saving}>
-            {saving ? "Saving" : "Add the date"}
-          </Button>
+        <div className={css.footer}>
+          {problem && (
+            <p role="alert" className={css.problem}>
+              {problem}
+            </p>
+          )}
+          <div className={css.buttons}>
+            <Button look="main" type="submit" idle={saving}>
+              {saving ? "Saving" : "Add the date"}
+            </Button>
+          </div>
         </div>
       </form>
     </Dialog>
@@ -316,15 +318,17 @@ export function ChangeReportDialog({ event, proposed = null, used, locks, onChan
           {showMoment(event.report_at)},{" "}
           {known === null ? "no estimate" : perShare(known, event.currency)}.
         </p>
-        {problem && (
-          <p role="alert" className={css.problem}>
-            {problem}
-          </p>
-        )}
-        <div className={css.buttons}>
-          <Button look="main" type="submit" idle={saving}>
-            {saving ? "Saving" : "Save the change"}
-          </Button>
+        <div className={css.footer}>
+          {problem && (
+            <p role="alert" className={css.problem}>
+              {problem}
+            </p>
+          )}
+          <div className={css.buttons}>
+            <Button look="main" type="submit" idle={saving}>
+              {saving ? "Saving" : "Save the change"}
+            </Button>
+          </div>
         </div>
       </form>
     </Dialog>

@@ -21,5 +21,5 @@ export const COMES: Record<Arrival, string> = {
   unknown: "follows",
   itself: "comes by itself",
   collected: "comes when prices are collected the next time",
-  "not connected": "comes once closing prices are connected. They are not at the moment",
+  "not connected": "cannot arrive yet, because no price service is connected",
 };

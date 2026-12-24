@@ -376,7 +376,7 @@ it("shows a locked forecast, each model and Polymarket beside it", async () => {
 it.each([true, false])("says when the forecast locked in trading hours: %s", async (duringTrading) => {
   openQuestion(QUESTION, { "GET /runs/3": priceRun({ duringTrading }) });
   await headline("Sample Inc will probably go up");
-  const note = screen.queryByText(/locked during trading hours.*does not compare it with price only/);
+  const note = screen.queryByText(/locked during trading hours.*does not compare it with the price alone/);
   expect(note !== null).toBe(duringTrading);
 });
 
@@ -408,9 +408,10 @@ it("shows how close the forecast was once the result is there", async () => {
   });
   await headline("We said 69%. Sample Inc closed above $418.63. Right call.");
   const happened = screen.getByRole("region", { name: "What happened" });
-  expect(happened).toHaveTextContent("It closed above $418.63, by $11.37");
-  expect(happened).toHaveTextContent("The answer was yes, we said 69%");
-  expect(happened).toHaveTextContent("Right call. One question proves little");
+  expect(happened).toHaveTextContent("$11.37 above the price to beat");
+  // The headline has said the call, and once is enough.
+  expect(main().textContent.match(/Right call/g)).toHaveLength(1);
+  expect(happened).toHaveTextContent("One question proves little");
   expect(screen.getByRole("region", { name: "Result" })).toHaveTextContent("$430.00");
   expect(screen.queryByText(/Waits for/)).toBeNull();
 });
@@ -599,19 +600,18 @@ it("knows a question that is not there, and one that is still loading", async ()
   await headline("Loading the question");
   slow.give(refuse(404, "No price question with this id"));
   await headline("There is no such question");
-  expect(screen.getByRole("link", { name: "All price questions" })).toHaveAttribute("href", "/prices");
+  expect(screen.getByRole("link", { name: "All share price forecasts" })).toHaveAttribute("href", "/prices");
 });
 
 it("promises no closing price while its source is not connected", async () => {
   openQuestion(QUESTION, { "GET /sources": [PRICES_OFF] });
   await headline("Sample Inc will probably go up");
   await waitFor(() => {
-    expect(main()).toHaveTextContent("The closing price of that day comes once closing prices are connected.");
+    expect(main()).toHaveTextContent("The closing price cannot arrive yet, because no price service is connected.");
   });
-  expect(screen.getByRole("region", { name: "Result" })).toHaveTextContent("comes once closing prices are connected");
+  expect(screen.getByRole("region", { name: "Result" })).not.toHaveTextContent("price service");
   expect(main()).not.toHaveTextContent("comes by itself");
-  const [how] = screen.getAllByRole("button", { name: "How to connect it" });
-  if (how) await user.click(how);
+  await user.click(screen.getByRole("button", { name: "How to connect it" }));
   expect(screen.getByRole("dialog", { name: "Connect EODHD" })).toBeVisible();
   cleanup();
   openQuestion(QUESTION, { "GET /sources": [{ ...PRICES_OFF, usable: true, daily: true }] });

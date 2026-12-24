@@ -24,16 +24,18 @@ interface Props {
 /** What really happened, on cream, because it is as settled as the lock. */
 export function Outcome({ event, eps, index, who }: Props) {
   if (!eps.result && !index.result) return null;
+  // The headline of the page is about the first question that was forecast.
+  const inHeadline = eps.forecast ?? index.forecast;
   return (
     <section aria-label="What happened" className={css.outcome}>
       <div className={css.inside}>
         {eps.result ? (
-          <Earnings {...eps} who={who} event={event} result={eps.result} />
+          <Earnings {...eps} who={who} told={eps.forecast === inHeadline} event={event} result={eps.result} />
         ) : (
           <Missing title="Earnings per share">The reported figure is not recorded yet.</Missing>
         )}
         {index.result ? (
-          <Session {...index} who={who} event={event} result={index.result} />
+          <Session {...index} who={who} told={index.forecast === inHeadline} event={event} result={index.result} />
         ) : (
           <Missing title="The first session">How the stock did is not recorded yet.</Missing>
         )}
@@ -49,9 +51,15 @@ const Missing = ({ title, children }: { title: string; children: string }) => (
   </div>
 );
 
-type Known = Judged & { event: EarningsEvent; result: Result; who: string };
+type Known = Judged & {
+  event: EarningsEvent;
+  result: Result;
+  who: string;
+  /** What we said and whether it was right stands in the headline. */
+  told: boolean;
+};
 
-function Earnings({ event, result, forecast, elsewhere, who }: Known) {
+function Earnings({ event, result, forecast, elsewhere, who, told }: Known) {
   const currency = result.currency ?? "";
   const reported = result.reported_eps ?? "0";
   const estimate = estimateFor(event, forecast, result);
@@ -73,7 +81,7 @@ function Earnings({ event, result, forecast, elsewhere, who }: Known) {
           show={(value) => perShare(value, currency)}
         />
       )}
-      <Call forecast={forecast} elsewhere={elsewhere} who={who} />
+      {!(told && forecast) && <Call forecast={forecast} elsewhere={elsewhere} who={who} />}
       {estimate === null && forecast?.eps_estimate && forecast.eps_basis && (
         <p className={css.text}>
           The forecast was about {perShare(forecast.eps_estimate, forecast.currency)},{" "}
@@ -84,7 +92,7 @@ function Earnings({ event, result, forecast, elsewhere, who }: Known) {
   );
 }
 
-function Session({ result, forecast, elsewhere, who }: Known) {
+function Session({ result, forecast, elsewhere, who, told }: Known) {
   const index = result.index_name ?? "index";
   const gap = gapText(result, null, "");
   return (
@@ -100,7 +108,7 @@ function Session({ result, forecast, elsewhere, who }: Known) {
         ]}
         show={change}
       />
-      <Call forecast={forecast} elsewhere={elsewhere} who={who} />
+      {!(told && forecast) && <Call forecast={forecast} elsewhere={elsewhere} who={who} />}
     </div>
   );
 }

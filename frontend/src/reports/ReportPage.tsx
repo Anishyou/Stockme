@@ -57,7 +57,7 @@ export function ReportPage({ id, version: first }: { id: number; version: string
       <main className={css.alone}>
         <h1>{missing ? "There is no such report" : error ? "The report cannot be shown" : "Loading the report"}</h1>
         {error && !missing && <Trouble error={error} onRetry={page.reload} />}
-        {error && <a href="/reports">All earnings</a>}
+        {error && <a href="/reports">All earnings forecasts</a>}
       </main>
     );
   }
@@ -83,7 +83,7 @@ export function ReportPage({ id, version: first }: { id: number; version: string
       <section aria-label="Forecast" className={css.top}>
         <div className={css.words}>
           <p className={css.where}>
-            <a href="/reports">All earnings</a>
+            <a href="/reports">All earnings forecasts</a>
             <span>{name}</span>
           </p>
           <h1 ref={headline} tabIndex={-1}>
@@ -301,7 +301,7 @@ function NextStep({
             ? "Once the report is out, look up what it said and record it here."
             : event.eps_estimate === null
               ? "It can no longer be forecast. What it reported can still be recorded."
-              : "It can no longer be forecast. Its result still helps, because the base rate learns from it."}
+              : "It can no longer be forecast. Its result still helps, because the past average in the Lab learns from it."}
         </p>
         <Button
           look="main"
