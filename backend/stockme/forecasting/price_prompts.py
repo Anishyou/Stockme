@@ -3,14 +3,15 @@
 Raise PRICE_PROMPT_VERSION with every change of wording, as for earnings in prompts.py.
 Its "p" keeps the two apart: a version in the Lab is about one kind of question.
 
-The level belongs to the question. Nothing else about prices may be added here without a
-decision of the owner, and never the price of a prediction market.
+The level and the last close belong to the question and are stored with it. Nothing else about
+prices may be added here without a decision of the owner, and never the price of a
+prediction market.
 """
 
 from datetime import UTC
 
 from stockme.forecasting.plan import PriceCase
-from stockme.models import Country, LevelKind, Question, Role
+from stockme.models import Country, Question, Role
 from stockme.questions.calendar import EXCHANGES
 
 PRICE_PROMPT_VERSION = "p1"
@@ -48,20 +49,18 @@ TASKS = {
 
 def describe(case: PriceCase) -> str:
     level = f"{case.level:.4f} {case.currency}"
-    known_as = (
-        f", which is the closing price of {case.last_close_day}"
-        if case.level_kind == LevelKind.LAST_CLOSE
-        else ""
-    )
     return "\n".join(
         [
             f"Company: {case.company} ({case.ticker}, {case.country})",
             f"Exchange: {EXCHANGES[Country(case.country)].name}",
             f"Day asked about: {case.day}",
-            f"Level: {level}{known_as}",
+            f"Level: {level}",
+            f"Last close when the question was asked: {case.last_close:.4f} {case.currency} "
+            f"on {case.last_close_day}",
             f"Start date of this forecast: {case.started_at.astimezone(UTC):%Y-%m-%d}",
             f"Question {Question.CLOSES_ABOVE}: will the official closing price of one share on "
             f"{case.day} be above {level}? Exactly the level counts as no. Dividends are not "
-            "added back. If the shares are split until then, the level is adjusted to match.",
+            f"added back. Level and last close count in the shares of {case.last_close_day}. If "
+            "the shares are split after that day, both are adjusted to match.",
         ]
     )
