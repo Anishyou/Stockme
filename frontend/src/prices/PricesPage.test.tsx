@@ -409,7 +409,7 @@ it("shows our agents as the list does, although one model alone was first", asyn
     "GET /runs/4": { ...team, id: 4 },
   });
   await headline("Sample Inc will probably close above $418.63");
-  expect(part("Forecast").getByText("likely to close above $418.63").parentElement).toHaveTextContent("69%");
+  expect(part("Forecast").getByText("chance of closing above $418.63").parentElement).toHaveTextContent("69%");
   expect(main()).toHaveTextContent("One model alone never goes before a team.");
 });
 
