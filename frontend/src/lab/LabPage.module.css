@@ -66,9 +66,17 @@
   background: none;
   color: var(--blue);
   font: inherit;
-  text-decoration: underline;
-  text-underline-offset: 3px;
   cursor: pointer;
+}
+
+.ways > * {
+  text-decoration: none;
+  text-underline-offset: 3px;
+}
+
+.ways > :is(:hover, :focus-visible) {
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
 }
 
 .parts {
@@ -92,6 +100,8 @@
 .grid {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(420px, 100%), 1fr));
+  /* Their contents differ a lot in length, so each is only as high as it needs to be. */
+  align-items: start;
   gap: 24px;
 }
 

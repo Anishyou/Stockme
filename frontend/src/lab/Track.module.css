@@ -19,7 +19,6 @@
   height: 4px;
   border-radius: 2px;
   background: var(--blue);
-  opacity: 0.55;
   transform-origin: var(--from) 50%;
   animation: grow 600ms var(--ease-out) 250ms backwards;
   transition:
@@ -29,7 +28,6 @@
 
 .other .range {
   background: var(--edge-strong);
-  opacity: 1;
 }
 
 .dot {

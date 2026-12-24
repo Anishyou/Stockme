@@ -25,6 +25,7 @@ h2 + .lead {
 
 .models table {
   width: 100%;
+  table-layout: fixed;
   border-collapse: collapse;
   font-variant-numeric: tabular-nums;
 }
@@ -48,7 +49,7 @@ h2 + .lead {
 
 .models tbody th {
   font-weight: 600;
-  overflow-wrap: anywhere;
+  overflow-wrap: break-word;
 }
 
 .models .group th {
@@ -122,9 +123,44 @@ h2 + .lead {
   }
 }
 
-/* "Questions" is a long word for a column on the smallest phones. */
-@media (max-width: 360px) {
-  .models :is(th, td) {
-    padding-right: 8px;
+/* The name with its note gets a line of its own, and the figures stand below their words. */
+@media (max-width: 600px) {
+  .models :is(table, thead, tbody) {
+    display: block;
+  }
+
+  .models tr {
+    display: grid;
+    grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr) minmax(0, 1fr);
+    gap: 4px 14px;
+    padding: 12px 0;
+    border-bottom: 1px solid var(--edge-line);
+  }
+
+  .models tbody:last-child tr:last-child {
+    border-bottom: 0;
+  }
+
+  .models :is(th, td),
+  .models .group th {
+    padding: 0;
+    border: 0;
+  }
+
+  .models thead th:not(:first-child) {
+    width: auto;
+    font-size: var(--type-axis);
+  }
+
+  .models tbody th {
+    grid-column: 1 / -1;
+  }
+
+  .models thead th:first-child {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
   }
 }
