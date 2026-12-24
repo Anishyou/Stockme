@@ -317,7 +317,7 @@ async def test_from_the_first_lock_to_who_was_closer(
     assert shown["one_model"] == {
         "chance": None,
         "counts": False,
-        "note": "No model has answered this alone. It can still be asked",
+        "note": "No model has answered this alone. It can still be asked.",
         "off_by": None,
         "status": "none",
         "model": None,
@@ -422,7 +422,7 @@ async def test_an_offer_says_if_the_answer_would_no_longer_count(
     question = await ask_price(client, await add_microsoft(client), horizon="week")
     run = await forecast_price(client, app, question["id"], await add_lineup(client, *TEAM))
     path = f"price-questions/{question['id']}/who-says-what"
-    assert (await get(client, path))["one_model"]["note"].endswith("It can still be asked")
+    assert (await get(client, path))["one_model"]["note"].endswith("It can still be asked.")
     # As if a whole session lay between that lock and now. No test can wait for one.
     next_close = NEW_YORK.closing(next(NEW_YORK.sessions_after(LAST_DAY)))
     await move_lock(app, run["id"], next_close + timedelta(minutes=1))
@@ -433,7 +433,7 @@ async def test_an_offer_says_if_the_answer_would_no_longer_count(
     offered = (await get(client, path))["one_model"]
     assert (offered["can_ask"], offered["note"]) == (
         False,
-        "No model has answered this alone. Now it is too late to ask",
+        "No model has answered this alone. Now it is too late to ask.",
     )
 
 
@@ -461,7 +461,7 @@ async def test_a_report_has_one_comparison_for_each_question(
     assert "only asks about US companies" in eps["polymarket"]["note"]
     assert (index["polymarket"]["market"], index["polymarket"]["note"]) == (
         None,
-        "Polymarket does not ask whether a share beats its index",
+        "Polymarket does not ask whether a share beats its index.",
     )
     assert eps["text"] == "There is nobody to compare the agents with yet."
     assert market.requests == []

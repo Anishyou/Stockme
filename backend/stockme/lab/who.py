@@ -81,7 +81,7 @@ def choose(forecasts: Sequence[LockedForecast]) -> Chosen:
 @dataclass(frozen=True, slots=True)
 class Saying:
     """`counts` is whether it takes part in who was closer, and `note` why not, or why it says
-    nothing. `off_by` is in points from the answer, once that is known."""
+    nothing, in whole sentences. `off_by` is in points from the answer, once that is known."""
 
     chance: Decimal | None = None
     counts: bool = False
@@ -100,13 +100,13 @@ class WhoSaysWhat:
     text: str
 
 
-NOBODY_YET = "The price is looked up when a forecast locks"
-LOOKING = "The price is being looked up. Ask again in a moment"
+NOBODY_YET = "The price is looked up when a forecast locks."
+LOOKING = "The price is being looked up. Ask again in a moment."
 MODEL_NOTES = {
-    ModelStatus.RUNNING: "The model is still at work",
+    ModelStatus.RUNNING: "The model is still at work.",
     ModelStatus.OTHER_QUESTION: "One model alone was asked about another estimate or index than "
-    "the agents, so the two cannot be compared",
-    ModelStatus.NONE: "No model has answered this alone",
+    "the agents, so the two cannot be compared.",
+    ModelStatus.NONE: "No model has answered this alone.",
 }
 
 
@@ -120,12 +120,12 @@ class Chance(StrEnum):
 
 
 CHANCE_NOTES = {
-    Chance.FAIR: "It can still be asked",
+    Chance.FAIR: "It can still be asked.",
     Chance.LATER: "It can still be asked, but the exchange has opened or closed since the agents "
-    "locked. So its answer would be shown and not count",
+    "locked. So its answer would be shown and not count.",
     Chance.CHANGED: "It can no longer be asked the same, because the estimate or the index has "
-    "changed since the agents locked",
-    Chance.TOO_LATE: "Now it is too late to ask",
+    "changed since the agents locked.",
+    Chance.TOO_LATE: "Now it is too late to ask.",
 }
 
 
@@ -146,13 +146,13 @@ def who_says_what(
     says = {
         Voice.AGENTS: Saying(_chance(ours), True)
         if ours
-        else Saying(note="No team of agents has locked a forecast yet"),
+        else Saying(note="No team of agents has locked a forecast yet."),
         Voice.POLYMARKET: _market(question, main, market, looking),
     }
     if alone:
         status = ModelStatus.LOCKED
         fair = ours is None or ours.bells == alone.bells
-        why = None if fair else f"{WHY[NoAnswer.DIFFERENT_SESSIONS]}. It does not count"
+        why = None if fair else f"{WHY[NoAnswer.DIFFERENT_SESSIONS]}. It does not count."
         says[Voice.ONE_MODEL] = Saying(_chance(alone), fair, why)
     else:
         status = (
@@ -164,7 +164,7 @@ def who_says_what(
         )
         note = MODEL_NOTES[status]
         if status is ModelStatus.NONE:
-            note = f"{note}. {CHANCE_NOTES[chance]}"
+            note = f"{note} {CHANCE_NOTES[chance]}"
         says[Voice.ONE_MODEL] = Saying(note=note)
     can_ask = status is ModelStatus.NONE and chance in (Chance.FAIR, Chance.LATER)
 
@@ -197,7 +197,7 @@ def _market(
     if isinstance(price, Decimal):
         return Saying(price, True)
     shown = market.price if market and price is NoPrice.THIN else None
-    return Saying(shown, note=WHY_NO_PRICE[price])
+    return Saying(shown, note=f"{WHY_NO_PRICE[price]}.")
 
 
 def points(chance: Decimal) -> int:
