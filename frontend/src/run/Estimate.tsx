@@ -8,6 +8,8 @@ import type { DraftCheck } from "./useDraftCheck";
 interface Props {
   agents: Agent[];
   check: DraftCheck;
+  /** Whether the run would be scored */
+  counting?: string | null;
 }
 
 /** One line, for next to the start button */
@@ -27,7 +29,7 @@ function mostly({ at_most_usd: most, budget_usd: budget }: Figures): string {
 }
 
 /** What the run will cost, and what that number assumes. */
-export function Estimate({ agents, check }: Props) {
+export function Estimate({ agents, check, counting }: Props) {
   const figures = figuresOf(check);
   const line = costLine({ agents, check });
   const fake = agents.filter((agent) => isFake(agent.model)).length;
@@ -48,6 +50,7 @@ export function Estimate({ agents, check }: Props) {
           {warning}
         </p>
       ))}
+      {counting && <p>{counting}</p>}
       {figures && figures.assumptions.length > 0 && (
         <details>
           <summary>What this assumes</summary>

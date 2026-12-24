@@ -12,7 +12,7 @@ import { useHasPassed } from "../lib/useHasPassed";
 import { sentence } from "../lib/words";
 import { readAddress, writeAddress, type Place } from "./address";
 import type { Message } from "./Chat";
-import { hurdlesOf, readingOf } from "./hurdle";
+import { hurdlesOf, readingOf, repeatOf } from "./hurdle";
 import { describe, inOrder, setCount } from "./lineup";
 import { findLostRun } from "./lostRun";
 import { narrate } from "./progress";
@@ -76,6 +76,8 @@ export function useRunScreen() {
   const [unfinished, setUnfinished] = useState(0);
   /** Why the last start or cancel did not work */
   const [problem, setProblem] = useState<string | null>(null);
+  /** What the user has said yes to: the words about a paid run that will not be scored */
+  const [confirmed, setConfirmed] = useState<string | null>(null);
   /** Goes up with every change of event, draft or run, so that a late answer is noticed */
   const changes = useRef(0);
   const page = useRef<AbortController | null>(null);
@@ -147,6 +149,7 @@ export function useRunScreen() {
     check,
     typing: unfinished > 0,
     price: isPrice,
+    confirmed,
   });
 
   // Asked with every new price as well, so that a run started elsewhere does not stay "on".
@@ -176,6 +179,7 @@ export function useRunScreen() {
     changes.current += 1;
     leaveRun(run);
     setProblem(null);
+    setConfirmed(null);
     setDraft(agents);
     setPlace(next);
   }
@@ -250,6 +254,7 @@ export function useRunScreen() {
     const now = await checkNow();
     const seen =
       (now.state === "checked" && !now.can_start) ||
+      (repeatOf(now) !== null && repeatOf(now) !== confirmed) ||
       (documents.length === 0 && readingOf(now)?.problem != null);
     report(seen ? "The run did not start." : wentWrong(error));
   }
@@ -286,13 +291,15 @@ export function useRunScreen() {
       return;
     }
     const lineup = inOrder(agents);
+    const unscored = repeatOf(check) !== null; // Without a yes, it would be a hurdle.
     const newest = runs.data ? Math.max(0, ...runs.data.map((r) => r.id)) : null;
     changes.current += 1;
     setBusy(true);
     setProblem(null);
     try {
-      const started = await startRun(kind, eventId, describe(lineup), lineup, documents);
+      const started = await startRun(kind, eventId, describe(lineup), lineup, documents, unscored);
       setDraft(lineup);
+      setConfirmed(null);
       setLeftOut((all) => ({ ...all, [started.run.id]: started.leftOut }));
       // The next run gets a price of its own, and this one may have got a newer estimate.
       checkAgain();
@@ -364,6 +371,9 @@ export function useRunScreen() {
     hurdles,
     check,
     checkAgain,
+    confirmRepeat: () => {
+      setConfirmed(repeatOf(check));
+    },
     budget,
     edit,
     setTyping,

@@ -52,8 +52,8 @@ it("goes from a company to a locked forecast, and starts only on a click", async
   expect(window.location.search).toBe("?event=7&run=3");
 });
 
-it("uses a lineup that was saved before, so that the Lab counts it as one", async () => {
-  const api = serve({ "GET /lineups": [{ id: 5, name: "Mine", agents: DEFAULT_AGENTS }] });
+it("leaves it to the service whether a lineup was saved before, however many there are", async () => {
+  const api = serve({ "POST /lineups": { id: 5, name: "Mine", agents: DEFAULT_AGENTS } });
   render(<RunPage />);
   await pickEvent();
   await addDocument();
@@ -61,7 +61,7 @@ it("uses a lineup that was saved before, so that the Lab counts it as one", asyn
   await waitFor(() => {
     expect(api.sent(START)).toMatchObject([{ lineup_id: 5 }]);
   });
-  expect(api.sent("POST /lineups")).toEqual([]);
+  expect(api.sent("POST /lineups")).toMatchObject([{ agents: DEFAULT_AGENTS }]);
 });
 
 it("changes a step by hand, and shows it in the flow", async () => {

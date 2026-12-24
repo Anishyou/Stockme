@@ -635,3 +635,44 @@ it("says calmly that there is no such report", async () => {
   await headline("There is no such report");
   expect(screen.getByRole("link", { name: "All reports" })).toHaveAttribute("href", "/reports");
 });
+
+const earlier = {
+  source: "finnhub-earnings",
+  report_date: "2020-04-21",
+  hour: null,
+  report_at: "2020-04-20T22:00:00Z",
+};
+const DISPUTED: Answers = {
+  [REPORT]: { ...OUT, earlier_report: earlier },
+  "GET /runs/3": scoredRun(left("time_disputed"), left("time_disputed")),
+  [RESULTS]: [epsResult()],
+};
+
+it("shows both times if the source names an earlier one, and corrects ours", async () => {
+  const api = open({ ...DISPUTED, [RUNS]: [listed({ locked_at: "2020-04-21T10:00:00Z" })], [CHANGE]: OUT });
+  await headline("We said 69%. It does not count yet.");
+  const forecast = screen.getByRole("region", { name: "Forecast" });
+  expect(forecast).toHaveTextContent("now says 21 April 2020. That is 20 Apr 2020, 22:00 at the earliest. Here it is 22 Apr 2020, 05:00.");
+  await user.click(screen.getByRole("button", { name: "Correct the time" }));
+  expect(dialog().getByText(/^A forecast has locked after this time/)).toBeVisible();
+  await settle();
+  api.set(REPORT, { ...OUT, report_at: earlier.report_at });
+  await press("Save the change");
+  expect(api.sent(CHANGE)).toEqual([{ report_at: "2020-04-20T22:00:00.000Z" }]);
+  await waitFor(() => {
+    expect(screen.queryByText(/may have come earlier/)).toBeNull();
+  });
+});
+
+it("keeps our time against the source", async () => {
+  const api = open({ ...DISPUTED, [CHANGE]: OUT });
+  const keep = await screen.findByRole("button", { name: "Keep the time here" });
+  api.set(REPORT, OUT);
+  api.set("GET /runs/3", scoredRun(RIGHT));
+  await user.click(keep);
+  await headline("We said 69%. Example AG beat. Right call.");
+  expect(api.sent(CHANGE)).toEqual([{ refused_source_time: earlier.report_at }]);
+  await waitFor(() => {
+    expect(screen.getByRole("heading", { level: 1 })).toHaveFocus();
+  });
+});

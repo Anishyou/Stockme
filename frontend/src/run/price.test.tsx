@@ -4,6 +4,7 @@ import { PAID, ask, button, chat, flowStep, isBlocked, step, user } from "../tes
 import { MARKET, OVER, PRICES_OFF, priceListed, priceQuestion, priceRun, priceRunning } from "../test/prices";
 import { EVENT, lockedRun } from "../test/samples";
 import { chatAnswer, reads, refuse, serve } from "../test/server";
+import { DEFAULT_AGENTS } from "./lineup";
 import { RunPage } from "./RunPage";
 
 /** The Run screen, when it is about the share price */
@@ -18,7 +19,7 @@ function open(address = "/?price=12", answers: Parameters<typeof serve>[0] = {})
     "GET /price-questions": [OPEN],
     "GET /price-questions/12": OPEN,
     "GET /price-questions/12/runs": [],
-    "GET /price-questions/12/estimate": COST,
+    "POST /price-questions/12/estimate": COST,
     [START]: { ...priceRunning(), left_out: [] },
     "GET /runs/3": priceRunning(),
     ...answers,
@@ -36,9 +37,11 @@ it("says the right question from the draft to the lock", async () => {
   expect(main).toHaveTextContent(/usually trade.* German time/);
   expect(flowStep(/^Bull/)).toHaveTextContent("Builds the strongest case that it closes above.");
   await waitFor(() => {
-    expect(api.sent("GET /price-questions/12/estimate")).toHaveLength(1);
+    expect(api.sent("POST /price-questions/12/estimate")).toHaveLength(1);
   }, { timeout: 4000 });
-  // The cost is worked out for a saved lineup and for this question, not by the chat.
+  // The cost is worked out for these agents and this question, not by the chat, and saves nothing.
+  expect(api.sent("POST /price-questions/12/estimate")).toEqual([{ agents: DEFAULT_AGENTS }]);
+  expect(api.sent("POST /lineups")).toEqual([]);
   expect(api.sent("POST /chat")).toEqual([{ message: "", draft: null, documents: [] }]); // The usual lineup
 
   api.set("GET /runs/3", priceRun({ market: MARKET }));
@@ -94,7 +97,7 @@ it("shows only the reports if there is no list of questions", async () => {
 
 it("reads only what is stored, and says how to get something to read", async () => {
   const api = open("/?price=12", {
-    "GET /price-questions/12/estimate": { ...COST, reading: reads(0, { problem: "nothing_stored" }), can_start: true },
+    "POST /price-questions/12/estimate": { ...COST, reading: reads(0, { problem: "nothing_stored" }), can_start: true },
     "GET /sources": [PRICES_OFF],
   });
   await title("Will Sample Inc close above $418.63?");
@@ -125,7 +128,8 @@ it("takes the lineup from the chat, but never leaves the question for a report",
   await title("Will Sample Inc close above $418.63?");
   // The cost is that of the new lineup for this question.
   expect(await screen.findAllByText(/\$0\.42/, undefined, { timeout: 4000 })).not.toHaveLength(0);
-  expect(api.sent("POST /lineups").at(-1)).toMatchObject({ agents: seven });
+  expect(api.sent("POST /price-questions/12/estimate").at(-1)).toEqual({ agents: seven });
+  expect(api.sent("POST /lineups")).toEqual([]);
   expect(api.sent("POST /chat").at(-1)).toMatchObject({ draft: { event_id: null } });
 });
 

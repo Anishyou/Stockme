@@ -4,7 +4,7 @@ import type { DraftCheck } from "./useDraftCheck";
 
 /** What keeps a draft from starting. */
 export interface Hurdle {
-  kind: "document" | "budget" | "refused" | "typing" | "checking" | "unchecked";
+  kind: "document" | "budget" | "refused" | "typing" | "checking" | "unchecked" | "repeat";
   /** In plain words */
   text: string;
 }
@@ -20,6 +20,8 @@ interface Draft {
   typing: boolean;
   /** About a price question. Its agents read only what is stored. */
   price: boolean;
+  /** The words about a run that will not be scored, once the user wants it all the same */
+  confirmed: string | null;
 }
 
 export const isFree = (agents: Agent[]) => agents.every((agent) => isFake(agent.model));
@@ -57,8 +59,19 @@ export function warningsOf(check: DraftCheck): string[] {
   return estimate.warnings.filter((warning) => warning !== reading?.warning);
 }
 
+/** Why the run on the screen needs a yes: it costs money and will not be scored. */
+export const repeatOf = (check: DraftCheck) =>
+  check.state === "checked" && check.counting?.needs_confirmation ? check.counting.text : null;
+
+/** Whether the run would be scored, unless it stands among the hurdles. */
+export function countingOf(check: DraftCheck, hurdles: Hurdle[]): string | null {
+  const text = check.state === "checked" ? check.counting?.text : null;
+  return text != null && !hurdles.some((hurdle) => hurdle.text === text) ? text : null;
+}
+
 /** All that is in the way of a start, the first step first. */
-export function hurdlesOf({ agents, documents, budget, check, typing, price }: Draft): Hurdle[] {
+export function hurdlesOf(draft: Draft): Hurdle[] {
+  const { agents, documents, budget, check, typing, price, confirmed } = draft;
   const hurdles: Hurdle[] = [];
   const add = (kind: Hurdle["kind"], text: string) => hurdles.push({ kind, text });
   const free = isFree(agents);
@@ -86,5 +99,7 @@ export function hurdlesOf({ agents, documents, budget, check, typing, price }: D
   } else if (!free && check.state === "none") {
     add("unchecked", "This server cannot work out a cost, so only free fake agents can start from here.");
   }
+  const repeat = repeatOf(check);
+  if (repeat !== null && repeat !== confirmed) add("repeat", repeat);
   return hurdles;
 }
