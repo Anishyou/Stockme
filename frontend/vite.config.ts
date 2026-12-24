@@ -30,8 +30,6 @@ export default defineConfig({
   // The content security policy allows no data: addresses.
   build: {
     assetsInlineLimit: 0,
-    // three.js is larger than the usual limit. Only the lock scene loads it, after the text.
-    chunkSizeWarningLimit: 800,
     rolldownOptions: { input: ["index.html", "welcome.html", "next.html"] },
   },
   test: {

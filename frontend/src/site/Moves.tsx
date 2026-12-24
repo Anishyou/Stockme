@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 import { cx } from "./cx";
 import { ErrorBar, vars } from "./ErrorBar";
-import { PauseButton, useBeats } from "./motion";
+import { useBeats } from "./motion";
 import css from "./Moves.module.css";
 import { MOVES, type Move } from "./samples";
 import site from "./Site.module.css";
@@ -37,14 +37,13 @@ export function Moves() {
   const answer = run.judges[2];
 
   return (
-    <section id="how" ref={ref} className={cx(site.band, site.raised)}>
+    <section id="how" ref={ref} className={site.band}>
       <div className={site.inner}>
         <div className={site.top}>
           <div>
             <h2>Four moves, locked before the result</h2>
             <p className={css.now}>Now playing: {run.name}. Sample data.</p>
           </div>
-          <PauseButton what="the loops" />
         </div>
 
         <ol className={css.moves}>

@@ -1,22 +1,38 @@
-import { SiteFooter } from "./Frame";
+import { cx } from "./cx";
+import { SiteFooter, SiteHeader } from "./Frame";
 import { Hero } from "./Hero";
-import { MotionSwitch } from "./motion";
+import { NEXT } from "./links";
+import { MotionSwitch, useMotion } from "./motion";
 import { Moves } from "./Moves";
 import { TrackRecord } from "./TrackRecord";
 import site from "./Site.module.css";
+
+const LINKS = [
+  { name: "How it works", href: "#how" },
+  { name: "Track record", href: "#record" },
+  { name: "Coming next", href: NEXT },
+];
 
 /** The landing page */
 export function Welcome() {
   return (
     <MotionSwitch>
-      <div className={site.page}>
-        <main>
-          <Hero />
-          <Moves />
-          <TrackRecord />
-        </main>
-        <SiteFooter>Research project. Not investment advice.</SiteFooter>
-      </div>
+      <Page />
     </MotionSwitch>
+  );
+}
+
+function Page() {
+  const { paused } = useMotion();
+  return (
+    <div className={cx(site.page, paused && site.paused)}>
+      <SiteHeader links={LINKS} />
+      <main>
+        <Hero />
+        <Moves />
+        <TrackRecord />
+      </main>
+      <SiteFooter links={LINKS}>Research project. Not investment advice.</SiteFooter>
+    </div>
   );
 }

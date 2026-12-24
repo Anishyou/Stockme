@@ -8,7 +8,8 @@ import {
   type RefCallback,
 } from "react";
 import { useInView, useReducedMotion } from "../lib/browser";
-import { Button } from "../ui/Button";
+import buttons from "./Buttons.module.css";
+import { Icon } from "./Icons";
 
 interface Motion {
   paused: boolean;
@@ -72,17 +73,21 @@ export function useBeats(
 }
 
 /** Stops and starts everything on the page. Without motion there is nothing to stop. */
-export function PauseButton({ what, look }: { what: string; look?: "quiet" }) {
+export function PauseButton() {
   const { paused, setPaused, still } = useMotion();
   if (still) return null;
+  const label = paused ? "Play motion" : "Pause motion";
   return (
-    <Button
-      look={look ?? "outline"}
+    <button
+      type="button"
+      className={buttons.icon}
+      aria-label={label}
+      title={label}
       onClick={() => {
         setPaused(!paused);
       }}
     >
-      {paused ? "Play" : "Pause"} {what}
-    </Button>
+      <Icon name={paused ? "play" : "pause"} />
+    </button>
   );
 }

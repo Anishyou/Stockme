@@ -4,6 +4,8 @@ import { scatter } from "../lib/scatter";
 
 export interface Scene {
   name: string;
+  /** What bull and bear say in turn */
+  talk: [string, string, string, string];
   /** What the five judges of the default lineup say, in the order in which they answer */
   answers: number[];
   /** Around this, further judges answer. */
@@ -11,15 +13,32 @@ export interface Scene {
 }
 
 export const SCENES: [Scene, Scene] = [
-  { name: "Sample Software", answers: [70, 58, 72, 64, 69], around: 66 },
-  { name: "Sample Chemicals", answers: [36, 27, 42, 31, 34], around: 34 },
+  {
+    name: "Sample Software",
+    talk: [
+      "Orders grew 9%",
+      "The estimate is already high",
+      "Beat in 6 of the last 8",
+      "The outlook got vaguer",
+    ],
+    answers: [77, 50, 86, 60, 69],
+    around: 68,
+  },
+  {
+    name: "Sample Chemicals",
+    talk: ["Energy got cheaper", "Fewer new orders", "Costs came down", "Prices are falling"],
+    answers: [43, 16, 52, 25, 34],
+    around: 35,
+  },
 ];
+
+export const MOST_JUDGES = 25;
 
 /** The answers of any number of judges. The first five stay when others join. */
 export function answersOf({ answers, around }: Scene, judges: number): number[] {
   return Array.from(
     { length: judges },
-    (_, i) => answers[i] ?? Math.round(around + (scatter(i + 3) - 0.5) * 32),
+    (_, i) => answers[i] ?? Math.round(around + (scatter(i + 3) - 0.5) * 44),
   );
 }
 

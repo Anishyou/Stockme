@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 import { SiteFooter, SiteHeader } from "./Frame";
 import { APP, HOME } from "./links";
-import { MotionSwitch, PauseButton } from "./motion";
+import { MotionSwitch } from "./motion";
 import css from "./Next.module.css";
 import { Changes } from "./previews/Changes";
 import { Coverage } from "./previews/Coverage";
@@ -28,7 +28,6 @@ export function Next() {
               <h1>What it learns to do next</h1>
               <p>Five things in the works. Each preview runs on sample data.</p>
             </div>
-            <PauseButton what="the previews" />
           </div>
           <Feature
             when="Waits for the first results"
@@ -66,7 +65,7 @@ export function Next() {
             <Orders />
           </Feature>
         </main>
-        <SiteFooter>Research project. Not investment advice. Plans can change.</SiteFooter>
+        <SiteFooter links={[]}>Research project. Not investment advice. Plans can change.</SiteFooter>
       </div>
     </MotionSwitch>
   );

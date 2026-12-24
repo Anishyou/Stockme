@@ -1,7 +1,6 @@
 import { useState } from "react";
 import { useInView } from "../lib/browser";
-import button from "../ui/Button.module.css";
-import { cx } from "./cx";
+import buttons from "./Buttons.module.css";
 import { ErrorBar } from "./ErrorBar";
 import { NEXT } from "./links";
 import { useMotion } from "./motion";
@@ -68,7 +67,7 @@ export function TrackRecord() {
             </p>
           </div>
         </div>
-        <a className={cx(button.outline, site.action)} href={NEXT}>
+        <a className={buttons.second} href={NEXT}>
           See what’s coming next
         </a>
       </div>

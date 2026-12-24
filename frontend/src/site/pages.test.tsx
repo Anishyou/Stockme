@@ -26,8 +26,10 @@ it.each([
 
 it("leads into the app and to what comes next", () => {
   render(<Welcome />);
-  expect(screen.getByRole("link", { name: "Open the app" })).toHaveAttribute("href", "/");
-  expect(screen.getByRole("link", { name: "Coming next" })).toHaveAttribute("href", "/next");
+  const leads = (name: string) =>
+    new Set(screen.getAllByRole("link", { name }).map((link) => link.getAttribute("href")));
+  expect(leads("Open the app")).toEqual(new Set(["/"]));
+  expect(leads("Coming next")).toEqual(new Set(["/next"]));
 });
 
 it("shows a wrong call beside the right ones", () => {
