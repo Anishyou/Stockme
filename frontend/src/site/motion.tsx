@@ -51,25 +51,29 @@ export function useRunning(share: number): [RefCallback<HTMLElement>, boolean] {
   return [ref, inView && inFront && !paused && !still];
 }
 
-/** Counts the beats of a loop while it may move. A still page stands at the beat `finished`. */
+/**
+ * Counts the beats of a loop while it may move. A still page stands at the beat `finished`, and
+ * so does a loop that is `held`.
+ */
 export function useBeats(
   ms: number,
   finished: number,
   share = 0.35,
+  held = false,
 ): [RefCallback<HTMLElement>, number] {
   const { still } = useMotion();
   const [ref, running] = useRunning(share);
   const [beat, setBeat] = useState(0);
   useEffect(() => {
-    if (!running) return;
+    if (!running || held) return;
     const timer = setInterval(() => {
       setBeat((n) => n + 1);
     }, ms);
     return () => {
       clearInterval(timer);
     };
-  }, [running, ms]);
-  return [ref, still ? finished : beat];
+  }, [running, held, ms]);
+  return [ref, still || held ? finished : beat];
 }
 
 /** Stops and starts everything on the page. Without motion there is nothing to stop. */
