@@ -1,6 +1,7 @@
 import json
 from collections.abc import Sequence
 from datetime import UTC, datetime, timedelta
+from time import monotonic
 from typing import Any
 
 import httpx
@@ -20,7 +21,7 @@ from stockme.sources import (
     SourceError,
 )
 from stockme.sources.eodhd import HOST, news_symbol_for, symbol_for
-from stockme.sources.eodhd_news import CUT, LONGEST_TEXT
+from stockme.sources.eodhd_news import CUT, LONGEST_TEXT, _sells_a_study
 from tests.eodhd import KEY, Enter, Eodhd, World, article, enter, sample  # noqa: F401
 from tests.helpers import ScriptedFake, add_lineup
 
@@ -223,7 +224,7 @@ async def test_lists_of_many_companies_are_left_out() -> None:
     assert len(await shown([article(1, symbols=None), article(2, symbols=[5])])) == 2
 
 
-ADDED = 'The "Widgets - Global Forecast" report has been added to\n{}.com\'s offering.'
+ADDED = 'The "Widgets" report has been added to\n{}.com\'s offering. ' + "It is long. " * 50
 
 
 @pytest.mark.parametrize(
@@ -255,10 +256,18 @@ async def test_advertising_for_market_studies_is_left_out(
         {"content": "The market will grow at a CAGR of 9%, according to ResearchAndMarkets."},
         {"content": "Analysts at Precedence Research expect more. Example Corp agrees."},
         {"content": "Example Corp has been added to the index."},
+        # A quote near the end of a real article.
+        {"content": "Sales rose. " * 100 + ADDED.format("ResearchAndMarkets")[:80]},
     ],
 )
 async def test_news_that_only_sound_like_a_market_study_stay(news: dict[str, Any]) -> None:
     assert len(await fetch([article(**news)])) == 1
+
+
+def test_many_blank_lines_take_no_time() -> None:
+    started = monotonic()
+    assert not _sells_a_study("Story", "a" + "\n" * 300_000 + "b")
+    assert monotonic() - started < 5  # A minute and more if each line looks at all after it.
 
 
 async def test_only_studies_are_a_day_without_news() -> None:

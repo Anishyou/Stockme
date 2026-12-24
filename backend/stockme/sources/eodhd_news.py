@@ -40,9 +40,8 @@ CUT = "\n[The rest of this article is left out: it is too long]"
 MOST_SYMBOLS = 10
 # What sellers of market studies write in their advertising, and nobody else does. Words such as
 # "market forecast" are no sign: news about a company has them as well.
-STUDY_IN_TEXT = re.compile(
-    r"has been added to\s+ResearchAndMarkets|^\s*About Precedence Research\b", re.MULTILINE
-)
+STUDY_ADDED = re.compile(r"has been added to\s+ResearchAndMarkets")
+STUDY_SELLER = re.compile(r"^[ \t]*About Precedence Research\b", re.MULTILINE)
 # The seller at the end of the title, after a dash or a bar.
 STUDY_IN_TITLE = re.compile(r"\bMarket\b.*[—|][^—|]*\b(MarketsandMarkets|DelveInsight)\W*$")
 # Parts of a link that say where a reader came from, not which article it is.
@@ -239,8 +238,16 @@ def _is_list(symbols: Any) -> bool:
 
 def _sells_a_study(title: str, content: Any) -> bool:
     """Looks at the text as it came, because a long one is cut and the seller is named last."""
-    in_text = isinstance(content, str) and STUDY_IN_TEXT.search(content)
-    return bool(in_text or STUDY_IN_TITLE.search(title))
+    if STUDY_IN_TITLE.search(title):
+        return True
+    if not isinstance(content, str):
+        return False
+    # Advertising begins with it, within the first 9% of all 252 seen. Further on, it can be a
+    # quote in a real article.
+    added = STUDY_ADDED.search(content)
+    if added and added.start() < len(content) / 5:
+        return True
+    return STUDY_SELLER.search(content) is not None
 
 
 def _texts(raw: dict[str, Any], document: Document) -> list[str]:

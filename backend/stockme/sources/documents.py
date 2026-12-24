@@ -2,6 +2,7 @@
 
 import logging
 import re
+import unicodedata
 from abc import abstractmethod
 from collections import defaultdict
 from collections.abc import AsyncIterator, Sequence
@@ -37,11 +38,19 @@ BEFORE_REPORT = timedelta(days=2)
 # enough news in a week to push out every filing.
 SHARES = {Kind.FILING: 240_000, Kind.NEWS: 60_000}
 
+# So much of the news is simply the newest. Without it, a company that is often in titles would
+# lose this morning's story to one of last month, only because it is called something else there.
+FRESH_NEWS = SHARES[Kind.NEWS] // 3
+
 # The same words later than this are a new story, such as next quarter's dividend.
 SAME_STORY = timedelta(days=1)
 
 # What titles leave out of a company's name.
 LEGAL_FORM = re.compile(r"(,?\s+(group|ag|se|kgaa|inc|corp|co|ltd|plc)\.?)+$", re.IGNORECASE)
+
+# Signs that every publisher writes in its own way.
+DASHES = re.compile(r"[\s\-\u2010-\u2015\u2212]+")
+APOSTROPHES = re.compile(r"[\u2018\u2019\u02bc]")
 
 LONGEST_ID = 200
 LONGEST_TITLE = 300
@@ -225,7 +234,8 @@ class Choice:
 async def choose_documents(session: AsyncSession, company_id: int, now: datetime) -> Choice:
     """What a run that starts now may read, newest first and up to the share of each kind.
 
-    If the news do not all fit, those with the company in their title are taken first.
+    If the news do not all fit, a third of their share is for the newest. Then come those with
+    the company in their title, then the others.
     """
     since = await relevant_since(session, company_id, now)
     d = SourceDocument
@@ -252,16 +262,12 @@ async def choose_documents(session: AsyncSession, company_id: int, now: datetime
     )
     rows = _once_from_all_sources(found.all())
     company = await session.scalar(select(Company.name).where(Company.id == company_id))
-    in_title = _name_in_title(company or "")
-    room = dict(SHARES)
-    fits = set()
-    # The order stays the same within both groups.
-    for row in sorted(rows, key=lambda r: r.kind == Kind.NEWS and not in_title.search(r.title)):
-        size = row.title_bytes + row.url_bytes + row.text_bytes
-        # One that is too long does not keep out the shorter ones after it.
-        if size <= room[row.kind]:
-            room[row.kind] -= size
-            fits.add(row.id)
+    news = [row for row in rows if row.kind == Kind.NEWS]
+    fresh = _that_fit(news, FRESH_NEWS)
+    # The order stays the same within each group.
+    news.sort(key=lambda r: (r.id not in fresh, not _names_company(r.title, company or "")))
+    filings = [row for row in rows if row.kind == Kind.FILING]
+    fits = _that_fit(news, SHARES[Kind.NEWS]) | _that_fit(filings, SHARES[Kind.FILING])
     taken: list[Stored] = []
     left_out: list[Stored] = []
     for row in rows:
@@ -271,11 +277,29 @@ async def choose_documents(session: AsyncSession, company_id: int, now: datetime
     return Choice(company_id, since, taken, left_out)
 
 
-def _name_in_title(company: str) -> re.Pattern[str]:
+def _that_fit(rows: Sequence[Row[Any]], room: int) -> set[int]:
+    """The ids of those that fit, taken in the order given."""
+    fits = set()
+    for row in rows:
+        size = row.title_bytes + row.url_bytes + row.text_bytes
+        # One that is too long does not keep out the shorter ones after it.
+        if size <= room:
+            room -= size
+            fits.add(row.id)
+    return fits
+
+
+def _names_company(title: str, company: str) -> bool:
     """Capitals count, or every traveller would be Travelers. But adidas can begin a title."""
-    name = LEGAL_FORM.sub("", company.strip())
+    name = _one_spelling(LEGAL_FORM.sub("", company.strip()))
     either = "|".join(re.escape(n) for n in (name, name[:1].upper() + name[1:]))
-    return re.compile(rf"(?<!\w)({either})(?!\w)")
+    return re.search(rf"(?<!\w)({either})(?!\w)", _one_spelling(title)) is not None
+
+
+def _one_spelling(text: str) -> str:
+    """Mercedes-Benz is also written with a space, and an accent can be a sign of its own."""
+    text = unicodedata.normalize("NFC", text)
+    return DASHES.sub(" ", APOSTROPHES.sub("'", text))
 
 
 def _once_from_all_sources(rows: Sequence[Row[Any]]) -> list[Row[Any]]:
