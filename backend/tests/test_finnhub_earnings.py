@@ -30,7 +30,7 @@ from stockme.main import create_app
 from stockme.models import Country
 from stockme.sources import FinnhubEarnings, Http, SourceError, finnhub_earnings, usable_sources
 from stockme.sources.finnhub_earnings import Entry, _due, choose, read_answer, report_time
-from tests.helpers import ScriptedFake, report_is_out, start_run
+from tests.helpers import ScriptedFake, add_lineup, document, report_is_out, start_run
 
 KEY = "very-secret"
 TODAY = datetime.now(UTC).date()
@@ -79,7 +79,8 @@ def entry(days: int = 30, **changes: Any) -> dict[str, Any]:
         "revenueActual": None,
         "revenueEstimate": 88496400810,
         "symbol": "TST",
-        "year": day.year,
+        # The same for every entry, so that nothing here depends on the turn of the year.
+        "year": TODAY.year,
         **changes,
     }
 
@@ -142,6 +143,25 @@ class World:
     async def patch(self, event_id: int = 1, **changes: Any) -> None:
         response = await self.client.patch(f"/api/events/{event_id}", json=changes)
         assert response.status_code == 200, response.text
+
+    async def start(self) -> httpx.Response:
+        """Asks for a run on the first event."""
+        lineup_id = await add_lineup(self.client, "judge")
+        body = {"lineup_id": lineup_id, "documents": [document()]}
+        return await self.client.post("/api/events/1/runs", json=body)
+
+    async def lock(self) -> int:
+        """Leaves the first event with locked forecasts."""
+        response = await self.start()
+        assert response.status_code == 202, response.text
+        run_id: int = response.json()["id"]
+        await self.app.state.runner.wait(run_id)
+        return run_id
+
+    async def in_time(self, run_id: int) -> set[bool]:
+        run = (await self.client.get(f"/api/runs/{run_id}")).json()
+        assert len(run["forecasts"]) == 2, run
+        return {forecast["locked_in_time"] for forecast in run["forecasts"]}
 
     async def rows(self, statement: str) -> list[Any]:
         async with self.app.state.sessions() as session:
@@ -214,7 +234,7 @@ async def test_a_new_report_becomes_an_event(enter: Enter) -> None:
 
 async def test_a_german_company_is_asked_for_at_xetra(enter: Enter) -> None:
     async with enter("DE") as world:
-        item = entry(symbol="TST.DE", hour="bmo")
+        item = entry(symbol="TST.DE")  # Its hour counts for nothing yet.
         assert await world.collected(item) == 1
         assert world.requests[0].url.params["symbol"] == "TST.DE"
         assert world.requests[0].url.params["international"] == "true"
@@ -253,7 +273,7 @@ async def test_an_event_follows_the_calendar(enter: Enter) -> None:
         await world.collected(entry(30))
         # The fiscal quarter names the event, so it may move across a calendar quarter.
         for days, estimate in ((95, 1.5), (3, 1.6)):
-            moved = entry(days, epsEstimate=estimate, year=entry(30)["year"])
+            moved = entry(days, epsEstimate=estimate)
             await world.collected(moved)
             assert await world.event() == (due(moved), f"{estimate}000")
 
@@ -293,7 +313,7 @@ async def test_a_result_before_its_date_makes_no_event(enter: Enter) -> None:
 async def test_a_report_that_came_early_ends_its_event(enter: Enter) -> None:
     async with enter() as world:
         await world.collected(entry(5))
-        early = entry(-1, year=entry(5)["year"], epsActual=1.5, epsEstimate=1.4)
+        early = entry(-1, epsActual=1.5, epsEstimate=1.4)
         await world.collected(early)
         # Only the time: the estimate that the event had before the report stays.
         assert await world.event() == (due(early), "1.4512")
@@ -305,7 +325,7 @@ async def test_a_report_that_came_early_ends_its_event(enter: Enter) -> None:
 async def test_a_reported_eps_is_no_result(enter: Enter) -> None:
     async with enter() as world:
         await world.collected(entry(5))
-        await world.collected(entry(-1, year=entry(5)["year"], epsActual=1.5))
+        await world.collected(entry(-1, epsActual=1.5))
         assert await world.rows("SELECT FROM results") == []
 
 
@@ -319,6 +339,107 @@ async def test_another_name_for_the_same_report_makes_no_second_event(enter: Ent
         assert len(await world.events()) == 2
 
 
+# When Finnhub renames its quarters
+
+RENAMED = {"quarter": 4}
+
+
+async def test_an_event_stays_with_its_report_when_quarters_are_renamed(enter: Enter) -> None:
+    async with enter() as world:
+        await world.collected(entry(5), entry(95, quarter=2, epsEstimate=9))
+        run_id = await world.lock()
+        before = await world.events()
+        for _ in range(2):
+            renamed = entry(5, **RENAMED), entry(95, epsEstimate=9)
+            await world.collected(*renamed)
+            assert await world.events() == before
+        assert await world.in_time(run_id) == {True}
+        # It does not stay open longer than its report, nor does the other one.
+        await world.collected(entry(3, **RENAMED), entry(94))
+        times = [datetime.fromisoformat(event["report_at"]) for event in await world.events()]
+        assert times == [due(entry(3)), due(entry(94))]
+        # But a later date under another name is left alone.
+        await world.collected(entry(9, **RENAMED), entry(94))
+        times = [datetime.fromisoformat(event["report_at"]) for event in await world.events()]
+        assert times == [due(entry(3)), due(entry(94))]
+
+
+async def test_a_new_name_is_no_new_date(enter: Enter) -> None:
+    async with enter() as world:
+        await world.collected(entry(5))
+        before = await world.event()
+        # What the event was called is now the report after it, which has no event yet.
+        await world.collected(entry(5, **RENAMED), entry(95, epsEstimate=9))
+        assert await world.event() == before
+
+
+async def test_an_event_does_not_move_to_a_report_that_has_one(enter: Enter) -> None:
+    async with enter() as world:
+        await world.collected(entry(5), entry(95, quarter=2))
+        before = await world.events()
+        # Renamed, and the nearer report is missing today.
+        await world.collected(entry(95))
+        assert await world.events() == before
+
+
+@pytest.mark.parametrize("actual", [None, 2])
+async def test_a_renamed_report_that_is_past_closes_its_event(
+    enter: Enter, actual: int | None
+) -> None:
+    async with enter() as world:
+        await world.collected(entry(5))
+        out = entry(-1, epsActual=actual, **RENAMED)
+        await world.collected(out)
+        assert await world.event() == (due(out), "1.4512")
+        assert (await world.start()).status_code == 409
+
+
+@pytest.mark.parametrize("known", [False, True])
+async def test_an_old_event_does_not_take_over_a_new_name(enter: Enter, known: bool) -> None:
+    async with enter() as world:
+        # Last quarter's report, and the next one under the name that it had.
+        if known:
+            await world.collected(entry(5, quarter=2))
+        await world.execute(
+            "INSERT INTO earnings_events (company_id, period, report_at, eps_basis, currency, "
+            f"report_at_follows_source) VALUES (1, '{period(entry())}', "
+            "now() - interval '85 days', 'adjusted', 'USD', true)"
+        )
+        await world.collected(entry(3))
+        old, *event = [datetime.fromisoformat(e["report_at"]) for e in await world.events()]
+        assert old < datetime.now(UTC) - timedelta(days=80)
+        assert event == ([due(entry(3))] if known else [])
+
+
+# When a report is postponed after its time has passed
+
+
+@pytest.mark.parametrize("days", [3, 40])
+async def test_a_postponed_report_opens_its_event_again(enter: Enter, days: int) -> None:
+    async with enter() as world:
+        await world.collected(entry(1))
+        await report_is_out(world.app, 1)
+        await world.collected(entry(days, epsEstimate=1.6))
+        assert await world.event() == (due(entry(days)), "1.6000")
+
+
+async def test_a_reported_event_does_not_open_again(enter: Enter) -> None:
+    async with enter() as world:
+        await world.collected(entry(1))
+        await world.collected(entry(-1, epsActual=2))
+        before = await world.event()
+        await world.collected(entry(3))
+        assert await world.event() == before
+
+
+async def test_a_passed_event_of_the_owner_does_not_open_again(enter: Enter) -> None:
+    async with enter() as world:
+        await world.add_event(entry(-1))
+        before = await world.event()
+        await world.collected(entry(3))
+        assert await world.event() == before
+
+
 # What the owner entered
 
 
@@ -326,7 +447,7 @@ async def test_what_the_owner_entered_stays(enter: Enter) -> None:
     async with enter() as world:
         own = entry(30)
         await world.add_event(own, eps_estimate="2")
-        await world.collected(entry(33, year=own["year"]))
+        await world.collected(entry(33))
         assert await world.event() == (due(own), "2.0000")
 
 
@@ -334,9 +455,9 @@ async def test_an_estimate_that_was_not_entered_is_filled_in(enter: Enter) -> No
     async with enter() as world:
         own = entry(30)
         await world.add_event(own)
-        await world.collected(entry(33, year=own["year"]))
+        await world.collected(entry(33))
         assert await world.event() == (due(own), "1.4512")
-        await world.collected(entry(33, year=own["year"], epsEstimate=1.5))
+        await world.collected(entry(33, epsEstimate=1.5))
         assert await world.event() == (due(own), "1.5000")
 
 
@@ -355,22 +476,21 @@ async def test_a_period_that_means_another_report_is_not_filled_in(enter: Enter)
     async with enter() as world:
         own = entry(95)
         await world.add_event(own)
-        await world.collected(entry(4, year=own["year"]))
+        await world.collected(entry(4))
         assert await world.event() == (due(own), None)
 
 
 async def test_a_change_by_hand_counts_for_its_field_only(enter: Enter) -> None:
     async with enter() as world:
         await world.collected(entry(30))
-        year = entry(30)["year"]
         await world.patch(eps_estimate="3")
-        moved = entry(31, epsEstimate=1.6, year=year)
+        moved = entry(31, epsEstimate=1.6)
         await world.collected(moved)
         assert await world.event() == (due(moved), "3.0000")
 
         own = datetime.now(UTC).replace(microsecond=0) + timedelta(days=29)
         await world.patch(report_at=own.isoformat())
-        await world.collected(entry(32, epsEstimate=1.7, year=year))
+        await world.collected(entry(32, epsEstimate=1.7))
         assert await world.event() == (own, "3.0000")
 
 
@@ -382,12 +502,100 @@ async def test_an_estimate_removed_by_hand_stays_away(enter: Enter) -> None:
         assert (await world.event())[1] is None
 
 
-async def test_a_value_confirmed_by_hand_stays(enter: Enter) -> None:
+async def test_the_same_value_sent_again_is_no_change(enter: Enter) -> None:
     async with enter() as world:
         await world.collected(entry(30))
-        await world.patch(eps_estimate="1.4512", report_at=due(entry(30)).isoformat())
-        await world.collected(entry(33, epsEstimate=1.6, year=entry(30)["year"]))
-        assert await world.event() == (due(entry(30)), "1.4512")
+        (before,) = await world.events()
+        assert before["report_at_follows_source"] and before["eps_estimate_follows_source"]
+        # A form that sends everything, although only the estimate is new.
+        await world.patch(eps_estimate="3", report_at=before["report_at"])
+        (after,) = await world.events()
+        assert after["report_at_follows_source"] and not after["eps_estimate_follows_source"]
+        await world.collected(entry(3))
+        assert await world.event() == (due(entry(3)), "3.0000")
+
+
+async def test_a_basis_changed_by_the_owner_stays(enter: Enter) -> None:
+    async with enter() as world:
+        await world.collected(entry())
+        await world.patch(eps_basis="gaap")
+        # The estimate was for the other basis.
+        for _ in range(2):
+            (event,) = await world.events()
+            assert (event["eps_basis"], event["eps_estimate"]) == ("gaap", None)
+            await world.collected(entry(epsEstimate=1.6))
+        await world.patch(eps_basis="adjusted")
+        await world.collected(entry(epsEstimate=1.7))
+        assert (await world.event())[1] == "1.7000"
+        # An estimate sent along is for the new basis, also if the number is the same.
+        await world.patch(eps_basis="gaap", eps_estimate="1.7")
+        await world.patch(eps_basis="adjusted")
+        await world.collected(entry(epsEstimate=1.8))
+        assert (await world.event())[1] == "1.7000"
+
+
+@pytest.mark.parametrize(("seconds", "estimate"), [(0, "1.4512"), (1, None)])
+async def test_where_the_same_report_ends(enter: Enter, seconds: int, estimate: str | None) -> None:
+    async with enter() as world:
+        own = due(entry(30)) + timedelta(days=21, seconds=seconds)
+        await world.add_event(entry(30), report_at=own.isoformat())
+        await world.collected(entry(30))
+        assert await world.event() == (own, estimate)
+
+
+async def test_a_report_that_is_out_cannot_be_forecast(
+    enter: Enter, caplog: pytest.LogCaptureFixture
+) -> None:
+    async with enter() as world:
+        own = await world.add_event(entry(5), eps_estimate="2")
+        await world.collected(entry(-1))
+        assert f"Event {own}: the source has an earlier report time" in caplog.text
+        assert (await world.start()).status_code == 202  # Nothing was reported yet.
+        await world.collected(entry(-1, epsActual=1.5))
+        refused = await world.start()
+        assert refused.status_code == 409
+        for part in ("finnhub-earnings", entry(-1)["date"], "1.5", f"PATCH /api/events/{own}"):
+            assert part in refused.json()["detail"]
+        assert await world.event() == (due(entry(5)), "2.0000")
+
+        # Only what the source said last counts, and not a report in the future.
+        await world.collected(entry(2, epsActual=1.5))
+        assert (await world.start()).status_code == 202
+
+
+async def test_a_change_by_hand_during_a_collection_stays(enter: Enter) -> None:
+    async with enter() as world:
+        await world.collected(entry(10))
+        async with world.app.state.sessions.begin() as owner:
+            await owner.execute(
+                text(
+                    "UPDATE earnings_events "
+                    "SET eps_estimate = 7, eps_estimate_follows_source = false"
+                )
+            )
+            collection = asyncio.create_task(world.collected(entry(12, epsEstimate=3)))
+            await asyncio.sleep(0.3)
+            assert not collection.done()
+        await collection
+        assert await world.event() == (due(entry(12)), "7.0000")
+
+
+async def test_an_event_added_by_hand_during_a_collection_stays(enter: Enter) -> None:
+    async with enter() as world:
+        async with world.app.state.sessions.begin() as owner:
+            await owner.execute(
+                text(
+                    "INSERT INTO earnings_events "
+                    "(company_id, period, report_at, eps_estimate, eps_basis, currency) "
+                    "VALUES (1, :period, now() + interval '10 days', 7, 'adjusted', 'USD')"
+                ),
+                {"period": period(entry())},
+            )
+            collection = asyncio.create_task(world.collected(entry(10)))
+            await asyncio.sleep(0.3)
+            assert not collection.done()
+        assert await collection == 1
+        assert (await world.event())[1] == "7.0000"
 
 
 async def test_a_change_by_hand_wins_over_one_by_the_source_at_that_moment(enter: Enter) -> None:
@@ -410,8 +618,7 @@ async def test_an_estimate_revised_after_the_lock(enter: Enter) -> None:
         await world.collected(entry(30))
         run = await start_run(world.client, 1, "judge")
         await world.app.state.runner.wait(run["id"])
-        year = entry(30)["year"]
-        await world.collected(entry(31, epsEstimate=1.6, year=year))
+        await world.collected(entry(31, epsEstimate=1.6))
         assert (await world.event())[1] == "1.6000"
         shown = (await world.client.get(f"/api/runs/{run['id']}")).json()
         forecast = next(f for f in shown["forecasts"] if f["question"] == "eps_beat")
@@ -420,23 +627,25 @@ async def test_an_estimate_revised_after_the_lock(enter: Enter) -> None:
         assert forecast["locked_in_time"] is True
 
         # The report was yesterday, so this forecast came too late.
-        await world.collected(entry(-1, epsActual=2, year=year))
+        await world.collected(entry(-1, epsActual=2))
         shown = (await world.client.get(f"/api/runs/{run['id']}")).json()
         assert {f["locked_in_time"] for f in shown["forecasts"]} == {False}
 
 
-async def test_nothing_changes_after_the_report_time(enter: Enter) -> None:
+async def test_nothing_changes_after_the_report_time(
+    enter: Enter, caplog: pytest.LogCaptureFixture
+) -> None:
     async with enter() as world:
         await world.collected(entry(1))
         run = await start_run(world.client, 1, "judge")
         await world.app.state.runner.wait(run["id"])
         await report_is_out(world.app, 1)
         before = await world.event()
-        year = entry(1)["year"]
-        # Corrected and postponed. The day is still kept.
-        for item in (entry(-2, epsEstimate=9, year=year), entry(9, epsEstimate=9, year=year)):
-            assert await world.collected(item) == 1
+        # Corrected and postponed. The day is still kept, and the log says what was not done.
+        for days, said in ((-2, "has an earlier report time"), (9, "postponed, but it has runs")):
+            assert await world.collected(entry(days, epsEstimate=9)) == 1
             assert await world.event() == before
+            assert said in caplog.text
 
 
 async def test_estimates_are_no_documents(enter: Enter) -> None:
@@ -658,7 +867,7 @@ def test_the_order_of_the_entries_does_not_matter() -> None:
 
 async def test_two_entries_for_a_period_make_one_event(enter: Enter) -> None:
     async with enter() as world:
-        early, late = entry(20), entry(25, year=entry(20)["year"])
+        early, late = entry(20), entry(25)
         assert await world.collected(late, early) == 1
         assert await world.collected(early, late) == 0
         assert await world.event() == (due(early), "1.4512")
@@ -681,14 +890,18 @@ async def test_two_entries_for_a_period_make_one_event(enter: Enter) -> None:
         # The day after Thanksgiving and Christmas Eve close early.
         (Country.US, "2027-11-26", "amc", "2027-11-26T18:00"),
         (Country.US, "2026-12-24", "amc", "2026-12-24T18:00"),
-        # At Xetra, before and after both changes.
-        (Country.DE, "2027-03-26", "amc", "2027-03-26T16:30"),
-        (Country.DE, "2027-03-29", "amc", "2027-03-29T15:30"),
+        (Country.US, "2028-07-03", "amc", "2028-07-03T17:00"),
+        # The earliest and the latest such Friday, and the one before the earliest.
+        (Country.US, "2029-11-23", "amc", "2029-11-23T18:00"),
+        (Country.US, "2030-11-29", "amc", "2030-11-29T18:00"),
+        (Country.US, "2030-11-22", "amc", "2030-11-22T21:00"),
+        # In Germany, before and after both changes. The hour does not count.
+        (Country.DE, "2027-03-26", "amc", "2027-03-25T23:00"),
+        (Country.DE, "2027-03-29", "amc", "2027-03-28T22:00"),
         (Country.DE, "2027-10-29", "bmo", "2027-10-28T22:00"),
         (Country.DE, "2027-11-01", "bmo", "2027-10-31T23:00"),
         (Country.DE, "2027-01-28", None, "2027-01-27T23:00"),
-        (Country.DE, "2027-01-28", "dmh", "2027-01-28T08:00"),
-        (Country.DE, "2026-12-30", "amc", "2026-12-30T13:00"),
+        (Country.DE, "2027-01-28", "dmh", "2027-01-27T23:00"),
     ],
 )
 def test_the_earliest_time_of_a_report(

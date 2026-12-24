@@ -14,7 +14,8 @@ built on the shared layer of spec 006.
 - **The report time must never be too late,** because a forecast has to lock before the
   report. The source only says "before the market opens", "after it closes" or nothing.
   Each becomes the earliest moment that is plausible, in the time zone of the exchange.
-- Nothing about an event changes after its report time has passed.
+- Nothing about an event changes after its report time has passed. The one exception is a
+  postponed report that nobody has worked on, see below.
 - The basis of an estimate is stated, not guessed silently.
 - A reported EPS is kept in the snapshot but not entered as a result. The owner confirms
   results, because the basis can differ.
@@ -34,27 +35,35 @@ built on the shared layer of spec 006.
   Microsoft's report of January 2027 is `2027-Q2`, and Infineon's of February is
   `2027-Q1`. Events entered by hand should use the same names. The Lab groups by the date
   of the report, so nothing there depends on it.
-- **One report, one event.** If a company already has an event within 21 days under
-  another period, no second one is added. If the source's date for a period is more than 21
-  days from one that the owner entered, the two mean different reports, and the event is
-  left alone. Both are said in the log.
+- **One report, one event.** Two events of a company within 21 days mean the same report.
+  The source then adds no second one, and `POST` refuses it with 409.
+- **When Finnhub renames its quarters,** an event keeps its period and stays with its
+  report. A jump of more than 21 days counts as a new name, not a new date, if the answer
+  has another period near the event's time or if another event is already near the new one.
+  An event whose period the answer no longer gives to its report never gets a later time or
+  a new estimate, but it closes earlier if its report comes earlier under the new name.
+- **The owner's quarters** can have other names. If the source's date for a period is more
+  than 21 days from one that the owner entered, the two mean different reports, and the
+  event is left alone.
 - **Basis:** Finnhub says that EPS here is "non-GAAP", so it is `adjusted`, for both
   countries. It makes no exception for Germany and names no currency; USD and EUR are our
   assumption. An event with another basis or currency does not get the estimate.
-- **Time of the report,** in New York or Berlin time:
-
-  | Finnhub says | US | Germany |
-  |---|---|---|
-  | before the market opens, or nothing | 0:00 | 0:00 |
-  | during market hours | 9:30 | 9:00 |
-  | after it closes | 16:00, or 13:00 on 3 July, the day after Thanksgiving and 24 December | 17:30, or 14:00 from 28 to 30 December |
-
-  If a reported EPS is there before that time, the hour was wrong and 0:00 counts.
+- **Time of the report** for US companies, in New York time: 9:30 during market hours,
+  16:00 after the market closes (13:00 on 3 July, the day after Thanksgiving and 24
+  December), otherwise 0:00. If a reported EPS is there before that time, the hour was wrong
+  and 0:00 counts. For German companies it is always 0:00 in Berlin, because it is not
+  known which market Finnhub's hour refers to.
 - **What the owner set stays, for each field.** The event remembers for the time and for
-  the estimate whether they follow the source. Both do in an event that the source added.
-  Whatever is sent with `POST` or `PATCH` no longer does, also if the value is the same or
-  is removed. An estimate that was left out when the event was entered is filled in. Events
-  from before this migration count as entered by hand, but an empty estimate is filled in.
+  the estimate whether they follow the source, and the API shows it. Both do in an event
+  that the source added. A new value sent with `PATCH`, or any with `POST`, no longer does.
+  The same value sent again changes nothing. An estimate that was left out when the event
+  was entered is filled in. Events from before this migration count as entered by hand, but
+  an empty estimate is filled in.
+- **The owner's report time can be too late.** It stays, and the log warns if the source
+  has an earlier one. But once the newest snapshot of the period has a reported EPS and a
+  date that is not in the future, a new run is refused with 409.
+- **Basis and currency** can be changed with `PATCH` until there is a run or a result. The
+  source never changes them. An estimate that came from it is removed with the old basis.
 - **What is missing says nothing new.** Without an estimate today, the event keeps the last
   one. A missing hour does move the event to 0:00, because that is the safe side. A report
   that disappears from the calendar leaves its event as it is.
@@ -62,6 +71,10 @@ built on the shared layer of spec 006.
   event ahead into the past, the event follows, so that nothing more can lock. Its estimate
   then stays. A reported EPS with a date in the future contradicts itself: the event stays
   as it is, and the log says so.
+- **Postponed after the time has passed:** the event follows again if its time follows the
+  source and is at most 28 days past, and it has no run, no result and no snapshot with a
+  reported EPS. Otherwise the log says so, as it does for a date that is corrected
+  backwards by then.
 - **Several entries for one period:** one with a reported EPS counts first, then the
   earliest that is still ahead. Only that one is stored; the log says that there were more.
 - **Snapshots:** one row for each period and day (UTC). If the calendar changes within the
@@ -77,9 +90,14 @@ built on the shared layer of spec 006.
 - **Not a number:** the estimate of an event can no longer be NaN, in the database as well.
 
 ## Known gaps
-- A field that the owner has set cannot be handed back to the source, and the API does not
-  show which fields follow it.
-- If Finnhub renames the quarter of a report that is ahead, its event no longer follows.
+- A field that the owner has set cannot be handed back to the source.
+- An event with runs or results cannot follow a report that is postponed after its time has
+  passed: a trigger from 0002 forbids it, since the result could be known. Forecasts on it
+  stay, but no new run can start.
+- After Finnhub has renamed a quarter, its event gets no new estimate and no later time.
+- A run is refused only if the source uses the event's period for a report that is out. If
+  the owner names quarters in another way, a report that is out may be missed, or a run may
+  be refused because of an older report.
 - An event whose report was cancelled stays until its time has passed.
 
 ## Built without a key
@@ -93,3 +111,6 @@ documentation, and say so. **Before the first season,** with a key:
 - compare a few estimates with another source, to confirm the basis and, for Germany, the
   currency
 - check that a request 100 days ahead is allowed and that an empty calendar is a list
+- find out which market and time zone `hour` refers to for German companies. Until then
+  their events close at 0:00, which costs a day before a report in the evening
+- see whether a reported EPS ever comes with a date in the future. Its event stays open now

@@ -110,12 +110,14 @@ class EventPatch(BaseModel):
 
     report_at: Moment | None = None
     eps_estimate: Eps | None = None
+    eps_basis: EpsBasis | None = Field(None, description="Only before the first run or result")
+    currency: Currency | None = Field(None, description="Only before the first run or result")
 
-    @field_validator("report_at")
+    @field_validator("report_at", "eps_basis", "currency")
     @classmethod
-    def report_at_stays_set(cls, value: datetime | None) -> datetime | None:
+    def stays_set[T](cls, value: T | None) -> T:
         if value is None:
-            raise ValueError("report_at cannot be removed")
+            raise ValueError("this cannot be removed")
         return value
 
 
@@ -129,6 +131,8 @@ class EventOut(BaseModel):
     eps_estimate: Decimal | None
     eps_basis: EpsBasis
     currency: str
+    report_at_follows_source: bool = Field(description="False once the owner has set it")
+    eps_estimate_follows_source: bool = Field(description="False once the owner has set it")
 
 
 class LineupAgentIn(BaseModel):

@@ -4,6 +4,8 @@ from typing import Any
 import pytest
 from httpx import AsyncClient
 
+from tests.helpers import EPS_RESULT, YESTERDAY, add_event, add_result, start_run
+
 SAMPLE = {"name": "Example AG", "ticker": "exa", "country": "DE", "isin": "DE0001234567"}
 
 
@@ -104,7 +106,7 @@ async def test_upcoming_leaves_out_past_reports(client: AsyncClient) -> None:
     company_id = await add_company(client)
     url = f"/api/companies/{company_id}/events"
     now = datetime.now(UTC)
-    for period, at in {"2026-Q3": now - timedelta(1), "2026-Q4": now + timedelta(1)}.items():
+    for period, at in {"2026-Q3": now - timedelta(30), "2026-Q4": now + timedelta(1)}.items():
         await client.post(url, json=event(period=period, report_at=at.isoformat()))
     upcoming = (await client.get("/api/events", params={"upcoming": True})).json()
     assert [e["period"] for e in upcoming] == ["2026-Q4"]
@@ -134,3 +136,42 @@ async def test_values_beyond_the_database_are_refused(client: AsyncClient) -> No
         "/api/companies", content=broken, headers={"content-type": "application/json"}
     )
     assert response.status_code == 422
+
+
+async def test_one_report_cannot_have_two_events(client: AsyncClient) -> None:
+    url = f"/api/companies/{await add_company(client)}/events"
+    at = datetime(2027, 4, 22, 5, tzinfo=UTC)
+    assert (await client.post(url, json=event())).status_code == 201
+    for days in (-21, 21):
+        near = event(period="2027-Q2", report_at=(at + timedelta(days)).isoformat())
+        refused = await client.post(url, json=near)
+        assert refused.status_code == 409
+        assert "2027-Q1" in refused.json()["detail"]
+    later = event(period="2027-Q2", report_at=(at + timedelta(days=21, seconds=1)).isoformat())
+    assert (await client.post(url, json=later)).status_code == 201
+    other = await add_company(client, ticker="OTH", isin=None)
+    assert (await client.post(f"/api/companies/{other}/events", json=event())).status_code == 201
+
+
+async def test_basis_and_currency_change_before_the_first_run_only(client: AsyncClient) -> None:
+    event_id = await add_event(client)
+    url = f"/api/events/{event_id}"
+    changed = await client.patch(url, json={"eps_basis": "adjusted", "currency": "usd"})
+    assert (changed.json()["eps_basis"], changed.json()["currency"]) == ("adjusted", "USD")
+    assert changed.json()["eps_estimate"] == "1.4500"  # Entered by hand, so it stays.
+    for bad in ({"eps_basis": None}, {"currency": None}, {"eps_basis": "x"}):
+        assert (await client.patch(url, json=bad)).status_code == 422
+
+    await start_run(client, event_id, "judge")
+    for body in ({"eps_basis": "ifrs"}, {"currency": "EUR"}):
+        assert (await client.patch(url, json=body)).status_code == 409
+    # The same values are no change, so a form may send them.
+    same = {"eps_basis": "adjusted", "currency": "USD", "eps_estimate": "2.0000"}
+    assert (await client.patch(url, json=same)).json()["eps_estimate"] == "2.0000"
+
+
+async def test_basis_stays_once_there_is_a_result(client: AsyncClient) -> None:
+    event_id = await add_event(client, report_at=YESTERDAY)
+    await add_result(client, event_id, EPS_RESULT)
+    refused = await client.patch(f"/api/events/{event_id}", json={"eps_basis": "gaap"})
+    assert refused.status_code == 409

@@ -8,20 +8,20 @@ docs/specs/012-earnings-dates.md.
 import logging
 import re
 from collections import defaultdict
-from collections.abc import Iterable
+from collections.abc import Callable, Iterable
 from dataclasses import asdict, dataclass
 from datetime import UTC, date, datetime, time, timedelta
 from decimal import Decimal
 from typing import Any, Self
 from zoneinfo import ZoneInfo
 
-from sqlalchemy import func, select
+from sqlalchemy import Select, exists, func, or_, select
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from stockme.config import Settings
 from stockme.db import SessionFactory
-from stockme.models import Company, Country, EarningsEvent, EpsBasis
+from stockme.models import Company, Country, EarningsEvent, EpsBasis, Result, Run
 from stockme.sources.base import Source, filled
 from stockme.sources.client import Http, Site, SourceError
 from stockme.sources.collector import TODAY
@@ -30,7 +30,9 @@ from stockme.sources.models import EstimateSnapshot
 log = logging.getLogger(__name__)
 
 HOST = "finnhub.io"
-PAUSE = 1.1  # The free plan allows 60 requests a minute, over everything we ask Finnhub.
+# For 60 requests a minute, over everything we ask Finnhub. That is said to be the limit of
+# the free plan. The documentation that we read does not give a number.
+PAUSE = 1.1
 
 # One quarter and a few days, so that the next report is always in sight. The free
 # plan goes back one month.
@@ -47,7 +49,6 @@ BASIS = EpsBasis.ADJUSTED
 CURRENCY = {Country.US: "USD", Country.DE: "EUR"}
 
 ZONE = {Country.US: ZoneInfo("America/New_York"), Country.DE: ZoneInfo("Europe/Berlin")}
-OPENS = {Country.US: time(9, 30), Country.DE: time(9)}
 
 HOURS = ("bmo", "amc", "dmh")  # Before the market opens, after it closes, in between.
 MOST_EPS = 10**9
@@ -103,7 +104,7 @@ class FinnhubEarnings(Source):
         for entry in sorted(chosen, key=lambda entry: (entry.report_date, entry.period)):
             async with sessions.begin() as session:
                 new += await _keep(session, company.id, self.name, entry)
-                await _follow(session, company.id, country, entry)
+                await _follow(session, company.id, country, entry, chosen)
         return new
 
 
@@ -181,20 +182,16 @@ def _number(value: object, most: int) -> Decimal | None:
 
 def report_time(country: Country, day: date, hour: str | None) -> datetime:
     """The earliest moment that fits, because a forecast has to lock before the report."""
-    if hour == "amc":
-        at = _closes(country, day)
-    elif hour == "dmh":
-        at = OPENS[country]
-    else:  # Before the market opens, or not known.
-        at = time()
+    at = time()  # Before the market opens, or not known.
+    # Nobody knows yet which market the hour of a German company refers to.
+    if country is Country.US and hour == "dmh":
+        at = time(9, 30)
+    elif country is Country.US and hour == "amc":
+        at = _new_york_closes(day)
     return datetime.combine(day, at, ZONE[country]).astimezone(UTC)
 
 
-def _closes(country: Country, day: date) -> time:
-    """With the days on which the exchange closes early. A few may be full days."""
-    if country is Country.DE:
-        # The last trading day of the year, which weekends can move.
-        return time(14) if day.month == 12 and 28 <= day.day <= 30 else time(17, 30)
+def _new_york_closes(day: date) -> time:
     after_thanksgiving = day.month == 11 and day.weekday() == 4 and 23 <= day.day <= 29
     if after_thanksgiving or (day.month, day.day) in ((7, 3), (12, 24)):
         return time(13)
@@ -252,8 +249,18 @@ async def _keep(session: AsyncSession, company_id: int, source: str, entry: Entr
     return True
 
 
-async def _follow(session: AsyncSession, company_id: int, country: Country, entry: Entry) -> None:
-    """Brings the event of this period in line, or adds it. What the owner set stays."""
+def same_report(company_id: int, at: datetime) -> Select[EarningsEvent]:
+    """The events that can only be about a report at this time, whatever their period."""
+    return select(EarningsEvent).where(
+        EarningsEvent.company_id == company_id,
+        EarningsEvent.report_at.between(at - SAME_REPORT, at + SAME_REPORT),
+    )
+
+
+async def _follow(
+    session: AsyncSession, company_id: int, country: Country, entry: Entry, answer: list[Entry]
+) -> None:
+    """Brings the event of this report in line, or adds it. What the owner set stays."""
     event = await session.scalar(
         select(EarningsEvent)
         .where(EarningsEvent.company_id == company_id, EarningsEvent.period == entry.period)
@@ -262,20 +269,45 @@ async def _follow(session: AsyncSession, company_id: int, country: Country, entr
     )
     now = await _clock(session)  # Read after the wait.
     due = _due(entry, country, now)
+
+    def names(event: EarningsEvent) -> set[str]:
+        """What this answer calls the report of the event."""
+        return {
+            other.period
+            for other in answer
+            if abs(_due(other, country, now) - event.report_at) <= SAME_REPORT
+        }
+
     if event is None:
-        if due > now and entry.eps_actual is None:
-            await _add(session, company_id, country, entry, due)
+        if not await _find_renamed(session, company_id, entry, due, now, names):
+            await _add(session, company_id, country, entry, due, now)
         return
-    if event.report_at <= now:
+    called = names(event)
+    if entry.period not in called and (
+        # That report has an event already, or this event's report has another name now.
+        await _find_renamed(session, company_id, entry, due, now, names)
+        or called
+        or not event.report_at_follows_source
+        or event.report_at < now - BACK  # The answer does not go back to its report.
+    ):
+        # The source has renamed its quarters, or the owner names them in another way.
+        log.warning("Event %s: the source has another report for this period", event.id)
         return
+
     if entry.eps_actual is not None and due > now:
         log.warning("Event %s: the source has a result before the report", event.id)
         return
+    passed = event.report_at <= now
+    if due < event.report_at and (passed or not event.report_at_follows_source):
+        log.warning("Event %s: the source has an earlier report time, %s", event.id, due)
+    if passed:
+        if due <= now or not event.report_at_follows_source:
+            return
+        if await _in_use(session, event):
+            log.warning("Event %s: postponed, but it has runs or was reported", event.id)
+            return
     if event.report_at_follows_source:
         event.report_at = due
-    elif abs(event.report_at - due) > SAME_REPORT:
-        log.warning("Event %s: the source has another report for this period", event.id)
-        return
     # Without an estimate today, the last one stays. Nor does it change with the report.
     if entry.eps_estimate is None or due <= now or not event.eps_estimate_follows_source:
         return
@@ -285,20 +317,62 @@ async def _follow(session: AsyncSession, company_id: int, country: Country, entr
     event.eps_estimate = _rounded(entry.eps_estimate)
 
 
-async def _add(
-    session: AsyncSession, company_id: int, country: Country, entry: Entry, due: datetime
-) -> None:
-    same_report = await session.scalar(
-        select(EarningsEvent.id)
-        .where(
-            EarningsEvent.company_id == company_id,
-            EarningsEvent.report_at.between(due - SAME_REPORT, due + SAME_REPORT),
-        )
-        .limit(1)
+async def _in_use(session: AsyncSession, event: EarningsEvent) -> bool:
+    """Whether its time has to stay once it has passed. The first two a trigger decides."""
+    s = EstimateSnapshot
+    reported = exists().where(
+        s.company_id == event.company_id, s.period == event.period, s.eps_actual.is_not(None)
     )
-    if same_report is not None:
-        # Two events for one report would count it twice.
-        log.warning("Event %s: the source calls its period %s", same_report, entry.period)
+    used = or_(
+        exists().where(Run.event_id == event.id),
+        exists().where(Result.event_id == event.id),
+        reported,
+    )
+    return (await session.scalars(select(used))).one()
+
+
+async def _find_renamed(
+    session: AsyncSession,
+    company_id: int,
+    entry: Entry,
+    due: datetime,
+    now: datetime,
+    names: Callable[[EarningsEvent], set[str]],
+) -> bool:
+    """Whether this report has an event under another period.
+
+    That event keeps its period, since forecasts name it, and its time never becomes
+    later, but it does not stay open longer than the report.
+    """
+    events = await session.scalars(
+        same_report(company_id, due)
+        .where(EarningsEvent.period != entry.period)
+        .order_by(EarningsEvent.id)
+        .with_for_update()
+    )
+    found = False
+    for event in events:
+        found = True
+        log.warning("Event %s: the source calls its period %s", event.id, entry.period)
+        contradiction = entry.eps_actual is not None and due > now
+        if event.report_at <= now or due >= event.report_at or contradiction:
+            continue
+        if not event.report_at_follows_source:
+            log.warning("Event %s: the source has an earlier report time, %s", event.id, due)
+        elif event.period not in names(event):
+            event.report_at = due
+    return found
+
+
+async def _add(
+    session: AsyncSession,
+    company_id: int,
+    country: Country,
+    entry: Entry,
+    due: datetime,
+    now: datetime,
+) -> None:
+    if due <= now or entry.eps_actual is not None:
         return
     row = insert(EarningsEvent).values(
         company_id=company_id,
@@ -319,3 +393,20 @@ async def _add(
 def _rounded(eps: Decimal) -> Decimal:
     """As the event stores it, so that the same estimate is not a change."""
     return eps.quantize(Decimal("0.0001"))
+
+
+async def reported_already(
+    session: AsyncSession, event: EarningsEvent, now: datetime
+) -> EstimateSnapshot | None:
+    """What the source said last, if that is that the report of this event is out."""
+    s = EstimateSnapshot
+    last = await session.scalar(
+        select(s)
+        .where(s.company_id == event.company_id, s.period == event.period)
+        .order_by(s.id.desc())
+        .limit(1)
+    )
+    today = now.astimezone(ZONE[Country(event.company.country)]).date()
+    if last is None or last.eps_actual is None or last.report_date > today:
+        return None
+    return last

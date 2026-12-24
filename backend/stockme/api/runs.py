@@ -37,6 +37,7 @@ from stockme.models import (
 )
 from stockme.providers import split_model
 from stockme.sources.documents import choose_documents
+from stockme.sources.finnhub_earnings import reported_already
 from stockme.sources.models import SourceDocument
 
 router = APIRouter(tags=["runs"])
@@ -68,7 +69,7 @@ def refuse_other_websites(request: Request, settings: SettingsInUse) -> None:
 async def start_run(
     event_id: int, body: RunIn, session: Session, settings: SettingsInUse, runner: CurrentRunner
 ) -> RunStarted:
-    event = await session.get(EarningsEvent, event_id)
+    event = await session.get(EarningsEvent, event_id, options=[joinedload(EarningsEvent.company)])
     if event is None:
         raise HTTPException(404, "No event with this id")
     lineup = await session.get(Lineup, body.lineup_id, options=[selectinload(Lineup.agents)])
@@ -87,6 +88,14 @@ async def start_run(
     now = (await session.scalars(select(func.clock_timestamp()))).one()
     if event.report_at <= now:
         raise HTTPException(409, "The report time has passed, so this can no longer be forecast")
+    # The owner's report time can be later than the real one.
+    if out := await reported_already(session, event, now):
+        raise HTTPException(
+            409,
+            f"{out.source} says that {out.period} was reported on {out.report_date}, with an EPS "
+            f"of {out.eps_actual:f}, so this can no longer be forecast. The report time of the "
+            f"event can be corrected with PATCH /api/events/{event.id}",
+        )
     documents, left_out = await gather_documents(session, body.documents, event, now)
 
     models = {agent.model for agent in lineup.agents}
