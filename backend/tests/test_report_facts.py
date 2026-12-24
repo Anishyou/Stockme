@@ -294,7 +294,7 @@ async def test_the_list_says_where_each_event_stands_in_one_query(
     }
     for event in listed:
         alone = (await client.get(f"/api/events/{event['id']}")).json()
-        assert alone == {**event, "earlier_report": None}
+        assert alone == {**event, "earlier_report": None, "time_decision": None}
 
 
 async def test_an_event_that_is_not_there(client: AsyncClient) -> None:

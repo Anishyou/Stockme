@@ -126,8 +126,9 @@ class EventPatch(BaseModel):
     currency: Currency | None = Field(None, description="Only before the first run or result")
     refused_source_time: Moment | None = Field(
         None,
-        description="Keeps our report time against the source: `report_at` of `earlier_report`. "
-        "Forecasts locked after it count again, unless the source names yet another time",
+        description="Keeps our report time against the source. It has to be `report_at` of "
+        "`earlier_report` as it is now. Forecasts locked after it count again, unless the source "
+        "names yet another time. Null takes the refusal back",
     )
 
     @field_validator("report_at", "eps_basis", "currency")

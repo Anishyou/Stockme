@@ -1,4 +1,4 @@
-"""The report time of the calendar source that the owner has looked at and refused."""
+"""What the owner decided when the calendar source named another report time, and when."""
 
 import sqlalchemy as sa
 from alembic import op
@@ -10,4 +10,5 @@ depends_on = None
 
 
 def upgrade() -> None:
-    op.add_column("earnings_events", sa.Column("refused_source_time", sa.DateTime(timezone=True)))
+    for name in ("refused_source_time", "time_decided_at"):
+        op.add_column("earnings_events", sa.Column(name, sa.DateTime(timezone=True)))

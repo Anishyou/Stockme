@@ -95,8 +95,10 @@ class CountingOut(BaseModel):
 
     word: CountingWord = Field(
         description="first: this run would be the one that counts, said only if it costs money. "
-        "partly: one of the two questions about a report is locked already. running: another run "
-        "of this lineup is on there. already_locked: all that it would ask is locked already"
+        "partly: one of the two questions about a report is locked already, or another open "
+        "run asks it too. running: another run of this lineup is on there. already_locked: all "
+        "that it would ask is locked already. time_disputed: the calendar source says that the "
+        "report is out, so it would not be scored until the owner decides"
     )
     text: str
     needs_confirmation: bool = Field(

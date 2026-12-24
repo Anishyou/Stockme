@@ -47,22 +47,44 @@ class EventWithState(EventOut):
 
 
 class EarlierReportOut(BaseModel):
-    """The calendar source last named a time for this report that is before ours. Forecasts that
-    locked after it are not scored until `report_at` of the event is corrected, or the time of the
-    source is refused with `refused_source_time`."""
+    """The calendar source names a time for this report that is before ours, or already had the
+    reported EPS before our time. Forecasts that locked after `report_at` of this are not scored
+    until that of the event is corrected, or this one is refused with `refused_source_time`."""
 
     model_config = ConfigDict(from_attributes=True)
 
     source: str
     report_date: date
     hour: Literal["bmo", "amc", "dmh"] | None = Field(
-        description="Before the market opens, after it closes, in between, or not known"
+        description="Before the market opens, after it closes, in between, or not known. Null as "
+        "well for a German company, and if the source had the reported EPS before that hour"
     )
     report_at: datetime = Field(description="The earliest moment that this can mean")
+    seen_at: datetime | None = Field(
+        description="When the source was first seen with the reported EPS, if that was before our "
+        "time. Later lines of the source do not undo it"
+    )
+
+
+class TimeDecisionOut(BaseModel):
+    """What the owner decided when the source named an earlier time."""
+
+    refused_source_time: datetime | None = Field(
+        description="The time of the source that was refused, so ours stays. Null if ours was "
+        "corrected instead. Sending null in PATCH takes the refusal back"
+    )
+    decided_at: datetime
+    result_was_known: bool = Field(
+        description="A result of this report was recorded here by then, or the source had the "
+        "reported EPS. So whoever decided could know which forecasts gain from it"
+    )
 
 
 class EventDetailOut(EventWithState):
-    earlier_report: EarlierReportOut | None
+    earlier_report: EarlierReportOut | None = Field(
+        description="Set while the owner has to decide which report time is right"
+    )
+    time_decision: TimeDecisionOut | None
 
 
 class _ResultIn(BaseModel):

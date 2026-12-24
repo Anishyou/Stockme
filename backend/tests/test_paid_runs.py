@@ -4,6 +4,7 @@ See docs/specs/032-paid-runs.md."""
 import asyncio
 from collections.abc import AsyncIterator
 from dataclasses import replace
+from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 from typing import Any
 
@@ -11,7 +12,9 @@ import pytest
 from fastapi import FastAPI
 from httpx import ASGITransport, AsyncClient, Response
 from pydantic import SecretStr
+from sqlalchemy import text
 
+from stockme.chat.phrases import apart
 from stockme.config import Settings
 from stockme.main import create_app
 from stockme.providers import Anthropic, Prices, ProviderError, Rate
@@ -52,6 +55,10 @@ async def app(settings: Settings, fake: ScriptedFake, paid: Priced) -> AsyncIter
         yield app
 
 
+def agents(*judges: str) -> list[dict[str, str]]:
+    return [{"role": "judge", "model": model} for model in judges]
+
+
 class Subject:
     """A report or a price question, asked about in the same way."""
 
@@ -59,14 +66,13 @@ class Subject:
         self.client, self.app, self.kind, self.id = client, app, kind, id
 
     async def check(self, *judges: str) -> dict[str, Any]:
-        agents = [{"role": "judge", "model": model} for model in judges]
         if self.kind == "report":
-            draft = {"event_id": self.id, "lineup": {"name": "Draft", "agents": agents}}
+            draft = {"event_id": self.id, "lineup": {"name": "Draft", "agents": agents(*judges)}}
             body = {"message": "", "draft": draft, "documents": [{"text_bytes": 100}]}
             response = await self.client.post("/api/chat", json=body)
         else:
             path = f"/api/price-questions/{self.id}/estimate"
-            response = await self.client.post(path, json={"agents": agents})
+            response = await self.client.post(path, json={"agents": agents(*judges)})
         assert response.status_code == 200, response.text
         answer: dict[str, Any] = response.json()
         return answer
@@ -76,8 +82,8 @@ class Subject:
         return counting and (counting["word"], counting["needs_confirmation"])
 
     async def start(self, *judges: str, **more: Any) -> Response:
-        agents = [{"role": "judge", "model": model} for model in judges]
-        lineup = await self.client.post("/api/lineups", json={"name": "Test", "agents": agents})
+        body = {"name": "Test", "agents": agents(*judges)}
+        lineup = await self.client.post("/api/lineups", json=body)
         body = {"lineup_id": lineup.json()["id"], "documents": [document()], **more}
         path = "events" if self.kind == "report" else "price-questions"
         return await self.client.post(f"/api/{path}/{self.id}/runs", json=body)
@@ -184,6 +190,76 @@ async def test_the_other_question_about_a_report_still_counts(
     assert scorings == {"eps_beat": "not_reported_yet", "beats_index": "not_first_run"}
 
 
+async def test_a_question_that_an_open_run_asks_as_well(
+    client: AsyncClient, app: FastAPI, paid: Priced
+) -> None:
+    await client.put("/api/budget", json={"limit_usd": "100"})
+    report = Subject(client, app, "report", await add_event(client, eps_estimate=None))
+    gate = asyncio.Event()
+
+    async def wait(*_: object) -> None:
+        await gate.wait()
+
+    paid.answer = wait
+    first = await report.start(PAID)
+    await client.patch(f"/api/events/{report.id}", json={"eps_estimate": "1.45"})
+    counting = (await report.check(PAID))["counting"]
+    assert (counting["word"], counting["needs_confirmation"]) == ("partly", False)
+    assert "is on, and it asks as well whether the share beats the index." in counting["text"]
+    assert "only the forecast about whether the EPS beats the estimate is sure" in counting["text"]
+    second = await report.start(PAID)
+    gate.set()
+    await report.finish(first)
+    run = await report.finish(second)
+    scorings = {f["question"]: f["scoring"]["not_scored_because"] for f in run["forecasts"]}
+    assert scorings["eps_beat"] == "not_reported_yet"
+
+
+async def test_it_warns_if_the_source_says_that_the_report_is_out(
+    client: AsyncClient, app: FastAPI
+) -> None:
+    await client.put("/api/budget", json={"limit_usd": "100"})
+    ours = datetime.now(UTC) + timedelta(days=3)
+    report = Subject(client, app, "report", await add_event(client, report_at=ours.isoformat()))
+
+    async def source_says(day: datetime) -> None:
+        async with app.state.sessions.begin() as session:
+            await session.execute(
+                text(
+                    "INSERT INTO estimate_snapshots (company_id, source, period, report_date) "
+                    "VALUES (1, 'finnhub-earnings', '2027-Q1', :day)"
+                ),
+                {"day": day.date()},
+            )
+
+    await source_says(ours - timedelta(days=1.5))  # Still ahead, so a run can be in time.
+    assert await report.word(PAID) == ("first", False)
+    day = ours - timedelta(days=5)
+    await source_says(day)
+    for model in (PAID, "fake:one"):
+        check = await report.check(model)
+        assert check["can_start"]
+        counting = check["counting"]
+        assert (counting["word"], counting["needs_confirmation"]) == ("time_disputed", False)
+        assert f"this report came on {day.date()}" in counting["text"]
+    run = await report.finish(await report.start(PAID))
+    why = {forecast["scoring"]["not_scored_because"] for forecast in run["forecasts"]}
+    assert why == {"time_disputed"}  # As it was said.
+
+
+async def test_the_reply_does_not_say_that_a_blocked_run_counts(client: AsyncClient) -> None:
+    event_id = await add_event(client)
+    draft = {"event_id": event_id, "lineup": {"name": "Draft", "agents": agents(PAID)}}
+    for message in ("", "make it 2 judges"):
+        answer = await client.post("/api/chat", json={"message": message, "draft": draft})
+        assert not answer.json()["can_start"]  # Without a monthly budget.
+        assert "This cannot start" in answer.json()["reply"]
+        assert "run that counts" not in answer.json()["reply"]
+    await client.put("/api/budget", json={"limit_usd": "100"})
+    answer = await client.post("/api/chat", json={"message": "", "draft": draft})
+    assert "This is the run that counts" in answer.json()["reply"]
+
+
 # 2. A run that its budget would stop
 
 
@@ -201,8 +277,28 @@ async def test_a_run_above_its_budget_does_not_start(subject: Subject, paid: Pri
     assert "a higher RUN_BUDGET_USD" in refused.json()["detail"]
     assert paid.prompts == []
     # A request can lower the budget, and then that one counts.
-    assert (await subject.start(PAID, budget_usd="1.49")).status_code == 409
+    lowered = await subject.start(PAID, budget_usd="1.49")
+    assert lowered.status_code == 409
+    said = lowered.json()["detail"]
+    assert "about $1.50, but this request lets it spend $1.49 at most" in said
+    assert said.endswith(
+        "What helps: cheaper models, fewer documents, or a higher budget_usd in the request"
+    )
     assert (await subject.start(PAID, budget_usd="1.51")).status_code == 202
+
+
+@pytest.mark.parametrize(
+    ("usual", "budget", "said"),
+    [
+        ("2.004", "2.00", ("$2.004", "$2.00")),
+        ("2.00000001", "2", ("$2.00000001", "$2.00")),
+        ("2.01", "2.00", ("$2.01", "$2.00")),
+        ("0.008", "0.005", ("$0.008", "$0.005")),
+        ("1234.5", "2", ("$1,234.50", "$2.00")),
+    ],
+)
+def test_two_amounts_never_look_the_same(usual: str, budget: str, said: tuple[str, str]) -> None:
+    assert apart(Decimal(usual), Decimal(budget)) == said
 
 
 async def test_the_real_documents_count_at_the_start(settings: Settings) -> None:

@@ -3,6 +3,7 @@ locks for a report or price question is scored, see lab/counting.py."""
 
 from collections.abc import Sequence, Set
 from dataclasses import dataclass
+from datetime import date
 from decimal import Decimal
 from enum import StrEnum
 
@@ -23,6 +24,7 @@ from stockme.models import (
     Run,
     RunStatus,
 )
+from stockme.sources.earlier_reports import find_earlier_report
 
 ABOUT = {
     Question.EPS_BEAT: "whether the EPS beats the estimate",
@@ -35,6 +37,7 @@ class CountingWord(StrEnum):
     PARTLY = "partly"
     RUNNING = "running"
     ALREADY_LOCKED = "already_locked"
+    TIME_DISPUTED = "time_disputed"
 
 
 @dataclass(frozen=True)
@@ -90,12 +93,28 @@ async def foresee_counting(
             f"lock counts, so one of the two will not be scored{cost}.",
             needs_confirmation=not free,
         )
+    if isinstance(subject, EarningsEvent) and (day := await _out_by_now(session, subject)):
+        return Counting(
+            CountingWord.TIME_DISPUTED,
+            f"The source of the earnings dates says that this report came on {day}, before the "
+            "time that stands here. A forecast from now on is not scored until you decide on the "
+            "page of the report which time is right.",
+            needs_confirmation=False,
+        )
     if done := asked & locked:
         left = asked - locked
         return Counting(
             CountingWord.PARTLY,
             f"This lineup has already locked a forecast about {_named(done)}. Only the first one "
             f"counts, so of this run only the forecast about {_named(left)} will be scored.",
+            needs_confirmation=False,
+        )
+    if racing := asked & open_:
+        return Counting(
+            CountingWord.PARTLY,
+            f"Another run of this lineup is on, and it asks as well {_named(racing)}. Only the "
+            f"first forecast to lock counts, so of this run only the forecast about "
+            f"{_named(asked - racing)} is sure to be the one that counts.",
             needs_confirmation=False,
         )
     if free:
@@ -106,6 +125,15 @@ async def foresee_counting(
         f"{noun} is scored.",
         needs_confirmation=False,
     )
+
+
+async def _out_by_now(session: AsyncSession, event: EarningsEvent) -> date | None:
+    """The day of the report, if its source contradicts our time and that moment has passed."""
+    earlier = await find_earlier_report(session, event)
+    if earlier is None:
+        return None
+    now = (await session.scalars(select(func.clock_timestamp()))).one()
+    return earlier.report_date if earlier.report_at <= now else None
 
 
 def _questions(subject: EarningsEvent | PriceQuestion) -> set[Question]:
