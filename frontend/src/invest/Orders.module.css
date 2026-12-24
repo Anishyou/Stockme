@@ -1,0 +1,46 @@
+/* The one place where somebody has to act */
+.waiting {
+  border: 1px solid var(--line-outline);
+}
+
+.orders > li {
+  padding: 18px 0;
+  border-top: 1px solid var(--line-card);
+}
+
+.orders > li:last-child {
+  padding-bottom: 0;
+}
+
+.orders h3 {
+  font-size: 17px;
+}
+
+.size {
+  color: var(--text-3);
+}
+
+.why,
+.status {
+  margin-top: 8px;
+  color: var(--text-2);
+}
+
+.status {
+  color: var(--cream);
+  font-weight: 500;
+}
+
+.status:empty {
+  margin: 0;
+}
+
+.buttons {
+  display: flex;
+  gap: 10px;
+  margin-top: 14px;
+}
+
+.buttons button {
+  min-height: 44px;
+}

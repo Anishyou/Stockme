@@ -4,6 +4,7 @@ import "./styles/tokens.css";
 import "./styles/base.css";
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
+import { InvestPage } from "./invest/InvestPage";
 import { LabPage } from "./lab/LabPage";
 import { ReportsPage } from "./reports/ReportsPage";
 import { RunPage } from "./run/RunPage";
@@ -13,7 +14,11 @@ const root = document.getElementById("root");
 if (!root) throw new Error("index.html has no element with the id root");
 
 // Each screen is a page of its own. The header lists them. Any other address is the Run screen.
-const SCREENS: Record<string, typeof RunPage> = { "/reports": ReportsPage, "/lab": LabPage };
+const SCREENS: Record<string, typeof RunPage> = {
+  "/reports": ReportsPage,
+  "/lab": LabPage,
+  "/invest": InvestPage,
+};
 const Screen = SCREENS[window.location.pathname.replace(/\/$/, "")] ?? RunPage;
 
 createRoot(root).render(
