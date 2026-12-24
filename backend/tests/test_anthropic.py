@@ -83,8 +83,12 @@ async def test_what_is_sent(monkeypatch: pytest.MonkeyPatch) -> None:
         "thinking": {"type": "adaptive"},
         "output_config": {"effort": "medium", "format": {"type": "json_schema", "schema": SCHEMA}},
         "inference_geo": "global",
-        "service_tier": "standard_only",
     }
+
+
+def test_a_silent_connection_is_kept_open() -> None:
+    real = Anthropic(SecretStr(KEY))._client._client._transport
+    assert real._pool._socket_options  # type: ignore[attr-defined]
 
 
 async def test_a_redirect_is_not_followed() -> None:
@@ -141,7 +145,6 @@ async def test_a_model_without_a_known_price_is_not_called() -> None:
     [
         ("refusal", False, "declined"),
         ("model_context_window_exceeded", False, "too long"),
-        ("schema_enforcement_failed", True, "in the form"),
     ],
 )
 async def test_an_answer_that_does_not_count_is_still_paid(
@@ -152,7 +155,9 @@ async def test_an_answer_that_does_not_count_is_still_paid(
     assert says in str(error)
 
 
-async def test_an_answer_cut_short_or_empty_is_left_to_the_caller() -> None:
+async def test_an_answer_that_is_not_valid_is_left_to_the_caller() -> None:
+    unfit = await ask(lambda _: answered("{}", "schema_enforcement_failed"))
+    assert (unfit.text, unfit.cost_usd) == ("", Decimal("0.006"))
     assert (await ask(lambda _: answered('{"cla', "max_tokens"))).text == '{"cla'
     assert (await ask(lambda _: answered(None, "max_tokens"))).text == ""
 

@@ -23,10 +23,10 @@ REFUSALS = {
     400: "did not accept the request, or a spend limit is reached",
     401: "refused the API key",
     402: "has a problem with the payment of this account",
-    403: "does not allow this key to do that",
+    403: "refused this request: the key may not do that, or the network here blocks it",
     404: "does not know this model, or this key may not use it",
     413: "refused the request as too large",
-    429: "is limiting the number of requests",
+    429: "is limiting the number of requests, or a spend limit is reached",
     529: "is overloaded",
 }
 
@@ -73,6 +73,13 @@ class Anthropic(Provider):
     name = "anthropic"
 
     def __init__(self, key: SecretStr, transport: httpx2.AsyncBaseTransport | None = None) -> None:
+        # A redirect could carry the key to another host. Only a test names a transport: even None
+        # would switch off the library's own, which keeps a silent connection open while a model
+        # thinks.
+        if transport is None:
+            client = anthropic.DefaultAsyncHttpxClient(follow_redirects=False)
+        else:
+            client = anthropic.DefaultAsyncHttpxClient(follow_redirects=False, transport=transport)
         # Otherwise the library would write the whole key into its log for debugging.
         self._key_usable = key.get_secret_value().isascii() and key.get_secret_value().isprintable()
         self._client = anthropic.AsyncAnthropic(
@@ -82,10 +89,7 @@ class Anthropic(Provider):
             # every try has to be written down and paid for.
             timeout=anthropic.Timeout(None, connect=10),
             max_retries=0,
-            # A redirect could carry the key to another host.
-            http_client=anthropic.DefaultAsyncHttpxClient(
-                follow_redirects=False, transport=transport
-            ),
+            http_client=client,
         )
 
     @classmethod
@@ -121,9 +125,7 @@ class Anthropic(Provider):
                     "effort": EFFORT,
                     "format": {"type": "json_schema", "schema": prompt.schema},
                 },
-                # Both cost extra otherwise.
-                inference_geo="global",
-                service_tier="standard_only",
+                inference_geo="global",  # Another one costs extra.
             )
         except anthropic.APIStatusError as error:
             raise _refusal(error) from None
@@ -179,12 +181,10 @@ def _reply(model: str, message: Message) -> Reply:
         raise ProviderError("The model declined to answer this", cost_usd=cost)
     if stop == "model_context_window_exceeded":
         raise ProviderError("The material is too long for this model", cost_usd=cost)
-    if stop == "schema_enforcement_failed":
-        raise ProviderError(
-            "The model gave no answer in the form asked for", cost_usd=cost, retry=True
-        )
-    # Cut off at the limit, it counts as an answer that is not valid. So does no text at all.
-    return Reply(texts[-1] if texts else "", cost)
+    # Without text it counts as an answer that is not valid. The same goes for one that is cut
+    # off at the limit, and for one that Anthropic itself found not to fit the schema.
+    fits = texts and stop != "schema_enforcement_failed"
+    return Reply(texts[-1] if fits else "", cost)
 
 
 def _cost(model: str, usage: Usage | Any) -> Decimal | None:

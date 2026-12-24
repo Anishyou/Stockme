@@ -120,7 +120,7 @@ been called and no real season has begun.** Each part has a spec with the same n
 - Docker, Docker Compose, Postgres 16, uv and Node are already there.
 - The default network access reaches Docker Hub and the package registries. Data
   sources and models need these added to the environment's allowed domains:
-  `openrouter.ai`, `www.sec.gov`, `data.sec.gov`, `finnhub.io`,
+  `api.anthropic.com`, `openrouter.ai`, `www.sec.gov`, `data.sec.gov`, `finnhub.io`,
   `gamma-api.polymarket.com`, `eodhd.com`.
 - Keys belong in the cloud environment's settings, never in the repository or the chat.
 - If `gh pr create` fails because GraphQL is blocked, use
