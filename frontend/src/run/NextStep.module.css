@@ -1,23 +1,99 @@
-.buttons {
+.ask {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  color: var(--text-2);
+}
+
+/* The choices at the left and the start at the right. On phones one below the other. */
+.row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.phase {
+  color: var(--cream);
+}
+
+.line {
+  color: var(--text-4);
+  font-size: var(--type-small);
+  overflow-wrap: anywhere;
+}
+
+.missing {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  overflow-wrap: anywhere;
+}
+
+.buttons,
+.more {
   display: flex;
   flex-wrap: wrap;
   gap: 10px 14px;
 }
 
-.buttons:empty {
+.buttons:empty,
+.more:empty {
   display: none;
 }
 
-/* Its button is a link in a sentence, but as tall as a button for the finger. */
-.elsewhere {
+.more {
+  gap: 0 22px;
+  margin-top: -10px;
+  font-size: var(--type-small);
+}
+
+/* High enough for a finger */
+.more :is(a, summary) {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
   color: var(--text-2);
+  cursor: pointer;
+}
+
+.more details[open] {
+  flex-basis: 100%;
+}
+
+.details {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  max-width: 760px;
+  padding-bottom: 12px;
+  color: var(--text-3);
 }
 
 .problem {
-  flex-basis: 100%;
   padding: 11px 16px;
   border: 1px solid var(--cream);
   border-radius: 16px;
   color: var(--cream);
   overflow-wrap: anywhere;
+}
+
+/* No room for all of it in one row: the kinds first, then the company with the button. */
+@media (max-width: 1260px) and (min-width: 601px) {
+  .row {
+    display: grid;
+    grid-template-columns: auto auto 1fr;
+  }
+
+  .row > button {
+    grid-column: 3;
+    justify-self: end;
+  }
+}
+
+@media (max-width: 600px) {
+  .row > button {
+    width: 100%;
+  }
 }

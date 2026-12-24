@@ -15,18 +15,14 @@ export const flowStep = (name: RegExp) => screen.getByRole("button", { name });
 export const step = () => within(screen.getByRole("region", { name: "Selected step" }));
 export const chat = () => within(screen.getByRole("log"));
 
-/** The first of the two that the page has: one in the chat, one for phones. */
-export function button(name: string): HTMLElement {
-  const [first] = screen.getAllByRole("button", { name });
-  if (!first) throw new Error(`No button ${name}`);
-  return first;
-}
+export const button = (name: string) => screen.getByRole("button", { name });
+/** What to forecast, the start button, and what stands in its way */
+export const asking = () => within(screen.getByRole("region", { name: "What to forecast" }));
 
 export async function pickEvent() {
-  await user.selectOptions(
-    await screen.findByLabelText("Company and report"),
-    String(EVENT.id),
-  );
+  await user.click(await screen.findByRole("button", { name: "Will earnings beat?" }));
+  await screen.findByRole("option", { name: EVENT.company.name });
+  await user.selectOptions(screen.getByLabelText("Company"), EVENT.company.name);
 }
 
 export const DOCUMENT: NewDocument = {
@@ -48,7 +44,8 @@ export function fillDocument({ url = DOCUMENT.url, date = "2026-01-30T09:00", te
 }
 
 export async function addDocument() {
-  await user.click(button("Add a document"));
+  // Without anything to read, the main button leads to it as well.
+  await user.click(screen.getAllByRole("button", { name: "Add a document" })[0] as HTMLElement);
   fillDocument();
 }
 

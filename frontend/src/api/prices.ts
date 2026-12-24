@@ -1,6 +1,7 @@
 import { all } from "./reports";
 import { ApiError, request } from "./request";
 import type {
+  Agent,
   MarketQuestion,
   PriceQuestion,
   PriceResult,
@@ -13,10 +14,6 @@ import type {
 
 /** By the day that they are about, the earliest first */
 export const listPriceQuestions = () => all<PriceQuestion>("/price-questions");
-
-/** Those that can still be forecast */
-export const listOpenQuestions = () =>
-  request<PriceQuestion[]>("GET", "/price-questions?upcoming=true&limit=500");
 
 export const showPriceQuestion = (id: number) =>
   request<PriceQuestion>("GET", `/price-questions/${id}`);
@@ -46,6 +43,10 @@ export const listMarketQuestions = async (company: number) =>
 
 export const estimatePriceRun = (id: number, lineup: number) =>
   request<RunCost>("GET", `/price-questions/${id}/estimate?lineup_id=${lineup}`);
+
+/** The same for a question that nobody has asked yet. It stores nothing. */
+export const estimateNewPriceRun = (company: number, wish: PriceWish, agents: Agent[]) =>
+  request<RunCost>("POST", `${aboutPrices(company)}/estimate`, { body: { ...wish, agents } });
 
 /** Newest first, with everything that was corrected later */
 export const listPriceResults = (id: number) =>

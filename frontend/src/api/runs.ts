@@ -2,7 +2,6 @@ import { request } from "./request";
 import type { components } from "./schema";
 import type {
   Agent,
-  Company,
   EarningsEvent,
   EventRun,
   Forecast,
@@ -33,8 +32,6 @@ export const listEvents = (upcoming: boolean) =>
 
 /** What can stand before the colon of a model */
 export const listProviders = () => request<string[]>("GET", "/providers");
-
-export const listCompanies = () => request<Company[]>("GET", "/companies?limit=500");
 
 /** Reports and price questions share their numbers, but not their addresses. */
 export const runsOf = (kind: SubjectKind, id: number) =>

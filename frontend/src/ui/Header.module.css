@@ -125,7 +125,7 @@
 
   .nav a {
     position: relative;
-    padding: 0 clamp(5px, calc((100vw - 330px) / 10), 14px);
+    padding: 0 clamp(5px, calc((100vw - 372px) / 10), 14px);
     /* Less round, so that the mark fits in */
     border-radius: 14px;
   }
@@ -138,7 +138,8 @@
     margin: 0;
     padding: 0;
     border: 0;
-    font-size: var(--type-small);
+    /* Smaller than any other text, because it has to fit below its word */
+    font-size: 11px;
     line-height: 1;
     text-align: center;
   }
@@ -148,7 +149,8 @@
 @media (max-width: 440px) {
   /* What is left beside the sign and the five words, on both sides of each of them */
   .nav a {
-    padding: 0 clamp(4px, calc((100vw - 270px) / 10), 14px);
+    padding: 0 clamp(4px, calc((100vw - 272px) / 10), 14px);
+    font-size: var(--type-small);
   }
 
   .brand {

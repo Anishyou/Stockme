@@ -35,6 +35,10 @@ const press = async () => {
   await canAsk();
   await user.click(screen.getByRole("button", { name: "Ask this question" }));
 };
+/** The page begins with a price of one's own, so this is a click away. */
+const takeTheClose = async () => {
+  await user.click(await screen.findByRole("radio", { name: /^Will it go up/ }));
+};
 const headline = (text: string | RegExp) => screen.findByRole("heading", { level: 1, name: text });
 const part = (name: string) => within(screen.getByRole("region", { name }));
 
@@ -129,6 +133,7 @@ it("asks who goes up, and lands on the page of the question", async () => {
   const send = await screen.findByRole("button", { name: "Ask this question" });
   expect(send).toHaveAttribute("aria-disabled", "true");
   await user.selectOptions(screen.getByLabelText("Company"), String(US.id));
+  await takeTheClose();
   await user.click(screen.getByRole("radio", { name: /About a month/ }));
   await screen.findByRole("heading", { level: 2, name: "Will Sample Inc close above $418.63?" });
   expect(main()).toHaveTextContent(/Day ?Mon, 26 Jan 2099.*Last close ?\$418\.63 ?On 23 Dec 2098.*Lock before ?29 Dec 2098/);
@@ -178,6 +183,7 @@ it("knows Polymarket only for US shares", async () => {
 
 it("does not leave the question before on show while the next one is worked out", async () => {
   open(`/prices?ask=${US.id}`);
+  await takeTheClose();
   await canAsk();
   await user.click(screen.getByRole("radio", { name: /About three months/ }));
   expect(screen.queryByRole("heading", { level: 2 })).toBeNull();
@@ -190,6 +196,7 @@ it("shows the new terms if they changed, and stores nothing before they are conf
   const newer = { ...TERMS, level: "425.0000", last_close: "425.0000", last_close_day: "2098-12-24" };
   const slow = later();
   const api = open(`/prices?ask=${US.id}`, { [ASK]: refuseToAsk(409, "terms_changed") });
+  await takeTheClose();
   await canAsk();
   api.set(PREVIEW, slow.answer);
   await press();
@@ -210,6 +217,7 @@ it("shows the new terms if they changed, and stores nothing before they are conf
 
 it("keeps the question on show when the answer gets lost, to ask it again", async () => {
   const api = open(`/prices?ask=${US.id}`, { [ASK]: refuse(502, "Bad gateway") });
+  await takeTheClose();
   await press();
   expect(await screen.findByRole("alert")).toHaveTextContent("Try it again: no question is stored twice.");
   expect(screen.getByRole("heading", { level: 2 })).toBeVisible();
@@ -219,6 +227,7 @@ it("keeps the question on show when the answer gets lost, to ask it again", asyn
 
 it("keeps trying while the preview does not come", async () => {
   open(`/prices?ask=${US.id}`, { [PREVIEW]: refuse(500, "Broken") });
+  await takeTheClose();
   expect(await screen.findByText("This page keeps trying.")).toBeVisible();
   expect(screen.getByRole("button", { name: "Ask this question" })).toHaveAttribute("aria-disabled", "true");
   expect(screen.queryByText(/cannot be asked like this/)).toBeNull();
@@ -240,6 +249,7 @@ it.each([
 it("asks only once, however often the form is sent", async () => {
   const slow = later();
   const api = open(`/prices?ask=${US.id}`, { [ASK]: slow.answer });
+  await takeTheClose();
   await canAsk();
   const form = screen.getByRole("button", { name: "Ask this question" }).closest("form");
   if (!form) throw new Error("No form");
@@ -313,6 +323,7 @@ it("never repeats what the service says when Polymarket fails, since a price cou
 
 it("says once that closing prices are not connected, and shows the steps on request", async () => {
   open(`/prices?ask=${US.id}`, { "GET /sources": [PRICES_OFF], [PREVIEW]: refuseToAsk(409, "no_close") });
+  await takeTheClose();
   expect(await screen.findByText(/No closing price of Sample Inc is stored yet/)).toBeVisible();
   const how = await screen.findAllByRole("button", { name: "How to connect it" });
   expect(how).toHaveLength(1);
@@ -328,6 +339,7 @@ it("collects prices that are too old, and then shows the question by itself", as
     [PREVIEW]: refuseToAsk(409, "close_too_old", { last_close_day: "2026-12-11" }),
     [`POST /companies/${US.id}/collect`]: [],
   });
+  await takeTheClose();
   expect(await screen.findByText(/is from 11 Dec 2026/)).toBeVisible();
   expect(screen.queryByRole("button", { name: "How to connect it" })).toBeNull();
   const collect = await screen.findByRole("button", { name: /Collect now/ });
@@ -552,7 +564,7 @@ it("says that it is too late, and leads to a new question", async () => {
   });
   await headline("Will Sample Inc close above $418.63?");
   expect(main()).toHaveTextContent("Too late for a forecast. None locked before the deadline.");
-  expect(screen.getByRole("link", { name: "Ask a new question" })).toHaveAttribute("href", "/prices?ask=2");
+  expect(screen.getByRole("link", { name: "Ask a new question" })).toHaveAttribute("href", "/?share=2&in=week");
   expect(screen.queryByRole("link", { name: "Prepare a run" })).toBeNull();
 });
 

@@ -1,0 +1,62 @@
+.choices {
+  display: flex;
+  flex: 1 1 auto;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+}
+
+.company,
+.span {
+  max-width: 100%;
+  min-height: 44px;
+  padding: 0 14px;
+  border: 1px solid var(--line-field);
+  border-radius: 22px;
+  background: var(--card);
+  font: 500 var(--type-body) var(--body);
+  text-overflow: ellipsis;
+}
+
+.company {
+  width: 200px;
+}
+
+.span {
+  width: 170px;
+}
+
+@media (max-width: 1260px) and (min-width: 601px) {
+  .choices {
+    display: contents;
+  }
+
+  .choices > [role="group"] {
+    grid-column: 1 / -1;
+    justify-self: start;
+  }
+}
+
+@media (max-width: 600px) {
+  .choices {
+    flex-basis: 100%;
+  }
+
+  /* Both kinds side by side, whatever the width */
+  .choices > [role="group"] {
+    flex-wrap: nowrap;
+    width: 100%;
+  }
+
+  .choices > [role="group"] button {
+    flex: 1 1 0;
+    padding: 0 6px;
+    line-height: 1.25;
+  }
+
+  .company,
+  .span {
+    width: 100%;
+  }
+}

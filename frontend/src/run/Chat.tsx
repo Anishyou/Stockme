@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useState } from "react";
 import css from "./Chat.module.css";
 
 export interface Message {
@@ -14,43 +14,25 @@ interface Props {
   /** Something is on its way, so a message has to wait. What was typed stays. */
   waiting: string | null;
   /** What to try, while there is nothing else to say */
-  tip?: string;
+  tip: string;
   onSend: (text: string) => void;
-  /** The cost and the button to start, below the last message */
-  children: ReactNode;
 }
 
+/** The second way to set up a run. The first are the choices beside the start button. */
 export function Chat({
   messages,
   locked,
   waiting,
-  tip = 'Try "research SAP with 5 judges" or "use 9 judges"',
+  tip,
   onSend,
-  children,
 }: Props) {
   const [text, setText] = useState("");
-  const chat = useRef<HTMLElement>(null);
-  const next = useRef<HTMLDivElement>(null);
-  const last = messages.at(-1)?.id;
-
-  // Only for low screens, where the whole chat scrolls: keeps the next step in sight when it
-  // changes. The messages stay at their end by themselves.
-  useEffect(() => {
-    if (!next.current) return;
-    const observer = new ResizeObserver(() => {
-      if (chat.current) chat.current.scrollTop = chat.current.scrollHeight;
-    });
-    observer.observe(next.current);
-    return () => {
-      observer.disconnect();
-    };
-  }, [last]);
 
   return (
-    <aside ref={chat} className={css.chat}>
+    <aside className={css.chat}>
       <div className={css.scroll}>
         <div className={css.talk}>
-          <h2>Chat</h2>
+          <h2>Set up by typing</h2>
           <div className={css.messages} role="log" aria-label="Messages">
             {messages.map((message) => (
               <p key={message.id} className={`${css.message ?? ""} ${css[message.from] ?? ""}`}>
@@ -60,7 +42,6 @@ export function Chat({
           </div>
         </div>
       </div>
-      <div ref={next} className={css.next}>{children}</div>
       <form
         className={css.form}
         onSubmit={(event) => {

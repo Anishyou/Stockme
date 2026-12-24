@@ -4,7 +4,7 @@ import type { DraftCheck } from "./useDraftCheck";
 
 /** What keeps a draft from starting. */
 export interface Hurdle {
-  kind: "document" | "budget" | "refused" | "typing" | "checking" | "unchecked";
+  kind: "document" | "budget" | "key" | "refused" | "typing" | "checking" | "unchecked";
   /** In plain words */
   text: string;
 }
@@ -74,7 +74,7 @@ export function hurdlesOf({ agents, documents, budget, check, typing, price }: D
   if (problem && price) add("refused", problem === "nothing_stored" ? NOTHING_STORED : ALL_TOO_LONG);
   else if (problem) add("document", NOTHING_TO_READ[problem]);
   if (word === "no_budget") add("budget", noBudget(budget));
-  else if (refusal) add(word === "budget_too_low" ? "budget" : "refused", why);
+  else if (refusal) add(word === "budget_too_low" ? "budget" : word === "no_key" ? "key" : "refused", why);
   if (typing) add("typing", "The model is not finished yet. Use it, or go back to the list.");
 
   // What costs money waits until its price is on the screen, and stored documents until it is

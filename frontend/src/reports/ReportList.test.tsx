@@ -177,6 +177,14 @@ it("sorts companies as people do, small letters as well", async () => {
   expect(options.map((option) => option.textContent).join()).toMatch(/adidas.*Bayer.*SAP/);
 });
 
+it("opens the form for a company that the address names, and only once", async () => {
+  window.history.replaceState(null, "", "/reports?add=2");
+  open();
+  expect(await screen.findByRole("dialog", { name: "Add an earnings date" })).toBeVisible();
+  expect(dialog().getByLabelText("Company")).toHaveDisplayValue(new RegExp(US.name));
+  expect(window.location.search).toBe("");
+});
+
 it("refuses a currency that does not exist, and allows an unusual one", async () => {
   const api = open({
     "POST /companies/2/events": refuse(422, [

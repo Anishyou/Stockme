@@ -5,11 +5,13 @@ export function Switch<T extends string>({
   label,
   options,
   current,
+  disabled = false,
   onChange,
 }: {
   label: string;
   options: { value: T; name: string }[];
   current: T;
+  disabled?: boolean;
   onChange: (value: T) => void;
 }) {
   return (
@@ -19,6 +21,7 @@ export function Switch<T extends string>({
           key={value}
           type="button"
           aria-pressed={value === current}
+          disabled={disabled}
           onClick={() => {
             onChange(value);
           }}

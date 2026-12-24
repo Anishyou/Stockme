@@ -1,8 +1,14 @@
-import { readAddress } from "../run/address";
+import { id, readAddress } from "../run/address";
 
 /** With a version, such as "12:1", it opens at that forecast. */
 export const reportLink = (event: number, version?: string | null) =>
   `/reports?event=${event}${version ? `&${new URLSearchParams({ version }).toString()}` : ""}`;
+
+/** Where a report date can be added, with its company chosen already */
+export const addLink = (company: number) => `/reports?add=${company}`;
+
+/** The company in such an address, or null */
+export const readAdd = () => id(new URLSearchParams(window.location.search).get("add"));
 
 export interface Place {
   /** Null shows the list. 0 stands for an address that names no report. */

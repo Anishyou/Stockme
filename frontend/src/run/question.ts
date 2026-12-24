@@ -1,4 +1,5 @@
-import type { AskedClose, Forecast, Question } from "../api/types";
+import type { AskedClose, EarningsEvent, Forecast, Question } from "../api/types";
+import { showMoment } from "../lib/dates";
 import { percent, perShare } from "../lib/decimal";
 
 /** The words for what is asked, which several screens share. */
@@ -6,6 +7,22 @@ import { percent, perShare } from "../lib/decimal";
 /** "$420.00", the price to beat */
 export const levelOf = ({ level, currency }: Pick<AskedClose, "level" | "currency">) =>
   perShare(level, currency);
+
+/** The question about a report. A forecast stands for the estimate that it was asked about. */
+export function askAbout(
+  company: EarningsEvent["company"],
+  { eps_estimate, currency }: Pick<EarningsEvent, "eps_estimate" | "currency">,
+): string {
+  return eps_estimate
+    ? `Will ${company.name} beat the estimate of ${perShare(eps_estimate, currency)}?`
+    : `Will ${company.name} beat the ${company.home_index} in the first session after its report?`;
+}
+
+/** "The report for 2027-Q1 comes on 22 Apr 2027, 07:00." */
+export function reportOf(event: EarningsEvent, past: boolean, report_at = event.report_at): string {
+  const comes = past ? "came" : event.report_at_follows_source ? "is expected" : "comes";
+  return `The report for ${event.period} ${comes} on ${showMoment(report_at)}.`;
+}
 
 /**
  * What a chance is about. It belongs right after the number, so that nobody has to guess whether

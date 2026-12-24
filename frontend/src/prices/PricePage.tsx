@@ -10,12 +10,12 @@ import { Answer } from "../reports/Forecast";
 import css from "../reports/ReportPage.module.css";
 import { Runs } from "../reports/Runs";
 import { Versions } from "../reports/Versions";
-import { runLink } from "../run/address";
+import { runLink, shareLink } from "../run/address";
 import { callOf, chanceOf, levelOf } from "../run/question";
 import { ButtonLink } from "../ui/ButtonLink";
 import { TestBand, testText } from "../ui/TestBand";
 import { Trouble } from "../ui/Trouble";
-import { LIST, askLink, writeVersion } from "./address";
+import { LIST, writeVersion } from "./address";
 import { COMES, arrivalOf, type Arrival } from "./arrival";
 import { GetData } from "./GetData";
 import { LookAgain } from "./LookAgain";
@@ -251,7 +251,7 @@ function NextStep({
       )}
       {!late && watch}
       {state === "too_late" && (
-        <ButtonLink look="outline" href={askLink(question.company.id)}>
+        <ButtonLink look="outline" href={shareLink(question.company.id)}>
           Ask a new question
         </ButtonLink>
       )}

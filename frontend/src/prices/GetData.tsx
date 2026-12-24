@@ -25,7 +25,7 @@ export function GetData({
   onDone,
 }: {
   company: Company;
-  missing: "prices" | "news";
+  missing: "prices" | "news" | "dates";
   onDone: () => void;
 }) {
   const { data: sources, error, reload } = useAnswer(listSources, String(useVisits()));
@@ -35,6 +35,11 @@ export function GetData({
     return hasPrices(sources) ? <CollectNow company={company} onDone={onDone} /> : <NotConnected />;
   }
   const { usable, topics } = sourcesFor(sources, company.country);
+  if (missing === "dates") {
+    return usable.some((source) => source.name === "finnhub-earnings") ? (
+      <CollectNow company={company} onDone={onDone} />
+    ) : null;
+  }
   if (usable.some((source) => source.name !== "eodhd-prices")) {
     return <CollectNow company={company} onDone={onDone} />;
   }

@@ -1,5 +1,5 @@
 import type { Agent, Role, SubjectKind } from "../api/types";
-import { count, list } from "../lib/words";
+import { capital, count, inWords, list } from "../lib/words";
 
 export const ANALYSTS = ["filings", "news", "numbers"] as const satisfies Role[];
 export const DEBATERS = ["bull", "bear"] as const satisfies Role[];
@@ -113,4 +113,18 @@ export function describe(agents: Agent[]): string {
       count(size("judge"), "judge"),
     ].filter(Boolean),
   );
+}
+
+/** What this team does, in one sentence for whoever sees it for the first time */
+export function teamAtWork(agents: Agent[]): string {
+  const size = agents.length;
+  const who = capital(count(size, "AI agent").replace(/^\d+/, inWords));
+  const argues = agentsOf(agents, "bull").length > 0 && agentsOf(agents, "bear").length > 0;
+  const does =
+    size === 1
+      ? "reads the news and locks in"
+      : argues
+        ? "read the news, argue for and against, and lock in"
+        : "read the news and lock in";
+  return `${who} ${does} a probability. Later it is compared with Polymarket and with what really happened.`;
 }

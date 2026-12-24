@@ -10,7 +10,7 @@ import { count } from "../lib/words";
 import { Button } from "../ui/Button";
 import { TestMark } from "../ui/TestBand";
 import { Trouble } from "../ui/Trouble";
-import { reportLink } from "./address";
+import { readAdd, reportLink } from "./address";
 import { CollectNow, sourcesFor } from "./Collect";
 import { COUNTRIES, CompanyDialog } from "./CompanyDialog";
 import { Kinds } from "./Kinds";
@@ -44,13 +44,22 @@ export function ReportList() {
   const reports = useAnswer(loadList, String(visits));
   const companies = useAnswer(listAllCompanies, String(visits));
   const [open, setOpen] = useState<Open | null>(null);
+  /** The address can ask for the form. It opens once, as soon as the companies are there. */
+  const [wanted, setWanted] = useState(readAdd);
   const [news, setNews] = useState<News | null>(null);
   useEffect(() => {
     document.title = "Earnings · Stockme";
+    // Loading the page again does not open the form a second time.
+    if (window.location.search) window.history.replaceState(null, "", "/reports");
   }, []);
 
   const error = reports.error ?? companies.error;
   const known = companies.data;
+  if (wanted !== null && known) {
+    const company = known.find((one) => one.id === wanted);
+    setWanted(null);
+    if (company) setOpen({ dialog: "report", company });
+  }
   const all = reports.data;
   const reload = () => {
     reports.reload();

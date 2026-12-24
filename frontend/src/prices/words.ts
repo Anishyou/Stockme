@@ -38,8 +38,12 @@ const atHome = ({ company: { country } }: Asked) =>
 export const ask = (question: Asked) =>
   `Will ${question.company.name} close above ${levelOf(question)}?`;
 
+/** The same with its day, where nothing else names it */
+export const askOn = (question: Asked) =>
+  `Will ${question.company.name} close above ${levelOf(question)} on ${showDay(question.day)}?`;
+
 /** The day, where the price to beat comes from, and until when a forecast can lock */
-export function about(question: PriceQuestion, late: boolean): string {
+export function about(question: Asked, late: boolean): string {
   const { day, level_kind, last_close, last_close_day, currency, lock_before } = question;
   const close = perShare(last_close, currency);
   const from =

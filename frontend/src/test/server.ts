@@ -55,6 +55,7 @@ export const chatAnswer = (change: Partial<ChatAnswer> = {}): ChatAnswer => ({
 export function serve(answers: Record<string, Answer>) {
   const sent: Sent[] = [];
   const all: Record<string, Answer> = {
+    "GET /companies": [EVENT.company],
     "GET /events": [EVENT],
     "GET /lineups": [],
     "POST /lineups": { id: 1 },

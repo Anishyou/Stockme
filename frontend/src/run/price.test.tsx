@@ -1,9 +1,9 @@
 import { act, render, screen, waitFor, within } from "@testing-library/react";
 import { expect, it, vi } from "vitest";
-import { PAID, ask, button, chat, flowStep, isBlocked, step, user } from "../test/page";
-import { MARKET, OVER, PRICES_OFF, priceListed, priceQuestion, priceRun, priceRunning } from "../test/prices";
+import { PAID, ask, asking, button, chat, flowStep, isBlocked, step, user } from "../test/page";
+import { MARKET, OVER, PRICES_OFF, TERMS, priceListed, priceQuestion, priceRun, priceRunning } from "../test/prices";
 import { EVENT, lockedRun } from "../test/samples";
-import { chatAnswer, reads, refuse, serve } from "../test/server";
+import { chatAnswer, later, reads, refuse, refuseToAsk, serve } from "../test/server";
 import { RunPage } from "./RunPage";
 
 /** The Run screen, when it is about the share price */
@@ -27,13 +27,18 @@ function open(address = "/?price=12", answers: Parameters<typeof serve>[0] = {})
   return api;
 }
 const title = (text: string) => screen.findByRole("heading", { level: 1, name: text });
+/** The question of a draft stands below the button, and that of a run is the title. */
+const line = (text: RegExp | string) => asking().findByText(text, undefined, { timeout: 4000 });
+const EXACT = /^Will Sample Inc close above \$418\.63 on 26 Jan 2099\?/;
+const TITLE = "Will Sample Inc close above $418.63 on 26 Jan 2099?";
+const details = () => asking().getByText("Details").parentElement;
 
 it("says the right question from the draft to the lock", async () => {
   const api = open();
-  await title("Will Sample Inc close above $418.63?");
+  await line(EXACT);
   const main = screen.getByRole("main");
-  expect(main).toHaveTextContent(/On Mon, 26 Jan 2099, in New York.*has to lock before/);
-  expect(main).toHaveTextContent(/usually trade.* German time/);
+  expect(details()).toHaveTextContent(/On Mon, 26 Jan 2099, in New York.*has to lock before/);
+  expect(details()).toHaveTextContent(/usually trade.* German time/);
   expect(flowStep(/^Bull/)).toHaveTextContent("Builds the strongest case that it closes above.");
   await waitFor(() => {
     expect(api.sent("GET /price-questions/12/estimate")).toHaveLength(1);
@@ -52,6 +57,7 @@ it("says the right question from the draft to the lock", async () => {
     "href",
     expect.stringMatching(/^\/prices\?question=12/),
   );
+  await title(TITLE);
   expect(result).toHaveTextContent(/57% ?says Polymarket/);
   expect(api.sent(START)).toEqual([{ lineup_id: 1 }]);
   expect(window.location.search).toBe("?price=12&run=3");
@@ -64,36 +70,170 @@ it("says the right question from the draft to the lock", async () => {
 
 it("shows no price of Polymarket before the lock", async () => {
   open("/?price=12&run=3");
-  await title("Will Sample Inc close above $418.63?");
+  await title(TITLE);
   await screen.findAllByText(/analysts are reading|Ready|Waiting|waiting/i);
   expect(document.body).not.toHaveTextContent(/57%|Polymarket/);
 });
 
 it("knows from the run alone what it is about", async () => {
   open("/?run=3", { "GET /runs/3": priceRun() });
-  await title("Will Sample Inc close above $418.63?");
+  await title(TITLE);
 });
 
-it("lets both kinds be picked in one list, and keeps the reports if the questions fail", async () => {
-  open("/");
-  const list = await screen.findByLabelText("Report or share price");
-  await waitFor(() => {
-    expect(within(list).getAllByRole("group").map((group) => group.getAttribute("label"))).toEqual(["Earnings reports", "Share prices"]);
+const SHARE = "/companies/2/price-questions";
+/** Nobody has asked about this share yet. */
+const NEW = {
+  "GET /companies": [EVENT.company, OPEN.company],
+  [`GET ${SHARE}/preview`]: TERMS,
+  [`POST ${SHARE}/estimate`]: COST,
+  [`POST ${SHARE}`]: OPEN,
+};
+
+async function choose(company = "Sample Inc") {
+  await screen.findByRole("option", { name: company });
+  await user.selectOptions(screen.getByLabelText("Company"), company);
+}
+const ready = () =>
+  waitFor(() => {
+    expect(isBlocked("Start the run")).toBe(false);
+  }, { timeout: 4000 });
+
+it("shows what a new question would ask, and stores it only with the press on start", async () => {
+  const api = open("/", NEW);
+  await title("What should the agents forecast?");
+  expect(screen.getByText(/^Ten AI agents read the news/)).toBeVisible();
+  expect(await line("Choose a company first.")).toBeVisible();
+  expect(isBlocked("Start the run")).toBe(true);
+  await choose();
+  await user.selectOptions(screen.getByLabelText("How far ahead"), "In a month");
+  expect(await line(EXACT)).toBeVisible();
+  expect(window.location.search).toBe("?share=2&in=month");
+  await ready();
+  expect(asking().getByText(EXACT)).toHaveTextContent(/10 agents, free\.$/);
+  expect(details()).toHaveTextContent(/stores this question for good/);
+  // The cost comes without storing anything.
+  expect(api.sent(`POST ${SHARE}/estimate`).at(-1)).toMatchObject({ horizon: "month", agents: { length: 10 } });
+  expect(api.sent(`POST ${SHARE}`)).toEqual([]);
+
+  await user.click(button("Start the run"));
+  await screen.findByRole("button", { name: "Cancel the run" });
+  expect(button("Cancel the run")).toHaveFocus();
+  await title(TITLE);
+  // What is stored is what stood on the page.
+  expect(api.sent(`POST ${SHARE}`)).toEqual([{ horizon: "month", seen: TERMS }]);
+  expect(api.sent(START)).toEqual([{ lineup_id: 1 }]);
+  expect(window.location.search).toBe("?price=12&run=3");
+});
+
+it("finds a question that was asked before, and does not ask it twice", async () => {
+  const api = open("/?share=2&in=month", {
+    ...NEW,
+    [`GET ${SHARE}/preview`]: refuseToAsk(409, "asked_already", { question_id: 12 }),
   });
-  await user.selectOptions(list, "12");
-  await title("Will Sample Inc close above $418.63?");
+  expect(await line(EXACT)).toBeVisible();
+  expect(screen.getByLabelText("How far ahead")).toHaveDisplayValue("In a month");
+  expect(asking().getByRole("link", { name: "The page of this question" })).toHaveAttribute("href", "/prices?question=12");
+  await ready();
+  await user.click(button("Start the run"));
+  await screen.findByRole("button", { name: "Cancel the run" });
+  expect(api.sent(`POST ${SHARE}`)).toEqual([]);
+  expect(api.sent(START)).toHaveLength(1);
+});
+
+it.each([
+  ["its terms are new", refuseToAsk(409, "terms_changed"), /The question has changed since you looked/],
+  ["it was asked elsewhere", refuseToAsk(409, "asked_already", { question_id: 12 }), /just been asked somewhere else/],
+  ["the answer got lost", () => Promise.reject(new TypeError("Failed to fetch")), /no question is stored twice/],
+])("starts nothing if the question could not be stored, because %s", async (_, answer, words) => {
+  const api = open("/?share=2", { ...NEW, [`POST ${SHARE}`]: answer });
+  await line(EXACT);
+  await ready();
+  await user.click(button("Start the run"));
+  expect(await asking().findByRole("alert")).toHaveTextContent(words);
+  expect(api.sent(START)).toEqual([]);
+});
+
+it("takes two presses for one question and one run", async () => {
+  const slow = later();
+  const api = open("/?share=2", { ...NEW, [`POST ${SHARE}`]: slow.answer });
+  await line(EXACT);
+  await ready();
+  await user.dblClick(button("Start the run"));
+  expect(screen.getByLabelText("Company")).toBeDisabled();
+  expect(button("Will earnings beat?")).toBeDisabled();
+  slow.give(OPEN);
+  await screen.findByRole("button", { name: "Cancel the run" });
+  expect(api.sent(`POST ${SHARE}`)).toHaveLength(1);
+  expect(api.sent(START)).toHaveLength(1);
+});
+
+it("holds on to a question that was stored although its run did not start", async () => {
+  const api = open("/?share=2", { ...NEW, [START]: refuse(409, "The month has only $0.10 left") });
+  await line(EXACT);
+  await ready();
+  await user.click(button("Start the run"));
+  expect(await asking().findByRole("alert")).toHaveTextContent(
+    "The question is stored, but the run did not start. The month has only $0.10 left.",
+  );
   expect(window.location.search).toBe("?price=12");
-  await user.selectOptions(list, String(EVENT.id));
-  await title("Example AG, before earnings");
+  expect(screen.getByLabelText("How far ahead")).toHaveDisplayValue("On 26 Jan 2099");
+  api.set(START, { ...priceRunning(), left_out: [] });
+  await ready();
+  await user.click(button("Start the run"));
+  await screen.findByRole("button", { name: "Cancel the run" });
+  expect(api.sent(`POST ${SHARE}`)).toHaveLength(1);
+}, 10_000);
+
+it("looks for the lost run of a question that is new", async () => {
+  const api = open("/?share=2", { ...NEW, [START]: () => Promise.reject(new TypeError("Failed to fetch")) });
+  await line(EXACT);
+  await ready();
+  api.set("GET /price-questions/12/runs", [
+    priceListed({ status: "running", version: null, counts_for: [], locked_at: null }),
+  ]);
+  await user.click(button("Start the run"));
+  await screen.findByRole("button", { name: "Cancel the run" }, { timeout: 4000 });
+  expect(window.location.search).toBe("?price=12&run=3");
+  expect(api.sent(START)).toHaveLength(1);
+}, 10_000);
+
+it("says in one sentence that there is no price yet, and what helps", async () => {
+  open("/?share=2", {
+    ...NEW,
+    [`GET ${SHARE}/preview`]: refuseToAsk(409, "no_close"),
+    "GET /sources": [PRICES_OFF],
+  });
+  expect(await line(/^No closing price of Sample Inc is stored yet/)).toBeVisible();
+  expect(await asking().findByRole("button", { name: "How to connect it" })).toBeVisible();
+  expect(isBlocked("Start the run")).toBe(true);
+  expect(asking().getByRole("link", { name: "Ask about another price" })).toHaveAttribute("href", "/prices?ask=2");
+});
+
+it("says that no report date is known, and where to add one", async () => {
+  open("/?share=2", NEW);
+  await line(EXACT);
+  await user.click(button("Will earnings beat?"));
+  // The company stays, whatever the kind.
+  expect(screen.getByLabelText("Company")).toHaveDisplayValue("Sample Inc");
+  expect(screen.queryByLabelText("How far ahead")).toBeNull();
+  expect(await line(/^No report date of Sample Inc is known yet/)).toBeVisible();
+  expect(asking().getByRole("link", { name: "Add an earnings date" })).toHaveAttribute("href", "/reports?add=2");
+  expect(isBlocked("Start the run")).toBe(true);
+  await choose("Example AG");
+  expect(await line(/^Will Example AG beat the estimate of €1\.45\?/)).toBeVisible();
   expect(window.location.search).toBe("?event=7");
 });
 
-it("shows only the reports if there is no list of questions", async () => {
-  open("/", { "GET /price-questions": refuse(500, "Broken") });
-  const list = await screen.findByLabelText("Company and report");
-  expect(within(list).queryByRole("group")).toBeNull();
-  await user.selectOptions(list, String(EVENT.id));
-  await title("Example AG, before earnings");
+it("starts from one model alone if the address asks for it, and only on a press", async () => {
+  const api = open("/?price=12&alone");
+  await line(EXACT);
+  expect(asking().getByText(EXACT)).toHaveTextContent(/1 agent, free\.$/);
+  expect(screen.getByText(/^One AI agent reads the news and locks in a probability/)).toBeVisible();
+  await ready();
+  expect(api.sent(START)).toEqual([]);
+  await user.click(button("Start the run"));
+  await screen.findByRole("button", { name: "Cancel the run" });
+  expect(api.sent("POST /lineups").at(-1)).toMatchObject({ agents: [{ role: "judge" }] });
 });
 
 it("reads only what is stored, and says how to get something to read", async () => {
@@ -101,7 +241,7 @@ it("reads only what is stored, and says how to get something to read", async () 
     "GET /price-questions/12/estimate": { ...COST, reading: reads(0, { problem: "nothing_stored" }), can_start: true },
     "GET /sources": [PRICES_OFF],
   });
-  await title("Will Sample Inc close above $418.63?");
+  await line(EXACT);
   expect(await screen.findAllByText(/no recent news of this company is stored/, undefined, { timeout: 4000 })).not.toHaveLength(0);
   expect(await screen.findByRole("button", { name: "How to connect it" })).toBeVisible();
   expect(document.body).not.toHaveTextContent(/docker|\.env|_KEY/);
@@ -112,22 +252,21 @@ it("reads only what is stored, and says how to get something to read", async () 
 
 it("cannot be started after the deadline", async () => {
   open("/?price=12", { "GET /price-questions/12": { ...OVER, state: "too_late" } });
-  await title("Will Sample Inc close above $418.63?");
-  expect((await screen.findAllByText(/The deadline of this question has passed/))[0]).toBeVisible();
+  await line(/on 27 Jan 2020\? The deadline of this question has passed/);
   expect(screen.queryByRole("button", { name: "Start the run" })).toBeNull();
   expect(screen.getByRole("main")).not.toHaveTextContent("German time");
 });
 
-it("takes the lineup from the chat, but never leaves the question for a report", async () => {
+it("takes the team from the chat, but never leaves the question for a report", async () => {
   const seven = [...PAID, ...PAID.slice(-2)];
   const api = open("/?price=12", {
     "POST /chat": () => chatAnswer({ changed: "Drafted for Example AG.", draft: { event_id: EVENT.id, lineup: { name: "Draft", agents: seven } } }),
   });
-  await title("Will Sample Inc close above $418.63?");
+  await line(EXACT);
   await ask("research Example with 7 judges");
-  expect(await chat().findByText(/I can only look up earnings reports/)).toBeVisible();
+  expect(await chat().findByText(/By typing I can only find earnings reports/)).toBeVisible();
   expect(flowStep(/^7 judges/)).toBeVisible();
-  await title("Will Sample Inc close above $418.63?");
+  await line(EXACT);
   // The cost is that of the new lineup for this question.
   expect(await screen.findAllByText(/\$0\.42/, undefined, { timeout: 4000 })).not.toHaveLength(0);
   expect(api.sent("POST /lineups").at(-1)).toMatchObject({ agents: seven });
@@ -136,14 +275,15 @@ it("takes the lineup from the chat, but never leaves the question for a report",
 
 it("says that there is no such question", async () => {
   open("/?price=99", { "GET /price-questions/99": refuse(404, "No price question with this id") });
-  await title("There is no such question");
+  expect(await line(/^There is no such question/)).toBeVisible();
+  expect(isBlocked("Start the run")).toBe(true);
 });
 
 it("tells when the exchange is open right now, and looks at the clock again", async () => {
   vi.useFakeTimers({ shouldAdvanceTime: true });
   vi.setSystemTime(new Date("2027-01-13T14:29:30Z")); // A Wednesday, 15:29 in Germany
   open();
-  await title("Will Sample Inc close above $418.63?");
+  await line(EXACT);
   const main = screen.getByRole("main");
   expect(main).toHaveTextContent("Shares in New York usually trade from 15:30 to 22:00 German time.");
   await act(() => vi.advanceTimersByTimeAsync(61_000));
@@ -152,7 +292,7 @@ it("tells when the exchange is open right now, and looks at the clock again", as
 
 it("says what a lock in trading hours is worth", async () => {
   open();
-  await title("Will Sample Inc close above $418.63?");
+  await line(EXACT);
   const main = screen.getByRole("main");
   expect(main).toHaveTextContent("still gets its score. But the Lab leaves it out when it compares with price only, and compares it only with forecasts that lock in the same trading hours");
   expect(main).not.toHaveTextContent("nothing to compare");
@@ -160,14 +300,14 @@ it("says what a lock in trading hours is worth", async () => {
 
 it("looks for a run whose start got lost among those of this question", async () => {
   const api = open("/?price=12", { [START]: () => Promise.reject(new TypeError("Failed to fetch")) });
-  await title("Will Sample Inc close above $418.63?");
+  await line(EXACT);
   await waitFor(() => {
     expect(isBlocked("Start the run")).toBe(false);
   }, { timeout: 4000 });
   const newRun = priceListed({ status: "running", version: null, counts_for: [], locked_at: null });
   api.set("GET /price-questions/12/runs", [newRun]);
   await user.click(button("Start the run"));
-  await screen.findAllByRole("button", { name: "Cancel the run" });
+  await screen.findByRole("button", { name: "Cancel the run" });
   expect(window.location.search).toBe("?price=12&run=3");
   expect(api.sent(START)).toHaveLength(1);
   expect(api.sent("GET /events/12/runs")).toHaveLength(0);
@@ -175,7 +315,7 @@ it("looks for a run whose start got lost among those of this question", async ()
 
 it("does not change what a report says", async () => {
   open(`/?event=${EVENT.id}&run=3`, { "GET /runs/3": lockedRun(), "GET /events/7/runs": [priceListed({ counts_for: ["eps_beat"] })] });
-  await title("Example AG, before earnings");
+  await title("Will Example AG beat the estimate of €1.45?");
   const result = await screen.findByRole("region", { name: "Result" });
   await waitFor(() => {
     expect(result).toHaveTextContent("69%chance of a beat. Example AG will probably beat.");

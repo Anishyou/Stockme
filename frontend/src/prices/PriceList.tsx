@@ -13,7 +13,7 @@ import { SIDES, levelOf, sideOf } from "../run/question";
 import { ButtonLink } from "../ui/ButtonLink";
 import { TestMark } from "../ui/TestBand";
 import { Trouble } from "../ui/Trouble";
-import { LIST, askLink, questionLink } from "./address";
+import { LIST, questionLink } from "./address";
 import { COMES, arrivalOf } from "./arrival";
 import own from "./PriceList.module.css";
 import { HORIZONS, closeOf, standing, verdict } from "./words";
@@ -42,7 +42,7 @@ export function PriceList() {
           <h1>Share prices</h1>
           <p>Will a share go up? Ask, let the agents forecast, wait, and see how close it was.</p>
         </div>
-        {!empty && <ButtonLink href={askLink()}>Ask a question</ButtonLink>}
+        {!empty && <ButtonLink href="/">Ask a question</ButtonLink>}
       </div>
       {error && <Trouble error={error} old={data !== null} onRetry={reload} />}
       {!data && !error && <p className={css.quiet}>Loading the questions.</p>}
@@ -55,7 +55,7 @@ export function PriceList() {
             closing price {COMES[arrivalOf(sources)]}.
           </p>
           <div>
-            <ButtonLink href={askLink()}>Ask a question</ButtonLink>
+            <ButtonLink href="/">Ask a question</ButtonLink>
           </div>
         </section>
       )}

@@ -1,9 +1,9 @@
 import { useCallback, useEffect, useState } from "react";
 import { sendChat } from "../api/chat";
-import { estimatePriceRun } from "../api/prices";
+import { estimateNewPriceRun, estimatePriceRun } from "../api/prices";
 import { ApiError, messageOf } from "../api/request";
 import { saveLineup } from "../api/runs";
-import type { Agent, ChatAnswer, ChatDraft, DocumentSize } from "../api/types";
+import type { Agent, ChatAnswer, ChatDraft, DocumentSize, Horizon } from "../api/types";
 import { afterPause, onReturn } from "../lib/browser";
 import { useAnswer } from "../lib/useAnswer";
 import { DEFAULT_AGENTS, inOrder } from "./lineup";
@@ -45,10 +45,13 @@ function read({ estimate, reading, can_start, reason, blocked_by }: Facts): Draf
   return { state: "checked", estimate, reading, can_start, reason, blocked_by };
 }
 
-/** What a check is about. `price` is the number of a price question, which the chat does not know. */
+/** A question about a share: its number, or what makes it one that nobody has asked yet */
+export type Price = number | { company: number; horizon: Horizon };
+
+/** What a check is about. Of price questions the chat knows nothing, so they are named apart. */
 interface Asked {
   draft: ChatDraft;
-  price: number | null;
+  price: Price | null;
   sizes: DocumentSize[];
 }
 
@@ -56,7 +59,11 @@ async function lookUp(asked: string): Promise<DraftCheck> {
   const { draft, price, sizes } = JSON.parse(asked) as Asked;
   try {
     if (price === null) return read(await sendChat("", draft, sizes));
-    const { id } = await saveLineup(draft.lineup.name, inOrder(draft.lineup.agents));
+    const agents = inOrder(draft.lineup.agents);
+    if (typeof price === "object") {
+      return read(await estimateNewPriceRun(price.company, { horizon: price.horizon }, agents));
+    }
+    const { id } = await saveLineup(draft.lineup.name, agents);
     return read(await estimatePriceRun(price, id));
   } catch (error) {
     if (error instanceof ApiError && error.unknownAddress) return { state: "none" };
@@ -82,7 +89,7 @@ const isOld = ({ check, at }: Found) =>
  */
 export function useDraftCheck(
   draft: ChatDraft | null,
-  price: number | null,
+  price: Price | null,
   sizes: DocumentSize[],
   limit: string | null,
   version: string,
@@ -90,6 +97,7 @@ export function useDraftCheck(
   const [found, setFound] = useState<Found | null>(null);
   const [round, setRound] = useState(0);
   const asked = draft && JSON.stringify({ draft, price, sizes, limit });
+  const isStored = typeof price === "number";
   const noChat = found?.check.state === "none";
 
   useEffect(() => {
@@ -97,7 +105,7 @@ export function useDraftCheck(
     const question = asked;
     let current = true;
     let failures = 0;
-    let stop = afterPause(price === null ? PAUSE : PAUSE_TO_SAVE, look, "also hidden");
+    let stop = afterPause(isStored ? PAUSE_TO_SAVE : PAUSE, look, "also hidden");
 
     function look() {
       const at = Date.now();
@@ -115,7 +123,7 @@ export function useDraftCheck(
       current = false;
       stop();
     };
-  }, [asked, price, noChat, round, version]);
+  }, [asked, isStored, noChat, round, version]);
 
   // An old answer goes away by itself. A computer that slept runs no timers, so the way back
   // to this page looks at the clock as well.

@@ -50,15 +50,14 @@ it("says that nothing is stored, and lets one be added by hand", async () => {
   const api = serve({ "POST /chat": emptyStore });
   render(<RunPage />);
   await pickEvent();
-  expect((await screen.findAllByText(/^Nothing recent is stored about this company/))[0]).toBeVisible();
+  expect(await screen.findByText(/^Nothing recent is stored about this company/)).toBeVisible();
   expect(screen.queryByText(NONE)).toBeNull();
-  expect(screen.getByText("Not ready yet")).toBeVisible();
   expect(screen.queryByRole("button", { name: "Start the run" })).toBeNull();
 
   // At once, although this button was the one to start a moment ago
   await addDocument();
   await settle();
-  expect(await screen.findByText("Ready to start")).toBeVisible();
+  expect(isBlocked("Start the run")).toBe(false);
   expect(papers().getByText(/read these and past share prices, not what is stored/)).toBeVisible();
   await user.click(button("Start the run"));
   await waitFor(() => {
@@ -77,7 +76,7 @@ it("names everything that is in the way, not only the first", async () => {
   });
   render(<RunPage />);
   await pickEvent();
-  expect((await screen.findAllByText(/^Nothing recent is stored/))[0]).toBeVisible();
+  expect(await screen.findByText(/^Nothing recent is stored/)).toBeVisible();
   expect(screen.getByText(/no API key is set for openrouter/)).toBeVisible();
 });
 
@@ -100,7 +99,7 @@ it("goes back to a draft after a run of stored documents, because there may be o
   await papers().findByText(/the 3 documents/);
   await user.click(button("Start the run"));
   api.set("GET /runs/3", lockedRun());
-  await screen.findAllByRole("button", { name: "Prepare another run" }, { timeout: 3000 });
+  await screen.findByRole("button", { name: "Prepare another run" }, { timeout: 3000 });
   expect(papers().getByText("Quarterly statement")).toBeVisible();
   expect(screen.queryByRole("button", { name: "Run it again" })).toBeNull();
 
@@ -119,8 +118,8 @@ it("looks again at what is stored when a start is refused", async () => {
   await papers().findByText(/the 3 documents/);
   api.set("POST /chat", emptyStore);
   await user.click(button("Start the run"));
-  expect((await screen.findAllByText(/^Nothing recent is stored/))[0]).toBeVisible();
-  expect(chat().getByText("The run did not start.")).toBeVisible();
+  expect(await screen.findByText(/^Nothing recent is stored/)).toBeVisible();
+  expect(screen.getByText("The run did not start.")).toBeVisible();
   expect(screen.queryByText(new RegExp(NONE))).toBeNull();
 });
 
@@ -144,7 +143,7 @@ it("says in the chat only what a message has changed", async () => {
   await pickEvent();
   await ask("use 7 judges");
   expect(await chat().findByText("Changed: 7 judges instead of 5.")).toBeVisible();
-  expect((await screen.findAllByText("Estimated cost $0.42"))[0]).toBeVisible();
+  expect(await screen.findByText(/about \$0\.42\.$/)).toBeVisible();
   expect(screen.getAllByText(warning)).toHaveLength(1);
 
   // Without a company the page shows none of the rest, so the chat says all of it.
@@ -162,17 +161,12 @@ it("says how to begin with an empty database, and notices the first company", as
   expect(document.body).not.toHaveTextContent(/docker|python/);
   await user.click(steps().getByRole("button", { name: "How to add them" }));
   expect(screen.getByText("docker compose exec api python -m stockme.starter")).toBeVisible();
-  expect(steps().getByRole("link", { name: "Reports" })).toHaveAttribute("href", "/reports");
-  expect(screen.queryByLabelText("Company and report")).toBeNull();
+  expect(steps().getByRole("link", { name: "Earnings" })).toHaveAttribute("href", "/reports");
+  expect(isBlocked("Start the run")).toBe(true);
 
   api.set("GET /companies", [EVENT.company]);
   document.dispatchEvent(new Event("visibilitychange"));
-  expect(await steps().findByText(/1 company known so far/)).toBeVisible();
-  expect(screen.queryByText(/stockme.starter/)).toBeNull();
-
-  api.set("GET /events", [EVENT]);
-  document.dispatchEvent(new Event("visibilitychange"));
-  expect(await screen.findByLabelText("Company and report")).toBeVisible();
+  expect(await screen.findByRole("option", { name: "Example AG" })).toBeVisible();
   expect(screen.queryByRole("region", { name: "First steps" })).toBeNull();
 });
 
@@ -187,7 +181,7 @@ it("says that all stored documents are too long, not that there are none", async
   serve({ "POST /chat": chatAnswer({ reading: reads(0, { problem: "all_too_long", left_out: 2 }) }) });
   render(<RunPage />);
   await pickEvent();
-  expect((await screen.findAllByText(/are all too long for a run/))[0]).toBeVisible();
+  expect(await screen.findByText(/are all too long for a run/)).toBeVisible();
   expect(papers().getByText(/is too long for a run/)).toBeVisible();
   expect(papers().queryByText(/None yet/)).toBeNull();
 });

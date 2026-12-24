@@ -34,36 +34,18 @@
   padding: 28px var(--edge) 40px;
 }
 
-.top {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: flex-end;
-  justify-content: space-between;
-  gap: 12px;
-}
-
-.title {
-  flex: 1 1 400px;
-}
-
-.top h1 {
+.main h1 {
   font-size: var(--type-title);
   line-height: 1.15;
   letter-spacing: -0.02em;
   overflow-wrap: anywhere;
+  text-wrap: balance;
 }
 
 .lead {
-  margin-top: 6px;
+  max-width: 660px;
+  margin-top: 10px;
   color: var(--text-3);
-}
-
-.side {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 10px 14px;
-  min-width: 0;
 }
 
 /* The flow, the chosen step and the documents */
@@ -75,23 +57,6 @@
 
 .work[inert] {
   opacity: 0.4;
-}
-
-.links {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0 18px;
-}
-
-.links a {
-  display: inline-flex;
-  align-items: center;
-  min-height: 44px;
-  color: var(--text-2);
-}
-
-.phone {
-  display: none;
 }
 
 .offline {
@@ -118,17 +83,5 @@
   .main {
     flex: none;
     padding-top: 22px;
-  }
-
-  .title {
-    flex-basis: 100%;
-  }
-
-  .phone {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 14px;
-    color: var(--text-3);
   }
 }
