@@ -218,6 +218,14 @@ async def test_the_publisher_is_plain_text_and_short() -> None:
         {"summary": "Prediction\u2011market traders see 82%."},
         {"url": "https://news.example/prediction_market/82"},
         {"url": "https://news.example/betting%20market/82"},
+        {"headline": "Prognosemarkt sieht 82 Prozent"},
+        {"summary": "Auf Prognosemärkten stehen 82 Prozent."},
+        {"summary": "Vorhersage-Märkte sehen 82 Prozent."},
+        {"summary": "Der Kurs des Vorhersagemarktes: 82."},
+        {"summary": "WETTMÄRKTE erwarten 82 Prozent."},
+        {"summary": "Wettma\u0308rkte erwarten 82 Prozent."},
+        {"url": "https://news.example/wettmaerkte-sehen-82"},
+        {"url": "https://news.example/prognosem%C3%A4rkte"},
     ],
 )
 async def test_what_names_a_prediction_market_is_left_out(
@@ -230,6 +238,11 @@ async def test_what_names_a_prediction_market_is_left_out(
 async def test_a_copy_with_odds_does_not_hide_a_clean_one() -> None:
     odds = "https://news.example/polymarket"
     assert await ids([copy(1, url=odds), copy(2, datetime=NOON + 1)]) == ["2"]
+
+
+async def test_other_german_markets_stay() -> None:
+    summary = "Prognose: Markt wächst. Der Wettbewerb im Markt und der Wettermarkt nehmen zu."
+    assert await ids([news(summary=summary)])
 
 
 async def test_other_markets_stay() -> None:
@@ -450,6 +463,7 @@ async def test_it_is_daily_and_off_without_a_key(enter: Enter) -> None:  # noqa:
                 "problem": None if usable else "Set FINNHUB_API_KEY to use this source",
                 "daily": True,
                 "countries": ["US"],
+                "allowance": None,
             }
 
 

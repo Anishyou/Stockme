@@ -1,0 +1,86 @@
+[
+ {
+  "date": "2026-12-24T07:17:00+00:00",
+  "title": "Example Corp &amp; partner open a plant",
+  "content": "Example City (Invented Wire) - Example Corp opened a plant.\n\nPicture:\r\nhttps://img.example/1.jpg\n\nIt makes 5 parts a day.\n\nView Comments",
+  "link": "https://news.example/articles/plant-071700648.html",
+  "symbols": [
+   "1AAPL.MI",
+   "AAPL.BA",
+   "AAPL.MX",
+   "AAPL.US",
+   "AAPL34.SA",
+   "APC.DU",
+   "APC.F",
+   "APC.HA",
+   "APC.HM",
+   "APC.MU",
+   "APC8.F",
+   "SIE.US"
+  ],
+  "tags": [
+   "ENTERPRISE-SOFTWARE",
+   "PRODUCT-LAUNCH",
+   "SOCIAL-MEDIA"
+  ],
+  "sentiment": {
+   "polarity": 0.996,
+   "neg": 0.005,
+   "neu": 0.925,
+   "pos": 0.07
+  }
+ },
+ {
+  "date": "2026-12-23T18:18:10+00:00",
+  "title": "Example Corp raises its outlook",
+  "content": "Example Corp expects more sales.\n\nContinue Reading",
+  "link": "https://other.example/news/4686386-outlook?utm_source=feed_news_all&amp;utm_medium=referral&amp;feed_item_type=news",
+  "symbols": [
+   "AMZN.US",
+   "CART.US",
+   "UBER.US"
+  ],
+  "tags": [
+   "LABOR-MARKET",
+   "LAWSUIT",
+   "LOGISTICS"
+  ],
+  "sentiment": {
+   "polarity": -0.31,
+   "neg": 0.07,
+   "neu": 0.861,
+   "pos": 0.069
+  }
+ },
+ {
+  "date": "2026-12-23T15:30:18+00:00",
+  "title": "Most active stocks",
+  "content": "NEW YORK (Invented Wire) - These were the most active stocks.",
+  "link": "https://news.example/articles/most-active.html",
+  "symbols": [
+   "0005.US",
+   "307.US",
+   "700.US",
+   "AAPL.US",
+   "AMOD.US",
+   "AMZN.US",
+   "ANT.US",
+   "COMP.US",
+   "GOOGL.US",
+   "HIHO.US",
+   "INTC.US",
+   "MSFT.US"
+  ],
+  "tags": [
+   "MATERIALS",
+   "MINING",
+   "SEMICONDUCTORS"
+  ],
+  "sentiment": {
+   "polarity": 0.995,
+   "neg": 0.004,
+   "neu": 0.966,
+   "pos": 0.029
+  }
+ }
+]

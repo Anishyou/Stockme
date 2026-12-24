@@ -19,30 +19,35 @@ has begun.** Each part has a spec with the same number in `docs/specs/`.
 | 010 Monthly budget | Merged. Set in the interface |
 | 008 Run screen, 016 Reports, 017 Lab | Merged |
 | 019 Landing page and Coming next | Merged. Not online |
-| 022 Questions about the share price | On `factory/022-price-questions`. Backend only, and it needs the prices of 021 |
+| 021 News and closing prices from EODHD | Merged, built without a real key |
+| 022 Questions about the share price | On `factory/022-price-questions`. Backend only, joined with the prices of 021 |
 | 011 SEC filings | On `factory/011-edgar`, not reviewed and not merged |
 | What changed since last quarter, post-mortem | Not started. In the mockups, not on the screens |
 
 ## Before the first season
 1. **Finnhub key.** Free, set as `FINNHUB_API_KEY`. Then go through "Built without a key" in
    spec 012 and the same part of 013. Until then, dates and estimates are typed by hand.
-2. **German companies.** Check that each has a quarterly EPS estimate, and on which basis.
+2. **EODHD key.** Free, set as `EODHD_API_KEY`. Then go through "Unproven without a real key"
+   in spec 021.
+3. **German companies.** Check that each has a quarterly EPS estimate, and on which basis.
    Finnhub's free plan has no news on them, and nothing collects their reports yet. See
    `GERMAN-SOURCES.md`.
-3. **SEC filings.** The SEC refuses automated requests that name no contact. The owner has to
+4. **SEC filings.** The SEC refuses automated requests that name no contact. The owner has to
    choose a name and an address for `SEC_USER_AGENT`. Then compare the figures of at least
    three real filings, review and merge. It would also cover SAP and Deutsche Bank, which
    file their quarterly reports there as form 6-K. The connector does not read that form yet.
-4. **OpenRouter.** Set the key and a monthly limit, ask the owner, then start one cheap run
+5. **OpenRouter.** Set the key and a monthly limit, ask the owner, then start one cheap run
    and compare its cost with the OpenRouter dashboard.
-5. **Companies.** Look once more for splits, mergers and takeovers, see spec 009.
-6. **Trading days for 022.** `questions/calendar.py` was compared by code, but neither original page
+6. **Companies.** Look once more for splits, mergers and takeovers, see spec 009.
+7. **Trading days for 022.** `questions/calendar.py` was compared by code, but neither original page
    was opened. New York: all three years (2026 to 2028) equal the calendar of the NYSE of 23
    December 2025, as quoted by a web search. The page itself, "NYSE Group Announces 2026, 2027
    and 2028 Holiday and Early Closings Calendar" at ir.theice.com, was blocked. Xetra: equal to
    the rule quoted from the calendar of STOXX (1 January, Good Friday, Easter Monday, 1 May, 24,
    25, 26 and 31 December, without weekends), with Easter worked out independently. Deutsche
    Boerse itself was only quoted for the end of 2026, and says that future years may change.
+   Independently, a reviewer compared both with the package exchange_calendars 4.13.4: every
+   trading day of the three years is the same.
 
 ## Decided by the owner
 - One user, no login. The part that starts runs stays on the owner's machine; only
@@ -76,7 +81,7 @@ has begun.** Each part has a spec with the same number in `docs/specs/`.
 - The default network access reaches Docker Hub and the package registries. Data
   sources and models need these added to the environment's allowed domains:
   `openrouter.ai`, `www.sec.gov`, `data.sec.gov`, `finnhub.io`,
-  `gamma-api.polymarket.com`.
+  `gamma-api.polymarket.com`, `eodhd.com`.
 - Keys belong in the cloud environment's settings, never in the repository or the chat.
 - If `gh pr create` fails because GraphQL is blocked, use
   `gh api repos/Anishyou/Stockme/pulls`.

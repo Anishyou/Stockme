@@ -4,8 +4,7 @@ import sqlalchemy as sa
 from alembic import op
 
 revision = "0009"
-# 0008 (daily prices) comes from another branch. Once both are on main, this names it.
-down_revision = "0007"
+down_revision = "0008"
 branch_labels = None
 depends_on = None
 

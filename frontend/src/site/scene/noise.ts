@@ -1,4 +1,4 @@
-import { scatter } from "../samples";
+import { scatter } from "../../lib/scatter";
 
 /** Texels along one side of the block, and how often its coarsest pattern fits into it */
 export const SIDE = 48;

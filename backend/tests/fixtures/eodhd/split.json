@@ -1,0 +1,6 @@
+[
+ {"date": "2020-08-27", "open": 508.57, "high": 509.94, "low": 495.33, "close": 500.04, "adjusted_close": 121.0599, "volume": 155552384},
+ {"date": "2020-08-28", "open": 504.05, "high": 505.77, "low": 498.31, "close": 499.23, "adjusted_close": 120.8638, "volume": 187629916},
+ {"date": "2020-08-31", "open": 127.58, "high": 131, "low": 126, "close": 129.04, "adjusted_close": 124.9626, "volume": 225702688},
+ {"date": "2020-09-01", "open": 132.76, "high": 134.8, "low": 130.53, "close": 134.18, "adjusted_close": 129.9402, "volume": 152470142}
+]

@@ -2,13 +2,15 @@
 
 import logging
 from abc import abstractmethod
+from collections import defaultdict
 from collections.abc import AsyncIterator, Sequence
 from dataclasses import dataclass, replace
 from datetime import UTC, date, datetime, time, timedelta
 from enum import StrEnum
+from typing import Any
 from zoneinfo import ZoneInfo
 
-from sqlalchemy import func, literal, select
+from sqlalchemy import Row, func, literal, select
 from sqlalchemy.dialects.postgresql import distinct_on, insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -33,6 +35,9 @@ BEFORE_REPORT = timedelta(days=2)
 # $5 per million tokens. Each kind has its own share, because a large company has
 # enough news in a week to push out every filing.
 SHARES = {Kind.FILING: 240_000, Kind.NEWS: 60_000}
+
+# The same words later than this are a new story, such as next quarter's dividend.
+SAME_STORY = timedelta(days=1)
 
 LONGEST_ID = 200
 LONGEST_TITLE = 300
@@ -218,10 +223,15 @@ async def choose_documents(session: AsyncSession, company_id: int, now: datetime
     since = await relevant_since(session, company_id, now)
     d = SourceDocument
     sizes = [func.octet_length(c).label(f"{c.key}_bytes") for c in (d.title, d.url, d.text)]
+    # An edit is dated when it was fetched, which can be days after the article.
+    first = func.min(d.published_at).over(partition_by=(d.source, d.source_id))
     # The newest version decides, not the newest date: a first version can carry the
     # end of its day and so be dated later than an edit from the same day.
     current = (
-        select(d.id, d.kind, d.title, d.url, d.published_at, *sizes)
+        select(
+            *(d.id, d.kind, d.source, d.title, d.url, d.published_at),
+            *(first.label("first_published_at"), *sizes),
+        )
         .ext(distinct_on(d.source, d.source_id))
         .where(d.company_id == company_id, d.published_at <= now)
         .order_by(d.source, d.source_id, d.version.desc())
@@ -233,11 +243,13 @@ async def choose_documents(session: AsyncSession, company_id: int, now: datetime
         # The parts of one filing share a time. They were stored from first to last.
         .order_by(current.c.published_at.desc(), current.c.id)
     )
+    rows = _once_from_all_sources(found.all())
     room = dict(SHARES)
     taken: list[Stored] = []
     left_out: list[Stored] = []
-    for row in found:
+    for row in rows:
         fields = dict(row._mapping)
+        del fields["source"], fields["first_published_at"]
         kind, item = Kind(fields.pop("kind")), Stored(**fields)
         size = item.title_bytes + item.url_bytes + item.text_bytes
         # One that is too long does not keep out the shorter ones after it.
@@ -247,6 +259,28 @@ async def choose_documents(session: AsyncSession, company_id: int, now: datetime
         else:
             left_out.append(item)
     return Choice(company_id, since, taken, left_out)
+
+
+def _once_from_all_sources(rows: Sequence[Row[Any]]) -> list[Row[Any]]:
+    """Of an article that two sources have, only the longer text, in the order as before.
+
+    They name different addresses for it, so the title and the time have to tell. Within one
+    source this is up to its connector, because the same title can be a new story there.
+    """
+    told: defaultdict[str, list[Row[Any]]] = defaultdict(list)
+    for row in sorted(rows, key=lambda row: -row.text_bytes):
+        if row.kind != Kind.NEWS:
+            continue
+        # Without signs and capitals. A title without any letter is nothing to go by.
+        words = "".join(filter(str.isalnum, row.title.casefold()))
+        if not words or not any(
+            row.source != other.source
+            and abs(row.first_published_at - other.first_published_at) < SAME_STORY
+            for other in told[words]
+        ):
+            told[words].append(row)
+    stays = {row.id for kept in told.values() for row in kept}
+    return [row for row in rows if row.kind != Kind.NEWS or row.id in stays]
 
 
 async def load_documents(session: AsyncSession, choice: Choice) -> Sequence[SourceDocument]:

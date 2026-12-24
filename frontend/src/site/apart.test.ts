@@ -58,3 +58,11 @@ it("keeps the app free of the public pages", () => {
   expect(files.some((name) => APP.test(name))).toBe(true);
   expect(files.filter((name) => SCENE.test(name) || name.startsWith("/src/site/"))).toEqual([]);
 });
+
+it("keeps the preview of investing away from the API and from storage", () => {
+  const files = bundle("/src/invest/InvestPage.tsx").filter((name) => name.startsWith("/src/"));
+  expect(files.length).toBeGreaterThan(10);
+  expect(files.filter((name) => name.startsWith("/src/api/"))).toEqual([]);
+  const reaches = /\/api\b|\bfetch\(|XMLHttpRequest|sendBeacon|WebSocket|(local|session)Storage|indexedDB/;
+  expect(files.filter((name) => reaches.test(SOURCES[name] ?? ""))).toEqual([]);
+});

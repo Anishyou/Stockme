@@ -536,6 +536,29 @@ export interface components {
          */
         AgentState: "waiting" | "working" | "done" | "failed" | "stopped";
         /**
+         * AllowanceOut
+         * @description Calls to the source, which allows only so many each day (UTC).
+         */
+        AllowanceOut: {
+            /**
+             * Calls Per Day
+             * @description Set aside for this source
+             */
+            calls_per_day: number;
+            /**
+             * Spent
+             * @description Today. All of them if the source itself says so
+             */
+            spent: number;
+            /** Calls Per Request */
+            calls_per_request: number;
+            /**
+             * Waiting
+             * @description Companies and indices for which nothing is left today, the next one first
+             */
+            waiting: string[];
+        };
+        /**
          * AskedCloseOut
          * @description Will the share close above the level on this day? None of it ever changes.
          */
@@ -847,6 +870,11 @@ export interface components {
              * @description Events left out because the two were asked about different estimates
              */
             different_estimates: number;
+            /**
+             * Different Sessions
+             * @description Only for closes_above: questions left out because one forecast locked after a further session had opened or closed, and so could know more
+             */
+            different_sessions?: number | null;
             comparison: components["schemas"]["ComparisonOut"];
             /** @description Empty once it is decided */
             further_results: components["schemas"]["FurtherResultsOut"] | null;
@@ -1199,6 +1227,11 @@ export interface components {
              * @description Events left out because the models were asked about different estimates
              */
             different_estimates: number;
+            /**
+             * Different Sessions
+             * @description Only for closes_above: questions left out because not all locked between the same opening and close of a session
+             */
+            different_sessions?: number | null;
             /** Shared Events */
             shared_events: number;
             /** Clusters */
@@ -1826,8 +1859,10 @@ export interface components {
              */
             cost_usd: string;
             mean_brier: components["schemas"]["MeanBrierOut"] | null;
-            /** @description Empty without a scored event. Also empty for closes_above with a chosen level, since a yes depends on how far away it was chosen */
+            /** @description Empty without a scored event. For closes_above this is not a share of yes but a price-only forecast: the chance that a share without a direction gets there from its last close before the lock, given how much it moved before. It covers only the events that have one, and is empty without any */
             base_rate: components["schemas"]["BaseRateOut"] | null;
+            /** @description Only for closes_above */
+            without_base_rate?: components["schemas"]["WithoutBaseRateOut"] | null;
         };
         /**
          * ScoringOut
@@ -1864,6 +1899,8 @@ export interface components {
             daily: boolean;
             /** Countries */
             countries: components["schemas"]["Country"][];
+            /** @description Null if nothing limits the calls of a day */
+            allowance: components["schemas"]["AllowanceOut"] | null;
         };
         /**
          * Standing
@@ -1928,6 +1965,22 @@ export interface components {
             no: string;
             /** Probability */
             probability: string;
+        };
+        /**
+         * WithoutBaseRateOut
+         * @description Scored forecasts that the comparison leaves out, each counted once.
+         */
+        WithoutBaseRateOut: {
+            /**
+             * During Trading
+             * @description Locked while the exchange was open. Such a forecast may have seen the price of that moment, and only closes are stored. Runs outside trading hours count
+             */
+            during_trading: number;
+            /**
+             * Closes Missing
+             * @description The last close before the lock is not known, or too few before it
+             */
+            closes_missing: number;
         };
         /** EstimateOut */
         stockme__api__chat__EstimateOut: {

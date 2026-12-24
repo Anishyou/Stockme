@@ -1,3 +1,5 @@
+import { scatter } from "../lib/scatter";
+
 /** Everything here is invented. No real company stands beside an invented number. */
 
 export interface Scene {
@@ -12,12 +14,6 @@ export const SCENES: [Scene, Scene] = [
   { name: "Sample Software", answers: [70, 58, 72, 64, 69], around: 66 },
   { name: "Sample Chemicals", answers: [36, 27, 42, 31, 34], around: 34 },
 ];
-
-/** Looks random, but is the same every time. */
-export function scatter(seed: number): number {
-  const x = Math.sin(seed * 127.1) * 43758.5453;
-  return x - Math.floor(x);
-}
 
 /** The answers of any number of judges. The first five stay when others join. */
 export function answersOf({ answers, around }: Scene, judges: number): number[] {

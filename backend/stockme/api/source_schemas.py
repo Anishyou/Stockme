@@ -6,12 +6,26 @@ from stockme.api.schemas import Plain, RunOut
 from stockme.models import Country
 
 
+class AllowanceOut(BaseModel):
+    """Calls to the source, which allows only so many each day (UTC)."""
+
+    model_config = ConfigDict(from_attributes=True)
+
+    calls_per_day: int = Field(description="Set aside for this source")
+    spent: int = Field(description="Today. All of them if the source itself says so")
+    calls_per_request: int
+    waiting: list[str] = Field(
+        description="Companies and indices for which nothing is left today, the next one first"
+    )
+
+
 class SourceOut(BaseModel):
     name: str
     usable: bool
     problem: str | None = Field(description="Why it is off", examples=["Set EXAMPLE_API_KEY"])
     daily: bool = Field(description="Collected once a day by itself")
     countries: list[Country]
+    allowance: AllowanceOut | None = Field(description="Null if nothing limits the calls of a day")
 
 
 class CollectedOut(BaseModel):

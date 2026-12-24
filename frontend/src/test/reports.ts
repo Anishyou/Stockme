@@ -103,5 +103,6 @@ export const source = (change: Partial<Source> = {}): Source => ({
   problem: "Set FINNHUB_API_KEY to use this source",
   daily: false,
   countries: ["US"],
+  allowance: null,
   ...change,
 });
