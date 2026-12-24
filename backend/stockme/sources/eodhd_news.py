@@ -5,20 +5,21 @@ that takes a key. See docs/specs/021-eodhd.md.
 """
 
 import hashlib
-import html
 import logging
 from collections.abc import AsyncIterator, Sequence
-from datetime import UTC, datetime
+from datetime import UTC, datetime, time, timedelta
 from typing import Any, Self
-from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
+from urllib.parse import urlsplit, urlunsplit
+
+from sqlalchemy import select
 
 from stockme.config import Settings
 from stockme.db import SessionFactory
 from stockme.models import Company, Country
-from stockme.sources.allowance import Share
+from stockme.sources.allowance import Share, Subject, something_ahead
 from stockme.sources.base import Allowance, filled
 from stockme.sources.client import Http, Site, SourceError
-from stockme.sources.documents import SHARES, Document, DocumentSource, end_of_day, tidy
+from stockme.sources.documents import SHARES, Document, DocumentSource, tidy
 from stockme.sources.eodhd import HOST, MARKETS, NEEDS, news_share, open_site, symbol_for
 from stockme.sources.html import plain_text
 from stockme.sources.models import Kind
@@ -26,6 +27,9 @@ from stockme.sources.news import NewsItem, names_prediction_market, without_copi
 
 log = logging.getLogger(__name__)
 
+# Days. After these, a company comes before those with a report ahead, or it could wait for
+# ever: there can always be enough of them to use up every day.
+LONGEST_WAIT = 14
 # The most that one request returns, newest first. It costs the same as a single item.
 MOST_ITEMS = 1000
 # Bytes of one article: a quarter of what a run gets. One in fifty is longer.
@@ -43,7 +47,7 @@ class EodhdNews(DocumentSource):
     needs = NEEDS
     countries = frozenset(MARKETS)
     daily = True
-    without_event = True  # But they come last, see Share.line().
+    without_event = True  # But they come later, see _divide().
 
     def __init__(
         self, site: Site, share: Share, calls: int, countries: frozenset[Country] = countries
@@ -85,12 +89,31 @@ class EodhdNews(DocumentSource):
     async def _divide(
         self, missing: Sequence[Company], sessions: SessionFactory
     ) -> tuple[Sequence[Company], Sequence[Company]]:
-        """Who fits into what is left today, and who has to wait."""
+        """Who fits into what is left today, and who has to wait, both in their order.
+
+        First whoever had no turn for LONGEST_WAIT, then those with something ahead, then the
+        others. In each group the longest wait comes first.
+        """
+        companies = {company.id: company for company in missing}
         async with sessions() as session:
-            line = await self._share.line(session, missing)
-            left = self._share.calls_per_day - await self._share.spent(session)
-        fit = max(left, 0) // self._calls
-        return line[:fit], line[fit:]
+            ahead = set(
+                await session.scalars(
+                    select(Company.id).where(Company.id.in_(companies), something_ahead())
+                )
+            )
+            past = await self._share.past(session)
+            fit = await self._share.left(session) // self._calls
+
+        def group(number: Subject) -> int:
+            days = past.days_without(number)
+            if days is None or days >= LONGEST_WAIT:
+                return 0
+            return 1 if number in ahead else 2
+
+        # Of those that never had a turn, the ones with something ahead come first.
+        line = sorted(past.line(sorted(companies, key=lambda n: n not in ahead)), key=group)
+        order = [companies[number] for number in line if isinstance(number, int)]
+        return order[:fit], order[fit:]
 
     async def fetch(
         self, company: Company, since: datetime, known: frozenset[str]
@@ -114,7 +137,7 @@ class EodhdNews(DocumentSource):
         unusable = lists = betting = future = 0
         for raw in answer:
             document = await _read(raw)
-            if document is None or self._site.repeats_key(*_texts(document)):
+            if document is None or self._site.repeats_key(*_texts(raw, document)):
                 unusable += 1
             elif _is_list(raw.get("symbols")):
                 lists += 1
@@ -166,25 +189,21 @@ def _time(written: str) -> datetime | None:
         moment = datetime.fromisoformat(written)
         if moment.tzinfo is None:
             return None
-        moment = moment.astimezone(UTC)
+        if moment.time() == time():
+            # Midnight sharp is what a mere date looks like, so the end of that day counts.
+            moment += timedelta(days=1)
+        return moment.astimezone(UTC)
     except (ValueError, OverflowError):
         return None
-    if moment.time() == datetime.min.time():
-        # Midnight sharp is what a mere date looks like.
-        return end_of_day(moment.date(), "UTC")
-    return moment
 
 
 def _address(link: str) -> str | None:
-    """The link as EODHD gives it, without HTML's way of writing & and without tracking."""
+    """The link as EODHD gives it, without what only says where a reader came from."""
     try:
-        parts = urlsplit(html.unescape(link).strip())
-        query = [
-            (name, value)
-            for name, value in parse_qsl(parts.query, keep_blank_values=True)
-            if not name.startswith(TRACKING)
-        ]
-        url = urlunsplit(parts._replace(query=urlencode(query), fragment=""))
+        # Only this one is undone. In a link, "&copy=2" is a value and no copyright sign.
+        parts = urlsplit(link.replace("&amp;", "&").strip())
+        query = "&".join(p for p in parts.query.split("&") if not p.startswith(TRACKING))
+        url = urlunsplit(parts._replace(query=query, fragment=""))
         url.encode()
     except ValueError:  # Also for characters that cannot be encoded.
         return None
@@ -205,5 +224,7 @@ def _is_list(symbols: Any) -> bool:
     return len({s for s in symbols if isinstance(s, str) and s.endswith(".US")}) > MOST_SYMBOLS
 
 
-def _texts(document: Document) -> tuple[str, str, str]:
-    return document.title, document.url, document.text
+def _texts(raw: dict[str, Any], document: Document) -> list[str]:
+    """As it came and as it would be stored: a long article may be cut within a key."""
+    came = [raw.get(field) for field in ("title", "content", "link")]
+    return [document.title, document.url, document.text, *(t for t in came if isinstance(t, str))]

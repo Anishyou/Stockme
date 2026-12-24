@@ -118,5 +118,7 @@ request: SEC EDGAR filings, earnings dates and estimates, news, market prices.
    `collect`. Something that is not collected per company, such as prices at the lock,
    needs no class here at all, only `http.only` from the `Http` in `main.py`.
 7. If the source only allows so many calls a day, put each request into
-   `Share.request` and override `next_up` and `allowance`, as in `eodhd_news.py`.
+   `Share.request` and override `next_up` and `allowance`, as in `eodhd_news.py`. What
+   belongs to no company, such as an index, is collected in `start_round`. A
+   `RoundOverError` ends the round of the day for this source until an hour later.
 8. Test with `create_app(settings, providers, Http(httpx.MockTransport(...)), [YourClass])`.

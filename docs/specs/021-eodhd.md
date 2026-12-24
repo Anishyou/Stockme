@@ -37,8 +37,12 @@ purpose. What keeps the key from getting further, each with a test in `test_eodh
 - No error names an address, and no exception of httpx hangs on ours, since those carry the
   whole request.
 - The request logs of httpx and httpcore are off, whatever level the rest of the log has.
-- An article that contains the key is not stored. A test looks through all tables, answers of
-  the API and logs after every kind of answer.
+- An article that contains the key is not stored, also if the key is written as in a link
+  (`%2E` for the dot). A test looks through all tables, answers of the API and logs after every
+  kind of answer. The key `demo` is not looked for: it is public, and part of "democracy".
+- The local variables of a traceback can hold the address with the key. **So no error tracker
+  that sends local variables (such as Sentry by default) may be added** without switching
+  that off.
 
 What stays: EODHD itself, and whoever runs a proxy that opens HTTPS, can read the key in their
 own logs. It should be used for nothing else, and be replaced if in doubt.
@@ -78,8 +82,10 @@ invented, because the articles belong to their publishers and this repository is
     24 hours, all as in spec 013
 - **An article longer than 15,000 bytes** is cut there and says so. That is a quarter of what a
   run gets of news. Otherwise a single one could take nearly all of it.
-- **The id** is a hash of the link without the parts that only track readers.
-- **Midnight sharp** is taken for a mere date, so it counts from the end of that day.
+- **The id** is a hash of the link without the parts that only track readers. Nothing else in
+  the link is changed.
+- **Midnight sharp** in the time zone it is written in is taken for a mere date, so it counts
+  from the end of that day.
 - **Closing prices** are stored once their day is final: from 18:00 in New York and from 21:00
   in Berlin. Always the past 360 days are asked for, since the free plan has one year and it
   costs the same. A dividend therefore adds about 250 rows for one company.
@@ -93,23 +99,40 @@ invented, because the articles belong to their publishers and this repository is
 
 ### The daily allowance
 - `EODHD_DAILY_CALLS` is what the plan has (20). Half is for prices, half for news, and neither
-  may touch the other's half. `EODHD_NEWS_CALLS` is what one request for news counts. EODHD's
+  may touch the other's half. With 2 or 3, one is for prices. `EODHD_NEWS_CALLS` is what one request for news counts. EODHD's
   documentation says 5 in its table and 10 in its example, so it is 10 until somebody has looked
   at the dashboard.
-- **On the free plan that means:** one company gets news each day, or two if it is 5. So each of
-  the 10 German companies has a turn every 10 or 5 days. And 10 prices a day for 20 companies
+- **On the free plan that means:** one company gets news each day, or two if it is 5. And 10 prices a day for 20 companies
   and 2 indices, so a close arrives up to three days late, but none is ever missed.
-- **Who comes first:** companies with a report ahead. Spec 022 can add those with an open
-  question in `something_ahead()`. Within both groups, the one whose last request is the longest
-  ago. A failed request counts as a turn, or a company that always fails would hold up all
-  others. The first company of a country on each day brings the home index with it.
-- **"Collect now" jumps the line,** but not the limit.
+- **Who comes first for prices:** whoever had no turn for the longest time. Companies and
+  indices stand in one line, and a report ahead makes no difference.
+- **Who comes first for news:** companies that never had a turn or had none for 14 days, then
+  those with a report ahead, then the others. In each group the longest wait comes first.
+  Spec 022 can add companies with an open question in `something_ahead()`.
+- **The longest wait for news** on the free plan, if every request succeeds. Simulated for every
+  number of companies with a report ahead:
+
+  | Companies | A request counts 10 | A request counts 5 |
+  |---|---|---|
+  | 20 (without Finnhub) | 20 days | 14 days, with a report ahead 10 |
+  | 10 (German ones, US news from Finnhub) | 14 days, with a report ahead 10 | 14 days, with a report ahead 5 |
+
+  With 20 companies and 10 calls, all have waited for 14 days by their turn, so a report ahead
+  no longer helps. More companies wait longer: one day more for each, or for each two.
+- **A failed request counts as a turn,** or a company that always fails would hold up all others.
+  An index that fails is asked again an hour later, not with every company.
+- **"Collect now" jumps the line,** but not the limit. A price that was asked for today is not
+  asked for again. The home index comes along if its wait is as long and a call is left for it.
 - Each request is written to `counted_requests` before it is sent, so neither a restart nor a
   crash forgets it. The day is the one in UTC, as at EODHD.
 - **What counts:** an answer, an unknown symbol (404), and a request without any answer, because
   it may have arrived. Other refusals are free, as EODHD says. Nothing is tried twice in a
   row, since every try can count. The daily collection tries again an hour later.
-- If EODHD says that nothing is left (402), both halves are closed until the next day.
+- **What was never sent** counts nothing and is no turn: EODHD asked for a longer pause, no
+  connection, a key that cannot be sent, an address outside `eodhd.com`. The next company
+  would fare the same, so the daily collection stops until an hour later.
+- If EODHD says that nothing is left (402), both halves are closed for 6 hours. Then one request
+  tries again.
 - `GET /api/sources` has `allowance` for each source: calls a day, spent, calls for one
   request, and the names that are waiting because of it, the next one first.
 
@@ -129,3 +152,7 @@ invented, because the articles belong to their publishers and this repository is
 - With the same article under another title, both copies are taken.
 - Closes older than 360 days are not renewed, so their adjusted ones stay as they were.
 - If a company changes its ticker, the prices under both names are one series.
+- An article that really came out at midnight UTC is dated a day late.
+- If storing fails after EODHD has answered, the calls are spent, and the prices of that
+  company wait for the next day.
+- A bare `<` in a text can be taken for HTML, and what follows it is lost.

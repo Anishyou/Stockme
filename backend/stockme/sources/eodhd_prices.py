@@ -20,8 +20,8 @@ from stockme.closing_prices import DailyPrice
 from stockme.config import Settings
 from stockme.db import SessionFactory
 from stockme.models import HOME_INDEX, Company, Country
-from stockme.sources.allowance import Share
-from stockme.sources.base import Allowance, Source
+from stockme.sources.allowance import Share, Subject
+from stockme.sources.base import Allowance, RoundOverError, Source
 from stockme.sources.client import Http, Site, SourceError
 from stockme.sources.eodhd import HOST, MARKETS, NEEDS, open_site, price_share, symbol_for
 
@@ -59,17 +59,32 @@ class EodhdPrices(Source):
         return cls(site, price_share(settings)) if site else None
 
     async def collect(self, company: Company, sessions: SessionFactory) -> int:
-        """The first company of a country on each day brings the home index with it."""
+        """What was asked today already is not asked again: it costs a call and says the same.
+
+        The home index comes along if it waits at least as long as the company. In the daily
+        collection it has had its turn by then, see start_round().
+        """
         country = Country(company.country)
+        index = MARKETS[country].index
         new = 0
         problem = None
         async with self._index_turn:
-            if await self._indices_due({country}, sessions):
+            async with sessions() as session:
+                past = await self._share.past(session)
+                # The last call is for the company, which somebody asked for.
+                has_room = await self._share.left(session) >= 2 * CALLS
+            line = past.line([index, company.id])
+            if line[:1] == [index] and (has_room or company.id not in line):
                 try:
                     new += await self._fetch(sessions, country, None)
+                except RoundOverError:
+                    raise
                 except SourceError as error:
                     problem = error
-        new += await self._fetch(sessions, country, company)
+        if company.id in line:
+            new += await self._fetch(sessions, country, company)
+        elif company.id in past.refused:
+            raise SourceError("The source refused these prices today. Try again tomorrow")
         if problem:
             # Said only now, so that the company does not go without because of its index.
             raise SourceError(
@@ -77,47 +92,54 @@ class EodhdPrices(Source):
             )
         return new
 
+    async def start_round(self, missing: Sequence[Company], sessions: SessionFactory) -> None:
+        """Asks for the indices whose turn it is, each once in a round."""
+        now, _ = await self._divide(missing, sessions)
+        for country, market in MARKETS.items():
+            if market.index in now:
+                try:
+                    async with self._index_turn:
+                        async with sessions() as session:
+                            past = await self._share.past(session)
+                        # "Collect now" may have brought it since then.
+                        if market.index not in past.settled:
+                            await self._fetch(sessions, country, None)
+                except RoundOverError:
+                    raise
+                except SourceError as problem:
+                    log.warning("%s, %s: %s", self.name, HOME_INDEX[country], problem)
+
     async def next_up(
         self, missing: Sequence[Company], sessions: SessionFactory
     ) -> Sequence[Company]:
         now, _ = await self._divide(missing, sessions)
-        return now
+        companies = {company.id: company for company in missing}
+        return [companies[subject] for subject in now if isinstance(subject, int)]
 
     async def allowance(self, missing: Sequence[Company], sessions: SessionFactory) -> Allowance:
-        _, waiting = await self._divide(missing, sessions)
+        _, later = await self._divide(missing, sessions)
+        names: dict[Subject, str] = {company.id: company.name for company in missing}
+        names |= {market.index: HOME_INDEX[country] for country, market in MARKETS.items()}
         async with sessions() as session:
             spent = await self._share.spent(session)
-        return Allowance(self._share.calls_per_day, spent, CALLS, waiting)
+        return Allowance(
+            self._share.calls_per_day, spent, CALLS, [names[subject] for subject in later]
+        )
 
     async def _divide(
         self, missing: Sequence[Company], sessions: SessionFactory
-    ) -> tuple[Sequence[Company], Sequence[str]]:
-        """Who fits into what is left today, and the names of all that have to wait."""
+    ) -> tuple[Sequence[Subject], Sequence[Subject]]:
+        """Who fits into what is left today, and who has to wait. One line for companies and
+        indices, in which only the wait counts."""
         async with sessions() as session:
-            line = await self._share.line(session, missing)
-            left = self._share.calls_per_day - await self._share.spent(session)
-        due = await self._indices_due({Country(company.country) for company in line}, sessions)
-        now: list[Company] = []
-        waiting: list[str] = []
-        for company in line:
-            country = Country(company.country)
-            needed = CALLS * (1 + (country in due))
-            if needed <= left and not waiting:
-                left -= needed
-                now.append(company)
-            else:
-                waiting += [HOME_INDEX[country]] if country in due else []
-                waiting.append(company.name)
-            due.discard(country)
-        return now, waiting
-
-    async def _indices_due(self, countries: set[Country], sessions: SessionFactory) -> set[Country]:
-        async with sessions() as session:
-            return {
-                country
-                for country in countries
-                if not await self._share.settled(session, MARKETS[country].index)
-            }
+            # Also for a country whose companies are all done, in case its index failed.
+            countries = set(await session.scalars(select(Company.country).distinct()))
+            indices = [market.index for country, market in MARKETS.items() if country in countries]
+            line = (await self._share.past(session)).line(
+                [*indices, *(company.id for company in missing)]
+            )
+            left = await self._share.left(session) // CALLS
+        return line[:left], line[left:]
 
     async def _fetch(
         self, sessions: SessionFactory, country: Country, company: Company | None
@@ -207,7 +229,7 @@ async def _keep(
     stored = await session.execute(
         select(d.trading_day, d.close, d.adjusted_close)
         .ext(distinct_on(d.trading_day))
-        .where(mine, d.source == EodhdPrices.name, d.trading_day >= closes[0].day)
+        .where(mine, d.source == EodhdPrices.name)
         .order_by(d.trading_day, d.number.desc())
     )
     known = {Close(*row) for row in stored}

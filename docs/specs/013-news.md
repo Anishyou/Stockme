@@ -58,7 +58,8 @@ built on the shared layer of spec 006.
   carry other symbols, this means a try every hour until a usable one appears.
 - **Items that name a prediction market are left out,** because judges must never see a
   market price for their question. Title, address and text are searched, the publisher
-  included, for Polymarket, Kalshi, PredictIt, "prediction market" and "betting market".
+  included, for Polymarket, Kalshi, PredictIt, "prediction market" and "betting market",
+  and in German for Prognosemarkt, Vorhersagemarkt and Wettmarkt in their usual forms.
   This is not a promise that no odds ever reach an agent.
   - Still gets through: odds without such a name, such as "Bettors give Pfizer an 82%
     chance", or event contracts that are not named as any of these.

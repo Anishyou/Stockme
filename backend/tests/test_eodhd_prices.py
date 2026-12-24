@@ -151,20 +151,23 @@ async def test_without_any_price_there_is_none(enter: Enter) -> None:  # noqa: F
 
 
 async def test_a_changed_value_is_a_new_row(enter: Enter) -> None:  # noqa: F811
-    async with enter(EodhdPrices, eodhd_daily_calls=100) as world:
+    async with enter(EodhdPrices) as world:
         await world.add("SAP")
         world.eodhd.prices = [close(2, 100.5), close(3, 99)]
         assert await world.collect() == {"eodhd-prices": 4}
+        await world.next_day()
         assert await world.collect() == {"eodhd-prices": 0}
         for price in (100.7, 100.5):  # Also back to an earlier one.
             world.eodhd.prices[0] = close(2, price)
-            assert await world.collect() == {"eodhd-prices": 1}
+            await world.next_day()
+            assert await world.collect() == {"eodhd-prices": 2}  # The index as well.
             found = await read_close(world, day(2))
             assert found is not None
             assert found.close == Decimal(str(price))
         # A dividend changes the adjusted closes of the days before it.
         world.eodhd.prices[1] = close(3, 99, adjusted_close=98.5)
-        assert await world.collect() == {"eodhd-prices": 1}
+        await world.next_day()
+        assert await world.collect() == {"eodhd-prices": 2}
         rows = await world.rows(
             "SELECT number, close, adjusted_close FROM daily_prices WHERE company_id = 1 "
             "ORDER BY trading_day, number"
@@ -173,6 +176,19 @@ async def test_a_changed_value_is_a_new_row(enter: Enter) -> None:  # noqa: F811
             *((1, 99, 99), (2, 99, 98.5)),
             *((1, 100.5, 100.5), (2, 100.7, 100.7), (3, 100.5, 100.5)),
         ]
+
+
+async def test_a_session_that_is_not_over_has_no_close(enter: Enter) -> None:  # noqa: F811
+    first, last = day(10), day(3)
+    days = [close(ago) for ago in (11, 10, 3, 2, 0, -1)]
+    found = read_answer(days, first, last, is_index=False)
+    assert [c.day for c in found] == [first, last]
+    # Also if the source sends more than it was asked for. Tomorrow is not over anywhere.
+    async with enter(EodhdPrices, eodhd=Eodhd(prices=[close(2), close(-1)])) as world:
+        await world.add("SAP")
+        assert await world.collect() == {"eodhd-prices": 2}
+        assert await read_close(world, day(2)) is not None
+        assert await read_close(world, day(-1)) is None
 
 
 async def test_an_index_that_fails_does_not_stop_the_company(enter: Enter) -> None:  # noqa: F811
@@ -191,7 +207,7 @@ async def test_an_index_that_fails_does_not_stop_the_company(enter: Enter) -> No
         world.eodhd.status["GDAXI.INDX"] = 500
         assert "missing" in (await world.collect(1))["eodhd-prices"]
         world.eodhd.status.clear()
-        assert await world.collect(2) == {"eodhd-prices": 1}
+        assert await world.collect(1) == {"eodhd-prices": 1}
         assert world.eodhd.asked("/api/eod").count("GDAXI.INDX") == 3
 
 

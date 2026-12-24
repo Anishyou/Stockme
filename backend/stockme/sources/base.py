@@ -14,7 +14,11 @@ from pydantic import SecretStr
 from stockme.config import Settings
 from stockme.db import SessionFactory
 from stockme.models import Company, Country
-from stockme.sources.client import Http
+from stockme.sources.client import Http, SourceError
+
+
+class RoundOverError(SourceError):
+    """Nobody else would get an answer now, so the daily collection stops until its next look."""
 
 
 @dataclass(frozen=True)
@@ -58,6 +62,13 @@ class Source(ABC):
         soon as it is complete and never twice. No database session stays open
         while it waits for the network.
         """
+
+    async def start_round(self, missing: Sequence[Company], sessions: SessionFactory) -> None:
+        """Collects what belongs to no company, such as an index, before next_up() is asked.
+
+        The daily collection calls this once in each round.
+        """
+        return None
 
     async def next_up(
         self, missing: Sequence[Company], sessions: SessionFactory

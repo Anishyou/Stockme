@@ -1,12 +1,14 @@
 """The one way in which connectors reach the internet."""
 
 import asyncio
+import html
 import json
 import logging
 import time
 from collections.abc import Mapping
 from dataclasses import dataclass
 from typing import Any
+from urllib.parse import unquote
 
 import httpx
 
@@ -17,6 +19,9 @@ SIZE_LIMIT = 25_000_000  # Unpacked. Annual reports are HTML of many megabytes.
 LONGEST_WAIT = 60.0
 LONGEST_BLOCK = 86_400.0
 MAX_REDIRECTS = 5
+# Those that a source gives to everybody to try it out. They are no secret, and "demo" is
+# also in every "democracy".
+PUBLIC_KEYS = {"demo"}
 LARGE = 1_000_000  # Reading JSON above this size would hold up everything else.
 
 REFUSALS = {
@@ -49,8 +54,19 @@ class SourceError(Exception):
         self.status = status
 
 
+class NotSentError(SourceError):
+    """The last try never reached the source, so it cannot have counted there.
+
+    The next request would not get out either, whatever it asks for.
+    """
+
+
 class _PassingError(SourceError):
     """Worth another try."""
+
+
+class _NoConnectionError(_PassingError, NotSentError):
+    pass
 
 
 @dataclass(frozen=True)
@@ -74,7 +90,7 @@ class _Gate:
             # a longer one meanwhile.
             while (wait := self._free_at - time.monotonic()) > 0:
                 if wait > LONGEST_WAIT:
-                    raise SourceError("The source asked for a longer pause. Try again later")
+                    raise NotSentError("The source asked for a longer pause. Try again later")
                 await asyncio.sleep(wait)
             self._free_at = time.monotonic() + self.pause
 
@@ -151,9 +167,11 @@ class Http:
             problem = _PassingError(f"{host} did not answer in time")
         except (httpx.LocalProtocolError, UnicodeEncodeError):
             # The first of these repeats the whole header in its message.
-            problem = SourceError(f"The key or name to use at {host} is not usable")
+            problem = NotSentError(f"The key or name to use at {host} is not usable")
         except httpx.DecodingError:
             problem = SourceError(f"{host} sent an answer that cannot be read", 200)
+        except (httpx.ConnectError, httpx.ConnectTimeout, httpx.ProxyError):
+            problem = _NoConnectionError(f"The connection to {host} failed")
         except httpx.HTTPError:
             problem = _PassingError(f"The connection to {host} failed")
         # Out here, so that the exception of httpx does not hang on it.
@@ -179,7 +197,12 @@ class Site:
 
     def repeats_key(self, *texts: str) -> bool:
         """Whether a source wrote the key into what it sent, so that it must not be stored."""
-        return any(key in text for key in self._key_in_address.values() for text in texts)
+        keys = {key for key in self._key_in_address.values() if key not in PUBLIC_KEYS}
+        # Any sign can be written as &#46; in HTML and as %2E in an address, and that again
+        # as %252E.
+        plain = {form for text in texts for form in (text, html.unescape(text))}
+        written = {form for text in plain for form in (text, unquote(text), unquote(unquote(text)))}
+        return any(key in text for key in keys for text in written)
 
     async def text(self, url: str, params: Mapping[str, str] | None = None) -> str:
         answer = await self._get(url, params)
@@ -199,10 +222,15 @@ class Site:
         raise SourceError("The source sent an answer that cannot be read", 200)
 
     async def _get(self, url: str, params: Mapping[str, str] | None) -> _Answer:
+        kind: type[SourceError] = NotSentError
         try:
             address = httpx.URL(url).copy_merge_params({**(params or {}), **self._key_in_address})
             for _ in range(MAX_REDIRECTS + 1):
-                answer = await self._http.fetch(self._allowed(address), self._headers, self._once)
+                if address.scheme != "https" or address.port or address.host not in self._hosts:
+                    problem = "The source pointed to an address outside its own hosts"
+                    break
+                answer = await self._http.fetch(address, self._headers, self._once)
+                kind = SourceError
                 if answer.moved_to is None:
                     return answer
                 if self._key_in_address:
@@ -213,12 +241,7 @@ class Site:
                 problem = "The source keeps sending us on to other addresses"
         except (httpx.InvalidURL, UnicodeError):
             problem = "The source gave an address that cannot be used"
-        raise SourceError(problem)
-
-    def _allowed(self, address: httpx.URL) -> httpx.URL:
-        if address.scheme != "https" or address.port or address.host not in self._hosts:
-            raise SourceError("The source pointed to an address outside its own hosts")
-        return address
+        raise kind(problem)
 
 
 async def _read(response: httpx.Response, host: str, gate: _Gate) -> _Answer:

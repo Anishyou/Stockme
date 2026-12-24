@@ -19,9 +19,9 @@ SINCE = datetime(2026, 12, 1, tzinfo=UTC)  # Before all samples.
 TOO_OLD = "2026-11-30T23:59:59+00:00"
 
 
-async def fetch(answer: Any, known: frozenset[str] = frozenset()) -> list[Document]:
+async def fetch(answer: Any, known: frozenset[str] = frozenset(), key: str = KEY) -> list[Document]:
     transport = httpx.MockTransport(lambda _: httpx.Response(200, text=json.dumps(answer)))
-    site = Http(transport).only({HOST: 0.0}, key_in_address={"api_token": KEY}, once=True)
+    site = Http(transport).only({HOST: 0.0}, key_in_address={"api_token": key}, once=True)
     source = EodhdNews(site, None, 10)  # type: ignore[arg-type]  # Not needed to read.
     company = Company(id=1, name="Example", ticker="SAP", country="DE")
     return [document async for document in source.fetch(company, SINCE, known)]
@@ -70,6 +70,9 @@ def test_symbols(ticker: str, country: str, symbol: str) -> None:
         ("2026-12-10T10:00:00+02:00", datetime(2026, 12, 10, 8, tzinfo=UTC)),
         # What a mere date looks like. It must not look older than it is.
         ("2026-12-10T00:00:00+00:00", datetime(2026, 12, 11, tzinfo=UTC)),
+        ("2026-12-10T00:00:00+01:00", datetime(2026, 12, 10, 23, tzinfo=UTC)),
+        # Midnight in UTC only.
+        ("2026-12-10T01:00:00+01:00", datetime(2026, 12, 10, tzinfo=UTC)),
     ],
 )
 async def test_times(written: str, at: datetime) -> None:
@@ -95,6 +98,11 @@ BAD: Sequence[Any] = [
     article(link=f"https://news.example/?api_token={KEY}"),
     article(content=f"See https://{HOST}/api/news?api_token={KEY}&s=SAP.XETRA"),
     article(title=f"Key {KEY}"),
+    article(link=f"https://news.example/?next=x%3Fapi_token%3D{KEY.replace('.', '%2E')}"),
+    article(link=f"https://news.example/?id={KEY.replace('.', '&#46;')}"),
+    article(content=f"See x?api_token={KEY.replace('.', '%252e')}"),
+    article(content=f"See x?api_token={KEY.replace('.', '&#46;')}"),
+    article(content="x" * (LONGEST_TEXT - 70) + KEY + "x" * 100),  # Cut in the middle of it.
 ]
 
 
@@ -135,6 +143,24 @@ async def test_the_address_is_the_id_without_what_only_tracks_readers() -> None:
     assert first.source_id == second.source_id
     (other,) = await fetch([article(link="https://news.example/a?id=8")])
     assert other.source_id != first.source_id
+
+
+@pytest.mark.parametrize(
+    ("link", "url"),
+    [
+        ("https://x.example/a?id=1&copy=2&reg=3", "https://x.example/a?id=1&copy=2&reg=3"),
+        ("https://x.example/a?id=1&amp;copy=2", "https://x.example/a?id=1&copy=2"),
+        ("https://x.example/a?q=a%20b+c&utm_source=x&d", "https://x.example/a?q=a%20b+c&d"),
+    ],
+)
+async def test_a_link_stays_as_it_is_otherwise(link: str, url: str) -> None:
+    (document,) = await fetch([article(link=link)])
+    assert document.url == url
+
+
+async def test_the_public_key_is_no_secret() -> None:
+    items = [article(1, content="A demo of democracy."), article(2)]
+    assert len(await fetch(items, key="demo")) == 2
 
 
 async def test_lists_of_many_companies_are_left_out() -> None:
@@ -263,3 +289,23 @@ async def test_an_article_from_two_sources_takes_room_once(
         await start(world, event_id)
         for word in ("Whole", "Short"):
             assert (word in fake.prompts[0].user) == (word in stays)
+
+
+async def test_an_edit_long_after_the_article_is_still_the_same_one(
+    enter: Enter,  # noqa: F811
+    fake: ScriptedFake,
+) -> None:
+    """An edit is dated when it was fetched, which can be days after the other source's copy."""
+    async with enter(EodhdNews, eodhd=Eodhd([article(days_ago=5)])) as world:
+        event_id = await world.add_report(await world.add("PFE", "US"), 30)
+        assert await world.collect() == {"eodhd-news": 1}
+        copy = {"source": "finnhub-news", "id": "b", "kind": "news", "title": "Story 1"}
+        async with world.app.state.sessions.begin() as session:
+            await session.execute(text(STORE), {**copy, "words": "Short.", "hours": 5 * 24})
+        world.eodhd.news[0]["content"] = "Corrected, and now with a longer text."
+        await world.next_day()
+        assert await world.collect() == {"eodhd-news": 1}
+        run = await start(world, event_id)
+        assert [d["title"] for d in run["documents"]] == ["Story 1"]
+        assert "Corrected" in fake.prompts[0].user
+        assert "Short." not in fake.prompts[0].user

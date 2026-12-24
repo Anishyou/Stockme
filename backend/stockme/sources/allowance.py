@@ -1,14 +1,17 @@
 """A daily number of calls, for a source that does not answer more often than that."""
 
-from collections.abc import AsyncIterator, Sequence
+from collections.abc import AsyncIterator, Iterable, Sequence
 from contextlib import asynccontextmanager
+from dataclasses import dataclass
+from datetime import UTC, date, datetime, timedelta
 
-from sqlalchemy import ColumnElement, func, select, update
+from sqlalchemy import ColumnElement, case, delete, func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from stockme.db import SessionFactory
 from stockme.models import Company, EarningsEvent
-from stockme.sources.client import SourceError
+from stockme.sources.base import RoundOverError
+from stockme.sources.client import NotSentError, SourceError
 from stockme.sources.collector import TODAY
 from stockme.sources.models import CountedRequest, RequestState
 
@@ -18,13 +21,44 @@ TAKING_CALLS = 10_020
 # After these, the same request is not sent again on the same day.
 SETTLED = (RequestState.ANSWERED, RequestState.REFUSED)
 
+# How long the provider is left alone after it said that no calls are left. Not the whole
+# day, because it may count its days in another way, or the plan may have been changed.
+CLOSED_FOR = timedelta(hours=6)
+
+# Whoever is asked about: the id of a company, or the symbol of an index.
+Subject = int | str
+
 
 def something_ahead() -> ColumnElement[bool]:
-    """Whether a forecast about the company can be needed soon. Those companies go first.
+    """Whether a forecast about the company can be needed soon. Its news come first.
 
     More reasons than a report belong here, such as an open question about its price.
     """
     return Company.events.any(EarningsEvent.report_at > func.clock_timestamp())
+
+
+@dataclass(frozen=True)
+class Past:
+    """The requests of one share so far."""
+
+    today: date
+    turns: dict[Subject, datetime]  # The last one of each. Who is missing never had one.
+    settled: frozenset[Subject]  # Asking again today would bring nothing new.
+    refused: frozenset[Subject]  # Those of them that got no answer they can use.
+
+    def line(self, subjects: Iterable[Subject]) -> list[Subject]:
+        """Who is still to be asked about today, the longest wait first.
+
+        Between those that never had a turn, the order in which they were given stays.
+        """
+        waiting = [subject for subject in subjects if subject not in self.settled]
+        never = datetime.min.replace(tzinfo=UTC)
+        return sorted(waiting, key=lambda subject: self.turns.get(subject, never))
+
+    def days_without(self, subject: Subject) -> int | None:
+        """None if it never had a turn."""
+        last = self.turns.get(subject)
+        return (self.today - last.astimezone(UTC).date()).days if last else None
 
 
 class Share:
@@ -36,23 +70,51 @@ class Share:
         self.calls_per_day = calls_per_day
 
     async def spent(self, session: AsyncSession) -> int:
-        """All of it, if the provider said today that no calls are left."""
+        """Today. All of it for some hours after the provider said that no calls are left."""
+        if await self._closed(session):
+            return self.calls_per_day
         r = CountedRequest
-        spent, used_up = (
-            await session.execute(
-                select(
-                    func.coalesce(func.sum(r.calls).filter(r.purpose == self.purpose), 0),
-                    func.count().filter(r.state == RequestState.USED_UP),
-                ).where(r.provider == self.provider, r.day == TODAY)
+        spent = select(func.coalesce(func.sum(r.calls), 0)).where(*self._mine(), r.day == TODAY)
+        return int((await session.scalars(spent)).one())
+
+    async def left(self, session: AsyncSession) -> int:
+        """Never less than 0, also if the allowance was lowered during the day."""
+        return max(self.calls_per_day - await self.spent(session), 0)
+
+    async def past(self, session: AsyncSession) -> Past:
+        """A failed request was a turn as well, or a company that always fails would hold up
+        everybody. Only who was told that nothing is left keeps the place in the line."""
+        r = CountedRequest
+        index = case((r.company_id.is_(None), r.symbol))
+        rows = await session.execute(
+            select(
+                r.company_id,
+                index,
+                func.max(r.asked_at).filter(r.state != RequestState.USED_UP),
+                func.bool_or((r.day == TODAY) & r.state.in_(SETTLED)),
+                func.bool_or((r.day == TODAY) & (r.state == RequestState.REFUSED)),
             )
-        ).one()
-        return self.calls_per_day if used_up else int(spent)
+            .where(*self._mine())
+            .group_by(r.company_id, index)
+        )
+        turns: dict[Subject, datetime] = {}
+        settled, refused = set(), set()
+        for company_id, symbol, last, is_settled, is_refused in rows:
+            subject: Subject = symbol if company_id is None else company_id
+            if last:
+                turns[subject] = last
+            if is_settled:
+                settled.add(subject)
+            if is_refused:
+                refused.add(subject)
+        today = (await session.scalars(select(TODAY))).one()
+        return Past(today, turns, frozenset(settled), frozenset(refused))
 
     @asynccontextmanager
     async def request(
         self, sessions: SessionFactory, symbol: str, company: Company | None, calls: int
     ) -> AsyncIterator[None]:
-        """Put around exactly one request. Raises SourceError if it does not fit any more.
+        """Put around exactly one request. Raises RoundOverError if it does not fit any more.
 
         It counts from before it is sent. What came of it is read from the SourceError that
         leaves the block. If the service stops in between, it stays counted.
@@ -60,8 +122,8 @@ class Share:
         async with sessions.begin() as session:
             # Two at once would both see the same calls as free.
             await session.execute(select(func.pg_advisory_xact_lock(TAKING_CALLS)))
-            if await self.spent(session) + calls > self.calls_per_day:
-                raise SourceError(self._refusal(calls))
+            if calls > await self.left(session):
+                raise RoundOverError(await self._refusal(session, calls))
             row = CountedRequest(
                 provider=self.provider,
                 purpose=self.purpose,
@@ -74,59 +136,39 @@ class Share:
             session.add(row)
         try:
             yield
+        except NotSentError as problem:
+            # As if it had never been tried: no calls, and no turn.
+            async with sessions.begin() as session:
+                await session.execute(delete(CountedRequest).where(CountedRequest.id == row.id))
+            raise RoundOverError(str(problem)) from None
         except SourceError as problem:
             await self._settle(sessions, row.id, *_outcome(problem.status, calls))
             raise
         await self._settle(sessions, row.id, RequestState.ANSWERED, calls)
 
-    async def settled(self, session: AsyncSession, symbol: str) -> bool:
-        """Whether this was asked today already, so that asking again brings nothing new."""
-        return bool(
-            await session.scalar(
-                select(
-                    select(CountedRequest)
-                    .where(self._settled_today(), CountedRequest.symbol == symbol)
-                    .exists()
-                )
-            )
-        )
+    def _mine(self) -> Sequence[ColumnElement[bool]]:
+        return CountedRequest.provider == self.provider, CountedRequest.purpose == self.purpose
 
-    async def line(self, session: AsyncSession, companies: Sequence[Company]) -> Sequence[Company]:
-        """Who of these is still to be asked about today, in this order.
-
-        First those with something ahead, then the others, and in both groups the one whose
-        last request is the longest ago. A failed request counts as well, or else a company
-        that always fails would hold up everybody. Only the one that found nothing left keeps
-        its place.
-        """
+    async def _closed(self, session: AsyncSession) -> bool:
+        """The provider counts all purposes together, so this closes every share of it."""
         r = CountedRequest
-        about = (r.provider == self.provider, r.purpose == self.purpose, r.company_id == Company.id)
-        had_a_turn = r.state != RequestState.USED_UP
-        last = select(func.max(r.asked_at)).where(*about, had_a_turn).scalar_subquery()
-        done = select(r).where(self._settled_today(), r.company_id == Company.id).exists()
-        return (
-            await session.scalars(
-                select(Company)
-                .where(Company.id.in_([company.id for company in companies]), ~done)
-                .order_by(something_ahead().desc(), last.asc().nulls_first(), Company.id)
-            )
-        ).all()
-
-    def _settled_today(self) -> ColumnElement[bool]:
-        r = CountedRequest
-        return (
-            (r.provider == self.provider)
-            & (r.purpose == self.purpose)
-            & (r.day == TODAY)
-            & r.state.in_(SETTLED)
+        said_so = select(r).where(
+            r.provider == self.provider,
+            r.day == TODAY,
+            r.state == RequestState.USED_UP,
+            r.asked_at > func.clock_timestamp() - CLOSED_FOR,
         )
+        return bool(await session.scalar(select(said_so.exists())))
 
-    def _refusal(self, calls: int) -> str:
+    async def _refusal(self, session: AsyncSession, calls: int) -> str:
         if calls > self.calls_per_day:
             return (
                 f"The daily allowance is too small for {self.purpose}: one request takes {calls} "
                 f"calls, and {self.calls_per_day} a day are set aside"
             )
+        if await self._closed(session):
+            hours = CLOSED_FOR // timedelta(hours=1)
+            return f"The source says that no calls are left. It is left alone for {hours} hours"
         return f"The calls for {self.purpose} are used up for today. New ones come at 00:00 UTC"
 
     async def _settle(
@@ -144,7 +186,7 @@ def _outcome(status: int | None, calls: int) -> tuple[RequestState, int]:
     """What a request that ended like this counts. EODHD says that refusals are free, except
     for unknown symbols. When in doubt, it counts."""
     match status:
-        case None:  # No answer in time, but it may have arrived there.
+        case None:  # No answer in time, but the request may have arrived.
             return RequestState.FAILED, calls
         case 200:  # The answer was of no use. The next one today would not be either.
             return RequestState.ANSWERED, calls

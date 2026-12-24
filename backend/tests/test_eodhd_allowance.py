@@ -1,6 +1,7 @@
 """The daily calls: what they allow, who comes first, and that nothing is forgotten."""
 
 import asyncio
+from itertools import pairwise
 from typing import Any
 
 import httpx
@@ -8,7 +9,7 @@ import pytest
 from pydantic import SecretStr
 
 from stockme.sources import EodhdNews, EodhdPrices
-from tests.eodhd import Enter, Eodhd, World, article, enter  # noqa: F401
+from tests.eodhd import Enter, Eodhd, World, article, enter, symbol_in  # noqa: F401
 
 USED_UP = "The calls for {} are used up for today. New ones come at 00:00 UTC"
 
@@ -71,21 +72,70 @@ async def test_news_leave_the_calls_for_prices(enter: Enter) -> None:  # noqa: F
         }
 
 
-async def test_who_comes_first(enter: Enter) -> None:  # noqa: F811
+async def test_who_comes_first_for_news(enter: Enter) -> None:  # noqa: F811
     async with enter(EodhdNews) as world:
         await world.add("NONE")
         await world.add("PAST", report_in=-5)
         await world.add("AHEAD", report_in=30)
         await world.add("SOON", report_in=3)
-        order = ["AHEAD.XETRA", "SOON.XETRA"]
-        for _ in range(4):
+        for _ in range(20):
             await world.catch_up()
             await world.next_day()
-        assert world.eodhd.asked("/api/news") == order * 2
-        # Without a report ahead they come when there is something left.
-        world.app.state.collector.sources[0]._share.calls_per_day = 40
-        await world.catch_up()
-        assert world.eodhd.asked("/api/news")[4:] == [*order, "NONE.XETRA", "PAST.XETRA"]
+        asked = [symbol.split(".")[0] for symbol in world.eodhd.asked("/api/news")]
+        # Everybody has a first turn, then those with a report go on alone.
+        assert asked[:4] == ["AHEAD", "SOON", "NONE", "PAST"]
+        assert asked[4:16] == ["AHEAD", "SOON"] * 6
+        # Until the others had none for 14 days.
+        assert asked[16:18] == ["NONE", "PAST"]
+        assert asked[18:] == ["AHEAD", "SOON"]
+
+
+def gaps(asked: list[list[str]], symbol: str) -> list[int]:
+    """The days between two turns, from the first day to the last."""
+    turns = [-1, *(day for day, those in enumerate(asked) if symbol in those), len(asked)]
+    return [later - earlier for earlier, later in pairwise(turns)]
+
+
+@pytest.mark.parametrize(
+    ("reports", "news_calls", "most"),
+    [
+        # As many days as the spec names as the worst case for 20 companies.
+        ("US", 10, 20),
+        ("US", 5, 14),
+        ("SAP", 10, 20),
+        ("SAP", 5, 14),
+        ("", 5, 14),
+    ],
+)
+async def test_everybody_has_turns_however_the_reports_are_spread(
+    enter: Enter,  # noqa: F811
+    reports: str,
+    news_calls: int,
+    most: int,
+) -> None:
+    companies = [*((f"US{n}", "US") for n in range(10)), *((f"DE{n}", "DE") for n in range(9))]
+    companies.append(("SAP", "DE"))
+    news: list[list[str]] = []
+    prices: list[list[str]] = []
+    async with enter(eodhd_news_calls=news_calls) as world:
+        for ticker, country in companies:
+            has_report = reports and ticker.startswith(reports)
+            await world.add(ticker, country, report_in=60 if has_report else None)
+        for _ in range(32):
+            before = len(world.eodhd.requests)
+            await world.catch_up()
+            today = world.eodhd.requests[before:]
+            news.append([symbol_in(r) for r in today if r.url.path == "/api/news"])
+            prices.append([symbol_in(r) for r in today if r.url.path != "/api/news"])
+            await world.next_day()
+    assert {len(those) for those in news} == {10 // news_calls}
+    assert {len(those) for those in prices} == {10}
+    symbols = [f"{t}.{'US' if country == 'US' else 'XETRA'}" for t, country in companies]
+    for symbol in symbols:
+        assert max(gaps(news, symbol)) <= most, symbol
+    # 22 in one line, 10 a day.
+    for symbol in (*symbols, "GDAXI.INDX", "GSPC.INDX"):
+        assert max(gaps(prices, symbol)) <= 3, symbol
 
 
 async def test_the_list_says_what_is_waiting(enter: Enter) -> None:  # noqa: F811
@@ -94,19 +144,19 @@ async def test_the_list_says_what_is_waiting(enter: Enter) -> None:  # noqa: F81
         await world.add("SAP", report_in=30)
         await world.add("BAS", report_in=30)
         shown = await world.sources()
-        # Three calls: the DAX, SAP and BASF. Then the S&P 500 and the one without a report.
+        # Three calls: both indices and the first company.
         assert shown["eodhd-prices"]["allowance"] == {
             "calls_per_day": 3,
             "spent": 0,
             "calls_per_request": 1,
-            "waiting": ["S&P 500", "NONE AG"],
+            "waiting": ["SAP AG", "BAS AG"],
         }
         assert shown["eodhd-news"]["allowance"]["waiting"] == ["BAS AG", "NONE AG"]
         assert world.eodhd.requests == []
         await world.catch_up()
         for _ in range(2):
             shown = await world.sources()
-            assert shown["eodhd-prices"]["allowance"]["waiting"] == ["S&P 500", "NONE AG"]
+            assert shown["eodhd-prices"]["allowance"]["waiting"] == ["SAP AG", "BAS AG"]
             assert shown["eodhd-news"]["allowance"] == {
                 "calls_per_day": 3,
                 "spent": 3,
@@ -114,12 +164,27 @@ async def test_the_list_says_what_is_waiting(enter: Enter) -> None:  # noqa: F81
                 "waiting": ["BAS AG", "NONE AG"],
             }
             await world.catch_up()
-        assert world.eodhd.asked("/api/eod") == ["GDAXI.INDX", "SAP.XETRA", "BAS.XETRA"]
+        assert sorted(world.eodhd.asked("/api/eod")) == ["GDAXI.INDX", "GSPC.INDX", "NONE.US"]
+        await world.next_day()
+        assert (await world.sources())["eodhd-prices"]["allowance"]["waiting"][-1] == "NONE AG"
 
     async with enter(eodhd_daily_calls=1000) as world:
         await world.catch_up()
         shown = await world.sources()
         assert [shown[name]["allowance"]["waiting"] for name in shown] == [[], []]
+
+
+@pytest.mark.parametrize("calls", [1, 2, 3])
+async def test_a_very_small_allowance_still_brings_prices(enter: Enter, calls: int) -> None:  # noqa: F811
+    async with enter(EodhdPrices, eodhd_daily_calls=calls) as world:
+        await world.add("SAP")
+        for _ in range(4):
+            await world.catch_up()
+            await world.next_day()
+        assert world.eodhd.asked("/api/eod") == ["GDAXI.INDX", "SAP.XETRA"] * 2
+        # Who presses for a company gets the company, even if the index waits for longer.
+        assert await world.collect() == {"eodhd-prices": 0}
+        assert world.eodhd.asked("/api/eod")[4:] == ["SAP.XETRA"]
 
 
 async def test_an_allowance_smaller_than_one_request(enter: Enter) -> None:  # noqa: F811
@@ -170,14 +235,139 @@ async def test_when_eodhd_says_that_nothing_is_left(enter: Enter) -> None:  # no
         world.eodhd.status["SAP.XETRA"] = 402
         assert "has no calls left" in (await world.collect(1))["eodhd-news"]
         before = len(world.eodhd.requests)
-        assert await world.collect(2) == {
-            "eodhd-news": USED_UP.format("news"),
-            "eodhd-prices": USED_UP.format("prices"),
-        }
+        closed = "The source says that no calls are left. It is left alone for 6 hours"
+        assert await world.collect(2) == {"eodhd-news": closed, "eodhd-prices": closed}
+        await world.catch_up()
         assert len(world.eodhd.requests) == before
         shown = await world.sources()
         assert shown["eodhd-news"]["allowance"]["spent"] == 10
         assert shown["eodhd-news"]["allowance"]["waiting"] == ["SAP AG", "BAS AG"]
+
+        # Some hours later it is tried again, once if nothing has changed.
+        later = "UPDATE counted_requests SET asked_at = asked_at - interval '6 hours'"
+        await world.change(later)
+        world.eodhd.status[""] = 402
+        world.app.state.collector.sources = world.app.state.collector.sources[:1]
+        await world.catch_up()
+        await world.catch_up()
+        assert len(world.eodhd.requests) == before + 1
+        await world.change(later)
+        world.eodhd.status.clear()
+        await world.catch_up()
+        assert world.eodhd.asked("/api/news")[-1] == "SAP.XETRA"
+        assert (await world.sources())["eodhd-news"]["allowance"]["waiting"] == ["BAS AG"]
+
+
+async def test_what_was_never_sent_costs_nothing(
+    enter: Enter,  # noqa: F811
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """EODHD asks for an hour of patience, so the next requests stay here."""
+    eodhd = Eodhd()
+    real = eodhd.answer
+
+    def limit(request: httpx.Request) -> httpx.Response:
+        real(request)
+        return httpx.Response(429, headers={"retry-after": "3600"})
+
+    monkeypatch.setattr(eodhd, "answer", limit)
+    async with enter(EodhdPrices, eodhd=eodhd) as world:
+        for number in range(8):
+            await world.add(f"T{number}")
+        for _ in range(3):
+            await world.catch_up()
+        assert "longer pause" in (await world.collect(5))["eodhd-prices"]
+        assert eodhd.asked("/api/eod") == ["GDAXI.INDX"]
+        assert await spent(world) == [("prices", "GDAXI.INDX", 0, "failed")]
+        shown = (await world.sources())["eodhd-prices"]["allowance"]
+        assert (shown["spent"], shown["waiting"]) == (0, [])
+
+
+async def test_one_refusal_with_a_long_pause_does_not_spend_the_news(enter: Enter) -> None:  # noqa: F811
+    async with enter(EodhdNews, eodhd_daily_calls=200) as world:
+        for number in range(5):
+            await world.add(f"T{number}")
+        world.app.state.collector.sources[0]._site._http._gates["eodhd.com"].block(3600)
+        for number in range(1, 6):
+            assert "longer pause" in (await world.collect(number))["eodhd-news"]
+        assert world.eodhd.requests == []
+        assert await spent(world) == []
+
+
+@pytest.mark.parametrize(
+    "fault",
+    [httpx.ConnectError, httpx.ConnectTimeout, httpx.ProxyError, httpx.LocalProtocolError],
+)
+async def test_the_round_ends_when_nothing_gets_out(
+    enter: Enter,  # noqa: F811
+    monkeypatch: pytest.MonkeyPatch,
+    fault: type[Exception],
+) -> None:
+    eodhd = Eodhd()
+    tries = []
+
+    def fail(request: httpx.Request) -> httpx.Response:
+        tries.append(request)
+        raise fault("x")
+
+    monkeypatch.setattr(eodhd, "answer", fail)
+    async with enter(EodhdNews, eodhd=eodhd, eodhd_daily_calls=200) as world:
+        for number in range(5):
+            await world.add(f"T{number}")
+        await world.catch_up()
+        assert len(tries) == 1
+        assert await spent(world) == []
+
+
+async def test_an_address_that_must_not_be_used_costs_nothing(
+    enter: Enter,  # noqa: F811
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    async with enter(EodhdNews) as world:
+        await world.add("SAP")
+        for host in ("evil.example", "["):
+            monkeypatch.setattr("stockme.sources.eodhd_news.HOST", host)
+            assert "address" in (await world.collect())["eodhd-news"]
+        assert world.eodhd.requests == []
+        assert await spent(world) == []
+
+
+async def test_a_price_is_not_asked_for_twice_a_day(enter: Enter) -> None:  # noqa: F811
+    async with enter(EodhdPrices) as world:
+        await world.add("SAP")
+        assert await world.collect() == {"eodhd-prices": 2}
+        for _ in range(11):
+            assert await world.collect() == {"eodhd-prices": 0}
+        assert world.eodhd.asked("/api/eod") == ["GDAXI.INDX", "SAP.XETRA"]
+        await world.next_day()
+        await world.collect()
+        assert len(world.eodhd.requests) == 4
+
+
+async def test_a_refusal_is_said_again_and_not_asked_again(enter: Enter) -> None:  # noqa: F811
+    async with enter(EodhdPrices) as world:
+        await world.add("SAP")
+        world.eodhd.status["SAP.XETRA"] = 404
+        assert "404" in (await world.collect())["eodhd-prices"]
+        for _ in range(2):
+            assert "refused these prices today" in (await world.collect())["eodhd-prices"]
+        assert world.eodhd.asked("/api/eod") == ["GDAXI.INDX", "SAP.XETRA"]
+
+
+async def test_a_failing_index_is_asked_once_in_a_round(enter: Enter) -> None:  # noqa: F811
+    async with enter(EodhdPrices, eodhd_daily_calls=100) as world:
+        for number in range(5):
+            await world.add(f"T{number}")
+        world.eodhd.status["GDAXI.INDX"] = 500
+        for round_number in (1, 2):
+            await world.catch_up()
+            asked = world.eodhd.asked("/api/eod")
+            assert asked.count("GDAXI.INDX") == round_number
+            assert len(asked) == 5 + round_number
+        world.eodhd.status.clear()
+        await world.catch_up()
+        await world.catch_up()
+        assert world.eodhd.asked("/api/eod").count("GDAXI.INDX") == 3
 
 
 async def test_a_company_that_always_fails_does_not_hold_up_the_others(

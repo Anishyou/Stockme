@@ -54,7 +54,9 @@ def open_site(settings: Settings, http: Http) -> Site | None:
 
 
 def price_share(settings: Settings) -> Share:
-    return Share("eodhd", "prices", settings.eodhd_daily_calls // 2)
+    """Half of the calls, but the only one if there is only one."""
+    calls = settings.eodhd_daily_calls
+    return Share("eodhd", "prices", max(calls // 2, min(calls, 1)))
 
 
 def news_share(settings: Settings) -> Share:

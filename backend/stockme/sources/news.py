@@ -10,7 +10,10 @@ from stockme.sources.documents import SAME_STORY, Document
 # Their odds are a market price for the very question that the judges answer, and judges
 # must never see one.
 PREDICTION_MARKET = re.compile(
-    r"polymarket|kalshi|predictit|(prediction|betting)([\s_\-\u2010\u2011]|%20)*market",
+    r"polymarket|kalshi|predictit|(prediction|betting)([\s_\-\u2010\u2011]|%20)*market"
+    # German: Prognosemarkt, Vorhersagemärkte, Wett-Markt. Written apart they are two words
+    # that only happen to meet. The umlaut can be one sign, two signs, "ae" or part of a link.
+    r"|(prognosen?|vorhersagen?|wett(en)?)[_\-\u2010\u2011]?m(a|ä|a\u0308|ae|%c3%a4)rkt",
     re.IGNORECASE,
 )
 
