@@ -31,7 +31,8 @@ screens say and do stays as it is.
 - Then white and light grey sections, and a blue footer panel. It is always light.
 - The samples stay invented and say so. There is a pause button, and a finished still picture for
   whoever prefers no motion.
-- The words stay, the headline too, until the owner has answered.
+- Headline: "Ask AI agents whether a share goes up", decided by the owner on 24 December 2026. The
+  first picture asks the same question, so that title and picture tell one story.
 
 ## Limits
 - Text has a contrast of 4.5 to 1, lines of fields and marks in charts 3 to 1, in both versions.
