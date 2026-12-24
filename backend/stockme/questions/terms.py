@@ -6,10 +6,12 @@ are locked would mix questions of different difficulty in one score.
 
 from dataclasses import dataclass
 from datetime import date, datetime
+from enum import StrEnum
 from itertools import islice
 
 from stockme.models import Horizon
 from stockme.questions.calendar import Exchange, OutsideCalendar
+from stockme.questions.closes import ClosingPrice
 
 
 @dataclass(frozen=True)
@@ -36,8 +38,39 @@ FRESH_SESSIONS = 2
 SESSIONS_TO_LOCK = 2
 
 
+class Refusal(StrEnum):
+    """Why something cannot be asked: a fixed word for programs, beside a sentence for people."""
+
+    NO_COMPANY = "no_company"
+    NO_SOURCE = "no_source"  # Nothing collects daily prices.
+    NO_CLOSE = "no_close"
+    CLOSE_TOO_OLD = "close_too_old"
+    OTHER_CURRENCY = "other_currency"
+    OUTSIDE_CALENDAR = "outside_calendar"  # Nobody has written down the holidays.
+    NO_TRADING_DAY = "no_trading_day"  # Or one that has passed.
+    TOO_NEAR = "too_near"
+    TOO_FAR = "too_far"
+    LEVEL_TOO_FAR = "level_too_far"
+    ASKED_ALREADY = "asked_already"
+    TERMS_CHANGED = "terms_changed"  # Since the preview.
+    DEADLINE_PASSED = "deadline_passed"  # Between working out the terms and storing them.
+
+
 class CannotAsk(Exception):
-    """The message is shown."""
+    """The message is shown. The rest is for programs, as far as it applies."""
+
+    def __init__(
+        self,
+        refusal: Refusal,
+        message: str,
+        *,
+        question_id: int | None = None,
+        last_close: ClosingPrice | None = None,
+    ) -> None:
+        super().__init__(message)
+        self.refusal = refusal
+        self.question_id = question_id
+        self.last_close = last_close
 
 
 @dataclass(frozen=True)
@@ -53,7 +86,7 @@ def usual_day(exchange: Exchange, last_close_day: date, horizon: Horizon) -> dat
     try:
         *_, day = islice(exchange.sessions_after(last_close_day), count)
     except OutsideCalendar as problem:
-        raise CannotAsk(str(problem)) from None
+        raise CannotAsk(Refusal.OUTSIDE_CALENDAR, str(problem)) from None
     return day
 
 
@@ -68,14 +101,17 @@ def set_terms(
     today = exchange.today(now)
     try:
         if day < today or not exchange.trades_on(day):
-            raise CannotAsk(f"{day} is not a coming trading day in {exchange.name}")
+            raise CannotAsk(
+                Refusal.NO_TRADING_DAY, f"{day} is not a coming trading day in {exchange.name}"
+            )
         ahead = [s for s in exchange.sessions(today, day) if exchange.opening(s) > now]
     except OutsideCalendar as problem:
-        raise CannotAsk(str(problem)) from None
+        raise CannotAsk(Refusal.OUTSIDE_CALENDAR, str(problem)) from None
     if not NEAREST <= len(ahead) <= FURTHEST:
         raise CannotAsk(
+            Refusal.TOO_NEAR if len(ahead) < NEAREST else Refusal.TOO_FAR,
             f"Between now and the close on {day}, {len(ahead)} trading days begin. "
-            f"It has to be {NEAREST} to {FURTHEST}"
+            f"It has to be {NEAREST} to {FURTHEST}",
         )
     horizon = next(h for h, span in SPANS.items() if len(ahead) <= span.most)
     lock_before = exchange.opening(ahead[-SPANS[horizon].least])
@@ -97,5 +133,5 @@ def is_fresh(exchange: Exchange, last_close_day: date, now: datetime) -> bool:
     try:
         *_, oldest = islice(exchange.ended_sessions(now), FRESH_SESSIONS)
     except OutsideCalendar as problem:
-        raise CannotAsk(str(problem)) from None
+        raise CannotAsk(Refusal.OUTSIDE_CALENDAR, str(problem)) from None
     return oldest <= last_close_day and exchange.closing(last_close_day) <= now

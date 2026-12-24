@@ -31,6 +31,7 @@ from stockme.markets import Polymarket, PriceSaver
 from stockme.providers import Providers, usable_providers
 from stockme.questions.closes import Closes
 from stockme.questions.recorder import Recorder
+from stockme.questions.terms import CannotAsk
 from stockme.sources import SOURCES, Collector, Http, Source, usable_sources
 
 
@@ -114,6 +115,7 @@ def create_app(
 
     app.add_exception_handler(RequestValidationError, explain_bad_input)
     app.add_exception_handler(DataError, refuse_unstorable_value)
+    app.add_exception_handler(CannotAsk, price_questions.refuse_to_ask)
 
     api = APIRouter(prefix="/api")
     api.include_router(health.router)

@@ -33,9 +33,11 @@ from stockme.markets import MarketPrice
 from stockme.models import (
     AgentCall,
     AgentState,
+    Country,
     EarningsEvent,
     Forecast,
     Lineup,
+    PriceQuestion,
     Question,
     Run,
     RunAgent,
@@ -45,6 +47,7 @@ from stockme.models import (
     Vote,
 )
 from stockme.providers import split_model
+from stockme.questions.calendar import EXCHANGES
 from stockme.sources.documents import choose_documents, load_documents
 from stockme.sources.finnhub_earnings import reported_already
 from stockme.sources.models import SourceDocument
@@ -215,7 +218,7 @@ async def read_run(session: AsyncSession, run_id: int, *, working: bool = False)
         .where(Run.id == run_id)
         .options(
             joinedload(Run.event),
-            joinedload(Run.price_question),
+            joinedload(Run.price_question).joinedload(PriceQuestion.company),
             selectinload(Run.documents).options(defer(RunDocument.text)),
             selectinload(Run.agents).joinedload(RunAgent.agent),
         )
@@ -287,10 +290,18 @@ async def read_run(session: AsyncSession, run_id: int, *, working: bool = False)
                 scorings.get(forecast.id),
                 markets.get(forecast.id),
                 working,
+                locked_during_trading(run.price_question, forecast.locked_at)
+                if run.price_question
+                else None,
             )
             for forecast in forecasts
         ],
     )
+
+
+def locked_during_trading(question: PriceQuestion, locked_at: datetime) -> bool:
+    """By the same clock as the price-only forecast of the Lab. Needs the company."""
+    return EXCHANGES[Country(question.company.country)].is_open(locked_at)
 
 
 async def load_scorings(session: AsyncSession, event_id: int) -> dict[int, ScoringOut]:
@@ -330,11 +341,13 @@ def show_forecast(
     scoring: ScoringOut | None,
     market: MarketPrice | None,
     working: bool,
+    during_trading: bool | None,
 ) -> ForecastOut:
     return ForecastOut.model_validate(
         {
             **{name: getattr(forecast, name) for name in FORECAST_FIELDS},
             "locked_in_time": in_time,
+            "locked_during_trading": during_trading,
             "index_name": forecast.index_name,
             "scoring": scoring,
             "votes": [

@@ -1,12 +1,14 @@
 """Will the share close above a level on a day? See docs/specs/022-price-questions.md."""
 
 from collections import Counter
-from datetime import date, datetime
+from collections.abc import Sequence
+from datetime import date
 from decimal import Decimal
-from typing import Annotated
+from typing import Annotated, Any
 
-from fastapi import APIRouter, Depends, HTTPException, Request
-from sqlalchemy import Select, String, case, func, select, type_coerce
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response
+from fastapi.responses import JSONResponse
+from sqlalchemy import Row, Select, String, case, func, select, type_coerce
 from sqlalchemy.exc import DBAPIError
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import joinedload, selectinload
@@ -16,17 +18,30 @@ from stockme.api.companies import Limit, Offset
 from stockme.api.event_schemas import EventRunOut
 from stockme.api.events import runs_about
 from stockme.api.price_schemas import (
+    AskRefusedOut,
+    BadInputOut,
+    ListedForecastOut,
+    ListedResultOut,
     MarketQuestionOut,
     MarketQuestionsOut,
     PriceQuestionIn,
     PriceQuestionOut,
     PriceResultOut,
     PriceState,
+    PriceTermsOut,
+    PriceWish,
     RecheckIn,
     RecheckOut,
     RunCostOut,
 )
-from stockme.api.runs import CurrentRunner, SettingsInUse, begin, check_request, database_clock
+from stockme.api.runs import (
+    CurrentRunner,
+    SettingsInUse,
+    begin,
+    check_request,
+    database_clock,
+    locked_during_trading,
+)
 from stockme.api.schemas import AskedCloseOut, CompanyOut, RunIn
 from stockme.api.source_schemas import RunStarted
 from stockme.chat.desk import Desk
@@ -35,12 +50,12 @@ from stockme.db import TOO_LATE_TO_ASK, UNIQUE_VIOLATION, Session, error_code, o
 from stockme.forecasting.monthly import foresee_refusal
 from stockme.forecasting.obstacles import BlockedBy, Obstacle
 from stockme.forecasting.price_prompts import PRICE_PROMPT_VERSION
+from stockme.lab.glance import ShownForecast, ShownResult, glance_at
 from stockme.markets import Polymarket
 from stockme.models import (
     Company,
     Country,
     Forecast,
-    LevelKind,
     Lineup,
     PriceQuestion,
     PriceResult,
@@ -49,10 +64,11 @@ from stockme.models import (
     RunStatus,
 )
 from stockme.providers import Providers, split_model
+from stockme.questions.asking import Wish, refuse_the_same, work_out
 from stockme.questions.calendar import EXCHANGES
-from stockme.questions.closes import Closes, ClosingPrice
+from stockme.questions.closes import Closes
 from stockme.questions.recorder import Recorded, Recorder
-from stockme.questions.terms import CannotAsk, is_fresh, set_terms, usual_day
+from stockme.questions.terms import CannotAsk, Refusal, set_terms
 from stockme.sources.client import SourceError
 from stockme.sources.documents import choose_documents
 
@@ -67,8 +83,6 @@ SPLITS_UNKNOWN = (
     "is recorded about a week later by itself. It also happens with days that are about a year "
     "old, because their prices are no longer renewed."
 )
-# A level ten times as high is a slip of the hand, or prices from before a split.
-FURTHEST_LEVEL = 10
 HELD_BACK = (
     "Prices are held back until a forecast is locked, so that nobody chooses or judges a "
     "question by them."
@@ -78,7 +92,7 @@ HELD_BACK = (
 def get_closes(request: Request) -> Closes:
     closes: Closes | None = request.app.state.closes
     if closes is None:
-        raise HTTPException(409, NO_PRICES)
+        raise CannotAsk(Refusal.NO_SOURCE, NO_PRICES)
     return closes
 
 
@@ -88,7 +102,7 @@ KnownCloses = Annotated[Closes, Depends(get_closes)]
 async def find_company(session: AsyncSession, company_id: int) -> Company:
     company = await session.get(Company, company_id)
     if company is None:
-        raise HTTPException(404, "No company with this id")
+        raise CannotAsk(Refusal.NO_COMPANY, "No company with this id")
     return company
 
 
@@ -118,93 +132,126 @@ def questions_with_state() -> Select[PriceQuestion, str]:
     return select(q, type_coerce(state, String)).options(joinedload(q.company))
 
 
-def show_question(question: PriceQuestion, state: str) -> PriceQuestionOut:
-    return PriceQuestionOut(
-        **dict(AskedCloseOut.model_validate(question)),
-        company=CompanyOut.model_validate(question.company),
-        state=PriceState(state),
+async def show_questions(
+    session: AsyncSession, rows: Sequence[Row[PriceQuestion, str]]
+) -> list[PriceQuestionOut]:
+    glances = await glance_at(session, [question.id for question, _ in rows])
+    return [
+        PriceQuestionOut(
+            **dict(AskedCloseOut.model_validate(question)),
+            company=CompanyOut.model_validate(question.company),
+            state=PriceState(state),
+            forecast=_show_forecast(question, glances[question.id].forecast),
+            result=_show_result(glances[question.id].result),
+        )
+        for question, state in rows
+    ]
+
+
+def _show_forecast(
+    question: PriceQuestion, shown: ShownForecast | None
+) -> ListedForecastOut | None:
+    if shown is None:
+        return None
+    forecast = shown.forecast
+    return ListedForecastOut(
+        run_id=forecast.run_id,
+        version=forecast.version,
+        median=Decimal(f"{forecast.median:.6f}"),  # As it is stored.
+        locked_at=forecast.locked_at,
+        locked_during_trading=locked_during_trading(question, forecast.locked_at),
+        made_up=shown.made_up,
+        versions=shown.versions,
+        call=shown.call,
     )
 
 
-@router.post("/companies/{company_id}/price-questions", status_code=201)
+def _show_result(shown: ShownResult | None) -> ListedResultOut | None:
+    if shown is None:
+        return None
+    result = shown.result
+    return ListedResultOut(
+        close=result.close, shares=result.shares, currency=result.currency, answer=shown.answer
+    )
+
+
+# How the refusals of questions/ are sent. The sentence stands in `detail`, as everywhere.
+STATUS = {
+    Refusal.NO_COMPANY: 404,
+    Refusal.OUTSIDE_CALENDAR: 422,
+    Refusal.NO_TRADING_DAY: 422,
+    Refusal.TOO_NEAR: 422,
+    Refusal.TOO_FAR: 422,
+    Refusal.LEVEL_TOO_FAR: 422,
+}
+REFUSED: dict[int | str, dict[str, Any]] = {
+    404: {"model": AskRefusedOut},
+    409: {"model": AskRefusedOut},
+    422: {"model": AskRefusedOut | BadInputOut},
+}
+
+
+async def refuse_to_ask(_: Request, error: Exception) -> Response:
+    """All others are conflicts with what is stored so far."""
+    assert isinstance(error, CannotAsk)  # noqa: S101  (registered for this type)
+    last = error.last_close
+    refused = AskRefusedOut(
+        detail=str(error),
+        code=error.refusal,
+        question_id=error.question_id,
+        last_close=last.close if last else None,
+        last_close_day=last.day if last else None,
+        currency=last.currency if last else None,
+    )
+    return JSONResponse(refused.model_dump(mode="json"), STATUS.get(error.refusal, 409))
+
+
+@router.get("/companies/{company_id}/price-questions/preview", responses=REFUSED)
+async def preview_price_question(
+    company_id: int,
+    wish: Annotated[PriceWish, Query()],
+    session: Session,
+    closes: KnownCloses,
+) -> PriceTermsOut:
+    """What the question would say if it were asked now. Nothing is stored. It is refused where
+    the asking would be, in the same words."""
+    question = await _work_out(session, closes, company_id, wish)
+    return PriceTermsOut.model_validate(question)
+
+
+@router.post("/companies/{company_id}/price-questions", status_code=201, responses=REFUSED)
 async def add_price_question(
     company_id: int, body: PriceQuestionIn, session: Session, closes: KnownCloses
 ) -> PriceQuestionOut:
     """It never changes afterwards. The same company, day and level exist once."""
-    company = await find_company(session, company_id)
-    exchange = EXCHANGES[Country(company.country)]
-    now = await database_clock(session)
-    last = await _last_close(session, closes, company, now)
-    last_close = last.close.quantize(Decimal("0.0001"))
-    level = last_close if body.level is None else body.level
-    kind = LevelKind.LAST_CLOSE if level == last_close else LevelKind.CHOSEN
-    try:
-        day = usual_day(exchange, last.day, body.horizon) if body.horizon else body.day
-        assert day is not None  # noqa: S101  (the request names one of the two)
-        terms = set_terms(exchange, day, now, last.day if kind is LevelKind.LAST_CLOSE else None)
-    except CannotAsk as problem:
-        raise HTTPException(422, str(problem)) from None
-
-    if not last_close / FURTHEST_LEVEL <= level <= last_close * FURTHEST_LEVEL:
-        raise HTTPException(
-            422,
-            f"The level is more than {FURTHEST_LEVEL} times away from the last close, "
-            f"{last_close} {last.currency} on {last.day}",
+    question = await _work_out(session, closes, company_id, body)
+    if body.seen and dict(body.seen) != dict(PriceTermsOut.model_validate(question)):
+        raise CannotAsk(
+            Refusal.TERMS_CHANGED,
+            "The question is no longer the one of the preview, because a new close has come in or "
+            "time has passed. Nothing was stored. Look at it once more",
         )
-    question = PriceQuestion(
-        company=company,
-        day=terms.day,
-        level=level,
-        level_kind=kind,
-        last_close=last_close,
-        last_close_day=last.day,
-        currency=last.currency,
-        horizon=terms.horizon,
-        lock_before=terms.lock_before,
-        closes_at=terms.closes_at,
-    )
     session.add(question)
     try:
         await session.commit()
     except DBAPIError as error:
         await session.rollback()
         if error_code(error) == TOO_LATE_TO_ASK:
-            raise HTTPException(409, TOO_LATE) from error
-        if error_code(error) != UNIQUE_VIOLATION:
-            raise
-        same = await session.scalar(
-            select(PriceQuestion.id).filter_by(company_id=company_id, day=day, level=level)
-        )
-        raise HTTPException(
-            409, f"This question has been asked already. It is number {same}"
-        ) from error
-    return await show_price_question(question.id, session)
+            raise CannotAsk(Refusal.DEADLINE_PASSED, TOO_LATE) from error
+        if error_code(error) == UNIQUE_VIOLATION:  # Somebody asked it at the same moment.
+            await refuse_the_same(session, question)
+        raise
+    return await _show_one(session, question.id)
 
 
-async def _last_close(
-    session: AsyncSession, closes: Closes, company: Company, now: datetime
-) -> ClosingPrice:
-    exchange = EXCHANGES[Country(company.country)]
-    last = await closes.latest_close(session, company)
-    if last is None:
-        raise HTTPException(
-            409, f"No closing price of {company.name} is known yet. Collect its data first"
-        )
-    try:
-        fresh = is_fresh(exchange, last.day, now)
-    except CannotAsk as problem:
-        raise HTTPException(422, str(problem)) from None
-    if not fresh:
-        raise HTTPException(
-            409,
-            f"The last known close of {company.name} is from {last.day}, which is too old to ask "
-            "who goes up from here. Collect its data first",
-        )
-    if last.currency != exchange.currency:
-        raise HTTPException(
-            409, f"The last close is in {last.currency}, not in {exchange.currency}"
-        )
-    return last
+async def _work_out(
+    session: AsyncSession, closes: Closes, company_id: int, wish: PriceWish
+) -> PriceQuestion:
+    """The one way to both the preview and the question itself."""
+    company = await find_company(session, company_id)
+    now = await database_clock(session)
+    wanted = Wish(wish.horizon, wish.day, wish.level)
+    return await work_out(session, closes, company, wanted, now)
 
 
 @router.get("/price-questions")
@@ -222,16 +269,23 @@ async def list_price_questions(
         query = query.where(q.company_id == company_id)
     if upcoming:
         query = query.where(q.lock_before > func.now())
-    return [show_question(question, state) for question, state in await session.execute(query)]
+    await one_moment(session)
+    return await show_questions(session, (await session.execute(query)).all())
 
 
 @router.get("/price-questions/{question_id}")
 async def show_price_question(question_id: int, session: Session) -> PriceQuestionOut:
+    await one_moment(session)
+    return await _show_one(session, question_id)
+
+
+async def _show_one(session: AsyncSession, question_id: int) -> PriceQuestionOut:
     query = questions_with_state().where(PriceQuestion.id == question_id)
-    row = (await session.execute(query)).one_or_none()
-    if row is None:
+    rows = (await session.execute(query)).all()
+    if not rows:
         raise HTTPException(404, "No price question with this id")
-    return show_question(*row)
+    [shown] = await show_questions(session, rows)
+    return shown
 
 
 @router.post("/price-questions/{question_id}/runs", status_code=202)
@@ -366,11 +420,11 @@ async def list_market_questions(
 
     shown = []
     for question in found:
-        horizon = reason = None
+        horizon = reason = code = None
         try:
             horizon = set_terms(EXCHANGES[Country.US], question.day, now).horizon
         except CannotAsk as problem:
-            reason = str(problem)
+            reason, code = str(problem), problem.refusal
         shown.append(
             MarketQuestionOut(
                 day=question.day,
@@ -379,6 +433,7 @@ async def list_market_questions(
                 traded=question.traded,
                 can_ask=reason is None,
                 reason=reason,
+                code=code,
                 question_id=ours.get((question.day, question.level)),
             )
         )

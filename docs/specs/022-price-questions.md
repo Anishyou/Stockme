@@ -279,6 +279,7 @@ The price itself is fetched after the lock, by the same code and with the same l
 - `GET /api/price-questions/{id}/estimate?lineup_id=`: the cost, and whether a run could start
 - `GET /api/price-questions/{id}/results`, `POST /api/price-questions/{id}/recheck`
 - `GET /api/companies/{id}/market-questions`
+- A preview, fixed words for refusals and more in the list: `docs/specs/027-price-list.md`
 - `GET /api/runs/{id}` names the `kind` and, for a price run, the `price_question`. `event_id` is the
   number of the report or of the price question
 - `GET /api/lab/...` with `horizon` and `level`
