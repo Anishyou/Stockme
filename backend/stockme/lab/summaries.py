@@ -3,6 +3,7 @@
 from collections import Counter, defaultdict
 from collections.abc import Collection, Iterable, Iterator, Mapping, Sequence
 from dataclasses import dataclass, replace
+from decimal import Decimal
 
 from stockme.evaluation import (
     CalibrationGroup,
@@ -30,6 +31,7 @@ from stockme.evaluation.events import ForecastsByEvent, shared_events
 from stockme.lab.counting import Counted, LeftOut, Scored, count_forecasts, reported_event
 from stockme.lab.records import JudgeAnswer, KnownResult, Records, Version
 
+SMALLEST_COST = Decimal("0.00000001")  # As the calls store it.
 SMALLEST_DIFFERENCE = 1e-6  # The least that `results_needed` plans for.
 
 
@@ -92,9 +94,20 @@ class CalibrationReport:
 
 
 @dataclass(frozen=True, slots=True)
+class JudgeCost:
+    """The mean over the answers whose cost is known, and how many it leaves out."""
+
+    per_event: Decimal | None
+    unclear: int
+
+
+@dataclass(frozen=True, slots=True)
 class ModelRanking:
+    """`costs` has one entry for each model on the board."""
+
     different_estimates: int
     board: Leaderboard
+    costs: Mapping[str, JudgeCost]
 
 
 def scoreboard(records: Records) -> list[ScoreboardRow]:
@@ -166,14 +179,17 @@ def rank_models(
     records: Records, answers: Sequence[JudgeAnswer], models: Collection[str]
 ) -> ModelRanking:
     """All models that judged a scored event, or only the ones named."""
-    said: dict[str, dict[int, tuple[Scored, Forecast]]] = {name: {} for name in models}
+    said: dict[str, dict[int, tuple[Scored, Forecast, Decimal | None]]]
+    said = {name: {} for name in models}
     for scored, answer in _in_order(records, answers):
         if models and answer.model not in models:
             continue
         # The first answer of a model counts. Later ones are repetitions.
         said.setdefault(answer.model, {}).setdefault(
-            scored.event.id, (scored, Forecast(scored.event, answer.probability))
+            scored.event.id,
+            (scored, Forecast(scored.event, answer.probability), answer.cost_usd),
         )
+    costs = {name: _mean_cost([cost for _, _, cost in own.values()]) for name, own in said.items()}
 
     shared = set.intersection(*(set(own) for own in said.values())) if said else set()
     different = {
@@ -182,16 +198,24 @@ def rank_models(
         if len({own[event_id][0].forecast.asked for own in said.values()}) > 1
     }
     if shared == different:
-        return ModelRanking(len(different), _board_without_events(said))
+        return ModelRanking(len(different), _board_without_events(said), costs)
     board = leaderboard(
         {
-            name: [forecast for event_id, (_, forecast) in own.items() if event_id not in different]
+            name: [
+                forecast for event_id, (_, forecast, _) in own.items() if event_id not in different
+            ]
             for name, own in said.items()
         }
     )
     # The board only saw the events that it could use.
     entries = tuple(replace(e, forecasts=len(said[e.model])) for e in board.entries)
-    return ModelRanking(len(different), replace(board, entries=entries))
+    return ModelRanking(len(different), replace(board, entries=entries), costs)
+
+
+def _mean_cost(costs: Sequence[Decimal | None]) -> JudgeCost:
+    known = [cost for cost in costs if cost is not None]
+    mean = (sum(known, Decimal(0)) / len(known)).quantize(SMALLEST_COST) if known else None
+    return JudgeCost(mean, len(costs) - len(known))
 
 
 def _in_order(

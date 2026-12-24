@@ -16,6 +16,7 @@ from stockme.api.schemas import (
     RunAgentOut,
     RunIn,
     RunOut,
+    ScoringOut,
     VoteOut,
 )
 from stockme.api.source_schemas import LeftOutDocument, RunStarted
@@ -24,6 +25,8 @@ from stockme.db import Session
 from stockme.forecasting.monthly import refuse_run
 from stockme.forecasting.prompts import PROMPT_VERSION
 from stockme.forecasting.runner import Runner
+from stockme.lab.counting import LeftOut, Scored, judge_forecasts
+from stockme.lab.records import load_event, one_moment, version_key
 from stockme.markets import MarketPrice
 from stockme.models import (
     AgentCall,
@@ -152,6 +155,7 @@ async def gather_documents(
 async def show_run(run_id: int, session: Session, runner: CurrentRunner) -> RunOut:
     # Asked first. The other way round, a price saved in between would look forgotten.
     working = runner.is_working(run_id)
+    await one_moment(session)
     return await read_run(session, run_id, working=working)
 
 
@@ -201,12 +205,16 @@ async def read_run(session: AsyncSession, run_id: int, *, working: bool = False)
             .group_by(AgentCall.agent_id)
         )
     }
-    forecasts = await session.scalars(
-        select(Forecast)
-        .where(Forecast.run_id == run_id)
-        .options(selectinload(Forecast.votes).joinedload(Vote.agent))
-        .order_by(Forecast.id)
-    )
+    forecasts = (
+        await session.scalars(
+            select(Forecast)
+            .where(Forecast.run_id == run_id)
+            .options(selectinload(Forecast.votes).joinedload(Vote.agent))
+            .order_by(Forecast.id)
+        )
+    ).all()
+    # A run that still works is asked about all the time and has nothing to score.
+    scorings = await load_scorings(session, run.event_id) if forecasts else {}
     markets = {
         price.forecast_id: price
         for price in await session.scalars(
@@ -220,6 +228,8 @@ async def read_run(session: AsyncSession, run_id: int, *, working: bool = False)
         id=run.id,
         event_id=run.event_id,
         lineup_id=run.lineup_id,
+        prompt_version=run.prompt_version,
+        version=run.prompt_version and version_key(run.lineup_id, run.prompt_version),
         status=RunStatus(run.status),
         error=run.error,
         started_at=run.started_at,
@@ -233,10 +243,27 @@ async def read_run(session: AsyncSession, run_id: int, *, working: bool = False)
             for agent in sorted(run.agents, key=lambda a: a.agent.position)
         ],
         forecasts=[
-            show_forecast(forecast, run.event, markets.get(forecast.id), working)
+            show_forecast(
+                forecast, run.event, scorings.get(forecast.id), markets.get(forecast.id), working
+            )
             for forecast in forecasts
         ],
     )
+
+
+async def load_scorings(session: AsyncSession, event_id: int) -> dict[int, ScoringOut]:
+    """Of all forecasts of the event, because only together they show which one was first."""
+    return {
+        forecast.id: show_scoring(judged)
+        for records in await load_event(session, event_id)
+        for forecast, judged in judge_forecasts(records)
+    }
+
+
+def show_scoring(judged: Scored | LeftOut) -> ScoringOut:
+    if isinstance(judged, LeftOut):
+        return ScoringOut(answer=None, call=None, not_scored_because=judged)
+    return ScoringOut(answer=judged.event.outcome, call=judged.call, not_scored_because=None)
 
 
 def show_agent(agent: RunAgent, calls: int, cost: Decimal) -> RunAgentOut:
@@ -256,12 +283,18 @@ def show_agent(agent: RunAgent, calls: int, cost: Decimal) -> RunAgentOut:
 
 
 def show_forecast(
-    forecast: Forecast, event: EarningsEvent, market: MarketPrice | None, working: bool
+    forecast: Forecast,
+    event: EarningsEvent,
+    scoring: ScoringOut | None,
+    market: MarketPrice | None,
+    working: bool,
 ) -> ForecastOut:
     return ForecastOut.model_validate(
         {
             **{name: getattr(forecast, name) for name in FORECAST_FIELDS},
             "locked_in_time": forecast.locked_at < event.report_at,
+            "index_name": forecast.index_name,
+            "scoring": scoring,
             "votes": [
                 VoteOut(
                     agent=vote.agent.position,

@@ -1,6 +1,5 @@
 """The Lab from request to answer, with real runs and the real database."""
 
-from collections.abc import Iterator
 from datetime import timedelta
 from decimal import Decimal
 from typing import Any
@@ -8,11 +7,12 @@ from typing import Any
 import pytest
 from fastapi import FastAPI
 from httpx import AsyncClient
-from sqlalchemy import event, text
+from sqlalchemy import text
 
 from stockme.lab import records
 from tests.helpers import (
     COPY_RUN,
+    CORRECTION,
     EPS_RESULT,
     INDEX_RESULT,
     ScriptedFake,
@@ -113,7 +113,7 @@ async def test_a_correction_changes_the_score(client: AsyncClient, app: FastAPI)
     await report_is_out(app, event_id)
     await add_result(client, event_id, EPS_RESULT)
     # Exactly the estimate is a no.
-    await add_result(client, event_id, {**EPS_RESULT, "reported_eps": "1.45", "reason": "Typo"})
+    await add_result(client, event_id, {**EPS_RESULT, "reported_eps": "1.45", **CORRECTION})
     [row] = (await ask(client, "scoreboard"))["versions"]
     assert row["mean_brier"]["median"] == pytest.approx(float(forecast["median"]) ** 2)
 
@@ -404,8 +404,8 @@ YEARS = """
     FROM earnings_events e, lineups l;
     INSERT INTO run_agents (run_id, agent_id, state)
     SELECT r.id, a.id, 'done' FROM runs r JOIN lineup_agents a USING (lineup_id);
-    INSERT INTO agent_calls (run_id, agent_id, prompt_version, reserved_usd, cost_usd)
-    SELECT run_id, agent_id, '1', 1, 0.01 FROM run_agents;
+    INSERT INTO agent_calls (run_id, agent_id, prompt_version, reserved_usd, cost_usd, cost_known)
+    SELECT run_id, agent_id, '1', 1, 0.01, true FROM run_agents;
     INSERT INTO forecasts (run_id, event_id, question, median, geometric_mean, mean, eps_estimate,
         eps_basis, currency, report_at, locked_at, statement, digest)
     SELECT r.id, e.id, 'eps_beat', p, p, p, 1, 'gaap', 'USD', e.report_at, r.started_at,
@@ -436,20 +436,6 @@ async def years(app: FastAPI) -> None:
             await session.execute(text(f"ALTER TABLE {table} ENABLE TRIGGER USER"))
 
 
-@pytest.fixture
-def queries(app: FastAPI) -> Iterator[list[str]]:
-    seen: list[str] = []
-    engine = app.state.sessions.kw["bind"].sync_engine
-
-    def note(_: Any, __: Any, statement: str, *___: Any) -> None:
-        if "FROM" in statement:
-            seen.append(statement)
-
-    event.listen(engine, "before_cursor_execute", note)
-    yield seen
-    event.remove(engine, "before_cursor_execute", note)
-
-
 async def test_years_of_results_are_enough_for_a_verdict(
     client: AsyncClient, years: None, queries: list[str]
 ) -> None:
@@ -474,6 +460,7 @@ async def test_years_of_results_are_enough_for_a_verdict(
         ("fake:plain", 2, "behind_leader"),
     ]
     assert board["shared_events"] == 90
+    assert [e["cost_per_event_usd"] for e in board["entries"]] == ["0.01000000"] * 2
     assert len(queries) == 4
 
     groups = (await ask(client, "calibration", version=good["version"]))["groups"]

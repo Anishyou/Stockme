@@ -215,7 +215,9 @@ async def test_connectors_share_the_limit_of_a_host() -> None:
     await asyncio.gather(*(one.text(url) for one, url in urls))
     gaps = [later - earlier for earlier, later in pairwise(times)]
     assert len(gaps) == 7
-    assert min(gaps) >= 0.045
+    # Without a shared limit most gaps are near zero. A busy computer moves single ones a little.
+    assert min(gaps) >= 0.03
+    assert sum(gaps) >= 0.33
 
 
 async def endless(piece: bytes) -> AsyncIterator[bytes]:

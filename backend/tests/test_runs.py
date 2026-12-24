@@ -433,7 +433,8 @@ async def test_changes_of_the_event_during_and_after_a_run(
     earlier = (datetime.now(UTC) - timedelta(hours=1)).isoformat()
     assert (await client.patch(url, json={"report_at": earlier})).status_code == 200
     after = (await client.get(f"/api/runs/{run['id']}")).json()["forecasts"][0]
-    assert after == {**forecast, "locked_in_time": False}
+    scoring = {**forecast["scoring"], "not_scored_because": "locked_late"}
+    assert after == {**forecast, "locked_in_time": False, "scoring": scoring}
 
     # From here on a new run could know the result.
     reopened = await client.patch(url, json={"report_at": later.isoformat()})

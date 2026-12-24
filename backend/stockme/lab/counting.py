@@ -1,7 +1,7 @@
 """Which forecasts count, and what the answer was. Pure rules, fixed before any result."""
 
 from collections import Counter, defaultdict
-from collections.abc import Mapping
+from collections.abc import Iterable, Iterator, Mapping
 from dataclasses import dataclass, field
 from enum import StrEnum
 
@@ -21,12 +21,26 @@ class LeftOut(StrEnum):
     DOES_NOT_MATCH = "does_not_match"
 
 
+class Call(StrEnum):
+    """Whether the forecast was on the right side."""
+
+    RIGHT = "right"
+    WRONG = "wrong"
+    NO_CALL = "no_call"  # Exactly 50% takes no side.
+
+
 @dataclass(frozen=True, slots=True)
 class Scored:
     """A forecast that counts, with the answer to exactly what it was asked."""
 
     forecast: LockedForecast
     event: ReportedEvent
+
+    @property
+    def call(self) -> Call:
+        if self.forecast.median == 0.5:
+            return Call.NO_CALL
+        return Call.RIGHT if (self.forecast.median > 0.5) == self.event.outcome else Call.WRONG
 
     @property
     def median(self) -> Forecast:
@@ -64,25 +78,40 @@ def reported_event(result: KnownResult, asked: Asked) -> ReportedEvent | None:
 def count_forecasts(records: Records) -> dict[str, Counted]:
     """What counts of each version."""
     versions: defaultdict[str, Counted] = defaultdict(Counted)
-    seen: set[tuple[str, int]] = set()
-    for forecast in records.forecasts:
+    for forecast, judged in judge_forecasts(records):
         counted = versions[forecast.version]
-        judged = _judge(forecast, records.results, seen)
         if isinstance(judged, LeftOut):
             counted.left_out[judged] += 1
         else:
-            counted.scored[forecast.event_id] = Scored(forecast, judged)
+            counted.scored[forecast.event_id] = judged
     return dict(versions)
 
 
+def judge_forecasts(records: Records) -> Iterator[tuple[LockedForecast, Scored | LeftOut]]:
+    """What became of each forecast. The records of an event must hold all its forecasts of
+    this question, or else the first one is unknown."""
+    first = first_to_lock(records.forecasts)
+    for forecast in records.forecasts:
+        judged = _judge(forecast, records.results, first)
+        yield forecast, judged if isinstance(judged, LeftOut) else Scored(forecast, judged)
+
+
+def first_to_lock(forecasts: Iterable[LockedForecast]) -> set[int]:
+    """The ids of those that count for their version, one for each event. All have to be about
+    the same question, in the order in which they were locked."""
+    first: dict[tuple[str, int], int] = {}
+    for forecast in forecasts:
+        first.setdefault((forecast.version, forecast.event_id), forecast.id)
+    return set(first.values())
+
+
 def _judge(
-    forecast: LockedForecast, results: Mapping[int, KnownResult], seen: set[tuple[str, int]]
+    forecast: LockedForecast, results: Mapping[int, KnownResult], first: set[int]
 ) -> ReportedEvent | LeftOut:
     # The first to lock counts even if it cannot be scored. Falling back to a later
     # one would choose between forecasts by looking at the result.
-    if (forecast.version, forecast.event_id) in seen:
+    if forecast.id not in first:
         return LeftOut.NOT_FIRST_RUN
-    seen.add((forecast.version, forecast.event_id))
     if not forecast.locked_in_time:
         return LeftOut.LOCKED_LATE
     result = results.get(forecast.event_id)
