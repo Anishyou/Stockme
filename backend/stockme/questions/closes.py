@@ -1,7 +1,6 @@
 """What price questions need to know about daily prices. Spec 021 collects them.
 
-Its module `closing_prices` fits as it is, so main.py hands it over. No module that builds
-prompts may lead to it.
+Its module `closing_prices` fits as it is, so main.py hands it over.
 """
 
 from collections.abc import Iterable, Mapping

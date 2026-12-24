@@ -1,6 +1,6 @@
 """Daily closing prices from EODHD, of companies and of their home indices.
 
-They go to a table of their own and never to agents. See docs/specs/021-eodhd.md.
+They go to a table of their own. What agents see of them is in docs/specs/033-past-prices.md.
 """
 
 import asyncio
