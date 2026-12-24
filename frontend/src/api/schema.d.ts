@@ -127,7 +127,9 @@ export interface paths {
         put?: never;
         /**
          * Add Lineup
-         * @description Lineups never change. To edit one, save the new version as another lineup.
+         * @description Lineups never change. To edit one, save the new version as another lineup. If there is one
+         *     with exactly these agents in this order, it is the answer, with the name that it has: the Lab
+         *     tells versions apart by their lineup.
          */
         post: operations["add_lineup_api_lineups_post"];
         delete?: never;
@@ -420,13 +422,13 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
+        get?: never;
+        put?: never;
         /**
          * Estimate Price Run
          * @description With the stored documents that a run would read now. It stores and spends nothing.
          */
-        get: operations["estimate_price_run_api_price_questions__question_id__estimate_get"];
-        put?: never;
-        post?: never;
+        post: operations["estimate_price_run_api_price_questions__question_id__estimate_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -705,7 +707,7 @@ export interface components {
          * BlockedBy
          * @enum {string}
          */
-        BlockedBy: "no_company" | "report_time_passed" | "deadline_passed" | "reported" | "no_key" | "no_price" | "no_budget" | "budget_too_low";
+        BlockedBy: "no_company" | "report_time_passed" | "deadline_passed" | "reported" | "no_key" | "no_price" | "no_budget" | "budget_too_low" | "over_run_budget";
         /** BudgetIn */
         BudgetIn: {
             /** Limit Usd */
@@ -814,6 +816,8 @@ export interface components {
             reason: string | null;
             /** @description The same as a fixed word */
             blocked_by: components["schemas"]["BlockedBy"] | null;
+            /** @description Null: nothing to say */
+            counting?: components["schemas"]["CountingOut"] | null;
         };
         /** ClaimOut */
         ClaimOut: {
@@ -878,6 +882,27 @@ export interface components {
             /** No Interval Because */
             no_interval_because: string | null;
         };
+        /**
+         * CountingOut
+         * @description Whether the run would be scored. Only the first forecast that a lineup locks for a report
+         *     or price question is.
+         */
+        CountingOut: {
+            /** @description first: this run would be the one that counts, said only if it costs money. partly: one of the two questions about a report is locked already, or another open run asks it too. running: another run of this lineup is on there. already_locked: all that it would ask is locked already. time_disputed: the calendar source says that the report is out, so it would not be scored until the owner decides */
+            word: components["schemas"]["CountingWord"];
+            /** Text */
+            text: string;
+            /**
+             * Needs Confirmation
+             * @description Whether the start needs `confirm_unscored`, because money would be spent on a run that will not be scored
+             */
+            needs_confirmation: boolean;
+        };
+        /**
+         * CountingWord
+         * @enum {string}
+         */
+        CountingWord: "first" | "partly" | "running" | "already_locked" | "time_disputed";
         /**
          * Country
          * @enum {string}
@@ -965,6 +990,37 @@ export interface components {
             further_results: components["schemas"]["FurtherResultsOut"] | null;
         };
         /**
+         * EarlierReportOut
+         * @description The calendar source names a time for this report that is before ours, or already had the
+         *     reported EPS before our time. Forecasts that locked after `report_at` of this are not scored
+         *     until that of the event is corrected, or this one is refused with `refused_source_time`.
+         */
+        EarlierReportOut: {
+            /** Source */
+            source: string;
+            /**
+             * Report Date
+             * Format: date
+             */
+            report_date: string;
+            /**
+             * Hour
+             * @description Before the market opens, after it closes, in between, or not known. Null as well for a German company, and if the source had the reported EPS before that hour
+             */
+            hour: ("bmo" | "amc" | "dmh") | null;
+            /**
+             * Report At
+             * Format: date-time
+             * @description The earliest moment that this can mean
+             */
+            report_at: string;
+            /**
+             * Seen At
+             * @description When the source was first seen with the reported EPS, if that was before our time. Later lines of the source do not undo it
+             */
+            seen_at: string | null;
+        };
+        /**
          * EpsBasis
          * @description Which earnings-per-share figure an estimate and its result refer to.
          * @enum {string}
@@ -1000,6 +1056,44 @@ export interface components {
              * @description A known one, or the one of the event
              */
             currency: string;
+        };
+        /** EventDetailOut */
+        EventDetailOut: {
+            /** Id */
+            id: number;
+            company: components["schemas"]["CompanyOut"];
+            /** Period */
+            period: string;
+            /**
+             * Report At
+             * Format: date-time
+             */
+            report_at: string;
+            /** Eps Estimate */
+            eps_estimate: string | null;
+            eps_basis: components["schemas"]["EpsBasis"];
+            /** Currency */
+            currency: string;
+            /**
+             * Report At Follows Source
+             * @description False once the owner has set it
+             */
+            report_at_follows_source: boolean;
+            /**
+             * Eps Estimate Follows Source
+             * @description False once the owner has set it
+             */
+            eps_estimate_follows_source: boolean;
+            /** @description Before the report: no_forecast, running (a run is on, nothing locked yet) or locked (at least one forecast). Once it is out: result_missing, result_incomplete (recorded for one of the two questions) or result_recorded (for both) */
+            state: components["schemas"]["EventState"];
+            /**
+             * Made Up
+             * @description Whether every forecast of it that is locked has a fake agent behind it. False without a forecast
+             */
+            made_up: boolean;
+            /** @description Set while the owner has to decide which report time is right */
+            earlier_report: components["schemas"]["EarlierReportOut"] | null;
+            time_decision: components["schemas"]["TimeDecisionOut"] | null;
         };
         /** EventIn */
         EventIn: {
@@ -1063,6 +1157,11 @@ export interface components {
              * @description Only before the first run or result
              */
             currency?: string | null;
+            /**
+             * Refused Source Time
+             * @description Keeps our report time against the source. It has to be `report_at` of `earlier_report` as it is now. Forecasts locked after it count again, unless the source names yet another time. Null takes the refusal back
+             */
+            refused_source_time?: string | null;
         };
         /**
          * EventRunOut
@@ -1349,7 +1448,7 @@ export interface components {
          * @description Why a forecast is not scored. Each has one reason, the first that fits from the top.
          * @enum {string}
          */
-        LeftOut: "not_first_run" | "locked_late" | "not_reported_yet" | "result_missing" | "does_not_match";
+        LeftOut: "not_first_run" | "locked_late" | "time_disputed" | "not_reported_yet" | "result_missing" | "does_not_match";
         /** LeftOutDocument */
         LeftOutDocument: {
             /** Title */
@@ -1377,6 +1476,11 @@ export interface components {
              * @description The report turned out to be earlier than the lock
              */
             locked_late: number;
+            /**
+             * Time Disputed
+             * @description The calendar source says that the report was out before the lock, and the owner has not decided yet. See `earlier_report` in GET /api/events/{id}
+             */
+            time_disputed: number;
             /**
              * Not Reported Yet
              * @description For closes_above, the day has not ended yet
@@ -1887,6 +1991,14 @@ export interface components {
             /** Cost Usd */
             cost_usd: string;
         };
+        /** RunCostIn */
+        RunCostIn: {
+            /**
+             * Agents
+             * @description As they would be saved. Nothing is stored here
+             */
+            agents: components["schemas"]["LineupAgentIn"][];
+        };
         /**
          * RunCostOut
          * @description What a run of a lineup on this question would cost, and whether it could start now.
@@ -1903,6 +2015,8 @@ export interface components {
             reason: string | null;
             /** @description The same as a fixed word */
             blocked_by: components["schemas"]["BlockedBy"] | null;
+            /** @description Null: nothing to say */
+            counting?: components["schemas"]["CountingOut"] | null;
         };
         /** RunIn */
         RunIn: {
@@ -1915,6 +2029,12 @@ export interface components {
             documents?: components["schemas"]["DocumentIn"][] | null;
             /** Budget Usd */
             budget_usd?: number | string | null;
+            /**
+             * Confirm Unscored
+             * @description Needed for a run that costs money and will not be scored, because this lineup has already locked a forecast there or is at work on one
+             * @default false
+             */
+            confirm_unscored: boolean;
         };
         /** RunOut */
         RunOut: {
@@ -2089,7 +2209,7 @@ export interface components {
             answer: boolean | null;
             /** @description Whether our side was right. A median of exactly 0.5 is no_call */
             call: components["schemas"]["Call"] | null;
-            /** @description not_first_run: its version locked an earlier one. locked_late: the report turned out to be before the lock. not_reported_yet. result_missing: the report is out, but nobody recorded its result. does_not_match: the result has another basis, currency or index. For closes_above, the end of the day asked about stands for the report */
+            /** @description not_first_run: its version locked an earlier one. locked_late: the report turned out to be before the lock. time_disputed: the calendar source says so, and the owner has not decided yet. not_reported_yet. result_missing: the report is out, but nobody recorded its result. does_not_match: the result has another basis, currency or index. For closes_above, the end of the day asked about stands for the report */
             not_scored_because: components["schemas"]["LeftOut"] | null;
         };
         /**
@@ -2158,6 +2278,27 @@ export interface components {
          * @enum {string}
          */
         SubjectKind: "earnings" | "price";
+        /**
+         * TimeDecisionOut
+         * @description What the owner decided when the source named an earlier time.
+         */
+        TimeDecisionOut: {
+            /**
+             * Refused Source Time
+             * @description The time of the source that was refused, so ours stays. Null if ours was changed instead, or if the refusal was taken back, which null in PATCH does
+             */
+            refused_source_time: string | null;
+            /**
+             * Decided At
+             * Format: date-time
+             */
+            decided_at: string;
+            /**
+             * Result Was Known
+             * @description A result of this report was recorded here by then, or the source had the reported EPS. So whoever decided could know which forecasts gain from it
+             */
+            result_was_known: boolean;
+        };
         /** ValidationError */
         ValidationError: {
             /** Location */
@@ -2479,7 +2620,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["EventWithState"];
+                    "application/json": components["schemas"]["EventDetailOut"];
                 };
             };
             /** @description Validation Error */
@@ -2514,7 +2655,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["EventOut"];
+                    "application/json": components["schemas"]["EventDetailOut"];
                 };
             };
             /** @description Validation Error */
@@ -2593,6 +2734,15 @@ export interface operations {
             };
         };
         responses: {
+            /** @description These agents were saved before */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LineupOut"];
+                };
+            };
             /** @description Successful Response */
             201: {
                 headers: {
@@ -3224,18 +3374,20 @@ export interface operations {
             };
         };
     };
-    estimate_price_run_api_price_questions__question_id__estimate_get: {
+    estimate_price_run_api_price_questions__question_id__estimate_post: {
         parameters: {
-            query: {
-                lineup_id: number;
-            };
+            query?: never;
             header?: never;
             path: {
                 question_id: number;
             };
             cookie?: never;
         };
-        requestBody?: never;
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RunCostIn"];
+            };
+        };
         responses: {
             /** @description Successful Response */
             200: {

@@ -47,3 +47,21 @@ def dollars(amount: Decimal, *, at_most: bool = False) -> str:
     if 0 < amount < CENT:
         return "less than $0.01"
     return f"${amount.quantize(CENT, ROUND_UP if at_most else ROUND_HALF_UP):,}"
+
+
+def apart(one: Decimal, other: Decimal) -> tuple[str, str]:
+    """Two amounts that are not the same, with as many digits as it takes to see that."""
+    digits = 2
+    while digits < 8 and round(other, digits) in (0, round(one, digits)):
+        digits += 2
+    return _exactly(one, digits), _exactly(other, digits)
+
+
+def _exactly(amount: Decimal, digits: int) -> str:
+    whole, _, rest = f"{round(amount, digits):,.{digits}f}".partition(".")
+    return f"${whole}.{rest.rstrip('0').ljust(2, '0')}"
+
+
+def about(amount: Decimal) -> str:
+    said = dollars(amount)
+    return said if said.startswith("less") else f"about {said}"

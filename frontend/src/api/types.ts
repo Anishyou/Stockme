@@ -6,6 +6,8 @@ export type Company = Schemas["CompanyOut"];
 export type EarningsEvent = Schemas["EventOut"];
 /** One with the word for where it stands */
 export type Report = Schemas["EventWithState"];
+/** With what the calendar source says against its report time */
+export type ReportDetail = Schemas["EventDetailOut"];
 export type EventState = Schemas["EventState"];
 export type Role = Schemas["Role"];
 export type AgentState = Schemas["AgentState"];

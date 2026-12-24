@@ -28,6 +28,7 @@ been called and no real season has begun.** Each part has a spec with the same n
 | 027 Facts for the price screens | Merged. Used by 025 |
 | 029 Models straight from Anthropic | Merged |
 | 031 Interface fixes after a design review | Merged |
+| 032 Before the first paid runs | Merged |
 | 033 Past share prices for the agents | Merged |
 | 011 SEC filings | On `factory/011-edgar`, not reviewed and not merged |
 | What changed since last quarter, post-mortem | Not started. In the mockups, not on the screens |

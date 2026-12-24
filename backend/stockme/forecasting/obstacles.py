@@ -13,6 +13,7 @@ class BlockedBy(StrEnum):
     NO_PRICE = "no_price"
     NO_BUDGET = "no_budget"
     BUDGET_TOO_LOW = "budget_too_low"  # Less of it is left than the run may spend.
+    OVER_RUN_BUDGET = "over_run_budget"  # The run usually costs more than one run may spend.
 
 
 @dataclass(frozen=True)

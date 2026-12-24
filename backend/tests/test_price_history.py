@@ -9,17 +9,18 @@ from typing import Any
 
 import pytest
 from fastapi import FastAPI
-from httpx import AsyncClient
+from httpx import ASGITransport, AsyncClient
 
 from stockme import closing_prices
 from stockme.closing_prices import DailyPrice
 from stockme.config import Settings
 from stockme.main import create_app
+from stockme.providers import Prices, Rate
 from stockme.sources.documents import Document
 from stockme.sources.documents import store as store_document
 from stockme.sources.models import Kind
 from stockme.sources.price_history import PastPrices, price_history
-from tests.helpers import ALL_ROLES, ScriptedFake, add_lineup
+from tests.helpers import ALL_ROLES, PaidFake, ScriptedFake, add_lineup
 from tests.price_helpers import (
     LAST_DAY,
     NEW_YORK,
@@ -182,11 +183,73 @@ async def test_a_run_on_stored_documents_reads_it_too(
     question = await ask_price(client, company_id, horizon="week")
     lineup_id = await add_lineup(client, *ALL_ROLES)
     path = f"/api/price-questions/{question['id']}"
-    cost = (await client.get(f"{path}/estimate", params={"lineup_id": lineup_id})).json()
+    agents = [{"role": role, "model": "fake:steady"} for role in ALL_ROLES]
+    cost = (await client.post(f"{path}/estimate", json={"agents": agents})).json()
     said = cost["estimate"]["assumptions"][0]
-    assert said.endswith("1 document with 5 bytes of text, and its past share prices.")
+    assert said.endswith(
+        "1 document with 5 bytes of text, and the past share prices of the company."
+    )
     run = (await client.post(f"{path}/runs", json={"lineup_id": lineup_id})).json()
     titles = [document["title"] for document in run["documents"]]
     assert titles == ["Some news", f"Closing prices of Microsoft until {LAST_DAY}"]
     await app.state.runner.wait(run["id"])
     assert sum("standard deviation" in prompt.user for prompt in fake.prompts) == 3
+
+
+class ByLength(PaidFake):
+    """Costs something for each byte that an agent reads, and nothing for what it writes."""
+
+    async def prices(self, model: str) -> Prices:
+        rate = Rate(prompt=Decimal("0.00001"))
+        return Prices(rate, rate)
+
+
+@pytest.mark.parametrize("kind", ["named", "stored", "none", "question", "question without news"])
+async def test_every_estimate_counts_it(settings: Settings, kind: str) -> None:
+    app = create_app(settings, {"openrouter": ByLength()}, closes=closing_prices)
+    async with (
+        app.router.lifespan_context(app),
+        AsyncClient(transport=ASGITransport(app), base_url="http://localhost") as client,
+    ):
+        await app.state.recorder.close()
+        company_id = await add_microsoft(client)
+        await store(app, same({LAST_DAY: "420"}), company_id=company_id)
+        question = await ask_price(client, company_id, horizon="week")
+        report = {
+            "period": "2027-Q1",
+            "report_at": (datetime.now(UTC) + timedelta(days=30)).isoformat(),
+            "eps_basis": "gaap",
+            "currency": "USD",
+        }
+        added = await client.post(f"/api/companies/{company_id}/events", json=report)
+        if kind in ("stored", "question"):
+            news = Document(
+                "a", Kind.NEWS, "News", "https://example.com/a", "Good.", datetime.now(UTC)
+            )
+            assert await store_document(app.state.sessions, company_id, "test", news)
+
+        async def cost() -> tuple[Decimal, str]:
+            agents = [{"role": "judge", "model": "openrouter:vendor/model"}]
+            if kind.startswith("question"):
+                path, body = f"price-questions/{question['id']}/estimate", {"agents": agents}
+            else:
+                draft = {
+                    "event_id": added.json()["id"],
+                    "lineup": {"name": "Draft", "agents": agents},
+                }
+                sizes = [{"text_bytes": 100, "title_bytes": 10}] if kind == "named" else []
+                path, body = "chat", {"message": "", "draft": draft, "documents": sizes}
+            answer = await client.post(f"/api/{path}", json=body)
+            estimate = answer.json()["estimate"]
+            return Decimal(estimate["estimated_usd"]), estimate["assumptions"][0]
+
+        without, said = await cost()
+        assert "past share prices of the company" not in said
+        before = {d: c for d, c in every_day_one_percent(LAST_DAY, 420).items() if d != LAST_DAY}
+        await store(app, same(before), company_id=company_id)
+        history = await history_of(app, company_id)
+        assert history
+        much, said = await cost()
+        assert said.endswith(", and the past share prices of the company.")
+        tokens = len(history.text.encode()) // 4
+        assert (much - without) / Decimal("0.00001") > tokens

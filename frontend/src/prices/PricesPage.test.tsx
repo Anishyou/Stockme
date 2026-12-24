@@ -335,7 +335,9 @@ it("collects prices that are too old, and then shows the question by itself", as
   await user.click(collect);
   const title = await screen.findByRole("heading", { level: 2, name: "Will Sample Inc close above $418.63?" });
   // The button is gone, so the keyboard goes on at the question.
-  expect(title.closest("[role=status]")).toHaveFocus();
+  await waitFor(() => {
+    expect(title.closest("[role=status]")).toHaveFocus();
+  });
   await canAsk();
 });
 

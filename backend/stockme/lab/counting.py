@@ -14,6 +14,8 @@ class LeftOut(StrEnum):
 
     NOT_FIRST_RUN = "not_first_run"
     LOCKED_LATE = "locked_late"
+    # The source of the calendar says that the report was out by then, and we say it was not.
+    TIME_DISPUTED = "time_disputed"
     NOT_REPORTED_YET = "not_reported_yet"
     # Overdue. Many of these may mean that only welcome results were recorded.
     RESULT_MISSING = "result_missing"
@@ -115,6 +117,8 @@ def _judge(
         return LeftOut.NOT_FIRST_RUN
     if not forecast.locked_in_time:
         return LeftOut.LOCKED_LATE
+    if forecast.time_disputed:
+        return LeftOut.TIME_DISPUTED
     result = results.get(forecast.event_id)
     if result is None:
         return LeftOut.RESULT_MISSING if forecast.reported else LeftOut.NOT_REPORTED_YET

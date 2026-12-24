@@ -12,6 +12,7 @@ import { writeVersion } from "./address";
 import { Arguments } from "./Arguments";
 import band from "./Band.module.css";
 import { Collect } from "./Collect";
+import { EarlierReport } from "./EarlierReport";
 import { Facts } from "./Facts";
 import { Answer, SecondAnswer } from "./Forecast";
 import { Outcome, type Judged } from "./Outcome";
@@ -28,7 +29,7 @@ import { deed, notScored, outcome } from "./words";
 /** One report of a company: the forecast before it, and whether we were right after it. */
 export function ReportPage({ id, version: first }: { id: number; version: string | null }) {
   const [wanted, setWanted] = useState(first);
-  const [dialog, setDialog] = useState<"report" | Question | null>(null);
+  const [dialog, setDialog] = useState<"report" | "earlier" | Question | null>(null);
   const page = useReport(id, wanted);
   const { data, error, out, version, eps, index, running } = page;
   const event = data?.event;
@@ -40,7 +41,7 @@ export function ReportPage({ id, version: first }: { id: number; version: string
   // The button that opened the form is gone once nothing is missing any more. Then the
   // keyboard goes on from the headline, which says how it ended.
   const headline = useRef<HTMLHeadingElement>(null);
-  /** What the page knew when a result was sent */
+  /** What the page knew when something was sent */
   const before = useRef<typeof data>(null);
   useEffect(() => {
     if (!before.current || before.current === data || dialog !== null) return;
@@ -87,6 +88,16 @@ export function ReportPage({ id, version: first }: { id: number; version: string
           </h1>
           <p className={css.lead}>{lead(event, main, out)}</p>
           {why && <p className={css.notes}>{why}</p>}
+          <EarlierReport
+            event={event}
+            onCorrect={() => {
+              setDialog("earlier");
+            }}
+            onDecided={() => {
+              before.current = data;
+              page.reload();
+            }}
+          />
           {data.versions.length > 1 && version && (
             <Versions
               of="report"
@@ -146,12 +157,14 @@ export function ReportPage({ id, version: first }: { id: number; version: string
           <Collect company={event.company} sources={page.sources} byHand={!out} onDone={page.reload} />
         </div>
       </div>
-      {dialog === "report" && (
+      {(dialog === "report" || dialog === "earlier") && (
         <ChangeReportDialog
           event={event}
+          proposed={dialog === "earlier" ? (event.earlier_report?.report_at ?? null) : null}
           used={data.runs.length > 0 || data.results.length > 0}
           locks={locks}
           onChanged={() => {
+            before.current = data;
             page.reload();
             close();
           }}
