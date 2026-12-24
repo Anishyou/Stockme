@@ -349,8 +349,9 @@ def _rounded(eps: Decimal) -> Decimal:
 
 async def reported_already(
     session: AsyncSession, event: EarningsEvent, now: datetime
-) -> EstimateSnapshot | None:
-    """What the source said last, if that is that the report of this event is out."""
+) -> str | None:
+    """Why no run can start, if the source said last that the report of this event is out.
+    The owner's report time can be later than the real one."""
     s = EstimateSnapshot
     last = await session.scalar(
         select(s)
@@ -363,4 +364,10 @@ async def reported_already(
         return None
     day = report_time(country, last.report_date, None)
     # Further away it is another report, such as one that the owner calls by another name.
-    return last if day <= now and same_report(day, event.report_at) else None
+    if day > now or not same_report(day, event.report_at):
+        return None
+    return (
+        f"{last.source} says that {last.period} was reported on {last.report_date}, with an EPS "
+        f"of {last.eps_actual:f}, so this can no longer be forecast. If that was another "
+        f"report, correct the report time of the event with PATCH /api/events/{event.id}"
+    )

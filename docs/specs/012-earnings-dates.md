@@ -102,6 +102,10 @@ built on the shared layer of spec 006.
 - After Finnhub has renamed a quarter, its event gets no new estimate and no later time.
 - A run on an event whose time the owner set is not refused if Finnhub reports the EPS under
   another period. The log only says that the source has an earlier time.
+- An event takes the time of a nearby report under another name, even if that is really
+  another report, such as with a company that files late. That can only end it too early.
+- After a rename, the next report can stay without an event, because an older event still
+  has its period. The log names it.
 - A run that starts while the owner changes the basis can still carry the old basis. It is
   then scored by that one.
 - An event whose report was cancelled stays until its time has passed.

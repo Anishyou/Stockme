@@ -91,14 +91,8 @@ async def start_run(
     now = (await session.scalars(select(func.clock_timestamp()))).one()
     if event.report_at <= now:
         raise HTTPException(409, "The report time has passed, so this can no longer be forecast")
-    # The owner's report time can be later than the real one.
-    if out := await reported_already(session, event, now):
-        raise HTTPException(
-            409,
-            f"{out.source} says that {out.period} was reported on {out.report_date}, with an EPS "
-            f"of {out.eps_actual:f}, so this can no longer be forecast. If that was another "
-            f"report, correct the report time of the event with PATCH /api/events/{event.id}",
-        )
+    if refusal := await reported_already(session, event, now):
+        raise HTTPException(409, refusal)
     documents, left_out = await gather_documents(session, body.documents, event, now)
 
     models = {agent.model for agent in lineup.agents}

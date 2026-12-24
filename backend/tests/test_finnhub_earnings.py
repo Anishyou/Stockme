@@ -659,6 +659,10 @@ async def test_a_report_that_is_out_cannot_be_forecast(
         for part in ("finnhub-earnings", entry(-1)["date"], "1.5", f"PATCH /api/events/{own}"):
             assert part in refused.json()["detail"]
         assert await world.event() == (due(entry(5)), "2.0000")
+        # The chat says the same beforehand.
+        drafted = (await world.client.post("/api/chat", json={"message": "research TST"})).json()
+        assert drafted["draft"]["event_id"] == own
+        assert drafted["reason"] == f"This cannot start. {refused.json()['detail']}."
 
         # If it was another report, a report time further away from it is the way out.
         away = datetime.now(UTC) + timedelta(days=21)

@@ -122,8 +122,8 @@ async def ask_prices(model: str) -> Prices:
     return Prices(Rate(Decimal(0), Decimal(0)), Rate(Decimal(0), Decimal(0)))
 
 
-async def no_refusal(_: Collection[str]) -> None:
-    """As if the monthly budget had room for everything."""
+async def no_refusal(_: EarningsEvent, __: Collection[str]) -> None:
+    """As if no report was out and the monthly budget had room for everything."""
 
 
 def say(
