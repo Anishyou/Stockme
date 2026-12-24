@@ -25,6 +25,8 @@ export interface FlowProps {
   busy: boolean;
   question: Question;
   onQuestion: (question: Question) => void;
+  /** The name of the company */
+  company: string;
   index: string;
   reveal: Reveal;
   /** The market price did not come, and nobody asks for it any more */
@@ -98,6 +100,7 @@ export function Flow(props: FlowProps) {
       <Result
         run={run}
         forecast={forecast}
+        company={props.company}
         index={props.index}
         revealed={reveal.done}
         gaveUp={props.gaveUp}

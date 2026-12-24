@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState } from "react";
-import { messageOf, type ApiError } from "../api/request";
+import type { ApiError } from "../api/request";
 import type { PriceQuestion, PriceState } from "../api/types";
+import { HowTo } from "../connect/HowTo";
 import { showDay } from "../lib/dates";
-import { sentence } from "../lib/words";
 import { Arguments } from "../reports/Arguments";
 import band from "../reports/Band.module.css";
 import { Collect } from "../reports/Collect";
@@ -11,10 +11,12 @@ import css from "../reports/ReportPage.module.css";
 import { Runs } from "../reports/Runs";
 import { Versions } from "../reports/Versions";
 import { runLink } from "../run/address";
-import { levelOf, likely } from "../run/question";
-import { Button } from "../ui/Button";
+import { callOf, chanceOf, levelOf } from "../run/question";
 import { ButtonLink } from "../ui/ButtonLink";
+import { TestBand, testText } from "../ui/TestBand";
+import { Trouble } from "../ui/Trouble";
 import { LIST, askLink, writeVersion } from "./address";
+import { COMES, arrivalOf, type Arrival } from "./arrival";
 import { GetData } from "./GetData";
 import { LookAgain } from "./LookAgain";
 import { ModelAnswers } from "./ModelAnswers";
@@ -22,7 +24,7 @@ import { PriceOutcome } from "./PriceOutcome";
 import { PriceResults } from "./PriceResults";
 import { TradingHours } from "./TradingHours";
 import { usePrice } from "./usePrice";
-import { about, ask, expectation, factsOf, outcome, standing } from "./words";
+import { about, ask, factsOf, outcome, standing } from "./words";
 
 /** One question about a share price: the forecast before its day, and how close it was after it. */
 export function PricePage({
@@ -62,7 +64,7 @@ export function PricePage({
               ? "The question cannot be shown"
               : "Loading the question"}
         </h1>
-        {error && !missing && <p role="alert">{sentence(error.message)}</p>}
+        {error && !missing && <Trouble error={error} onRetry={page.reload} />}
         {error && <a href={LIST}>All price questions</a>}
       </main>
     );
@@ -74,14 +76,16 @@ export function PricePage({
     forecast && result
       ? outcome(question, forecast, result)
       : forecast
-        ? expectation(question, forecast)
+        ? callOf(question.company.name, forecast, "", question)
         : ask(question);
+  const arrival = arrivalOf(page.sources);
   return (
     <main className={css.page}>
+      <TestBand text={version && testText(version.run.agents)} />
       {old && (
-        <p role="status" className={css.offline}>
-          {sentence(messageOf(old))} What stands here may be out of date.
-        </p>
+        <div className={css.offline}>
+          <Trouble error={old} old onRetry={page.reload} />
+        </div>
       )}
       <section aria-label="Forecast" className={css.top}>
         <div className={css.words}>
@@ -96,11 +100,6 @@ export function PricePage({
             {forecast && `${ask(question)} `}
             {about(question, late)}
           </p>
-          {version?.fake && (
-            <div className={css.notes}>
-              <p>Fake agents made up answers here. This is a test, not a forecast.</p>
-            </div>
-          )}
           {forecast?.locked_during_trading && (
             <p className={css.next}>
               This forecast locked during trading hours, when a newer price than the last close could be
@@ -124,6 +123,7 @@ export function PricePage({
               state={state}
               late={late}
               running={page.running?.id ?? null}
+              arrival={arrival}
               onNews={page.reload}
             />
           ) : (
@@ -136,7 +136,7 @@ export function PricePage({
             <Answer
               key={version?.key}
               forecast={forecast}
-              likely={likely("closes_above", "", question)}
+              chanceOf={chanceOf("closes_above", "", question)}
               market={market}
               gaveUp={page.gaveUp}
             />
@@ -162,6 +162,7 @@ export function PricePage({
               question={question}
               results={results.data}
               over={over}
+              arrival={arrival}
               onLook={() => {
                 setLooking(true);
               }}
@@ -198,7 +199,7 @@ export function PricePage({
 /** Why there is no price to compare, where the price itself says nothing about it */
 const NOT_ASKED: Partial<Record<string, string>> = {
   not_covered: "Polymarket only asks about US shares, so there is no price of it to compare.",
-  not_asked: "Polymarket was not asked for its price. It never is for tests with fake agents.",
+  not_asked: "Polymarket was not asked for its price, because this is a test.",
 };
 
 /** What comes next, and by when. Nothing once the result is there. */
@@ -207,12 +208,14 @@ function NextStep({
   state,
   late,
   running,
+  arrival,
   onNews,
 }: {
   question: PriceQuestion;
   state: PriceState;
   late: boolean;
   running: number | null;
+  arrival: Arrival;
   onNews: () => void;
 }) {
   const day = showDay(question.day);
@@ -225,15 +228,20 @@ function NextStep({
       <p>
         <strong className={css.state}>{standing(state, question)}.</strong>{" "}
         {state === "locked"
-          ? "Nothing can change the forecast now. The closing price of that day comes by itself."
+          ? `Nothing can change the forecast now. The closing price of that day ${COMES[arrival]}.`
           : state === "result_missing"
-            ? "It comes by itself, usually on the next trading day and sometimes up to three days later. If the exchange did not trade that day, there will never be a result."
+            ? `${
+                arrival === "itself"
+                  ? "It comes by itself, usually on the next trading day and sometimes up to three days later."
+                  : `It ${COMES[arrival]}.`
+              } If the exchange did not trade that day, there will never be a result.`
             : state === "too_late"
               ? `None locked before the deadline. The closing price of ${day} is recorded all the same.`
               : state === "running"
                 ? "The number stays hidden until the lock."
                 : "A run has to lock one before the deadline."}
       </p>
+      {state === "locked" && arrival === "not connected" && <HowTo topics={["eodhd"]} />}
       {running !== null && state === "locked" && <p>Another run is on.</p>}
       {state === "no_forecast" && (
         <>
@@ -266,12 +274,7 @@ const Missing = ({
   onRetry: () => void;
 }) =>
   error ? (
-    <div role="alert" className={css.next}>
-      <p>
-        {what} could not be loaded. {sentence(messageOf(error))}
-      </p>
-      <Button onClick={onRetry}>Try again</Button>
-    </div>
+    <Trouble what={what} error={error} onRetry={onRetry} />
   ) : (
     <p role="status">Loading {what.toLowerCase()}.</p>
   );

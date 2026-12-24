@@ -6,8 +6,15 @@ from stockme.api.companies import Limit, Offset
 from stockme.api.schemas import LineupIn, LineupOut
 from stockme.db import Session
 from stockme.models import Lineup, LineupAgent
+from stockme.providers import PROVIDERS
 
 router = APIRouter(tags=["lineups"])
+
+
+@router.get("/providers")
+async def list_providers() -> list[str]:
+    """What can stand before the colon of a model. A lineup with any other one is refused."""
+    return [provider.name for provider in PROVIDERS]
 
 
 @router.post("/lineups", status_code=201)

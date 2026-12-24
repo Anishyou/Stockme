@@ -1,4 +1,6 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { listProviders } from "../api/runs";
+import { useAnswer } from "../lib/useAnswer";
 import { Button } from "../ui/Button";
 import { Field } from "../ui/Field";
 import css from "./ModelSelect.module.css";
@@ -66,6 +68,14 @@ export function ModelSelect({ label, value, known, disabled = false, onChange, o
   );
 }
 
+/** Says that nobody offers this model, as soon as its provider is written. */
+function strangerIn(model: string, providers: string[] | null): string | null {
+  const [provider = "", ...rest] = model.trim().split(":");
+  if (!providers || providers.length === 0 || rest.length === 0 || provider === "") return null;
+  if (providers.includes(provider)) return null;
+  return `There is no provider "${provider}" here. A model starts with ${providers.slice(0, -1).join(", ")} or ${providers.at(-1) ?? ""}.`;
+}
+
 /**
  * Counts as soon as it is left with a whole name in it. As long as it is open nothing can
  * start, because the run would not use the model that stands here.
@@ -84,6 +94,15 @@ function OtherModel({
       onTyping(false);
     };
   }, [onTyping]);
+
+  const providers = useAnswer(listProviders).data;
+  const [name, setName] = useState("");
+  const unknown = strangerIn(name, providers);
+  const input = useRef<HTMLInputElement>(null);
+  // With this, the form cannot be sent, and leaving the field does not take the name.
+  useEffect(() => {
+    input.current?.setCustomValidity(unknown ?? "");
+  }, [unknown]);
 
   const written = (form: HTMLFormElement) => {
     const model = new FormData(form).get("model");
@@ -112,7 +131,13 @@ function OtherModel({
         {(field) => (
           <input
             {...field}
+            ref={input}
             name="model"
+            value={name}
+            onChange={(event) => {
+              setName(event.target.value);
+            }}
+            aria-invalid={unknown !== null}
             autoFocus
             required
             maxLength={200}
@@ -125,6 +150,9 @@ function OtherModel({
           />
         )}
       </Field>
+      <p role="status" className={css.problem}>
+        {unknown}
+      </p>
       <div className={css.buttons}>
         <Button type="submit">Use it</Button>
         <Button

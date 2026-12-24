@@ -1,34 +1,24 @@
 import { listSources } from "../api/reports";
-import type { Company, Source } from "../api/types";
+import type { Company } from "../api/types";
+import { HowTo } from "../connect/HowTo";
 import { useVisits } from "../lib/browser";
 import { useAnswer } from "../lib/useAnswer";
 import { CollectNow, sourcesFor } from "../reports/Collect";
+import { Trouble } from "../ui/Trouble";
+import { hasPrices } from "./arrival";
 import css from "./GetData.module.css";
 
-/** Whether closing prices can arrive at all */
-export const hasPrices = (sources: Source[]) =>
-  sources.some((source) => source.name === "eodhd-prices" && source.usable);
-
-/** How to switch on the source of the closing prices */
-export function SwitchOn() {
+/** That the source of the closing prices is off, and the way to change that */
+export function NotConnected() {
   return (
-    <div className={css.steps}>
-      <p>Closing prices and news come from EODHD, which is switched off. To switch it on:</p>
-      <ol>
-        <li>Get a free key at eodhd.com.</li>
-        <li>
-          Write it into the file <code>.env</code> in the folder of this project, as{" "}
-          <code>EODHD_API_KEY</code>. The key belongs nowhere else.
-        </li>
-        <li>
-          Start the app again with <code>docker compose up -d</code>.
-        </li>
-      </ol>
+    <div className={css.off}>
+      <p>Closing prices are not connected yet, so none can come in.</p>
+      <HowTo topics={["eodhd"]} />
     </div>
   );
 }
 
-/** Fetches what is missing about a company now, or says how to switch the source on. */
+/** Fetches what is missing about a company now, or says that its source is not connected. */
 export function GetData({
   company,
   missing,
@@ -38,12 +28,20 @@ export function GetData({
   missing: "prices" | "news";
   onDone: () => void;
 }) {
-  const { data: sources, error } = useAnswer(listSources, String(useVisits()));
-  if (error) return <p>Whether it can be fetched is not known. {error.message}</p>;
+  const { data: sources, error, reload } = useAnswer(listSources, String(useVisits()));
+  if (error) return <Trouble what="What can be fetched" error={error} onRetry={reload} />;
   if (!sources) return null;
-  const isOn =
-    missing === "prices"
-      ? hasPrices(sources)
-      : sourcesFor(sources, company.country).usable.some((source) => source.name !== "eodhd-prices");
-  return isOn ? <CollectNow company={company} onDone={onDone} /> : <SwitchOn />;
+  if (missing === "prices") {
+    return hasPrices(sources) ? <CollectNow company={company} onDone={onDone} /> : <NotConnected />;
+  }
+  const { usable, topics } = sourcesFor(sources, company.country);
+  if (usable.some((source) => source.name !== "eodhd-prices")) {
+    return <CollectNow company={company} onDone={onDone} />;
+  }
+  return (
+    <div className={css.off}>
+      <p>No source of news is connected for this company.</p>
+      {topics.length > 0 && <HowTo topics={topics} />}
+    </div>
+  );
 }

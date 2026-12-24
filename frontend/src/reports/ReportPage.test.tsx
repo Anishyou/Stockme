@@ -63,7 +63,7 @@ it("shows the locked forecast, its arguments and what comes next", async () => {
   const forecast = within(screen.getByRole("region", { name: "Forecast" }));
   expect(forecast.getByText("69%")).toBeVisible();
   expect(forecast.getByText(/estimate of €1.45 per share/)).toBeVisible();
-  expect(forecast.getByText(/55%, close to a coin flip/)).toBeVisible();
+  expect(forecast.getByText(/55% chance of beating the DAX. Example AG could go either way/)).toBeVisible();
   expect(forecast.getByText(/Polymarket/)).toBeVisible();
   expect(screen.getByText("<b>Claim</b> of bull")).toBeVisible();
   expect(screen.getByText(/record here what it said/)).toBeVisible();
@@ -94,7 +94,7 @@ it("says what to do without a forecast", async () => {
   await headline("Will Example AG beat?");
   expect(screen.getByRole("link", { name: "Prepare a run" })).toHaveAttribute("href", "/?event=7");
   expect(screen.getByText("No agents have worked on this report yet.")).toBeVisible();
-  expect(await screen.findByText(/No source is switched on/)).toHaveTextContent("Set FINNHUB_API_KEY");
+  expect(await screen.findByText(/No source of news, dates or prices is connected yet/)).not.toHaveTextContent("KEY");
 });
 
 it("says that a past report can no longer be forecast", async () => {

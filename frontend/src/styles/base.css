@@ -4,6 +4,11 @@
   box-sizing: border-box;
 }
 
+html {
+  /* What gets the focus or is scrolled to does not end up behind the band at the top. */
+  scroll-padding-top: 64px;
+}
+
 body {
   margin: 0;
   background: var(--night);

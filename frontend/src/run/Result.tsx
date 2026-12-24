@@ -1,16 +1,19 @@
 import type { CSSProperties } from "react";
 import type { Forecast, Run } from "../api/types";
 import { showWhen } from "../lib/dates";
-import { percent } from "../lib/decimal";
+import { chanceText, percent } from "../lib/decimal";
 import { sentence } from "../lib/words";
+import { questionLink } from "../prices/address";
+import { reportLink } from "../reports/address";
 import css from "./Result.module.css";
-import { isFake } from "./lineup";
 import { MarketPrice } from "./MarketPrice";
-import { likely } from "./question";
+import { callOf, chanceOf } from "./question";
 
 interface Props {
   run: Run | null;
   forecast: Forecast | null;
+  /** The name of the company */
+  company: string;
   index: string;
   revealed: boolean;
   /** The market price did not come, and nobody asks for it any more */
@@ -18,45 +21,66 @@ interface Props {
 }
 
 /** The locked answer, or in plain words why there is none. */
-export function Result({ run, forecast, index, revealed, gaveUp }: Props) {
+export function Result({ run, forecast, company, index, revealed, gaveUp }: Props) {
   const locked = revealed && forecast !== null;
-  const median = forecast ? percent(forecast.median) : 50;
   return (
     <section
       id="result"
       aria-label="Result"
       className={`${css.result ?? ""} ${locked ? (css.locked ?? "") : ""}`}
-      style={{ "--at": `${median}%` } as CSSProperties}
+      style={{ "--at": `${forecast ? percent(forecast.median) : 50}%` } as CSSProperties}
     >
       <div className={css.fill} aria-hidden="true" />
-      {locked && <strong className={css.number}>{median}%</strong>}
+      {locked && <strong className={css.number}>{chanceText(forecast.median)}</strong>}
       <div className={css.text}>
-        {locked && run ? <Locked run={run} forecast={forecast} index={index} /> : <Open run={run} />}
+        {locked && run ? (
+          <Locked run={run} forecast={forecast} company={company} index={index} />
+        ) : (
+          <Open run={run} />
+        )}
       </div>
+      {locked && run && (
+        <a
+          className={css.report}
+          href={(run.kind === "price" ? questionLink : reportLink)(run.event_id, run.version)}
+        >
+          Read the report
+        </a>
+      )}
       {locked && forecast.market && <MarketPrice market={forecast.market} gaveUp={gaveUp} />}
     </section>
   );
 }
 
-function Locked({ run, forecast, index }: { run: Run; forecast: Forecast; index: string }) {
+function Locked({
+  run,
+  forecast,
+  company,
+  index,
+}: {
+  run: Run;
+  forecast: Forecast;
+  company: string;
+  index: string;
+}) {
   const answers = forecast.votes.map((vote) => percent(vote.probability));
-  const target = likely(forecast.question, index, run.price_question ?? null);
+  const asked = run.price_question ?? null;
   const range =
     answers.length > 1
       ? `The judges ranged from ${Math.min(...answers)}% to ${Math.max(...answers)}%.`
       : "It is the answer of a single judge.";
   return (
     <>
+      <p className={css.call}>
+        {chanceOf(forecast.question, index, asked)}. {callOf(company, forecast, index, asked)}.
+      </p>
       <p>
-        {target}. {range} Locked {showWhen(forecast.locked_at)}.
+        {range} Locked {showWhen(forecast.locked_at)}.
       </p>
       {!forecast.locked_in_time && (
         <p className={css.note}>
           The report time was later corrected to before the lock, so this will not be scored.
         </p>
-      )}
-      {run.agents.some((agent) => isFake(agent.model)) && (
-        <p className={css.note}>Fake agents made up answers here. This is a test, not a forecast.</p>
       )}
     </>
   );

@@ -83,7 +83,7 @@ STARTER = [
     )
 ]
 DEFAULTS = Defaults(Settings())
-UNCHANGED = "So nothing has changed."
+UNCHANGED = "nothing has changed"
 
 
 class Shelf:
@@ -315,7 +315,6 @@ def test_the_reply_says_what_is_different() -> None:
 @pytest.mark.parametrize(
     ("message", "words"),
     [
-        ("double the judges", '"double"'),
         ("all but the bear", 'whom "but" leaves out'),
         ("use fake:a for all but 2 judges", 'whom "but" leaves out'),
         ("add a bull, 7 judges", 'Write "use 7 judges" or "add 7 judges".'),
@@ -327,11 +326,8 @@ def test_the_reply_says_what_is_different() -> None:
         ("2 bulls bears", 'put "and" between the roles'),
         ("add a bear, the rest on fake:b", "or the other bears as well?"),
         ("remove all judges", 'You can write "remove 4 judges"'),
-        ("do not add a bear", 'To leave a role out, write "no bear".'),
-        ("judges on anthropic/claude-sonnet-4.5", '"openrouter:vendor/model"'),
-        ("research Unknown Corp", '"Unknown"'),
         ("judges 7 bears 2", '"judges 7 bears 2"'),
-        ("a\u202eb\x07c", '"abc"'),  # Nothing that could garble the reply.
+        ("do not add a bear", 'To leave a role out, write "no bear".'),
         ("what does fake:x cost?", "cannot answer questions"),
         ("0 judges", "at least one judge"),
         (f"{'9' * 1900} judges", "up to 1,000 agents, not a million or more"),
@@ -351,12 +347,34 @@ def test_a_refusal_names_what_is_in_the_way(message: str, words: str) -> None:
     reply = say("SAP", message).reply
     refusal, _, rest = reply.partition(UNCHANGED)
     assert words in refusal
-    assert "You can write" in rest
+    assert rest == "."
     assert len(refusal) < 260
     # What is in the way comes first, and what has not changed is not told again.
     assert reply.startswith(refusal)
-    assert "The lineup has" not in rest
-    assert "costs nothing" not in rest
+
+
+@pytest.mark.parametrize(
+    ("message", "hint"),
+    [
+        ("double the judges", ""),
+        ("a\u202eb\x07c", ""),
+        ("judges on anthropic/claude-sonnet-4.5", '"openrouter:vendor/model"'),
+    ],
+)
+def test_what_is_not_understood_gets_one_sentence_with_an_example(message: str, hint: str) -> None:
+    reply = say("SAP", message).reply
+    said = 'I did not get that, so nothing has changed: try something like "use 7 judges".'
+    assert reply.startswith(said)
+    assert hint in reply
+    if not hint:
+        assert reply == said
+    assert UNCHANGED not in say("SAP", "use 7 judges").reply
+
+
+def test_without_a_company_the_example_names_one() -> None:
+    reply = say("double the judges").reply
+    assert 'try something like "research SAP with 5 judges".' in reply
+    assert "I found no company here that I know." in say("research Unknown Corp").reply
 
 
 def test_both_ways_out_of_a_refusal_work() -> None:

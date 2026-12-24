@@ -1,17 +1,20 @@
 import { useEffect } from "react";
 import { listPriceQuestions } from "../api/prices";
+import { listSources } from "../api/reports";
 import type { PriceQuestion, PriceState } from "../api/types";
 import { useVisits } from "../lib/browser";
 import { showDay, showMoment } from "../lib/dates";
 import { chanceText, perShare } from "../lib/decimal";
 import { useAnswer } from "../lib/useAnswer";
-import { sentence } from "../lib/words";
 import { Kinds } from "../reports/Kinds";
 import css from "../reports/ReportList.module.css";
 import { Rows } from "../reports/Rows";
-import { levelOf } from "../run/question";
+import { SIDES, levelOf, sideOf } from "../run/question";
 import { ButtonLink } from "../ui/ButtonLink";
+import { TestMark } from "../ui/TestBand";
+import { Trouble } from "../ui/Trouble";
 import { LIST, askLink, questionLink } from "./address";
+import { COMES, arrivalOf } from "./arrival";
 import own from "./PriceList.module.css";
 import { HORIZONS, closeOf, standing, verdict } from "./words";
 
@@ -25,11 +28,12 @@ async function loadList() {
 }
 
 export function PriceList() {
-  const { data, error } = useAnswer(loadList, String(useVisits()));
+  const { data, error, reload } = useAnswer(loadList, String(useVisits()));
   useEffect(() => {
     document.title = "Share prices · Stockme";
   }, []);
   const empty = data && data.open.length + data.past.length === 0;
+  const sources = useAnswer(empty ? listSources : null).data;
   return (
     <main className={css.page}>
       <div className={css.top}>
@@ -40,12 +44,7 @@ export function PriceList() {
         </div>
         {!empty && <ButtonLink href={askLink()}>Ask a question</ButtonLink>}
       </div>
-      {error && (
-        <p role="alert">
-          {sentence(error.message)}
-          {error.lost && " This page keeps trying."}
-        </p>
-      )}
+      {error && <Trouble error={error} old={data !== null} onRetry={reload} />}
       {!data && !error && <p className={css.quiet}>Loading the questions.</p>}
       {empty && (
         <section aria-label="First steps" className={css.beginning}>
@@ -53,7 +52,7 @@ export function PriceList() {
           <p>
             Choose a company and how far ahead. The agents answer before a deadline, their forecast is
             locked, and Polymarket’s price is saved beside it if it asks the same. After the day, the
-            closing price comes by itself.
+            closing price {COMES[arrivalOf(sources)]}.
           </p>
           <div>
             <ButtonLink href={askLink()}>Ask a question</ButtonLink>
@@ -94,8 +93,14 @@ function Row({ question }: { question: PriceQuestion }) {
       <span>
         {forecast && (
           <>
-            We said {chanceText(forecast.median)}
-            {forecast.made_up && <span className={css.small}>Made up by fake agents</span>}
+            {result ? `We said ${chanceText(forecast.median)}` : `${chanceText(forecast.median)} chance`}
+            {forecast.made_up && (
+              <>
+                {" "}
+                <TestMark />
+              </>
+            )}
+            {!result && <span className={css.small}>{SIDES[sideOf(forecast.median)]}</span>}
             {forecast.versions > 1 && (
               <span className={css.small}>The first of {forecast.versions} versions</span>
             )}

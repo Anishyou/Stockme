@@ -21,7 +21,7 @@ from stockme.forecasting.monthly import month_of, wait_for_turn
 from stockme.forecasting.plan import RunStopped, load_plan
 from stockme.main import create_app
 from stockme.providers import PROVIDERS
-from tests.helpers import COPY_RUN, PaidFake, ScriptedFake, add_event, document
+from tests.helpers import COPY_RUN, PaidFake, ScriptedFake, add_event, add_lineup, document
 
 PAID = "openrouter:vendor/model"
 LAST_MONTH = "date_trunc('month', now(), 'UTC') - interval '1 microsecond'"
@@ -516,3 +516,30 @@ def test_months_are_calendar_months_in_utc() -> None:
 
 def test_only_the_fake_provider_is_free() -> None:
     assert [provider.name for provider in PROVIDERS if provider.free] == ["fake"]
+
+
+async def test_the_list_says_which_events_only_have_made_up_forecasts(
+    client: AsyncClient, app: FastAPI, paid: PaidFake
+) -> None:
+    await client.put("/api/budget", json={"limit_usd": "100"})
+    fake = await add_lineup(client, "judge")
+    real = await add_lineup(client, "judge", model="openrouter:vendor/m")
+    agents = [{"role": "judge", "model": model} for model in ("openrouter:vendor/m", "fake:steady")]
+    body = {"name": "Mixed", "agents": agents}
+    mixed: int = (await client.post("/api/lineups", json=body)).json()["id"]
+    none, only_fake, partly, both = [
+        await add_event(client, ticker=f"C{number}") for number in range(4)
+    ]
+    for event_id, lineup_id in ((only_fake, fake), (partly, mixed), (both, fake), (both, real)):
+        body = {"lineup_id": lineup_id, "documents": [document()]}
+        run = (await client.post(f"/api/events/{event_id}/runs", json=body)).json()
+        await app.state.runner.wait(run["id"])
+    listed = (await client.get("/api/events")).json()
+    assert {event["id"]: event["made_up"] for event in listed} == {
+        none: False,
+        only_fake: True,
+        partly: True,
+        both: False,
+    }
+    runs = (await client.get(f"/api/events/{both}/runs")).json()
+    assert [run["made_up"] for run in runs] == [False, True]

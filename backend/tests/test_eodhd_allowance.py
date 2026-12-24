@@ -521,7 +521,7 @@ async def test_without_a_key_both_are_off(enter: Enter) -> None:  # noqa: F811
         async with enter(eodhd_api_key=key) as world:
             for source in (await world.sources()).values():
                 assert not source["usable"]
-                assert source["problem"] == "Set EODHD_API_KEY to use this source"
+                assert source["problem"] == "This source is not connected yet"
                 assert source["allowance"] is None
                 assert source["countries"] == ["DE", "US"]
 

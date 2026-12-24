@@ -394,7 +394,8 @@ async def test_the_runs_of_an_event_are_listed_newest_first(
     assert [run["id"] for run in listed] == [run["id"] for run in reversed(runs)]
     full = (await client.get(f"/api/runs/{runs[-1]['id']}")).json()
     assert Decimal(listed[0]["spent_usd"]) == Decimal("0.02")
-    lab = {"lineup_name": "Test", "counts_for": ["eps_beat", "beats_index"]}
+    counts = ["eps_beat", "beats_index"]
+    lab = {"lineup_name": "Test", "made_up": True, "counts_for": counts}
     lab["locked_at"] = full["forecasts"][0]["locked_at"]
     assert listed[0].items() <= {**full, **lab}.items()
     page = (await client.get(url, params={"limit": 1, "offset": 1})).json()

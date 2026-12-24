@@ -62,6 +62,37 @@
   color: var(--text-3);
 }
 
+/* From here on all of it stands in one row. In the narrow part of that, everything moves closer. */
+@media (min-width: 901px) {
+  .header,
+  .left,
+  .right {
+    flex-wrap: nowrap;
+  }
+
+  .right {
+    white-space: nowrap;
+  }
+}
+
+@media (min-width: 901px) and (max-width: 1240px) {
+  .left {
+    gap: 14px;
+  }
+
+  .nav {
+    gap: 0;
+  }
+
+  .nav a {
+    padding: 0 12px;
+  }
+
+  .right {
+    gap: 14px;
+  }
+}
+
 .right:empty {
   display: none;
 }

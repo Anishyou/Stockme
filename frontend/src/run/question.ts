@@ -1,5 +1,5 @@
-import type { AskedClose, Question } from "../api/types";
-import { perShare } from "../lib/decimal";
+import type { AskedClose, Forecast, Question } from "../api/types";
+import { percent, perShare } from "../lib/decimal";
 
 /** The words for what is asked, which several screens share. */
 
@@ -7,12 +7,48 @@ import { perShare } from "../lib/decimal";
 export const levelOf = ({ level, currency }: Pick<AskedClose, "level" | "currency">) =>
   perShare(level, currency);
 
-/** Belongs right after a chance: "69% likely to beat" */
-export function likely(question: Question, index: string, asked: AskedClose | null): string {
-  if (question === "eps_beat") return "likely to beat";
-  if (question === "beats_index") return `likely to beat the ${index}`;
-  return `likely to close above ${asked ? levelOf(asked) : "the level"}`;
+/**
+ * What a chance is about. It belongs right after the number, so that nobody has to guess whether
+ * 41% is good: "41% chance of a beat".
+ */
+export function chanceOf(question: Question, index: string, asked: AskedClose | null): string {
+  if (question === "eps_beat") return "chance of a beat";
+  if (question === "beats_index") return `chance of beating the ${index}`;
+  return `chance of closing above ${asked ? levelOf(asked) : "the level"}`;
 }
+
+/** Which way a chance points. In the middle, nobody should read a side. */
+export type Side = "yes" | "no" | "either";
+
+export function sideOf(chance: string): Side {
+  const whole = percent(chance);
+  return whole > 55 ? "yes" : whole < 45 ? "no" : "either";
+}
+
+/** The call in words, for every page: "SAP will probably not beat" */
+export function callOf(
+  company: string,
+  { question, median }: Pick<Forecast, "question" | "median">,
+  index: string,
+  asked: AskedClose | null,
+): string {
+  const side = sideOf(median);
+  if (side === "either") return `${company} could go either way`;
+  const deed =
+    question === "eps_beat"
+      ? "beat"
+      : question === "beats_index"
+        ? `beat the ${index}`
+        : `close above ${asked ? levelOf(asked) : "the level"}`;
+  return `${company} will probably ${side === "no" ? "not " : ""}${deed}`;
+}
+
+/** The same call where a list has no room for a sentence */
+export const SIDES: Record<Side, string> = {
+  yes: "Probably yes",
+  no: "Probably not",
+  either: "Could go either way",
+};
 
 /** What 0% and 100% stand for on the line of the judges */
 export const ENDS: Record<Question, [string, string]> = {

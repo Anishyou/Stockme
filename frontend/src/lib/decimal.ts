@@ -87,6 +87,9 @@ export function chanceText(chance: string): string {
   return `${exact(digits)}%`;
 }
 
+/** "69" or "49.6", short enough for the dot of a judge. The number beside it has all digits. */
+export const dotText = (chance: string) => chanceText(chance).slice(0, 4).replace("%", "");
+
 const SIGNS: Record<string, string> = { USD: "$", EUR: "€" };
 
 /** Earnings per share: at least two digits, more only if they say something. */

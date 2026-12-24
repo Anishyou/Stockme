@@ -13,7 +13,7 @@ from dataclasses import dataclass, field
 from enum import Enum
 
 from stockme.chat.companies import Mention
-from stockme.chat.phrases import quote, some
+from stockme.chat.phrases import quote
 from stockme.chat.words import LETTER_OF, NUMBERS, ROLE_OF, Token
 from stockme.models import Role
 
@@ -34,7 +34,7 @@ class Refused(Exception):
 
 
 class UnknownWords(Refused):
-    pass
+    """There are words in it that nobody taught the chat. The text is empty, or what may help."""
 
 
 class How(Enum):
@@ -122,9 +122,11 @@ def understand(tokens: Sequence[Token], mentions: Sequence[Mention], countries: 
         symbols, letters = symbols[opening.end() :], letters[opening.end() :]
     sentences = list(re.finditer("[^.E]+E?", letters))
     if any(re.match("&?(?:Q|D(?!C)|(?![PY]).*E$)", s[0]) for s in sentences):
-        raise Refused("I cannot answer questions, I only change the draft.")
-    if unknown := [_quote(tokens, [symbol]) for symbol in symbols if symbol.letter == "?"]:
-        raise UnknownWords(f"I did not understand {some(unknown)}.")
+        raise Refused(
+            'I cannot answer questions, I only change the draft, such as with "use 7 judges".'
+        )
+    if any(symbol.letter == "?" for symbol in symbols):
+        raise UnknownWords
     if len(symbols) > MOST_SYMBOLS:
         raise Refused("That is too much at once. Please say it in several messages.")
     if unclear := SHARED_MODEL.search(letters):

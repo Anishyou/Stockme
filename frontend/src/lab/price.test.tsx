@@ -13,6 +13,7 @@ import {
   scoreboard,
   version,
 } from "../test/labSamples";
+import { source } from "../test/reports";
 import { serve } from "../test/server";
 import { LabPage } from "./LabPage";
 
@@ -117,5 +118,22 @@ it("does not ask anybody to record a closing price", async () => {
   open([version(1, "Team", { ...UNSCORED, missing: 2 })]);
   await headline("Nothing is scored yet");
   expect(screen.queryByText(/without a result, although/)).toBeNull();
-  expect(part("What the scores leave out")).toHaveTextContent("Closing price missingThe day is over. The closing price comes by itself");
+  expect(part("What the scores leave out")).toHaveTextContent(
+    "Closing price missingThe day is over, but its closing price is not stored yet. It comes by itself.",
+  );
+});
+
+it("does not promise a closing price while its source is not connected", async () => {
+  open([version(1, "Team", { ...UNSCORED, missing: 2 })], {
+    "GET /sources": [source({ name: "eodhd-prices" })],
+  });
+  await headline("Nothing is scored yet");
+  const takes = part("What it takes");
+  await waitFor(() => {
+    expect(takes).toHaveTextContent("The closing price comes once closing prices are connected.");
+  });
+  expect(part("What the scores leave out")).toHaveTextContent("It comes once closing prices are connected.");
+  expect(document.body).not.toHaveTextContent("comes by itself");
+  await user.click(within(takes).getByRole("button", { name: "How to connect it" }));
+  expect(screen.getByRole("dialog", { name: "Connect EODHD" })).toHaveTextContent("EODHD_API_KEY=");
 });
