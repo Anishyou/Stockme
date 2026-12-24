@@ -80,6 +80,11 @@
   font-size: var(--type-small);
 }
 
+/* It stands among other words. */
+.source a {
+  text-decoration-line: underline;
+}
+
 .none {
   padding-bottom: 14px;
 }

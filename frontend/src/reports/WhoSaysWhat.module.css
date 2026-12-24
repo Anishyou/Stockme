@@ -138,10 +138,6 @@
   gap: 0 12px;
 }
 
-.market a:not(:hover, :focus-visible) {
-  text-decoration: none;
-}
-
 .why[open] {
   flex-basis: 100%;
 }

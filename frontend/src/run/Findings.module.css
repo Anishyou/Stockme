@@ -43,6 +43,11 @@
   color: var(--text-quiet);
 }
 
+/* It stands among other words. */
+.source a {
+  text-decoration-line: underline;
+}
+
 .reason {
   color: var(--text-quiet);
 }

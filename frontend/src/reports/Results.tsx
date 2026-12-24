@@ -84,11 +84,11 @@ function Entry({ result }: { result: Result }) {
           Corrected, because: <bdi>{result.reason}</bdi>
         </p>
       )}
-      <p className={css.small}>
+      <div className={css.small}>
         <ExternalLink address={result.source_url}>{result.source_url}</ExternalLink>
         <br />
         Recorded {showMoment(result.recorded_at)}
-      </p>
+      </div>
     </>
   );
 }
