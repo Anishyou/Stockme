@@ -1,9 +1,8 @@
 """What price questions need to know about daily prices. Spec 021 collects them.
 
-A module with these three functions is enough, there is no class to write:
+Its module `closing_prices` fits as it is, there is no class to write:
 
-    from stockme.prices import closes
-    app = create_app(closes=closes)
+    app = create_app(closes=closing_prices)
 """
 
 from datetime import date
@@ -21,19 +20,26 @@ class ClosingPrice(Protocol):
 
     @property
     def close(self) -> Decimal:
-        """The official one on the home exchange, as published on that day. Not adjusted
-        for later splits or dividends."""
+        """The one on the home exchange as published on that day. A split makes it jump."""
+
+    @property
+    def adjusted_close(self) -> Decimal:
+        """Recalculated for all splits and dividends since."""
 
     @property
     def currency(self) -> str: ...
 
     @property
     def source(self) -> str:
-        """Its name, such as "eodhd"."""
+        """Its name, such as "eodhd-prices"."""
 
 
 class Closes(Protocol):
-    """All three read the database only. None means "not known", never "zero"."""
+    """Both read the database only. None means "not known".
+
+    Whoever stores the close of a day has to renew the adjusted closes of the days before it at
+    the same moment, or a split could go unnoticed.
+    """
 
     async def latest_close(self, session: AsyncSession, company: Company) -> ClosingPrice | None:
         """Of the newest day that has ended."""
@@ -43,9 +49,30 @@ class Closes(Protocol):
     ) -> ClosingPrice | None:
         """Of exactly this day, and only once it has ended. Never of another day."""
 
-    async def shares_since(
-        self, session: AsyncSession, company: Company, after: date, until: date
-    ) -> Decimal | None:
-        """How many shares one share has become by splits that took effect after the first day
-        and up to the last one: 1 without a split, 2 after two for one, 0.1 after one for ten.
-        None if nobody has looked for splits up to that day."""
+
+# What one share usually becomes. Two for one, but also one for ten.
+_SPLITS = [Decimal(n) for n in (2, 3, 4, 5, 6, 7, 8, 10, 15, 20, 25, 30, 40, 50)]
+SPLITS = [Decimal("1.5"), *_SPLITS, *(1 / split for split in _SPLITS)]
+ROUNDING = Decimal("0.99")
+# Dividends change adjusted closes as well. This much of the price can be paid out besides a
+# split, and this much without one, since German companies pay a whole year at once.
+BESIDE_A_SPLIT = Decimal("1.09")
+DIVIDENDS = Decimal("1.15")
+# A move that a split could explain, although the source has not mentioned one.
+JUMP = Decimal("1.35")
+
+
+def shares_since(before: ClosingPrice, after: ClosingPrice) -> Decimal | None:
+    """How many shares one share has become by splits between two days: 1 without a split, 2
+    after two for one. None if the adjusted closes fit neither a usual split nor dividends."""
+    change = (before.close / before.adjusted_close) / (after.close / after.adjusted_close)
+    if ROUNDING <= change <= DIVIDENDS:
+        return Decimal(1)
+    for split in SPLITS:
+        if split * ROUNDING <= change <= split * BESIDE_A_SPLIT:
+            return split
+    return None
+
+
+def jumped(before: ClosingPrice, after: ClosingPrice) -> bool:
+    return not 1 / JUMP < after.close / before.close < JUMP

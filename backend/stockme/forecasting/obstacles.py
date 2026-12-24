@@ -7,6 +7,7 @@ from enum import StrEnum
 class BlockedBy(StrEnum):
     NO_COMPANY = "no_company"
     REPORT_TIME_PASSED = "report_time_passed"
+    DEADLINE_PASSED = "deadline_passed"  # Only for questions about the share price.
     REPORTED = "reported"  # The source says so, although the report time is still ahead.
     NO_KEY = "no_key"
     NO_PRICE = "no_price"

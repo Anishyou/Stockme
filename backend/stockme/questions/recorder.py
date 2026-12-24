@@ -14,7 +14,7 @@ from sqlalchemy.orm import joinedload
 
 from stockme.db import NOTHING_TO_CORRECT, RESULT_EXISTS, SessionFactory, error_code
 from stockme.models import PriceQuestion, PriceResult
-from stockme.questions.closes import Closes
+from stockme.questions.closes import Closes, jumped, shares_since
 
 log = logging.getLogger(__name__)
 
@@ -31,7 +31,7 @@ class Recorded(StrEnum):
     NEW = "new"
     SAME = "same"  # As the newest result says already.
     NO_CLOSE = "no_close"
-    SPLITS_UNKNOWN = "splits_unknown"
+    SPLITS_UNKNOWN = "splits_unknown"  # The close is there, but it may count other shares.
 
 
 @dataclass(frozen=True)
@@ -127,11 +127,15 @@ class Recorder:
             return Recorded.NO_CLOSE
         if closing.day != question.day:
             raise ValueError("The close is from another day than the one asked about")
-        shares = await self._closes.shares_since(
-            session, question.company, question.last_close_day, question.day
-        )
-        if shares is None:
+        before = await self._closes.close_on(session, question.company, question.last_close_day)
+        shares = shares_since(before, closing) if before else None
+        if before is None or shares is None:
             return Recorded.SPLITS_UNKNOWN
+        if shares == 1 and jumped(before, closing):
+            # Perhaps a split that the source has not worked in yet. By the next close it has.
+            latest = await self._closes.latest_close(session, question.company)
+            if latest is None or latest.day <= question.day:
+                return Recorded.SPLITS_UNKNOWN
         return Facts(
             closing.close.quantize(CLOSE_PLACES),
             shares.quantize(SHARES_PLACES),

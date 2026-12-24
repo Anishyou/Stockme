@@ -11,12 +11,25 @@ from sqlalchemy.exc import DataError
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
-from stockme.api import budget, chat, companies, events, health, lab, lineups, runs, sources
+from stockme.api import (
+    budget,
+    chat,
+    companies,
+    events,
+    health,
+    lab,
+    lineups,
+    price_questions,
+    runs,
+    sources,
+)
 from stockme.config import Settings, get_settings
 from stockme.forecasting.calls import Tools
 from stockme.forecasting.runner import Runner
 from stockme.markets import Polymarket, PriceSaver
 from stockme.providers import Providers, usable_providers
+from stockme.questions.closes import Closes
+from stockme.questions.recorder import Recorder
 from stockme.sources import SOURCES, Collector, Http, Source, usable_sources
 
 
@@ -39,6 +52,7 @@ def create_app(
     providers: Providers | None = None,
     http: Http | None = None,
     source_kinds: Sequence[type[Source]] = SOURCES,
+    closes: Closes | None = None,
 ) -> FastAPI:
     settings = settings or get_settings()
     # Whoever waits for a lock must then see what the one before has written. A database
@@ -49,7 +63,8 @@ def create_app(
     sessions = async_sessionmaker(engine, expire_on_commit=False)
     providers = usable_providers(settings) if providers is None else providers
     http = http or Http()
-    prices = PriceSaver(sessions, Polymarket(http), providers)
+    polymarket = Polymarket(http)
+    prices = PriceSaver(sessions, polymarket, providers)
     runner = Runner(
         Tools(
             sessions=sessions,
@@ -58,6 +73,7 @@ def create_app(
         ),
         after_lock=prices.save if settings.save_market_prices else None,
     )
+    recorder = Recorder(sessions, closes) if closes else None
     collector = Collector(usable_sources(source_kinds, settings, http), sessions)
 
     @asynccontextmanager
@@ -66,8 +82,12 @@ def create_app(
             await runner.recover()
             if settings.collect_daily:
                 collector.start_daily()
+            if recorder:  # It needs no network, so there is no switch.
+                recorder.start()
             yield
             await asyncio.gather(collector.close(), runner.close())
+            if recorder:
+                await recorder.close()
         finally:
             await http.close()
             await engine.dispose()
@@ -79,6 +99,9 @@ def create_app(
     app.state.desk = chat.open_desk(settings, sessions, providers)
     app.state.prices = prices
     app.state.collector = collector
+    app.state.closes = closes
+    app.state.recorder = recorder
+    app.state.polymarket = polymarket
     app.state.source_kinds = source_kinds
     app.add_middleware(
         CORSMiddleware,
@@ -100,6 +123,7 @@ def create_app(
     api.include_router(sources.router)
     api.include_router(budget.router)
     api.include_router(events.router)
+    api.include_router(price_questions.router)
     api.include_router(lab.router)
     app.include_router(api)
     return app

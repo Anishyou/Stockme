@@ -90,8 +90,11 @@ class Polymarket:
 
     async def open_questions(self, ticker: str, now: datetime) -> list[OpenQuestion]:
         """What is asked about the closes of a US share now, without any price."""
-        pages = await self._close_pages(ticker, {"end_date_min": _moment(now), "closed": "false"})
-        return list_open(pages, ticker)
+        # The end that a page names can lie before the day it is about, see close_markets.py.
+        since = _moment(now - timedelta(days=2))
+        return list_open(
+            await self._close_pages(ticker, {"end_date_min": since, "closed": "false"}), ticker
+        )
 
     async def _close_pages(self, ticker: str, limits: dict[str, str]) -> list[dict[str, Any]]:
         answer = await self._site.json(
