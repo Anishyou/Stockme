@@ -344,5 +344,3 @@ The price itself is fetched after the lock, by the same code and with the same l
 - If the source corrects a close later, the result only changes with `recheck`.
 - The chat does not know price questions. They have their own estimate instead.
 - The Lab does not score Polymarket's price itself, for earnings neither.
-- There is no screen yet. A price run opened in today's run screen would be labelled as a
-  question about the index.

@@ -39,3 +39,37 @@ another price to beat. Built on the API of spec 022 and the screens of 008, 016 
 - Against the real backend with fake agents: ask, run, lock, close, result, look again
 - Loading, empty, error and one part failing each read right, at 320 to 1440 px
 - Lint, types, tests and build pass
+
+## Decided while building
+- **Where it stands.** `/prices` holds the list, `/prices?ask` the form and `/prices?question=12` the
+  page of one question. In the header it belongs to Reports, and a switch on top of both lists leads
+  from one to the other. Runs are at `/?price=12&run=5`. Reports and price questions share their
+  numbers, so the name in the address tells them apart.
+- **First ask, then see.** The API knows the last close, the day and the deadline only once the
+  question is stored. So the form says what comes next, and the page of the question shows it all
+  before anything runs. Asking costs nothing, but a question cannot be taken back.
+- **Polymarket's questions** are picked by day and price. If they fail to load, the page uses words of
+  its own and not those of the service, since a price could be in them. After the lock, its price
+  stands beside ours, and after the result both stand on one line from no to yes.
+- **How close it was** is said in points: 64% and a yes are 36 points apart. The error of the Lab
+  needs an explanation that has no room here, and one question proves little.
+- **The cost** of a price run is worked out by the API for a saved lineup. The page saves a changed
+  lineup after a short pause, and takes one that is there already if the agents are the same.
+- **No documents by hand** for price questions, because the shown cost would not cover them. If
+  nothing is stored, the page says how to get news.
+- **The chat** knows only reports. On a price question it changes the lineup, and a company that it
+  finds does not lead away from the question.
+- **Trading hours** are worked out from the clocks of the exchange and shown in German time, because
+  Europe and the United States change their clocks on different days. Holidays are not known in the
+  page, so it says "usually".
+- **The Lab** says "question" for "event", and names what new proof takes: other calendar months,
+  quarters or years. Changing between reports and prices lets go of the chosen versions. Nobody is
+  asked to record a missing close, because closes come by themselves.
+- **Refusals** are recognised by their sentence, as the API has no fixed word for them. One that is
+  not known is shown as it comes.
+
+## Known gaps
+- The list says that a result is there, but not whether the forecast was right. The API does not say.
+- The page of a question cannot say whether its forecast locked in trading hours. The Lab counts it.
+- Without a real key, the pages were only tried with invented prices, and Polymarket's list with an
+  invented answer.
