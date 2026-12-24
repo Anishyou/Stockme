@@ -21,6 +21,10 @@ TAKING_CALLS = 10_020
 # After these, the same request is not sent again on the same day.
 SETTLED = (RequestState.ANSWERED, RequestState.REFUSED)
 
+NOTHING_TODAY = (
+    "The source refused this today, or sent nothing usable. It is asked again from 00:00 UTC"
+)
+
 # How long the provider is left alone after it said that no calls are left. Not the whole
 # day, because it may count its days in another way, or the plan may have been changed.
 CLOSED_FOR = timedelta(hours=6)
@@ -188,11 +192,9 @@ def _outcome(status: int | None, calls: int) -> tuple[RequestState, int]:
     match status:
         case None:  # No answer in time, but the request may have arrived.
             return RequestState.FAILED, calls
-        case 200:  # The answer was of no use. The next one today would not be either.
-            return RequestState.ANSWERED, calls
         case 402:
             return RequestState.USED_UP, 0
-        case 404:
+        case 200 | 404:  # With 200, the answer was of no use. The next one would not be either.
             return RequestState.REFUSED, calls
         case 400 | 403:
             return RequestState.REFUSED, 0

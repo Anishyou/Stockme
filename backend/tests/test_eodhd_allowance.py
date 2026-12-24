@@ -9,6 +9,7 @@ import pytest
 from pydantic import SecretStr
 
 from stockme.sources import EodhdNews, EodhdPrices
+from stockme.sources.allowance import NOTHING_TODAY
 from tests.eodhd import Enter, Eodhd, World, article, enter, symbol_in  # noqa: F401
 
 USED_UP = "The calls for {} are used up for today. New ones come at 00:00 UTC"
@@ -350,7 +351,84 @@ async def test_a_refusal_is_said_again_and_not_asked_again(enter: Enter) -> None
         world.eodhd.status["SAP.XETRA"] = 404
         assert "404" in (await world.collect())["eodhd-prices"]
         for _ in range(2):
-            assert "refused these prices today" in (await world.collect())["eodhd-prices"]
+            assert await world.collect() == {"eodhd-prices": NOTHING_TODAY}
+        assert world.eodhd.asked("/api/eod") == ["GDAXI.INDX", "SAP.XETRA"]
+
+
+@pytest.mark.parametrize("status", [403, 404])
+async def test_news_that_were_refused_are_not_asked_for_again_that_day(
+    enter: Enter,  # noqa: F811
+    status: int,
+) -> None:
+    async with enter(EodhdNews, eodhd_daily_calls=100) as world:
+        await world.add("SAP")
+        world.eodhd.status[""] = status
+        assert str(status) in (await world.collect())["eodhd-news"]
+        world.eodhd.status.clear()
+        assert await world.collect() == {"eodhd-news": NOTHING_TODAY}
+        await world.catch_up()
+        assert len(world.eodhd.requests) == 1
+        await world.next_day()
+        assert await world.collect() == {"eodhd-news": 0}
+
+
+async def test_a_useless_answer_is_not_taken_for_a_collection(enter: Enter) -> None:  # noqa: F811
+    async with enter(eodhd=Eodhd(news=[{}], prices=[{}])) as world:
+        await world.add("SAP")
+        first = await world.collect()
+        assert "none that is usable" in first["eodhd-news"]
+        assert "no usable price" in first["eodhd-prices"]
+        again = {"eodhd-news": NOTHING_TODAY, "eodhd-prices": NOTHING_TODAY}
+        assert await world.collect() == again
+        assert len(world.eodhd.requests) == 3  # They count, unlike a refusal.
+        assert [calls for _, _, calls, _ in await spent(world)].count(0) == 0
+        assert await world.rows("SELECT * FROM collected_days") == []
+
+
+async def test_a_missing_index_is_said_again(enter: Enter) -> None:  # noqa: F811
+    async with enter(EodhdPrices) as world:
+        await world.add("SAP")
+        world.eodhd.status["GDAXI.INDX"] = 403
+        assert "Only the prices of the DAX" in (await world.collect())["eodhd-prices"]
+        assert await world.collect() == {
+            "eodhd-prices": f"Only the prices of the DAX are missing: {NOTHING_TODAY}"
+        }
+        assert len(world.eodhd.requests) == 2
+
+
+async def test_prices_that_could_not_be_stored_are_asked_for_again(
+    enter: Enter,  # noqa: F811
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    async with enter(EodhdPrices) as world:
+        await world.add("SAP")
+        with monkeypatch.context() as broken:
+            broken.setattr("stockme.sources.eodhd_prices._keep", None)
+            assert "went wrong" in (await world.collect())["eodhd-prices"]
+        assert await spent(world) == [("prices", "GDAXI.INDX", 1, "open")]
+        # The index had its turn, so it comes after the company.
+        for new in (1, 1, 0):
+            assert await world.collect() == {"eodhd-prices": new}
+
+
+async def test_an_index_that_collect_now_brought_meanwhile_is_not_asked_for_again(
+    enter: Enter,  # noqa: F811
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    async with enter(EodhdPrices) as world:
+        await world.add("SAP")
+        source = world.app.state.collector.sources[0]
+        divide = source._divide
+
+        async def slowly(*given: Any) -> Any:
+            """Somebody presses after the round has seen that the index is due."""
+            line = await divide(*given)
+            monkeypatch.setattr(source, "_divide", divide)
+            assert await world.collect() == {"eodhd-prices": 2}
+            return line
+
+        monkeypatch.setattr(source, "_divide", slowly)
+        await world.catch_up()
         assert world.eodhd.asked("/api/eod") == ["GDAXI.INDX", "SAP.XETRA"]
 
 

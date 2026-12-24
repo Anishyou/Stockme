@@ -11,6 +11,7 @@ import httpx
 import pytest
 
 from stockme.sources import EodhdNews, EodhdPrices, Http, Site, SourceError, client
+from stockme.sources.client import NotSentError
 from stockme.sources.eodhd import HOST
 from tests.eodhd import KEY, Enter, Eodhd, article, close, enter  # noqa: F401
 from tests.test_source_client import Handler, endless
@@ -68,6 +69,18 @@ async def test_no_redirect_is_followed(target: str) -> None:
     with pytest.raises(SourceError, match="sent us on") as caught:
         await site(httpx.MockTransport(redirect)).json(f"https://{HOST}/api/news")
     assert len(seen) == 1
+    clean(str(caught.value))
+
+
+@pytest.mark.parametrize("target", ["https://xn--/", "https://xn--a.example/", "https://a:b/"])
+async def test_a_redirect_that_cannot_be_read_was_an_answer_all_the_same(target: str) -> None:
+    def redirect(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(302, headers={"location": target})
+
+    with pytest.raises(SourceError) as caught:
+        await site(httpx.MockTransport(redirect)).json(f"https://{HOST}/api/news")
+    assert not isinstance(caught.value, NotSentError)  # So its calls stay counted.
+    assert caught.value.__context__ is None
     clean(str(caught.value))
 
 

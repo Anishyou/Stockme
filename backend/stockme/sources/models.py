@@ -112,7 +112,7 @@ class EstimateSnapshot(Base):
 class RequestState(StrEnum):
     OPEN = "open"  # Sent, but nobody knows what came of it. So it counts.
     ANSWERED = "answered"
-    REFUSED = "refused"  # Asking the same again on this day makes no sense.
+    REFUSED = "refused"  # Or a useless answer. Asking again on this day makes no sense.
     FAILED = "failed"  # A later try can succeed.
     USED_UP = "used_up"  # The source itself says that no calls are left.
 

@@ -172,6 +172,9 @@ class Http:
             problem = SourceError(f"{host} sent an answer that cannot be read", 200)
         except (httpx.ConnectError, httpx.ConnectTimeout, httpx.ProxyError):
             problem = _NoConnectionError(f"The connection to {host} failed")
+        except (httpx.InvalidURL, UnicodeError):
+            # Of a redirect, which httpx reads even if nobody follows it. So this was an answer.
+            problem = SourceError(f"{host} sent us on to an address that cannot be used")
         except httpx.HTTPError:
             problem = _PassingError(f"The connection to {host} failed")
         # Out here, so that the exception of httpx does not hang on it.

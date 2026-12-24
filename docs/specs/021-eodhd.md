@@ -99,11 +99,12 @@ invented, because the articles belong to their publishers and this repository is
 
 ### The daily allowance
 - `EODHD_DAILY_CALLS` is what the plan has (20). Half is for prices, half for news, and neither
-  may touch the other's half. With 2 or 3, one is for prices. `EODHD_NEWS_CALLS` is what one request for news counts. EODHD's
-  documentation says 5 in its table and 10 in its example, so it is 10 until somebody has looked
-  at the dashboard.
-- **On the free plan that means:** one company gets news each day, or two if it is 5. And 10 prices a day for 20 companies
-  and 2 indices, so a close arrives up to three days late, but none is ever missed.
+  may touch the other's half. With 2 or 3, one is for prices.
+  `EODHD_NEWS_CALLS` is what one request for news counts. EODHD's documentation says 5 in its
+  table and 10 in its example, so it is 10 until somebody has looked at the dashboard.
+- **On the free plan that means:** one company gets news each day, or two if it is 5. And
+  10 prices a day for 20 companies and 2 indices, so a close arrives up to three days late, but
+  none is ever missed.
 - **Who comes first for prices:** whoever had no turn for the longest time. Companies and
   indices stand in one line, and a report ahead makes no difference.
 - **Who comes first for news:** companies that never had a turn or had none for 14 days, then
@@ -123,6 +124,9 @@ invented, because the articles belong to their publishers and this repository is
   An index that fails is asked again an hour later, not with every company.
 - **"Collect now" jumps the line,** but not the limit. A price that was asked for today is not
   asked for again. The home index comes along if its wait is as long and a call is left for it.
+- **After a refusal or a useless answer,** nothing more is sent for that company and purpose
+  until 00:00 UTC, and "Collect now" says so. What could not be stored is asked for again, at
+  the price of another request.
 - Each request is written to `counted_requests` before it is sent, so neither a restart nor a
   crash forgets it. The day is the one in UTC, as at EODHD.
 - **What counts:** an answer, an unknown symbol (404), and a request without any answer, because
@@ -153,6 +157,5 @@ invented, because the articles belong to their publishers and this repository is
 - Closes older than 360 days are not renewed, so their adjusted ones stay as they were.
 - If a company changes its ticker, the prices under both names are one series.
 - An article that really came out at midnight UTC is dated a day late.
-- If storing fails after EODHD has answered, the calls are spent, and the prices of that
-  company wait for the next day.
+- If storing fails after EODHD has answered, the calls are spent.
 - A bare `<` in a text can be taken for HTML, and what follows it is lost.
