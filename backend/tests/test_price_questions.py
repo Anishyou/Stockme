@@ -238,7 +238,7 @@ async def test_the_price_alone_is_the_forecaster_to_beat(
     question = await ask_price(client, await add_microsoft(client), **body)
     run = await forecast_price(client, app, question["id"])
     await let_the_day_end(app, question["id"])
-    await move_lock(app, run["id"], NEW_YORK.closing(LAST_DAY) + timedelta(minutes=1))
+    await move_lock(app, run["id"], NEW_YORK.closing(LAST_DAY))
     closes.put(NEXT_WEEK, "430")
     closes.put(LAST_DAY + timedelta(days=1), "500")  # Nobody knew this at the lock.
     assert await app.state.recorder.record_due() == 1
@@ -268,7 +268,12 @@ async def test_two_versions_that_locked_on_different_days_are_no_pair(
     await let_the_day_end(app, question["id"])
     closes.put(NEXT_WEEK, "430")
     assert await app.state.recorder.record_due() == 1
-    evening = NEW_YORK.closing(LAST_DAY) + timedelta(minutes=1)
+    evening = NEW_YORK.closing(LAST_DAY)
+    # Hours later in the same evening. Until those hours have passed it is the real lock, since
+    # a moment that is still to come would be after the deadline and count nowhere.
+    later = min(
+        datetime.fromisoformat(second["forecasts"][0]["locked_at"]), evening + timedelta(hours=3)
+    )
     ask = {"question": "closes_above", "horizon": "week"}
     names = {"first": f"{lineups[0]}:p2", "second": f"{lineups[1]}:p2"}
 
@@ -279,9 +284,9 @@ async def test_two_versions_that_locked_on_different_days_are_no_pair(
         return duel["comparison"]["shared_events"], duel["different_sessions"]
 
     await move_lock(app, first["id"], evening)
-    await move_lock(app, second["id"], evening + timedelta(hours=3))
+    await move_lock(app, second["id"], later)
     assert await pairs() == (1, 0)
-    await move_lock(app, first["id"], evening - timedelta(minutes=2))
+    await move_lock(app, first["id"], evening - timedelta(minutes=1))
     assert await pairs() == (0, 1)
 
 

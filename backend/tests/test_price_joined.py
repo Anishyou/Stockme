@@ -122,7 +122,7 @@ async def test_from_a_question_to_its_result_and_baseline_across_a_split(
     day = date.fromisoformat(question["day"])
     halved = {day: (close, str(Decimal(close) / 2)) for day, close in history.items()}
     await store(app, company_id, halved | {LAST_DAY: ("212.1", "212.1")})
-    await move_lock(app, run["id"], NEW_YORK.closing(LAST_DAY) + timedelta(minutes=1))
+    await move_lock(app, run["id"], NEW_YORK.closing(LAST_DAY))
     await store(app, company_id, {day: ("210.5", "210.5")})
     assert await app.state.recorder.record_due() == 1
     [result] = await results(client, question)
@@ -152,7 +152,7 @@ async def test_a_real_fall_before_the_lock_has_a_result_and_a_baseline_a_week_la
     question = await ask_price(client, company_id, horizon="week")
     run = await forecast_price(client, app, question["id"])
     await let_the_day_end(app, question["id"])
-    await move_lock(app, run["id"], NEW_YORK.closing(LAST_DAY) + timedelta(minutes=1))
+    await move_lock(app, run["id"], NEW_YORK.closing(LAST_DAY))
     day = date.fromisoformat(question["day"])
     await store(app, company_id, {LAST_DAY: ("212", "212"), day: ("213", "213")})
     assert await app.state.recorder.record_due() == 0
