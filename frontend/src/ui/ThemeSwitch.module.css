@@ -37,6 +37,13 @@
   content: "";
 }
 
+/* Narrow enough to stand beside the screens on a phone */
+@media (max-width: 560px) {
+  .themes button {
+    width: 32px;
+  }
+}
+
 .themes svg {
   width: 20px;
   height: 20px;

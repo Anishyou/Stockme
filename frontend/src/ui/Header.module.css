@@ -92,12 +92,10 @@
   align-items: center;
   justify-content: flex-end;
   gap: 8px 20px;
+  /* The empty edge of the last button lies outside, so that its icon ends with the page. */
+  margin-right: -8px;
   color: var(--text-quiet);
   font-size: var(--type-small);
-}
-
-.right > :last-child {
-  margin-right: -8px;
 }
 
 /* A line between what the screen shows here and the switch */
@@ -150,6 +148,17 @@
   }
 }
 
+@media (min-width: 901px) and (max-width: 1000px) {
+  .nav a {
+    padding: 0 7px;
+  }
+
+  .nav a[aria-current="page"]::after {
+    right: 7px;
+    left: 7px;
+  }
+}
+
 @media (max-width: 900px) {
   .header {
     column-gap: 8px;
@@ -161,29 +170,8 @@
   }
 }
 
-/* On small windows the sign and all screens stay in one line, so the mark goes below its link. */
-@media (max-width: 800px) {
-  .left {
-    flex: none;
-    flex-wrap: nowrap;
-    gap: 6px;
-  }
-
-  .nav {
-    gap: 0;
-  }
-
-  .nav a {
-    --room: clamp(4px, calc((100vw - 330px) / 10), 14px);
-
-    padding: 0 var(--room);
-  }
-
-  .nav a[aria-current="page"]::after {
-    right: var(--room);
-    left: var(--room);
-  }
-
+/* Where it gets tight, the mark goes below its link. */
+@media (max-width: 1000px) {
   .preview {
     position: absolute;
     right: 0;
@@ -205,6 +193,30 @@
 
   .nav a[aria-current="page"] .preview {
     color: inherit;
+  }
+}
+
+/* On small windows the sign and all screens stay in one line. */
+@media (max-width: 800px) {
+  .left {
+    flex: none;
+    flex-wrap: nowrap;
+    gap: 6px;
+  }
+
+  .nav {
+    gap: 0;
+  }
+
+  .nav a {
+    --room: clamp(4px, calc((100vw - 330px) / 10), 14px);
+
+    padding: 0 var(--room);
+  }
+
+  .nav a[aria-current="page"]::after {
+    right: var(--room);
+    left: var(--room);
   }
 }
 
