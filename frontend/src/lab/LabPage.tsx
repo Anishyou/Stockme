@@ -26,6 +26,7 @@ import {
   QUESTIONS,
   forecasts,
   leftOut,
+  leftOutOf,
   nameVersions,
   obstacle,
   summarise,
@@ -71,7 +72,8 @@ export function LabPage() {
             {lab && !waiting && lab.first && (
               <p className={css.lead}>
                 The error says how far the chances were from what happened: 0 is perfect, 0.25 is a coin
-                flip.
+                flip. The page of a question says it in points: 38 points short of a sure yes is an error
+                of 0.38 × 0.38, so 0.14.
               </p>
             )}
             {lab && !waiting && <Doubts lab={lab} place={place} />}
@@ -227,7 +229,9 @@ function Parts({
     return (
       <>
         <Beginning terms={terms} arrival={arrival} />
-        {versions.length > 0 && <LeftOut versions={versions} names={names} terms={terms} arrival={arrival} />}
+        {versions.some((version) => leftOutOf(version) > 0) && (
+          <LeftOut versions={versions} names={names} terms={terms} arrival={arrival} />
+        )}
       </>
     );
   }

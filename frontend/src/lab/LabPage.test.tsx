@@ -1,6 +1,6 @@
 import { act, cleanup, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { expect, it, vi } from "vitest";
+import { beforeEach, expect, it, vi } from "vitest";
 import type { Comparison, LeftOut, ScoredVersion } from "../api/types";
 import {
   TOO_LITTLE,
@@ -26,6 +26,11 @@ const REAL = lineup(1, "openrouter:v/a");
 const SAID = { 6: [28, 0.66, 0.61], 8: [4, 0.84, 1] } satisfies Parameters<typeof calibration>[1];
 
 /** A Lab with these versions, the newest first */
+// The Lab opens on share prices, and most of this is about reports.
+beforeEach(() => {
+  window.history.replaceState(null, "", "/lab?question=eps_beat");
+});
+
 function open(versions: ScoredVersion[], answers: Parameters<typeof serve>[0] = {}) {
   const [first = NEW, second = TEAM] = versions;
   const api = serve({
@@ -48,7 +53,7 @@ const leftOut = (reasons: Partial<LeftOut>) =>
 const BETTER = { verdict: "first_better", mean_difference: -0.024, interval: { low: -0.04, high: -0.008 } } as const;
 const WORSE = { verdict: "second_better", mean_difference: 0.024, interval: { low: 0.008, high: 0.04 } } as const;
 
-/** A version that did like this against the base rate */
+/** A version that did like this against the past average */
 const against = (id: number, name: string, change: Partial<Comparison>, events = 42) =>
   version(id, name, { events, base_rate: { mean_brier: 0.205, comparison: comparison(change) } });
 
@@ -64,7 +69,7 @@ it("explains what will appear while there is nothing", async () => {
   open([]);
   await headline("No forecasts yet");
   expect(part("What it takes").getByRole("link", { name: "Ask" })).toHaveAttribute("href", "/");
-  expect(part("What it takes").getByRole("link", { name: "Earnings" })).toHaveAttribute("href", "/reports");
+  expect(part("What it takes").getByRole("link", { name: "Forecasts" })).toHaveAttribute("href", "/reports");
   expect(part("What will appear here").getByText(/30 shared results/)).toBeVisible();
   expect(screen.queryByText("What the scores leave out")).toBeNull();
 });
@@ -74,7 +79,7 @@ it("asks for results that are missing before anything is scored", async () => {
   await headline("Nothing is scored yet");
   expect(screen.getByText(/^2 forecasts without a result, although the report is out/)).toBeVisible();
   expect(part("What the scores leave out").getByText("Result missing", { selector: "dt" }).closest("div")).toHaveTextContent("2");
-  expect(screen.queryByRole("heading", { name: / against the base rate$/ })).toBeNull();
+  expect(screen.queryByRole("heading", { name: / against the past average$/ })).toBeNull();
 });
 
 it.each([
@@ -89,11 +94,11 @@ it.each([
 });
 
 it.each([
-  [BETTER, "Better than the base rate", "0.024 lower than the base rate, 95% range: 0.008 to 0.040 lower"],
-  [WORSE, "Worse than the base rate", "0.024 higher than the base rate, 95% range: 0.008 to 0.040 higher"],
-])("does not turn a finding against the base rate around", async (change, words, detail) => {
+  [BETTER, "Better than the past average", "Team is better than the past average", "0.024 lower than the past average, 95% range: 0.008 to 0.040 lower"],
+  [WORSE, "Worse than the past average", "Team is worse than the past average", "0.024 higher than the past average, 95% range: 0.008 to 0.040 higher"],
+])("does not turn a finding against the past average around", async (change, words, title, detail) => {
   open([against(1, "Team", change)]);
-  await headline(words);
+  await headline(title);
   expect(page()).toHaveTextContent("With fewer than 150 events a range can be too narrow");
   const row = within(screen.getByRole("list", { name: "Versions, newest first" })).getByRole("listitem");
   expect(row).toHaveTextContent(`${words}, 42 events`);
@@ -103,12 +108,12 @@ it.each([
   expect(at).toBeCloseTo(change === BETTER ? 26 : 74);
 });
 
-it("warns below 150 events of each finding against the base rate, if two are compared too", async () => {
+it("warns below 150 events of each finding against the past average, if two are compared too", async () => {
   const care = /^With fewer than 150 events/;
   open([NEW, against(1, "Current team", BETTER)]);
   await headline("Undecided");
   // The comparison of the two is undecided, so this can only be about the base rate.
-  const chart = part("All versions against the base rate");
+  const chart = part("All versions against the past average");
   expect(chart.getByText(care)).not.toBeVisible();
   await user.click(chart.getByText("How this is worked out"));
   expect(chart.getByText(care)).toBeVisible();
@@ -121,12 +126,12 @@ it("warns below 150 events of each finding against the base rate, if two are com
 it("does not call many results from too few seasons too few results", async () => {
   const because = "Seasons with shared events, counted per country: 2. At least 3 are needed";
   open([against(1, "Team", { ...TOO_LITTLE, shared_events: 60, no_interval_because: because }, 60)]);
-  await headline("It cannot be told yet how good it is");
+  await headline("Too early to say whether Team is better than the past average");
   expect(page()).toHaveTextContent("Cannot be told yet, 60 events");
   expect(page()).not.toHaveTextContent("Too few results");
   cleanup();
   open([against(1, "Team", TOO_LITTLE, 9)]);
-  await headline("Too few results to say anything");
+  await headline("Too early to say whether Team is better than the past average");
   expect(page()).toHaveTextContent("Too few results, 9 events");
 });
 
@@ -138,17 +143,17 @@ it("warns of findings that are due to luck or to few events", async () => {
   expect(page()).not.toHaveTextContent("With fewer than 150 events");
 });
 
-it("measures a single version against the base rate", async () => {
+it("measures a single version against the past average", async () => {
   open([TEAM], { "GET /lab/compare": refuse(500, "Nobody should ask") });
-  await headline("Undecided: not proven better than the base rate");
-  expect(page()).toHaveTextContent("Current team has an error of 0.181 after 42 results. The base rate scores 0.205");
+  await headline("Undecided: Current team is not proven better than the past average");
+  expect(page()).toHaveTextContent("Current team has an error of 0.181 after 42 results. The past average scores 0.205");
   expect(screen.queryByRole("region", { name: "Compare two versions" })).toBeNull();
   expect(screen.queryByRole("button", { name: "Second version" })).toBeNull();
 });
 
 it("says that a small difference is undecided, and what it takes", async () => {
   open([NEW, TEAM]);
-  await headline("Undecided: either could be better");
+  await headline("Undecided: New version or Current team could be better");
   expect(page()).toHaveTextContent(
     "So far New version has the lower error, by 0.012 against Current team. On the 42 events that both forecast, chance can explain that. About 140 more results are needed to tell, spread over new seasons and not all from one.",
   );
@@ -168,8 +173,7 @@ it("does not call anybody better with too little data", async () => {
       different_estimates: 2,
     }),
   });
-  await headline("These two cannot be compared yet");
-  expect(page()).not.toHaveTextContent(/anything/);
+  await headline("Too early to say whether New version is better than Current team");
   expect(page()).toHaveTextContent("Shared events: 9. At least 30 are needed. It takes at least 21 more.");
   expect(page()).toHaveTextContent("2 events left out here, because the two were asked about different estimates.");
   expect(page()).not.toHaveTextContent("has the lower error");
@@ -182,8 +186,8 @@ it("says so if both score the same", async () => {
       further_results: { more: null, note: "Both score the same so far" },
     }),
   });
-  await headline("Undecided: both score the same so far");
-  expect(page()).toHaveTextContent("New version and Current team have the same average error on the 42 events");
+  await headline("So far New version and Current team are equally good");
+  expect(page()).toHaveTextContent("They have the same average error on the 42 events");
   expect(page()).toHaveTextContent("Both have the same error on every single event");
   expect(page()).not.toHaveTextContent("80% chance");
 });
@@ -199,7 +203,7 @@ it("does not call different estimates a lack of events", async () => {
       { shared_events: 0, different_estimates: 40, not_ranked_because: "There are no shared events yet" },
     ),
   });
-  await headline("These two cannot be compared yet");
+  await headline("New version and Current team cannot be compared yet");
   expect(page()).toHaveTextContent("Both have a score for the same 40 events, but they were asked about different estimates");
   expect(page()).toHaveTextContent("They share 40 events, but were asked about different estimates");
   expect(page()).toHaveTextContent("All of these models judged the same 40 events, but");
@@ -229,16 +233,16 @@ it.each([
 });
 
 it.each([
-  [BETTER, "New version has the lower error, by 0.024 against Current team", "0.024 lower than", "First is better", 26],
-  [WORSE, "Current team has the lower error, by 0.024 against New version", "0.024 higher than", "Second is better", 74],
-] as const)("names the better version if it is decided", async (change, text, than, finding, at) => {
+  [BETTER, "New version has the lower error, by 0.024 against Current team", "0.024 lower than", "First is better", 26, "New version forecasts better than Current team"],
+  [WORSE, "Current team has the lower error, by 0.024 against New version", "0.024 higher than", "Second is better", 74, "Current team forecasts better than New version"],
+] as const)("names the better version if it is decided", async (change, text, than, finding, at, title) => {
   open([NEW, TEAM], {
     "GET /lab/compare": duel(NEW, TEAM, {
       comparison: comparison(change),
       further_results: null,
     }),
   });
-  await headline("One version forecasts better");
+  await headline(title);
   expect(page()).toHaveTextContent(text);
   expect(page()).toHaveTextContent("the 95% range is 0.008 to 0.040 lower.");
   const compare = part("Compare two versions");
@@ -255,7 +259,7 @@ it.each([
 
 it("shows the numbers of each version as a table too", async () => {
   open([NEW, version(1, "Current team", { ...UNSCORED, cost_usd: "0", runs: 1 })]);
-  await screen.findByRole("heading", { name: / against the base rate$/ });
+  await screen.findByRole("heading", { name: / against the past average$/ });
   const table = await screen.findByRole("table", { name: /^Error of each version/, hidden: true });
   const rows = within(table).getAllByRole("row", { hidden: true }).map((row) => row.textContent);
   expect(rows[1]).toBe("New versionUndecided420.1810.205−0.024−0.040 to +0.0160.1830.1850$3.10 for 45 runs");
@@ -302,7 +306,7 @@ it("takes the old finding away until the answer to a new question is there", asy
 });
 
 it("says what the address names in vain", async () => {
-  window.history.replaceState(null, "", "/lab?first=&second=99:1&model=gone&model=");
+  window.history.replaceState(null, "", "/lab?question=eps_beat&first=&second=99:1&model=gone&model=");
   open([NEW, TEAM]);
   await headline("Undecided");
   expect(page()).toHaveTextContent(
@@ -313,7 +317,7 @@ it("says what the address names in vain", async () => {
 });
 
 it("promises no other version if there is none", async () => {
-  window.history.replaceState(null, "", "/lab?first=99:1");
+  window.history.replaceState(null, "", "/lab?question=eps_beat&first=99:1");
   open([leftOut({ not_reported_yet: 1 })]);
   await headline("Nothing is scored yet");
   expect(page()).toHaveTextContent("but there is no such version.");
@@ -331,7 +335,7 @@ it("follows the address when the Back button changes it", async () => {
   expect(window.history).toHaveLength(steps);
   expect(window.location.hash).toBe("");
 
-  window.history.replaceState(null, "", "/lab?first=1:1&second=2:1");
+  window.history.replaceState(null, "", "/lab?question=eps_beat&first=1:1&second=2:1");
   act(() => {
     window.dispatchEvent(new PopStateEvent("popstate"));
   });
@@ -368,7 +372,7 @@ it("chooses the newest pair that has something to say", async () => {
   cleanup();
   // If no pair has, it is the newest two with a score.
   open([fresh, third, NEW, TEAM], answers);
-  await headline("These two cannot be compared yet");
+  await headline("Too early to say whether Third is better than New version");
   expect(screen.getByLabelText("First version")).toHaveValue("3:1");
   expect(screen.getByLabelText("Second version")).toHaveValue("2:1");
   expect(page()).not.toHaveTextContent(/newest that can/);
@@ -383,17 +387,17 @@ const comeBack = () => {
 it("gives up the search after ten pairs, says so, and does not repeat it for the same scores", async () => {
   const many = Array.from({ length: 6 }, (_, i) => version(6 - i, `V${6 - i}`));
   const api = open(many, { "GET /lab/compare": duel(NEW, TEAM, { comparison: TOO_LITTLE }) });
-  await headline("These two cannot be compared yet");
+  await headline("Too early to say whether V6 is better than V5");
   expect(page()).toHaveTextContent("Older ones may be, and you can choose them below.");
   const asked = () => api.sent("GET /lab/compare").length;
   expect(asked()).toBe(10);
   comeBack();
   // The old finding stays, since it is about the same thing.
-  expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("These two cannot be compared yet");
+  expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("Too early to say whether V6 is better than V5");
   await waitFor(() => {
     expect(asked()).toBe(11);
   });
-  await user.click(screen.getByRole("button", { name: "a" }));
+  await user.click(screen.getByRole("button", { name: "v/a via OpenRouter" }));
   await screen.findByText("1 model is left out of this leaderboard.");
   expect(asked()).toBe(11);
   // With another score the search is worth it again.
@@ -490,7 +494,7 @@ it("walks through the calibration with the arrow keys", async () => {
 
 it("shows at first only some of many versions, but always the two that are compared", async () => {
   const many = Array.from({ length: 30 }, (_, i) => version(30 - i, `Version ${30 - i}`));
-  window.history.replaceState(null, "", "/lab?first=2:1&second=1:1");
+  window.history.replaceState(null, "", "/lab?question=eps_beat&first=2:1&second=1:1");
   open(many);
   const list = within(await screen.findByRole("list", { name: "Versions, newest first" }));
   const shown = () => list.getAllByRole("listitem").map((row) => within(row).getByTitle(/^Version/).textContent);
@@ -510,7 +514,7 @@ it("names lineups and models that make their answers up", async () => {
   );
   const models = part("Model leaderboard");
   expect(models.getByRole("row", { name: /^Test model one ?Test/ })).toBeVisible();
-  expect(models.getByRole("row", { name: /^clever/ })).not.toHaveTextContent("Test");
+  expect(models.getByRole("row", { name: /^v\/clever/ })).not.toHaveTextContent("Test");
 });
 
 it("says so if only one of the versions is made up", async () => {
@@ -542,17 +546,17 @@ it("does not turn a tie between models into a ranking", async () => {
       entry("openrouter:v/slow", BEHIND),
     ]),
   });
-  await screen.findByRole("heading", { name: / against the base rate$/ });
+  await screen.findByRole("heading", { name: / against the past average$/ });
   expect(ranks()).toEqual([
     "Too close to call",
-    "alpha",
-    "zeta",
+    "v/alpha via OpenRouter",
+    "v/zeta via OpenRouter",
     "Behind by more than chance explains",
-    "slow0.100 above the lowest error, range 0.020 to 0.180",
+    "v/slow via OpenRouter0.100 above the lowest error, range 0.020 to 0.180",
   ]);
   const board = part("Model leaderboard");
   expect(board.getByRole("columnheader", { name: "Error on the 42 shared events" })).toBeVisible();
-  expect(board.getByRole("row", { name: /^alpha/ })).toHaveTextContent("alpha0.18077");
+  expect(board.getByRole("row", { name: /^v\/alpha/ })).toHaveTextContent("v/alpha via OpenRouter0.18077");
   expect(board.getByText("Compared on 42 events. Any that is not behind could be the best one. Within a group they stand by name.")).toBeVisible();
   expect(board.getByText(/^With fewer than 150 events/)).toBeVisible();
 });
@@ -565,13 +569,13 @@ it("keeps apart what cannot be told from what is too close", async () => {
       entry("openrouter:v/slow", BEHIND),
     ]),
   });
-  await screen.findByRole("heading", { name: / against the base rate$/ });
-  expect(ranks().filter((name) => !name.startsWith("slow"))).toEqual([
+  await screen.findByRole("heading", { name: / against the past average$/ });
+  expect(ranks().filter((name) => !name.startsWith("v/slow"))).toEqual([
     "Lowest error so far",
-    "zeta",
+    "v/zeta via OpenRouter",
     "Behind by more than chance explains",
     "Cannot be told yet",
-    "same",
+    "v/same via OpenRouter",
   ]);
   expect(page()).toHaveTextContent("For 1 model it cannot be told yet");
 });
@@ -588,10 +592,10 @@ it("says what a report costs with each model, and what is not in it", async () =
   await headline("Undecided");
   const rows = part("Model leaderboard").getAllByRole("row").slice(2);
   expect(rows.map((row) => within(row).getAllByRole("cell").at(-1)?.textContent)).toEqual([
+    "Free",
     "$0.212 of unknown cost",
     "Unknown",
     "less than $0.01",
-    "Free",
   ]);
   expect(page()).toHaveTextContent("It leaves out answers of unknown cost");
 });
@@ -603,19 +607,19 @@ it("does not rank models with too few results", async () => {
       not_ranked_because: "Shared events: 9. At least 30 are needed",
     }),
   });
-  await screen.findByRole("heading", { name: / against the base rate$/ });
-  expect(ranks()).toEqual(["a", "b"]);
+  await screen.findByRole("heading", { name: / against the past average$/ });
+  expect(ranks()).toEqual(["v/a via OpenRouter", "v/b via OpenRouter"]);
   expect(page()).toHaveTextContent("It cannot be told yet which one is better.Shared events: 9.");
 });
 
 it("says that a finding is only about the models that were chosen", async () => {
-  window.history.replaceState(null, "", "/lab?model=openrouter:v/zeta&model=openrouter:v/slow");
+  window.history.replaceState(null, "", "/lab?question=eps_beat&model=openrouter:v/zeta&model=openrouter:v/slow");
   const two = [entry("openrouter:v/zeta", LEADER), entry("openrouter:v/slow", BEHIND)];
   open([TEAM], {
     "GET /lab/leaderboard": leaderboard(two, { shared_events: 200 }),
     "GET /lab/leaderboard?question=eps_beat": leaderboard([...two, entry("openrouter:v/x"), entry("openrouter:v/y")]),
   });
-  await screen.findByRole("heading", { name: / against the base rate$/ });
+  await screen.findByRole("heading", { name: / against the past average$/ });
   const board = part("Model leaderboard");
   expect(board.getByText("2 models are left out of this leaderboard.")).toBeVisible();
   expect(await board.findByText("Compared on 200 events. Of the models chosen here, one is ahead of all others.")).toBeVisible();
@@ -633,17 +637,17 @@ it("offers to leave models out if they share no events", async () => {
       entry("openrouter:v/a", { standing: "leader" }),
     ]),
   });
-  await screen.findByRole("heading", { name: / against the base rate$/ });
+  await screen.findByRole("heading", { name: / against the past average$/ });
   expect(page()).toHaveTextContent("No event was judged by all of these models, so they cannot be compared.");
-  await user.click(screen.getByRole("button", { name: "b" }));
+  await user.click(screen.getByRole("button", { name: "v/b via OpenRouter" }));
   await waitFor(() => {
-    expect(ranks()).toEqual(["a"]);
+    expect(ranks()).toEqual(["v/a via OpenRouter"]);
   });
   expect(window.location.search).toBe("?question=eps_beat&model=openrouter%3Av%2Fa");
   // The last one stays.
-  await user.click(screen.getByRole("button", { name: "a" }));
+  await user.click(screen.getByRole("button", { name: "v/a via OpenRouter" }));
   expect(window.location.search).toContain("model=openrouter%3Av%2Fa");
-  await user.click(screen.getByRole("button", { name: "b" }));
+  await user.click(screen.getByRole("button", { name: "v/b via OpenRouter" }));
   expect(window.location.search).toBe("?question=eps_beat");
 });
 
@@ -699,7 +703,7 @@ it.each([
 
 it("says that the other question could not be checked, even if nothing is missing here", async () => {
   open([NEW, TEAM], { "GET /lab/scoreboard?question=beats_index": refuse(400, "Something is off") });
-  await headline("Undecided: either could be better");
+  await headline("Undecided: New version or Current team could be better");
   expect(page()).toHaveTextContent("Whether results are missing for “Beats the index” could not be checked.");
   expect(page()).not.toHaveTextContent("although the report is out.");
 });
@@ -709,7 +713,7 @@ it("says what could not be checked, and shows the rest", async () => {
     "GET /lab/scoreboard?question=beats_index": refuse(400, "Something is off"),
     "GET /lineups": refuse(500, "Broken"),
   });
-  await headline("Undecided: either could be better");
+  await headline("Undecided: New version or Current team could be better");
   expect(page()).toHaveTextContent(
     "Whether results are missing for “Beats the index” could not be checked. Something is off.",
   );
@@ -723,14 +727,14 @@ it("loads only the leaderboard again for another choice of models", async () => 
     "GET /lab/leaderboard?question=eps_beat&model=openrouter%3Av%2Fa": slow.answer,
   });
   await headline("Undecided");
-  await user.click(screen.getByRole("button", { name: "b" }));
+  await user.click(screen.getByRole("button", { name: "v/b via OpenRouter" }));
   expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("Undecided");
   const board = part("Model leaderboard");
   expect(board.getByText("Loading the leaderboard of these models.")).toBeVisible();
   expect(board.queryByText(/^Compared on/)).toBeNull();
   slow.give(leaderboard([entry("openrouter:v/a", { standing: "leader" })]));
   await waitFor(() => {
-    expect(ranks()).toEqual(["a"]);
+    expect(ranks()).toEqual(["v/a via OpenRouter"]);
   });
   // One for each question, and nothing more
   expect(api.sent("GET /lab/scoreboard")).toHaveLength(2);

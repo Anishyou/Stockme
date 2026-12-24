@@ -1,6 +1,6 @@
 import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { expect, it } from "vitest";
+import { beforeEach, expect, it } from "vitest";
 import type { Beside as Line, Comparison, ScoredVersion } from "../api/types";
 import {
   TOO_LITTLE,
@@ -24,6 +24,11 @@ const alone = (id: number, model: string, change: Partial<ScoredVersion> = {}) =
   version(id, `One ${model}`, { one_model: model, ...change });
 const CLEVER = alone(2, "openrouter:v/clever");
 const AHEAD: Partial<Comparison> = { verdict: "first_better", interval: { low: -0.04, high: -0.008 } };
+
+// The Lab opens on share prices, and most of this is about reports.
+beforeEach(() => {
+  window.history.replaceState(null, "", "/lab?question=eps_beat");
+});
 
 function open(lines: Line[], versions = [TEAM], answers: Parameters<typeof serve>[0] = {}) {
   const api = serve({
@@ -63,12 +68,12 @@ it("sets our agents beside each of the others, with a box of its own", async () 
     }),
     line("one_model", { other: CLEVER, mean_errors: { version: 0.2, other: 0.21 }, comparison: TOO_LITTLE }),
   ]);
-  const base = await box(/^Base rate/);
-  expect(base).toHaveTextContent("Our agents0.181Base rate0.205");
-  expect(within(base).getByText("Our agents were better, on 42 events.")).toBeVisible();
+  const base = await box(/^Past average/);
+  expect(base).toHaveTextContent("Our agents0.181Past average0.205");
+  expect(within(base).getByText("Our agents were better, on 42 events. Fewer than 150, so take this with some care.")).toBeVisible();
   const market = await box(/^Polymarket/);
-  expect(within(market).getByText("Polymarket was better, on 42 events.")).toBeVisible();
-  expect(await box(/^One model alone clever/)).toHaveTextContent("Too few results: 9 events, and it takes at least 30.");
+  expect(within(market).getByText(/^Polymarket was better, on 42 events\. Fewer than 150/)).toBeVisible();
+  expect(await box(/^One model alone v\/clever via OpenRouter/)).toHaveTextContent("Too few results: 9 events, and it takes at least 30.");
   expect(screen.queryByText(/No model alone has/)).toBeNull();
 });
 
@@ -82,7 +87,7 @@ it("keeps the limits of a box one press away", async () => {
       ],
     }),
   ]);
-  const base = within(await box(/^Base rate/));
+  const base = within(await box(/^Past average/));
   const range = base.getByText(/95% range is 0\.008 to 0\.040 lower/);
   expect(range).not.toBeVisible();
   await user.click(base.getByText(/^How this is worked out/));
@@ -120,8 +125,8 @@ it("says why nothing is shared, if there is a single reason", async () => {
 it("tells two teams of the same model apart, marks fakes, and warns of luck among many", async () => {
   const [again, fake] = [alone(5, "openrouter:v/clever"), alone(6, "fake:one")];
   open([line("base_rate"), ...[CLEVER, again, fake].map((other) => line("one_model", { other }))]);
-  expect(await box(/clever, team 2, prompt 1/)).toHaveTextContent("about one in 20 looks better or worse by luck alone");
-  expect(await box(/clever, team 5, prompt 1/)).not.toHaveTextContent(/^One model alone.*Test/);
+  expect(await box(/clever via OpenRouter, team 2, prompt 1/)).toHaveTextContent("about one in 20 looks better or worse by luck alone");
+  expect(await box(/clever via OpenRouter, team 5, prompt 1/)).not.toHaveTextContent(/^One model alone.*Test/);
   expect(within(await box(/Test model one/)).getByText("Test")).toBeVisible();
 });
 
@@ -139,7 +144,7 @@ it("begins with our agents, although a model alone was asked later", async () =>
 });
 
 it("does not call one model alone our agents", async () => {
-  window.history.replaceState(null, "", "/lab?first=2:1");
+  window.history.replaceState(null, "", "/lab?question=eps_beat&first=2:1");
   open([], [CLEVER, TEAM], { "GET /lab/beside": beside(CLEVER) });
   const region = await screen.findByRole("region", { name: "This model against the others" });
   expect(region).not.toHaveTextContent(/our agents/i);
@@ -154,6 +159,6 @@ it("keeps the rest of the page if the comparison cannot be loaded", async () => 
   api.set("GET /lab/beside", beside(TEAM));
   await user.click(region.getByRole("button", { name: "Try again" }));
   await waitFor(() => {
-    expect(region.getByRole("heading", { name: "Base rate" })).toBeVisible();
+    expect(region.getByRole("heading", { name: /^Past average/ })).toBeVisible();
   });
 });

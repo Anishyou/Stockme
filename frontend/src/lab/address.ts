@@ -18,7 +18,7 @@ export function readPlace(): Place {
   // "?first=" names nobody.
   const one = (key: string) => query.getAll(key).find((value) => value !== "") ?? null;
   return {
-    question: pick(query.get("question"), ["eps_beat", "beats_index", "closes_above"]),
+    question: pick(query.get("question"), ["closes_above", "eps_beat", "beats_index"]),
     horizon: pick(query.get("horizon"), ["week", "month", "quarter"]),
     level: pick(query.get("level"), ["last_close", "chosen"]),
     first: one("first"),

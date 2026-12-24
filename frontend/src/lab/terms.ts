@@ -5,6 +5,8 @@ import { count } from "../lib/words";
 /** The words that differ between scores about reports and scores about share prices. */
 export interface Terms {
   isPrice: boolean;
+  /** About the share against its index, in the first session after a report */
+  isIndex: boolean;
   /** One thing that was forecast: "event", "question" */
   thing: string;
   /** The same as it is said where the forecast was locked: "report", "question" */
@@ -12,6 +14,8 @@ export interface Terms {
   /** The forecaster to beat, inside a sentence and by itself */
   base: string;
   baseName: string;
+  /** What that is, for somebody who sees it for the first time */
+  baseIs: string;
   /** What has to be new for more proof: "season", "month" */
   block: string;
   reasons: Reason[];
@@ -87,10 +91,12 @@ const OF_PRICES: Reason[] = [
 
 const ABOUT_REPORTS: Terms = {
   isPrice: false,
+  isIndex: false,
   thing: "event",
   subject: "report",
-  base: "the base rate",
-  baseName: "Base rate",
+  base: "the past average",
+  baseName: "Past average",
+  baseIs: "How often the answer was yes before",
   block: "season",
   reasons: OF_REPORTS,
 };
@@ -106,14 +112,16 @@ export const termsOf = ({ question, horizon }: Pick<Topic, "question" | "horizon
   question === "closes_above"
     ? {
         isPrice: true,
+        isIndex: false,
         thing: "question",
         subject: "question",
-        base: "price only",
-        baseName: "Price only",
+        base: "the price alone",
+        baseName: "The price alone",
+        baseIs: "Worked out from past prices, without any news",
         block: BLOCKS[horizon],
         reasons: OF_PRICES,
       }
-    : ABOUT_REPORTS;
+    : { ...ABOUT_REPORTS, isIndex: question === "beats_index" };
 
 /** "42 events", "42 questions" */
 export const things = (n: number, { thing }: Terms) => count(n, thing);

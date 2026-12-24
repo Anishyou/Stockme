@@ -17,7 +17,7 @@ export function Beginning({ terms, arrival }: { terms: Terms; arrival: Arrival }
             </li>
             <li>Let the agents lock a forecast, outside trading hours if it should be compared.</li>
             <li>
-              Wait for the day. The closing price {COMES[arrival]}.
+              Wait for the day. {arrival === "not connected" ? "But the" : "The"} closing price {COMES[arrival]}.
               {arrival === "not connected" && <HowTo topics={["eodhd"]} />}
             </li>
           </ol>
@@ -28,7 +28,10 @@ export function Beginning({ terms, arrival }: { terms: Terms; arrival: Arrival }
             </li>
             <li>Wait until the report is out.</li>
             <li>
-              Record the result on the page <a href="/reports">Earnings</a>.
+              {terms.isIndex
+                ? "Record how the share and the index did"
+                : "Record the earnings that were reported"}
+              , on the page of the report under <a href="/reports">Forecasts</a>.
             </li>
           </ol>
         )}

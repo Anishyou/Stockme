@@ -14,12 +14,27 @@
   overflow-wrap: anywhere;
 }
 
-/* An open box makes no other one taller. */
 .boxes {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(300px, 100%), 1fr));
-  align-items: start;
   gap: 24px;
+}
+
+/* Three in a row, or two where the last one would stand alone */
+@media (min-width: 900px) {
+  .boxes {
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+  }
+
+  .box {
+    grid-column: span 2;
+  }
+
+  .box:first-child:nth-last-child(2),
+  .box:first-child:nth-last-child(2) ~ .box,
+  .box:nth-child(3n + 1):nth-last-child(4),
+  .box:nth-child(3n + 1):nth-last-child(4) ~ .box {
+    grid-column: span 3;
+  }
 }
 
 .box {
@@ -36,7 +51,7 @@
   font-size: var(--type-card);
 }
 
-.box h3 bdi {
+.box h3 :is(bdi, small) {
   display: block;
   color: var(--text-4);
   font: 400 var(--type-small) var(--body);

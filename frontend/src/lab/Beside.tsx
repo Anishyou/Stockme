@@ -1,12 +1,13 @@
 import type { Beside as Line, BesideAll } from "../api/types";
 import type { Part } from "../lib/part";
 import { capital, count, sentence } from "../lib/words";
-import { isFake, shortModel } from "../run/lineup";
+import { modelName } from "../lib/models";
+import { isFake } from "../run/lineup";
 import { TestMark } from "../ui/TestBand";
 import css from "./Beside.module.css";
 import { Failed } from "./Failed";
 import { things, type Terms } from "./terms";
-import { ENOUGH, against, because, caution, isDecided, isSame, needed, range, score, type Named } from "./words";
+import { ENOUGH, SOLID, against, because, caution, isDecided, isSame, needed, range, score, type Named } from "./words";
 
 interface Props {
   beside: Part<BesideAll>;
@@ -19,6 +20,9 @@ interface Props {
 
 /** With so many, one that looks better or worse by luck alone is to be expected. */
 const MANY = 3;
+
+/** The service gives no range for results from fewer seasons or months than this. */
+const BLOCKS = 3;
 
 /**
  * One version against everybody else who answered the same. Each box has its own events, so
@@ -88,9 +92,11 @@ function Box({
     <li className={css.box}>
       <h3>
         {name}{" "}
+        {who === "base_rate" && <small>{terms.baseIs}</small>}
+        {who === "polymarket" && <small>Its price right after our lock</small>}
         {model && (
           <bdi title={model}>
-            {shortModel(model)}
+            {modelName(model)}
             {isTwin && `, team ${other.lineup_id}, prompt ${other.prompt_version}`}
           </bdi>
         )}
@@ -105,7 +111,7 @@ function Box({
       <p>{finding(line, ours, name, terms)}</p>
       <details>
         <summary>
-          How this is worked out<span className="unseen">: {name} {model && shortModel(model)}</span>
+          How this is worked out<span className="unseen">: {name} {model && modelName(model)}</span>
         </summary>
         <Working line={line} ours={ours} name={name} many={many} terms={terms} />
       </details>
@@ -140,7 +146,7 @@ function Bar({
 
 /** The one sentence of a box. It never says more than the results allow. */
 function finding({ comparison, left_out }: Line, ours: string, name: string, terms: Terms): string {
-  const { verdict, shared_events: shared } = comparison;
+  const { verdict, shared_events: shared, clusters, no_interval_because: why } = comparison;
   const were = ours === "Our agents" ? "were" : "was";
   const [only] = left_out;
   if (shared === 0) {
@@ -149,12 +155,15 @@ function finding({ comparison, left_out }: Line, ours: string, name: string, ter
       : `There is no ${terms.thing} yet that both answered.`;
   }
   const on = things(shared, terms);
-  if (verdict === "first_better") return `${ours} ${were} better, on ${on}.`;
-  if (verdict === "second_better") return `${name} was better, on ${on}.`;
+  // The first claim on the page, so what weakens it does not wait behind the button.
+  const care = caution(shared, terms) && ` Fewer than ${SOLID}, so take this with some care.`;
+  if (verdict === "first_better") return `${ours} ${were} better, on ${on}.${care}`;
+  if (verdict === "second_better") return `${name} was better, on ${on}.${care}`;
   if (verdict === "no_clear_difference") return `Undecided after ${on}: it could be chance.`;
-  return shared < ENOUGH
-    ? `Too few results: ${on}, and it takes at least ${ENOUGH}.`
-    : `It cannot be told yet: ${on} from too few ${terms.block}s.`;
+  if (shared < ENOUGH) return `Too few results: ${on}, and it takes at least ${ENOUGH}.`;
+  return clusters < BLOCKS
+    ? `Too early to say: ${on}, but only from ${count(clusters, terms.block)}, and it takes at least ${BLOCKS}.`
+    : `Too early to say: ${sentence(because(why ?? "there is no range yet", terms).replace(/^Every/, "every"))}`;
 }
 
 /** Everything that somebody needs to judge the sentence, and every limit of it */
@@ -176,7 +185,7 @@ function Working({
   return (
     <div className={css.working}>
       {who === "base_rate" && <p>{terms.isPrice ? PRICE_ONLY : BASE_RATE}</p>}
-      {who === "polymarket" && <p>Polymarket’s price right after our lock counts as its chance.</p>}
+      {who === "polymarket" && <p>Polymarket’s price counts as its chance. It is saved right after our lock.</p>}
       {who === "one_model" && <p>One model that reads the same documents, without analysts, debate or other judges.</p>}
       {shared > 0 && (
         <p>
@@ -220,6 +229,6 @@ function Working({
 }
 
 const BASE_RATE =
-  "The base rate knows only how often the answer was yes in that country. It starts at 50% and learns from each result.";
+  "The past average knows only how often the answer was yes in that country. It starts at 50% and learns from each result.";
 const PRICE_ONLY =
-  "Price only is a plain calculation. It knows the last close before the lock, how much the share usually moves in a day and how many days are left. It reads no news.";
+  "The price alone is a plain calculation. It knows the last close before the lock, how much the share usually moves in a day and how many days are left. It reads no news.";

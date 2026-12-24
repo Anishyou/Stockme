@@ -84,7 +84,7 @@ function say(words: TemplateStringsArray, ...parts: (string | { name: string })[
 export const QUESTIONS: Record<Question, string> = {
   eps_beat: "Beats the estimate",
   beats_index: "Beats the index",
-  closes_above: "Closes above a price",
+  closes_above: "Share price",
 };
 
 export type MadeUp = "all" | "some" | "none" | "unknown";
@@ -165,13 +165,11 @@ export const didAgainst = (comparison: Comparison, { base }: Terms) =>
 /** Why there is no range. The service calls all that is forecast events. */
 export const because = (why: string, { thing }: Terms) => why.replace(/^Shared events/, `Shared ${thing}s`);
 
-const TOO_FEW = "Too few results to say anything";
-
 export const isDecided = (verdict: Comparison["verdict"]) =>
   verdict === "first_better" || verdict === "second_better";
 
 /** From here on the scoring maths found its ranges to be right about 95 times in 100. */
-const SOLID = 150;
+export const SOLID = 150;
 
 /** What to add to a finding, which can look surer than it is. Nothing once there is enough. */
 export const caution = (shared: number, { thing }: Terms) =>
@@ -179,11 +177,8 @@ export const caution = (shared: number, { thing }: Terms) =>
     ? `With fewer than ${SOLID} ${thing}s a range can be too narrow if nearly all answers are the same, so take a finding with some care.`
     : "";
 
-/** For every reason there is: too few results, too few seasons, or different questions */
-const APART = "These two cannot be compared yet";
-
 interface Summary {
-  headline: string;
+  headline: ReactNode;
   text: ReactNode;
 }
 
@@ -197,6 +192,10 @@ function soFar(mean: number, first: Who, second: Who): ReactNode {
   }
   return say`So far ${low} has the lower error, by ${size(mean)} against ${high}.`;
 }
+
+/** For every reason there is: too few results, or all of them from too few seasons */
+const tooEarly = (first: Who, second: Who | string) =>
+  say`Too early to say whether ${first} is better than ${second}`;
 
 /** What the page has to say first: which version is better, or that nobody can tell yet. */
 export function summarise(
@@ -286,44 +285,43 @@ function ofTwo(duel: Duel, first: Who, second: Who, terms: Terms): Summary {
   const more = further?.more;
   if (shared === 0 && different > 0) {
     return {
-      headline: APART,
+      headline: say`${first} and ${second} cannot be compared yet`,
       text: `Both have a score for the same ${things(different, terms)}, but they were asked about different estimates there. So they did not answer the same question.`,
     };
   }
   if (shared === 0 && later > 0) {
     return {
-      headline: APART,
+      headline: say`${first} and ${second} cannot be compared yet`,
       text: `Both have a score for the same ${things(later, terms)}, but each time ${LATER}. So a comparison would not be fair.`,
     };
   }
   if (shared === 0 && read > 0) {
     return {
-      headline: APART,
+      headline: say`${first} and ${second} cannot be compared yet`,
       text: `Both have a score for the same ${things(read, terms)}, but each time ${OTHERWISE_READ}. So a comparison would not be fair.`,
     };
   }
   if (shared === 0 && again > 0) {
     return {
-      headline: APART,
+      headline: say`${first} and ${second} cannot be compared yet`,
       text: `Both have a score for the same ${things(again, terms)}, but each time ${ANSWERED_BEFORE}.`,
     };
   }
   if (verdict === "not_enough_data" || mean === null) {
     // Reasons can name something else than the number of results, so both are said.
     const least = more ? ` It takes at least ${more} more.` : "";
-    return { headline: APART, text: `${sentence(because(comparison.no_interval_because ?? "There is no range yet", terms))}${least}` };
+    return { headline: tooEarly(first, second), text: `${sentence(because(comparison.no_interval_because ?? "There is no range yet", terms))}${least}` };
   }
   if (verdict === "no_clear_difference") {
-    const headline = "Undecided: either could be better";
     const on = `the ${things(shared, terms)} that both forecast`;
     if (!more) {
       return {
-        headline: "Undecided: both score the same so far",
-        text: say`${first} and ${second} have the same average error on ${on}.`,
+        headline: say`So far ${first} and ${second} are equally good`,
+        text: `They have the same average error on ${on}.`,
       };
     }
     return {
-      headline,
+      headline: say`Undecided: ${first} or ${second} could be better`,
       text: createElement(
         Fragment,
         null,
@@ -334,7 +332,7 @@ function ofTwo(duel: Duel, first: Who, second: Who, terms: Terms): Summary {
   }
   const [better, worse] = verdict === "first_better" ? [first, second] : [second, first];
   return {
-    headline: "One version forecasts better",
+    headline: say`${better} forecasts better than ${worse}`,
     text: say`${better} has the lower error, by ${size(mean)} against ${worse}, on ${things(shared, terms)} that both forecast. Chance alone would hardly explain that${interval ? `: the 95% range is ${range(sideOf(interval, verdict))}` : ""}.`,
   };
 }
@@ -365,13 +363,13 @@ export function uncompared(versions: ScoredVersion[]): { n: number; why: string 
 function ofOne(version: ScoredVersion, who: Who, terms: Terms): Summary {
   const { mean_brier: own, base_rate: base } = version;
   if (!own) {
-    return { headline: TOO_FEW, text: say`${who} has no scored forecast yet.` };
+    return { headline: "Nothing is scored yet", text: say`${who} has no scored forecast yet.` };
   }
   const error = `${score(own.median)} after ${results(version.events)}`;
   if (!base) {
     return {
-      headline: "It cannot be told yet how good it is",
-      text: say`${who} has an error of ${error}. It cannot be compared with price only: all its forecasts locked during trading hours, or closing prices from before the lock are missing.`,
+      headline: say`Too early to say how good ${who} is`,
+      text: say`${who} has an error of ${error}. It cannot be compared with ${terms.base}: all its forecasts locked during trading hours, or closing prices from before the lock are missing.`,
     };
   }
   const { verdict, no_interval_because: why, mean_difference: mean } = base.comparison;
@@ -386,13 +384,12 @@ function ofOne(version: ScoredVersion, who: Who, terms: Terms): Summary {
       ? `Only ${n} of them can be compared with ${terms.base}. There its error is ${against(mean)} that.`
       : `${capital(terms.base)} scores ${score(base.mean_brier)} on the same ${terms.thing}s.`;
   return {
-    headline: isShort(base.comparison)
-      ? TOO_FEW
-      : verdict === "no_clear_difference"
-        ? `Undecided: not proven better than ${terms.base}`
-        : verdict === "not_enough_data"
-          ? "It cannot be told yet how good it is"
-          : verdictOn(verdict, terms.base),
+    headline:
+      verdict === "not_enough_data"
+        ? tooEarly(who, terms.base)
+        : verdict === "no_clear_difference"
+          ? say`Undecided: ${who} is not proven better than ${terms.base}`
+          : say`${who} is ${verdict === "first_better" ? "better" : "worse"} than ${terms.base}`,
     text: say`${who} has an error of ${error}. ${beside}${but}`,
   };
 }
