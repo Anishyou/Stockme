@@ -51,14 +51,14 @@ it("keeps the number to itself until the scene has shown it", () => {
 
 it("says what a stopped run has cost", () => {
   expect(narrate(sampleRun({ status: "cancelled" }), false, "DAX").at(-1)?.text).toBe(
-    "You cancelled the run. It cost $0.12.",
+    "You cancelled the run. It cost at most $0.12.",
   );
 });
 
 it("says in the chat as well why a run failed", () => {
   const failed = sampleRun({ status: "failed", error: "The budget of $2 is reached" });
   expect(narrate(failed, false, "DAX").at(-1)?.text).toBe(
-    "The run failed, so there is no forecast. The budget of $2 is reached. It cost $0.12.",
+    "The run failed, so there is no forecast. The budget of $2 is reached. It cost at most $0.12.",
   );
 });
 
