@@ -11,6 +11,8 @@ import { inWords } from "./useSave";
 const NAMES: Record<string, string> = {
   "finnhub-earnings": "earnings dates from Finnhub",
   "finnhub-news": "news from Finnhub",
+  "eodhd-news": "news from EODHD",
+  "eodhd-prices": "closing prices from EODHD (never shown to agents)",
   edgar: "filings from SEC EDGAR",
 };
 const nameOf = (source: string) => NAMES[source] ?? source;
