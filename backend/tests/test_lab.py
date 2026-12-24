@@ -465,3 +465,28 @@ async def test_years_of_results_are_enough_for_a_verdict(
 
     groups = (await ask(client, "calibration", version=good["version"]))["groups"]
     assert sum(g["forecasts"] for g in groups) == 90
+
+
+async def test_beside_the_others_says_what_the_other_pages_say(
+    client: AsyncClient, years: None, queries: list[str]
+) -> None:
+    plain, good = (await ask(client, "scoreboard"))["versions"]
+    assert (plain["one_model"], good["one_model"]) == ("fake:plain", "fake:good")
+    duel = await ask(client, "compare", first=good["version"], second=plain["version"])
+    queries.clear()
+    lab = await ask(client, "beside", version=good["version"])
+    assert len(queries) == 4
+    assert lab["version"] == {name: good[name] for name in lab["version"]}
+
+    base, polymarket, alone = lab["beside"]
+    assert base["comparison"] == good["base_rate"]["comparison"]
+    assert base["mean_errors"] == {
+        "version": pytest.approx(good["mean_brier"]["median"]),
+        "other": pytest.approx(good["base_rate"]["mean_brier"]),
+    }
+    assert alone["comparison"] == duel["comparison"]
+    assert (alone["other"], alone["further_results"]) == (duel["second"], None)
+    # Nobody has looked up a price for any of these forecasts.
+    assert (polymarket["mean_errors"], polymarket["comparison"]["shared_events"]) == (None, 0)
+    [missing] = polymarket["left_out"]
+    assert (missing["reason"], missing["events"]) == ("not_asked", 90)

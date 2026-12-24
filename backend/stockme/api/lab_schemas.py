@@ -2,6 +2,7 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from stockme.api.schemas import Plain
 from stockme.evaluation import Standing, Verdict
+from stockme.lab.beside import Reason, Who
 from stockme.models import Horizon, LevelKind, Question
 
 
@@ -41,6 +42,10 @@ class VersionOut(_Out):
     lineup_id: int
     lineup_name: str
     prompt_version: str
+    one_model: str | None = Field(
+        description="The model, if this version is one model alone: a single judge that reads the "
+        "documents itself. Null for a team"
+    )
     events: int = Field(description="Scored events")
     left_out: LeftOutOut
 
@@ -184,3 +189,45 @@ class LeaderboardOut(_About):
     clusters: int
     not_ranked_because: str | None
     entries: list[LeaderboardEntryOut]
+
+
+class MeanErrorsOut(_Out):
+    """Brier scores on the shared events. Lower is better."""
+
+    version: float
+    other: float
+
+
+class NotSharedOut(BaseModel):
+    reason: Reason
+    events: int
+    text: str = Field(description="The reason for people")
+
+
+class BesideOut(_Out):
+    who: Who = Field(
+        description="base_rate: for closes_above the price-only forecast, as on the scoreboard. "
+        "polymarket: its price at the lock, taken as a chance. one_model: a version that is a "
+        "single judge and nobody else"
+    )
+    other: VersionOut | None = Field(description="Only for one_model: which version it is")
+    mean_errors: MeanErrorsOut | None = Field(
+        description="Of both, on the events that both answered and on no others. So the error of "
+        "the version differs from one line to the next. Null without such an event"
+    )
+    comparison: ComparisonOut = Field(description="The version is the first, the other the second")
+    further_results: FurtherResultsOut | None = Field(description="Null once it is decided")
+    left_out: list[NotSharedOut] = Field(
+        description="Scored events of the version without a fair answer of the other. With the "
+        "shared events they add up to `events` of the version"
+    )
+
+
+class BesideAllOut(_About):
+    """One version beside everybody else who answered the same."""
+
+    version: VersionOut
+    beside: list[BesideOut] = Field(
+        description="First the base rate, then Polymarket, then each version that is one model "
+        "alone, newest first. Fake ones only stand beside a version with fake agents"
+    )
