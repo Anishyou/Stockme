@@ -42,7 +42,7 @@
 }
 
 .name {
-  font: 600 18px var(--display);
+  font: 600 var(--type-card) var(--display);
 }
 
 .text {

@@ -13,7 +13,7 @@
   margin-bottom: 8px;
   padding: 0;
   color: var(--text-4);
-  font-size: 14px;
+  font-size: var(--type-small);
 }
 
 .styles,
@@ -34,7 +34,7 @@
 .note {
   margin-top: 10px;
   color: var(--text-4);
-  font-size: 14px;
+  font-size: var(--type-small);
 }
 
 @media (min-width: 560px) and (max-width: 1000px) {

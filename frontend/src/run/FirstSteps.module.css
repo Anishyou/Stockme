@@ -11,7 +11,7 @@
 
 .steps h2 {
   color: var(--cream);
-  font-size: 18px;
+  font-size: var(--type-card);
 }
 
 .steps ol {

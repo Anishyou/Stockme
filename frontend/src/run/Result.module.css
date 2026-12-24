@@ -52,12 +52,12 @@
 
 .headline {
   color: var(--cream);
-  font: 600 17px var(--display);
+  font: 600 var(--type-body) var(--display);
 }
 
 .call {
   font-weight: 600;
-  font-size: 17px;
+  font-size: var(--type-body);
 }
 
 /* Ink on cream, as in the mockup. A cream button could not be seen here. */

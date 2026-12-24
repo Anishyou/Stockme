@@ -29,6 +29,6 @@
   min-width: 0;
   /* Level with the button if it takes one line */
   margin-block: auto;
-  font-size: 20px;
+  font-size: var(--type-card);
   overflow-wrap: anywhere;
 }

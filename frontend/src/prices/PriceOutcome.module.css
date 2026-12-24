@@ -15,7 +15,7 @@
 }
 
 .prices dd {
-  font: 600 24px/1.2 var(--display);
+  font: 600 var(--type-section)/1.2 var(--display);
   font-variant-numeric: tabular-nums;
 }
 

@@ -5,7 +5,7 @@
   border: 1px solid var(--line-field);
   border-radius: 22px;
   background: var(--card);
-  font: 500 16px var(--body);
+  font: 500 var(--type-body) var(--body);
   text-overflow: ellipsis;
 }
 

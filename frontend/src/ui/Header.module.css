@@ -5,7 +5,7 @@
   justify-content: space-between;
   gap: 12px 28px;
   min-height: var(--header);
-  padding: 14px 24px;
+  padding: 14px var(--frame);
   border-bottom: 1px solid var(--line);
 }
 
@@ -17,7 +17,7 @@
 }
 
 .brand {
-  font: 700 19px var(--display);
+  font: 700 var(--type-card) var(--display);
   text-decoration: none;
 }
 
@@ -51,7 +51,7 @@
   border-radius: 10px;
   color: var(--text-3);
   font-weight: 500;
-  font-size: 12px;
+  font-size: var(--type-small);
 }
 
 .right {
@@ -100,7 +100,7 @@
 @media (max-width: 900px) {
   .header {
     column-gap: 16px;
-    padding: 10px 16px;
+    padding-block: 10px;
   }
 
   .left {
@@ -138,7 +138,7 @@
     margin: 0;
     padding: 0;
     border: 0;
-    font-size: 11px;
+    font-size: var(--type-small);
     line-height: 1;
     text-align: center;
   }

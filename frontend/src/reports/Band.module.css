@@ -24,7 +24,7 @@
 }
 
 .block h2 {
-  font-size: 24px;
+  font-size: var(--type-section);
   letter-spacing: -0.02em;
 }
 
@@ -53,7 +53,7 @@
   display: block;
   color: var(--text-4);
   font-weight: 400;
-  font-size: 14px;
+  font-size: var(--type-small);
 }
 
 .item {
@@ -73,7 +73,7 @@
 
 .item h3 {
   font-weight: 600;
-  font-size: 16px;
+  font-size: var(--type-body);
 }
 
 .item summary {

@@ -22,7 +22,7 @@
 }
 
 .chat h2 {
-  font-size: 17px;
+  font-size: var(--type-card);
 }
 
 .messages {
@@ -61,7 +61,7 @@
 }
 
 .form label {
-  font-size: 14px;
+  font-size: var(--type-small);
   color: var(--text-4);
 }
 
@@ -78,7 +78,7 @@
   border: 1px solid var(--line-field);
   border-radius: 24px;
   background: var(--night);
-  font-size: 16px;
+  font-size: var(--type-body);
 }
 
 .line button {

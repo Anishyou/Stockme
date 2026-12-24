@@ -35,7 +35,7 @@
 .side h2 {
   margin-bottom: 12px;
   color: var(--own);
-  font-size: 44px;
+  font-size: var(--type-section);
   line-height: 1;
   letter-spacing: -0.03em;
 }
@@ -57,13 +57,13 @@
 
 .claim {
   font-weight: 600;
-  font-size: 18px;
+  font-size: var(--type-card);
   line-height: 1.35;
 }
 
 .source {
   color: var(--text-4);
-  font-size: 14px;
+  font-size: var(--type-small);
 }
 
 .none {

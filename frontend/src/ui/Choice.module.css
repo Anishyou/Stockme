@@ -47,5 +47,5 @@
 .about {
   display: block;
   color: var(--text-3);
-  font-size: 14px;
+  font-size: var(--type-small);
 }

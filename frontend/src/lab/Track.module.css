@@ -95,7 +95,7 @@
   grid-template-columns: 1fr auto 1fr;
   gap: 8px;
   color: var(--text-4);
-  font-size: 13px;
+  font-size: var(--type-axis);
   line-height: 1.3;
 }
 

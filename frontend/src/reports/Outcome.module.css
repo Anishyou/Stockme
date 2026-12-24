@@ -18,7 +18,7 @@
 }
 
 .inside h2 {
-  font-size: 28px;
+  font-size: var(--type-section);
   line-height: 1.2;
   letter-spacing: -0.02em;
   overflow-wrap: anywhere;

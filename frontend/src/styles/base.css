@@ -13,7 +13,7 @@ body {
   margin: 0;
   background: var(--night);
   color: var(--cream);
-  font: 400 15px/1.5 var(--body);
+  font: 400 var(--type-body)/1.5 var(--body);
   color-scheme: dark;
 }
 

@@ -62,6 +62,14 @@
   /* Type */
   --body: "Inter Variable", Inter, system-ui, sans-serif;
   --display: "Sora Variable", Sora, "Inter Variable", sans-serif;
+  /* The only sizes of text in the app. Large figures are pictures and have their own. */
+  --type-title: 40px;
+  --type-section: 22px;
+  --type-card: 18px;
+  --type-body: 16px;
+  --type-small: 14px;
+  /* Only for the axis of a chart */
+  --type-axis: 13px;
 
   /* Space and shape */
   --header: 73px;
@@ -69,6 +77,8 @@
   /* Pages that are one column of bands */
   --side-room: clamp(16px, 4vw, 48px);
   --widest: 1320px;
+  /* From the edge of the window to the content, the same for the header and what is below it */
+  --frame: max(var(--side-room), calc((100% - var(--widest)) / 2 + var(--side-room)));
   --radius-field: 12px;
   --radius-card: 18px;
 
@@ -76,4 +86,10 @@
   --ease-out: cubic-bezier(0.2, 0.8, 0.2, 1);
   --ease-fall: cubic-bezier(0.5, 0, 0.9, 0.5);
   --ease-fill: cubic-bezier(0.5, 0, 0.2, 1);
+}
+
+@media (max-width: 600px) {
+  :root {
+    --type-title: 30px;
+  }
 }

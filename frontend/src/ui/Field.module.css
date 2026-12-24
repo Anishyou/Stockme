@@ -7,7 +7,7 @@
 
 .field label,
 .hint {
-  font-size: 14px;
+  font-size: var(--type-small);
   color: var(--text-4);
 }
 
@@ -19,7 +19,7 @@
   border-radius: var(--radius-field);
   background: var(--card);
   /* Below 16px, phones zoom into the page when a field is chosen. */
-  font: 500 16px var(--body);
+  font: 500 var(--type-body) var(--body);
 }
 
 .input:disabled {

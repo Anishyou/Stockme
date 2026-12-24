@@ -7,11 +7,11 @@
   align-items: center;
   gap: 0 20px;
   min-height: 44px;
-  padding: 4px 24px;
+  padding: 4px var(--frame);
   border-bottom: 1px solid var(--line-outline);
   background: var(--pill);
   color: var(--cream);
-  font-size: 15px;
+  font-size: var(--type-body);
   line-height: 1.4;
 }
 
@@ -30,13 +30,13 @@
   border: 1px solid var(--line-outline);
   border-radius: 10px;
   color: var(--cream);
-  font: 500 12px/1.5 var(--body);
+  font: 500 var(--type-small)/1.5 var(--body);
   vertical-align: 2px;
 }
 
 @media (max-width: 900px) {
   .band {
-    padding: 2px 16px;
-    font-size: 14px;
+    padding-block: 2px;
+    font-size: var(--type-small);
   }
 }

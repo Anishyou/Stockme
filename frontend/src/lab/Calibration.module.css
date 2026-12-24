@@ -9,7 +9,7 @@
 }
 
 .card h2 {
-  font-size: 20px;
+  font-size: var(--type-section);
 }
 
 .lead {
@@ -105,7 +105,7 @@ h2 + .lead {
   box-shadow: 0 0 0 2px var(--card);
   color: var(--ink);
   font-weight: 600;
-  font-size: 12px;
+  font-size: var(--type-axis);
   line-height: 1;
   transform: translate(calc(-50% + var(--aside)), 50%);
   cursor: default;
@@ -139,7 +139,7 @@ h2 + .lead {
   border-radius: 10px;
   background: var(--pill);
   color: var(--cream);
-  font-size: 13px;
+  font-size: var(--type-axis);
   line-height: 1.4;
   /* As far to the left as its dot is to the right, so it never leaves the chart. */
   transform: translateX(var(--shift));
@@ -162,7 +162,7 @@ h2 + .lead {
 .right {
   position: absolute;
   color: var(--text-4);
-  font-size: 13px;
+  font-size: var(--type-axis);
 }
 
 .top {

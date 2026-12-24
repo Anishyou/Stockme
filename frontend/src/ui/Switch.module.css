@@ -15,7 +15,7 @@
   background: transparent;
   color: var(--text-2);
   font-weight: 600;
-  font-size: 14px;
+  font-size: var(--type-small);
   transition:
     background 200ms,
     color 200ms;

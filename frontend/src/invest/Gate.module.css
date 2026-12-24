@@ -6,7 +6,7 @@
 }
 
 .intro h2 {
-  font-size: 24px;
+  font-size: var(--type-section);
   line-height: 1.2;
 }
 
@@ -31,11 +31,11 @@
   position: absolute;
   left: 0;
   color: var(--text-4);
-  font: 600 17px/1.5 var(--display);
+  font: 600 var(--type-body)/1.5 var(--display);
 }
 
 .conditions h3 {
-  font-size: 17px;
+  font-size: var(--type-card);
 }
 
 .conditions p {

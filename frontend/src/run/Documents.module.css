@@ -15,7 +15,7 @@
 }
 
 .top h2 {
-  font-size: 17px;
+  font-size: var(--type-card);
 }
 
 .top p {
@@ -36,7 +36,7 @@
 
 .date {
   display: block;
-  font-size: 14px;
+  font-size: var(--type-small);
   color: var(--text-4);
 }
 

@@ -7,7 +7,7 @@
 }
 
 .section h2 {
-  font-size: 24px;
+  font-size: var(--type-section);
 }
 
 .lead {
@@ -41,7 +41,7 @@
   display: block;
   color: var(--text-4);
   font-weight: 400;
-  font-size: 14px;
+  font-size: var(--type-small);
 }
 
 .section dl > .alarm {
@@ -61,7 +61,7 @@
   background: var(--cream);
   color: var(--ink);
   font-weight: 700;
-  font-size: 13px;
+  font-size: var(--type-small);
 }
 
 .extra {
@@ -74,7 +74,7 @@
 .extra h3 {
   color: var(--cream);
   font-weight: 600;
-  font-size: 16px;
+  font-size: var(--type-body);
 }
 
 .extra li + li {
@@ -83,5 +83,5 @@
 
 .extra p {
   color: var(--text-3);
-  font-size: 14px;
+  font-size: var(--type-small);
 }
