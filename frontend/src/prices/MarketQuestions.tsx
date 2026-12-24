@@ -11,6 +11,9 @@ import css from "./AskForm.module.css";
 import { questionLink } from "./address";
 import { HORIZONS, explain } from "./words";
 
+/** For a reason that this page does not know */
+const CLOSED = "These cannot be asked here any more.";
+
 interface Props {
   company: Company;
   picked: MarketQuestion | null;
@@ -98,11 +101,9 @@ export function MarketQuestions({ company, picked, onPick }: Props) {
         <details>
           <summary>{count(closed.length, "question")} cannot be asked here</summary>
           <ul className={css.closed}>
-            {[...new Set(closed.map(({ reason }) => explain(reason ?? "", company.name).text))].map(
-              (reason) => (
-                <li key={reason}>{reason}</li>
-              ),
-            )}
+            {[...new Set(closed.map(({ code }) => explain(code, company.name)?.text ?? CLOSED))].map((why) => (
+              <li key={why}>{why}</li>
+            ))}
           </ul>
         </details>
       )}

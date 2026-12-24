@@ -1,9 +1,21 @@
-import { ApiError } from "../api/request";
-import type { Forecast, Horizon, PriceQuestion, PriceResult, PriceState } from "../api/types";
+import { refusedOf } from "../api/prices";
+import { messageOf } from "../api/request";
+import type {
+  Call,
+  Company,
+  Forecast,
+  Horizon,
+  PriceQuestion,
+  PriceResult,
+  PriceState,
+  PriceTerms,
+  Refusal,
+  Refused,
+} from "../api/types";
 import { showDay, showMoment, showShortDay, showWeekday } from "../lib/dates";
 import { chanceText, minus, percent, perShare, times } from "../lib/decimal";
 import { placeOf } from "../lib/exchanges";
-import { count, sentence } from "../lib/words";
+import { sentence } from "../lib/words";
 import { CALL } from "../reports/words";
 import { levelOf } from "../run/question";
 
@@ -16,11 +28,14 @@ export const HORIZONS: Record<Horizon, string> = {
   quarter: "About three months",
 };
 
+/** A question, stored or not yet */
+export type Asked = PriceTerms & { company: Company };
+
 /** "in New York", "on Xetra" */
-const atHome = ({ company: { country } }: PriceQuestion) =>
+const atHome = ({ company: { country } }: Asked) =>
   `${country === "US" ? "in" : "on"} ${placeOf(country)}`;
 
-export const ask = (question: PriceQuestion) =>
+export const ask = (question: Asked) =>
   `Will ${question.company.name} close above ${levelOf(question)}?`;
 
 /** The day, where the price to beat comes from, and until when a forecast can lock */
@@ -33,6 +48,16 @@ export function about(question: PriceQuestion, late: boolean): string {
       : `The last close was ${close}, on ${showDay(last_close_day)}.`;
   const until = `A forecast ${late ? "had" : "has"} to lock before ${showMoment(lock_before)}.`;
   return `On ${showWeekday(day)}, ${atHome(question)}. ${from} ${until}`;
+}
+
+/** The figures that make up a question, besides the price to beat */
+export function factsOf(question: Asked) {
+  const { day, horizon, last_close, last_close_day, currency, lock_before } = question;
+  return {
+    day: ["Day", showWeekday(day), `${HORIZONS[horizon]} ahead`],
+    lastClose: ["Last close", perShare(last_close, currency), `On ${showDay(last_close_day)}`],
+    lock: ["Lock before", showMoment(lock_before), "Later, a forecast would already know too much"],
+  } as const;
 }
 
 /** What we expect. In the middle, nobody should read a side. */
@@ -105,80 +130,80 @@ export function standing(state: PriceState, { day }: Pick<PriceQuestion, "day">)
   }
 }
 
+const VERDICTS: Record<Call, string> = { right: "Right", wrong: "Wrong", no_call: "No call" };
+
+/** What came of a question whose result is there, in a word or two */
+export function verdict({ forecast, result }: Pick<PriceQuestion, "forecast" | "result">): string {
+  if (!forecast) return "No forecast";
+  if (forecast.call) return VERDICTS[forecast.call];
+  return result?.answer === null ? "Closed in another currency" : "Not scored";
+}
+
+/** The close as the level counts it, so that both can be compared */
+export const closeOf = (result: Pick<PriceResult, "close" | "shares" | "currency">) =>
+  `${perShare(counted(result), result.currency)}${wasSplit(result) ? ", counted without the split" : ""}`;
+
 export interface Problem {
   text: string;
   /** Fresh closing prices would help */
   needsPrices?: boolean;
   /** The number of the same question, which was asked before */
-  same?: number;
+  same?: number | null;
 }
 
-type Reader = (company: string, parts: string[]) => Problem;
+/** What is known beside the fixed word. The list of Polymarket has nothing more. */
+type Known = Partial<Omit<Refused, "detail" | "code">>;
 
-/**
- * The service explains a refusal in a sentence and has no fixed word for it. These are the ones
- * that the page can say better or help with. All others are shown as they come.
- */
-const REFUSALS: [RegExp, Reader][] = [
-  [
-    /^No closing price of|^No source of daily prices/,
-    (company) => ({
-      text: `No closing price of ${company} is stored yet, so there is nothing to start from.`,
-      needsPrices: true,
-    }),
-  ],
-  [
-    /^The last known close of .* is from (\d{4}-\d\d-\d\d), which is too old/,
-    (company, [day = ""]) => ({
-      text: `The newest closing price of ${company} is from ${showDay(day)}. That is too old: it has to be from one of the last two trading days.`,
-      needsPrices: true,
-    }),
-  ],
-  [
-    /^The deadline of this question has passed/,
-    () => ({
-      text: "With the newest closing price that is stored, it is already too late to lock a forecast. It takes a newer one.",
-      needsPrices: true,
-    }),
-  ],
-  [
-    /^The trading days are only known from \S+ to (\d{4}-\d\d-\d\d)/,
-    (_, [last = ""]) => ({
-      text: `The trading days are only known until ${showDay(last)}, and this question goes beyond that. Choose a nearer day.`,
-    }),
-  ],
-  [
-    /^This question has been asked already\. It is number (\d+)/,
-    (_, [number]) => ({ text: "This question has been asked already.", same: Number(number) }),
-  ],
-  [
-    /^The level is more than (\d+) times away from the last close, ([\d.]+) ([A-Z]{3}) on (\d{4}-\d\d-\d\d)/,
-    (_, [most = "", close = "", currency = "", day = ""]) => ({
-      text: `This price is more than ${most} times away from the last close, which was ${perShare(close, currency)} on ${showDay(day)}. Is the decimal point in the right place?`,
-    }),
-  ],
-  [
-    /^Between now and the close on \S+, (\d+) trading days begin\. It has to be (\d+) to (\d+)/,
-    (_, [ahead = "", least = "", most = ""]) => ({
-      text: `This day is too ${Number(ahead) > Number(most) ? "far" : "near"}: ${count(Number(ahead), "trading day")} would begin until then. It has to be ${least} to ${most}.`,
-    }),
-  ],
-];
+const nothingStored = (company: string): Problem => ({
+  text: `No closing price of ${company} is stored yet, so there is nothing to start from.`,
+  needsPrices: true,
+});
 
-/** A refusal of the service in plain words */
-export function explain(refusal: string, company: string): Problem {
-  for (const [form, read] of REFUSALS) {
-    const match = form.exec(refusal);
-    if (match) return read(company, match.slice(1));
-  }
-  return { text: sentence(refusal) };
+const REFUSALS: Record<Refusal, (company: string, known: Known) => Problem> = {
+  no_company: (company) => ({ text: `${company} is not in the app any more. Load this page again.` }),
+  no_source: nothingStored,
+  no_close: nothingStored,
+  close_too_old: (company, { last_close_day: day }) => ({
+    text: `The newest closing price of ${company} is ${day ? `from ${showDay(day)}. That is ` : ""}too old: it has to be from one of the last two trading days.`,
+    needsPrices: true,
+  }),
+  other_currency: (company, { currency }) => ({
+    text: `The last close of ${company} is stored in ${currency ?? "another currency"}, but its exchange does not trade in that. So nothing can be compared with it.`,
+  }),
+  outside_calendar: () => ({
+    text: "The trading days are not known that far ahead, so the exact day cannot be told. Choose something nearer.",
+  }),
+  no_trading_day: () => ({ text: "The exchange does not trade on this day, or the day has passed." }),
+  too_near: () => ({ text: "This day is too near. A few trading days have to be left for the forecast." }),
+  too_far: () => ({ text: "This day is too far ahead. About three months is the limit." }),
+  level_too_far: (_, { last_close, last_close_day, currency }) => ({
+    text: `This price is more than ten times above or below the last close${
+      last_close && last_close_day && currency
+        ? `, which was ${perShare(last_close, currency)} on ${showDay(last_close_day)}`
+        : ""
+    }. Is the decimal point in the right place?`,
+  }),
+  asked_already: (_, { question_id: same = null }) => ({
+    text: "This question has been asked already.",
+    same,
+  }),
+  terms_changed: () => ({
+    text: "The question has changed since you looked: a new closing price came in, or time has passed. Nothing was stored. This is how it stands now. Look at it once more before you ask.",
+  }),
+  deadline_passed: () => ({
+    text: "It has just become too late to lock a forecast for this question, so nothing was stored. It takes a newer closing price.",
+    needsPrices: true,
+  }),
+};
+
+/** A refusal in plain words. Null for a word that this page does not know. */
+export function explain(code: Refusal | null, company: string, known: Known = {}): Problem | null {
+  return code && Object.hasOwn(REFUSALS, code) ? REFUSALS[code](company, known) : null;
 }
 
-/** Why a question could not be asked */
+/** Why a question could not be looked up or asked */
 export function problemOf(error: unknown, company: string): Problem {
-  if (!(error instanceof ApiError)) return { text: "Something went wrong in this page." };
-  if (error.lost) {
-    return { text: `${sentence(error.message)} Try it again: no question is stored twice.` };
-  }
-  return explain(error.message, company);
+  const refused = refusedOf(error);
+  const known = refused && explain(refused.code, company, refused);
+  return known ?? { text: sentence(messageOf(error)) };
 }

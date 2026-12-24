@@ -33,7 +33,13 @@ export type SubjectKind = Schemas["SubjectKind"];
 export type PriceQuestion = Schemas["PriceQuestionOut"];
 export type AskedClose = Schemas["AskedCloseOut"];
 export type PriceState = Schemas["PriceState"];
-export type NewPriceQuestion = Schemas["PriceQuestionIn"];
+/** What a question would say if it were asked now */
+export type PriceTerms = Schemas["PriceTermsOut"];
+/** What can be chosen about a question. Everything else comes from the service. */
+export type PriceWish = { horizon: Horizon; level?: string } | { day: string; level: string };
+/** Why a question cannot be asked, with a fixed word in `code` */
+export type Refused = Schemas["AskRefusedOut"];
+export type Refusal = Schemas["Refusal"];
 /** The close of the day that was asked about. The highest number counts. */
 export type PriceResult = Schemas["PriceResultOut"];
 export type Recheck = Schemas["RecheckOut"];

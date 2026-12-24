@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from "react";
-import { askPrice } from "../api/prices";
+import { askPrice, refusedOf } from "../api/prices";
 import { listAllCompanies, listSources } from "../api/reports";
-import type { Company, Horizon, MarketQuestion, NewPriceQuestion } from "../api/types";
+import { ApiError } from "../api/request";
+import type { Company, Horizon, MarketQuestion, PriceTerms, PriceWish } from "../api/types";
 import { useVisits } from "../lib/browser";
 import { perShare } from "../lib/decimal";
 import { isUnfinished, readNumber, type Limits } from "../lib/typedNumber";
@@ -12,10 +13,12 @@ import { NumberField } from "../reports/NumberField";
 import { Button } from "../ui/Button";
 import { Choice } from "../ui/Choice";
 import { Field } from "../ui/Field";
-import { LIST, questionLink } from "./address";
+import { LIST } from "./address";
 import css from "./AskForm.module.css";
-import { GetData, SwitchOn, hasPrices } from "./GetData";
+import { SwitchOn, hasPrices } from "./GetData";
 import { MarketQuestions } from "./MarketQuestions";
+import { Obstacle, Preview } from "./Preview";
+import { usePreview } from "./usePreview";
 import { HORIZONS, problemOf, type Problem } from "./words";
 
 /** As many digits as the API takes */
@@ -39,7 +42,16 @@ function wrongPrice(typed: string): string {
 /** What to compare the closing price with */
 type Way = "last_close" | "chosen" | "market";
 
-/** Asks a new question. Its last close, its exact day and its deadline come from the service. */
+/** What came back instead of a new question */
+interface Setback extends Problem {
+  /** The same question can be sent again: only the answer got lost, or its terms are new. */
+  again: boolean;
+}
+
+/**
+ * Asks a new question. Its last close, its exact day and its deadline come from the service,
+ * and stand here before anything is stored. What is stored is exactly what stood here.
+ */
 export function AskForm({
   first,
   onAsked,
@@ -57,8 +69,12 @@ export function AskForm({
   const [typed, setTyped] = useState("");
   const [picked, setPicked] = useState<MarketQuestion | null>(null);
   const [asking, setAsking] = useState(false);
-  const [problem, setProblem] = useState<Problem | null>(null);
+  const [problem, setProblem] = useState<Setback | null>(null);
+  /** Terms that the service does not accept any more */
+  const [old, setOld] = useState<PriceTerms | null>(null);
   const answer = useRef<HTMLDivElement>(null);
+  const exact = useRef<HTMLDivElement>(null);
+  const collected = useRef(false);
   useEffect(() => {
     document.title = "Ask about a share price · Stockme";
   }, []);
@@ -72,7 +88,7 @@ export function AskForm({
   const read = readNumber(typed, PRICE);
   const level = read && "value" in read && /^[^-]*[1-9]/.test(read.value) ? read.value : null;
 
-  const body: NewPriceQuestion | null =
+  const wish: PriceWish | null =
     way === "last_close"
       ? { horizon }
       : way === "chosen"
@@ -82,11 +98,28 @@ export function AskForm({
         : picked && { day: picked.day, level: picked.level };
   const missing = !company
     ? "Choose a company first."
-    : body
+    : wish
       ? null
       : way === "chosen"
         ? wrongPrice(typed)
         : "Pick one of Polymarket’s questions first.";
+
+  const preview = usePreview(company, wish);
+  const terms = preview.data === old || preview.error?.lost === false ? null : preview.data;
+  const obstacle = company && preview.error && !terms ? problemOf(preview.error, company.name) : null;
+  const isRefused = (problem !== null && !problem.again) || (obstacle !== null && !preview.error?.lost);
+  useEffect(() => {
+    // The button that collected the prices is gone, and the place of the keyboard with it.
+    if (terms && collected.current && document.activeElement === document.body) exact.current?.focus();
+    if (terms) collected.current = false;
+  }, [terms]);
+
+  function collectedNow() {
+    collected.current = true;
+    setProblem(null);
+    setOld(terms);
+    preview.reload();
+  }
 
   /** What was wrong is being changed, so it need not stand there any longer. */
   const change = (act: () => void) => () => {
@@ -94,13 +127,24 @@ export function AskForm({
     act();
   };
 
-  async function send(of: Company, question: NewPriceQuestion) {
+  async function send(of: Company, wanted: PriceWish, seen: PriceTerms) {
     setAsking(true);
     setProblem(null);
     try {
-      onAsked((await askPrice(of.id, question)).id);
+      onAsked((await askPrice(of.id, wanted, seen)).id);
     } catch (error) {
-      setProblem(problemOf(error, of.name));
+      const lost = error instanceof ApiError && error.lost;
+      const changed = refusedOf(error)?.code === "terms_changed";
+      const { text, ...rest } = problemOf(error, of.name);
+      setProblem({
+        ...rest,
+        text: lost ? `${text} Try it again: no question is stored twice.` : text,
+        again: lost || changed,
+      });
+      if (changed) {
+        setOld(seen);
+        preview.reload();
+      }
       setAsking(false);
     }
   }
@@ -134,10 +178,10 @@ export function AskForm({
           className={css.form}
           onSubmit={(event) => {
             event.preventDefault();
-            if (!asking && company && body) void send(company, body);
+            if (!asking && company && wish && terms && !isRefused) void send(company, wish, terms);
           }}
         >
-          {sources && !hasPrices(sources) && !problem?.needsPrices && (
+          {sources && !hasPrices(sources) && !problem?.needsPrices && !obstacle?.needsPrices && (
             <div className={css.notice}>
               <SwitchOn />
             </div>
@@ -251,26 +295,36 @@ export function AskForm({
               </div>
             </fieldset>
           )}
-          {problem && (
+          {problem && company && (
             <div ref={answer} tabIndex={-1} role="alert" className={css.problem}>
-              <p>{problem.text}</p>
-              {problem.same !== undefined && <a href={questionLink(problem.same)}>Open it</a>}
-              {problem.needsPrices && company && (
-                <GetData
-                  company={company}
-                  missing="prices"
-                  onDone={() => undefined}
-                />
-              )}
+              <Obstacle problem={problem} company={company} onCollected={collectedNow} />
             </div>
           )}
+          <div ref={exact} tabIndex={-1} role="status" className={css.exact}>
+            {company && wish && (problem === null || problem.again) && (
+              <div className={obstacle ? css.problem : css.preview}>
+                {terms ? (
+                  <Preview question={{ ...terms, company }} />
+                ) : obstacle ? (
+                  <>
+                    <Obstacle problem={obstacle} company={company} onCollected={collectedNow} />
+                    {preview.error?.lost && <p>This page keeps trying.</p>}
+                  </>
+                ) : (
+                  <p className={css.note}>Working out the exact question.</p>
+                )}
+              </div>
+            )}
+          </div>
           <div className={css.end}>
-            <Button look="main" type="submit" idle={asking || missing !== null}>
+            <Button look="main" type="submit" idle={asking || !terms || isRefused}>
               {asking ? "Asking" : "Ask this question"}
             </Button>
             <p className={css.note}>
               {missing ??
-                "Nothing starts and nothing is paid yet. Next, you see the exact question and until when a forecast has to lock. A question cannot be changed later."}
+                (isRefused
+                  ? "It cannot be asked like this. The reason stands above."
+                  : "Asking starts nothing and costs nothing. But a question cannot be changed or taken back later.")}
             </p>
           </div>
         </form>

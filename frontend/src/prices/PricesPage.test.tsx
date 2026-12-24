@@ -7,6 +7,9 @@ import {
   PRICES_OFF,
   PRICES_ON,
   QUESTION,
+  TERMS,
+  listedForecast,
+  listedResult,
   marketQuestion,
   priceListed,
   priceQuestion,
@@ -16,13 +19,22 @@ import {
 } from "../test/prices";
 import { US, left, scored } from "../test/reports";
 import { EVENT } from "../test/samples";
-import { later, refuse, serve } from "../test/server";
+import { later, refuse, refuseToAsk, serve } from "../test/server";
 import { PricesPage } from "./PricesPage";
 
 const user = userEvent.setup();
 const ASK = `POST /companies/${US.id}/price-questions`;
+const PREVIEW = `GET /companies/${US.id}/price-questions/preview`;
 const THEIRS = `GET /companies/${US.id}/market-questions`;
 const main = () => screen.getByRole("main");
+const canAsk = () =>
+  waitFor(() => {
+    expect(screen.getByRole("button", { name: "Ask this question" })).toHaveAttribute("aria-disabled", "false");
+  });
+const press = async () => {
+  await canAsk();
+  await user.click(screen.getByRole("button", { name: "Ask this question" }));
+};
 const headline = (text: string | RegExp) => screen.findByRole("heading", { level: 1, name: text });
 const part = (name: string) => within(screen.getByRole("region", { name }));
 
@@ -32,6 +44,7 @@ function open(address: string, answers: Parameters<typeof serve>[0] = {}) {
     "GET /companies": [US, EVENT.company],
     "GET /sources": [PRICES_ON],
     "GET /price-questions": [],
+    [PREVIEW]: TERMS,
     ...answers,
   });
   render(<PricesPage />);
@@ -68,6 +81,35 @@ it("lists open questions by day and past ones after them, each with what it wait
   expect(screen.getByRole("link", { name: "Earnings" })).toHaveAttribute("href", "/reports");
 });
 
+it("says in the list what we said, what came of it, and how much that is worth", async () => {
+  const past = (id: number, change: Partial<typeof OVER>) => ({ ...OVER, id, ...change });
+  open("/prices", {
+    "GET /price-questions": [
+      past(1, { forecast: listedForecast({ call: "right" }), result: listedResult() }),
+      past(2, { forecast: listedForecast({ call: "wrong", versions: 3 }), result: listedResult({ close: "400.0000", answer: false }) }),
+      past(3, { forecast: listedForecast({ median: "0.500000", call: "no_call", made_up: true }), result: listedResult() }),
+      past(4, { result: listedResult({ close: "215.0000", shares: "2" }) }),
+      past(5, { forecast: listedForecast(), state: "result_missing" }),
+      priceQuestion({ id: 6, forecast: listedForecast({ median: "0.310000" }) }),
+      priceQuestion({ id: 7, state: "no_forecast" }),
+    ],
+  });
+  await screen.findByRole("region", { name: "Past" });
+  const row = (id: number) => {
+    const found = screen.getAllByRole("link").find((link) => link.getAttribute("href") === `/prices?question=${id}`);
+    if (!found) throw new Error(`No row ${id}`);
+    return found;
+  };
+  expect(row(1)).toHaveTextContent(/We said 69% ?RightClosed at \$430\.00$/);
+  expect(row(1)).not.toHaveTextContent(/version|Made up/);
+  expect(row(2)).toHaveTextContent(/We said 69%The first of 3 versionsWrongClosed at \$400\.00$/);
+  expect(row(3)).toHaveTextContent(/We said 50%Made up by fake agentsNo call/);
+  expect(row(4)).toHaveTextContent(/No forecastClosed at \$430\.00, counted without the split$/);
+  expect(row(5)).toHaveTextContent(/We said 69%Waits for the closing price$/);
+  expect(row(6)).toHaveTextContent(/We said 31%Waits for 26 January$/);
+  expect(row(7)).not.toHaveTextContent("We said");
+});
+
 it("explains itself without any question, and says why there is no list", async () => {
   open("/prices");
   expect(await screen.findByText("No question yet")).toBeVisible();
@@ -88,10 +130,13 @@ it("asks who goes up, and lands on the page of the question", async () => {
   expect(send).toHaveAttribute("aria-disabled", "true");
   await user.selectOptions(screen.getByLabelText("Company"), String(US.id));
   await user.click(screen.getByRole("radio", { name: /About a month/ }));
-  await user.click(send);
+  await screen.findByRole("heading", { level: 2, name: "Will Sample Inc close above $418.63?" });
+  expect(main()).toHaveTextContent(/Day ?Monday, 26 January 2099.*Last close ?\$418\.63 ?On 23 December 2098.*Lock before ?29 Dec 2098/);
+  expect(api.sent(ASK)).toEqual([]);
+  await press();
   const title = await headline("Will Sample Inc close above $418.63?");
   expect(title).toHaveFocus();
-  expect(api.sent(ASK)).toEqual([{ horizon: "month" }]);
+  expect(api.sent(ASK)).toEqual([{ horizon: "month", seen: TERMS }]);
   expect(window.location.search).toBe("?question=12");
   // Everything that makes up the question
   expect(main()).toHaveTextContent(/On Monday, 26 January 2099, in New York\. \$418\.63 was the last close, on 23 December 2098, so the question is whether the share goes up\. A forecast has to lock before/);
@@ -99,24 +144,84 @@ it("asks who goes up, and lands on the page of the question", async () => {
   expect(screen.getByRole("link", { name: "Prepare a run" })).toHaveAttribute("href", "/?price=12");
 });
 
-it("asks about another price, and reads it the German way as well", async () => {
-  const api = open(`/prices?ask=${EVENT.company.id}`, { "POST /companies/1/price-questions": refuse(422, "The level is more than 10 times away from the last close, 212.3500 EUR on 2026-12-23") });
+it("shows the question with another price while it is typed, also the German way", async () => {
+  const { company } = EVENT;
+  const path = `/companies/${company.id}/price-questions`;
+  const terms = { ...TERMS, currency: "EUR", last_close: "212.3500", level_kind: "chosen" as const };
+  const api = open(`/prices?ask=${company.id}`, {
+    [`GET ${path}/preview`]: terms,
+    [`GET ${path}/preview?horizon=week&level=2150.5`]: { ...terms, level: "2150.5000" },
+    [`GET ${path}/preview?horizon=week&level=21505`]: refuseToAsk(422, "level_too_far", { last_close: "212.3500", last_close_day: "2026-12-23", currency: "EUR" }),
+    [`POST ${path}`]: { ...priceQuestion(), company },
+  });
   await user.click(await screen.findByRole("radio", { name: /above another price/ }));
   expect(screen.getByText("Write down the price to beat first.")).toBeVisible();
   const field = screen.getByRole("textbox", { name: "Price to beat, in euros" });
-  await user.type(field, "0");
-  expect(screen.getByRole("button", { name: "Ask this question" })).toHaveAttribute("aria-disabled", "true");
+  await user.type(field, "21505");
+  expect(await screen.findByText(/more than ten times above or below the last close, which was €212\.35 on 23 December 2026/)).toBeVisible();
+  const send = screen.getByRole("button", { name: "Ask this question" });
+  expect(send).toHaveAttribute("aria-disabled", "true");
+  expect(screen.getByText("It cannot be asked like this. The reason stands above.")).toBeVisible();
+  // It appears while somebody types, so it takes nothing away from the field.
+  expect(field).toHaveFocus();
   await user.clear(field);
   await user.type(field, "2150,5");
-  await user.click(screen.getByRole("button", { name: "Ask this question" }));
+  await screen.findByRole("heading", { level: 2, name: /above €2150\.50\?/ });
+  await press();
+  expect(api.sent(`POST ${path}`)).toEqual([{ horizon: "week", level: "2150.5", seen: { ...terms, level: "2150.5000" } }]);
+});
+
+it("knows Polymarket only for US shares", async () => {
+  open(`/prices?ask=${EVENT.company.id}`);
+  expect(await screen.findByRole("radio", { name: /Only for US shares/ })).toBeDisabled();
+});
+
+it("does not leave the question before on show while the next one is worked out", async () => {
+  open(`/prices?ask=${US.id}`);
+  await canAsk();
+  await user.click(screen.getByRole("radio", { name: /About three months/ }));
+  expect(screen.queryByRole("heading", { level: 2 })).toBeNull();
+  expect(screen.getByText("Working out the exact question.")).toBeVisible();
+  expect(screen.getByRole("button", { name: "Ask this question" })).toHaveAttribute("aria-disabled", "true");
+  await canAsk();
+});
+
+it("shows the new terms if they changed, and stores nothing before they are confirmed", async () => {
+  const newer = { ...TERMS, level: "425.0000", last_close: "425.0000", last_close_day: "2098-12-24" };
+  const slow = later();
+  const api = open(`/prices?ask=${US.id}`, { [ASK]: refuseToAsk(409, "terms_changed") });
+  await canAsk();
+  api.set(PREVIEW, slow.answer);
+  await press();
   const alert = await screen.findByRole("alert");
-  expect(alert).toHaveTextContent("more than 10 times away from the last close, which was €212.35 on 23 December 2026");
+  expect(alert).toHaveTextContent("The question has changed since you looked");
   expect(alert).toHaveFocus();
-  expect(api.sent("POST /companies/1/price-questions")).toEqual([{ horizon: "week", level: "2150.5" }]);
-  // Polymarket asks about US shares only.
-  expect(screen.getByRole("radio", { name: /Only for US shares/ })).toBeDisabled();
-  await user.click(screen.getByRole("radio", { name: /About a month/ }));
-  expect(screen.queryByRole("alert")).toBeNull();
+  // The old terms are gone at once, so that nobody confirms them a second time.
+  expect(screen.queryByText(/418\.63/)).toBeNull();
+  await user.click(screen.getByRole("button", { name: "Ask this question" }));
+  slow.give(newer);
+  await screen.findByRole("heading", { level: 2, name: "Will Sample Inc close above $425.00?" });
+  expect(main()).toHaveTextContent("On 24 December 2098");
+  expect(api.sent(ASK)).toHaveLength(1);
+  api.set(ASK, priceQuestion());
+  await press();
+  expect(api.sent(ASK)).toEqual([{ horizon: "week", seen: TERMS }, { horizon: "week", seen: newer }]);
+});
+
+it("keeps the question on show when the answer gets lost, to ask it again", async () => {
+  const api = open(`/prices?ask=${US.id}`, { [ASK]: refuse(502, "Bad gateway") });
+  await press();
+  expect(await screen.findByRole("alert")).toHaveTextContent("Try it again: no question is stored twice.");
+  expect(screen.getByRole("heading", { level: 2 })).toBeVisible();
+  await press();
+  expect(api.sent(ASK)).toHaveLength(2);
+});
+
+it("keeps trying while the preview does not come", async () => {
+  open(`/prices?ask=${US.id}`, { [PREVIEW]: refuse(500, "Broken") });
+  expect(await screen.findByText("This page keeps trying.")).toBeVisible();
+  expect(screen.getByRole("button", { name: "Ask this question" })).toHaveAttribute("aria-disabled", "true");
+  expect(screen.queryByText(/cannot be asked like this/)).toBeNull();
 });
 
 it.each([
@@ -135,7 +240,8 @@ it.each([
 it("asks only once, however often the form is sent", async () => {
   const slow = later();
   const api = open(`/prices?ask=${US.id}`, { [ASK]: slow.answer });
-  const form = (await screen.findByRole("button", { name: "Ask this question" })).closest("form");
+  await canAsk();
+  const form = screen.getByRole("button", { name: "Ask this question" }).closest("form");
   if (!form) throw new Error("No form");
   fireEvent.submit(form);
   await screen.findByRole("button", { name: "Asking" });
@@ -172,22 +278,23 @@ it("takes over a question of Polymarket, without any price of it", async () => {
           can_ask: false,
           horizon: null,
           reason: "Between now and the close on 2098-12-28, 2 trading days begin. It has to be 3 to 70",
+          code: "too_near",
         }),
       ],
     },
-    [ASK]: refuse(409, "This question has been asked already. It is number 77"),
+    [ASK]: refuseToAsk(409, "asked_already", { question_id: 77 }),
   });
   await user.click(await screen.findByRole("radio", { name: /The same as Polymarket asks/ }));
   expect(screen.queryByRole("group", { name: "How far ahead?" })).toBeNull();
   const day = within(await screen.findByRole("group", { name: "Monday, 26 January 2099, about a month ahead" }));
   expect(day.getByRole("radio", { name: /\$430\.00 ?Nobody has traded it yet/ })).toBeEnabled();
   expect(day.getByRole("link", { name: /\$440\.00/ })).toHaveAttribute("href", "/prices?question=41");
-  expect(screen.getByText(/2 trading days would begin until then/)).toBeInTheDocument();
+  expect(screen.getByText(/This day is too near/)).toBeInTheDocument();
   expect(main()).toHaveTextContent("Its prices stay hidden here until your forecast is locked");
   expect(main()).not.toHaveTextContent("%");
   await user.click(day.getByRole("radio", { name: "Above $420.00" }));
-  await user.click(screen.getByRole("button", { name: "Ask this question" }));
-  expect(api.sent(ASK)).toEqual([{ day: "2099-01-26", level: "420.0000" }]);
+  await press();
+  expect(api.sent(ASK)).toEqual([{ day: "2099-01-26", level: "420.0000", seen: TERMS }]);
   expect(await screen.findByRole("link", { name: "Open it" })).toHaveAttribute("href", "/prices?question=77");
 });
 
@@ -201,28 +308,27 @@ it("never repeats what the service says when Polymarket fails, since a price cou
   expect(await screen.findByText(/has no open question about closing prices/)).toBeVisible();
 });
 
-it("says how to switch closing prices on, before and after a refusal", async () => {
-  open(`/prices?ask=${US.id}`, {
-    "GET /sources": [PRICES_OFF],
-    [ASK]: refuse(409, "No closing price of Sample Inc is known yet. Collect its data first"),
-  });
-  expect(await screen.findByText("EODHD_API_KEY")).toBeVisible();
-  await user.click(screen.getByRole("button", { name: "Ask this question" }));
-  const alert = await screen.findByRole("alert");
-  expect(alert).toHaveTextContent("No closing price of Sample Inc is stored yet");
-  expect(await within(alert).findByText("docker compose up -d")).toBeVisible();
+it("says how to switch closing prices on, once", async () => {
+  open(`/prices?ask=${US.id}`, { "GET /sources": [PRICES_OFF], [PREVIEW]: refuseToAsk(409, "no_close") });
+  expect(await screen.findByText(/No closing price of Sample Inc is stored yet/)).toBeVisible();
+  expect(await screen.findByText("docker compose up -d")).toBeVisible();
   expect(screen.getAllByText("EODHD_API_KEY")).toHaveLength(1);
 });
 
-it("offers to collect prices that are too old, if their source is on", async () => {
-  open(`/prices?ask=${US.id}`, {
-    [ASK]: refuse(409, "The last known close of Sample Inc is from 2026-12-11, which is too old to ask who goes up from here. Collect its data first"),
+it("collects prices that are too old, and then shows the question by itself", async () => {
+  const api = open(`/prices?ask=${US.id}`, {
+    [PREVIEW]: refuseToAsk(409, "close_too_old", { last_close_day: "2026-12-11" }),
+    [`POST /companies/${US.id}/collect`]: [],
   });
-  await user.click(await screen.findByRole("button", { name: "Ask this question" }));
-  const alert = await screen.findByRole("alert");
-  expect(alert).toHaveTextContent("is from 11 December 2026");
-  expect(await within(alert).findByRole("button")).toBeVisible();
+  expect(await screen.findByText(/is from 11 December 2026/)).toBeVisible();
   expect(screen.queryByText("EODHD_API_KEY")).toBeNull();
+  const collect = await screen.findByRole("button", { name: /Collect now/ });
+  api.set(PREVIEW, TERMS);
+  await user.click(collect);
+  const title = await screen.findByRole("heading", { level: 2, name: "Will Sample Inc close above $418.63?" });
+  // The button is gone, so the keyboard goes on at the question.
+  expect(title.closest("[role=status]")).toHaveFocus();
+  await canAsk();
 });
 
 it("sends whoever has no company to the page that adds one", async () => {
@@ -241,6 +347,13 @@ it("shows a locked forecast, each model and Polymarket beside it", async () => {
   // Before its day has ended there is nothing to look at again.
   expect(screen.queryByRole("button", { name: "Look again" })).toBeNull();
   expect(screen.queryByRole("textbox")).toBeNull();
+});
+
+it.each([true, false])("says when the forecast locked in trading hours: %s", async (duringTrading) => {
+  openQuestion(QUESTION, { "GET /runs/3": priceRun({ duringTrading }) });
+  await headline("Sample Inc will probably close above $418.63");
+  const note = screen.queryByText(/locked during trading hours.*does not compare it with price only/);
+  expect(note !== null).toBe(duringTrading);
 });
 
 it("shows no price of Polymarket while the agents work", async () => {
@@ -392,6 +505,18 @@ it("looks again only with a reason, and says what came of it", async () => {
   await user.click(look);
   expect(await dialog.findByText(/The closing price is recorded/)).toBeVisible();
   await headline(/Right call\.$/);
+});
+
+it("says in the words of the service why a split keeps a result back", async () => {
+  openQuestion({ ...OVER, state: "result_missing" }, {
+    "POST /price-questions/12/recheck": { outcome: "splits_unknown", note: "It is recorded about a week later by itself.", result: null },
+  });
+  await headline(/will probably close above/);
+  await user.click(screen.getByRole("button", { name: "Look again" }));
+  const dialog = within(screen.getByRole("dialog"));
+  await user.type(dialog.getByLabelText("Why look again?"), "Curious");
+  await user.click(dialog.getByRole("button", { name: "Look again" }));
+  expect(await dialog.findByText("It is recorded about a week later by itself.")).toBeVisible();
 });
 
 it("says that it is too late, and leads to a new question", async () => {

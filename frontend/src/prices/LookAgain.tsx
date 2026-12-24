@@ -30,14 +30,16 @@ export function LookAgain({
   onClose: () => void;
 }) {
   const [reason, setReason] = useState("");
-  const [outcome, setOutcome] = useState<Recheck["outcome"] | null>(null);
+  /** What came of it, in words */
+  const [outcome, setOutcome] = useState<string | null>(null);
   const { saving, problem, forget, save } = useSave();
   const day = showDay(question.day);
 
   function look() {
     void save(async () => {
       const answer = await lookAgain(question.id, reason.trim());
-      setOutcome(answer.outcome);
+      // Only the service knows more about shares that may have been split.
+      setOutcome(answer.note ?? OUTCOMES[answer.outcome](day));
       onDone();
     });
   }
@@ -75,7 +77,7 @@ export function LookAgain({
             />
           )}
         </Field>
-        <div role="status">{outcome && <p className={form.note}>{OUTCOMES[outcome](day)}</p>}</div>
+        <div role="status">{outcome && <p className={form.note}>{outcome}</p>}</div>
         {problem && (
           <p role="alert" className={form.problem}>
             {problem}

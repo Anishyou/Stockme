@@ -1,7 +1,8 @@
 import { expect, it } from "vitest";
 import { ApiError } from "../api/request";
-import { priceQuestion, priceResult } from "../test/prices";
-import { counted, deed, gapText, problemOf, standing, stateNow } from "./words";
+import type { Refusal, Refused } from "../api/types";
+import { listedForecast, listedResult, priceQuestion, priceResult } from "../test/prices";
+import { counted, deed, gapText, problemOf, standing, stateNow, verdict } from "./words";
 
 const question = priceQuestion({ level: "420.0000" });
 
@@ -43,28 +44,45 @@ it("says what a question waits for", () => {
   expect(standing("result_missing", { day: "2027-01-25" })).toBe("Waits for the closing price");
 });
 
-it.each([
-  ["No closing price of Sample Inc is known yet. Collect its data first", /^No closing price of Sample Inc is stored yet/, true],
-  ["No source of daily prices is set up, so there is neither a last close nor a result", /is stored yet/, true],
-  [
-    "The last known close of Sample Inc is from 2026-12-11, which is too old to ask who goes up from here. Collect its data first",
-    /is from 11 December 2026\. That is too old/,
-    true,
-  ],
-  ["The deadline of this question has passed, so it can no longer be forecast", /already too late/, true],
-  ["The trading days are only known from 2026-01-01 to 2027-12-31, not for 2028-01-03", /only known until 31 December 2027/, undefined],
-  ["Between now and the close on 2026-12-28, 2 trading days begin. It has to be 3 to 70", /too near: 2 trading days would begin/, undefined],
-  ["Between now and the close on 2027-12-28, 90 trading days begin. It has to be 3 to 70", /too far: 90 trading days/, undefined],
-  ["The level is more than 10 times away from the last close, 418.6300 USD on 2026-12-23", /more than 10 times away from the last close, which was \$418\.63 on 23 December 2026/, undefined],
-  ["Something new", /^Something new\.$/, undefined],
-])("explains a refusal: %s", (refusal, text, needsPrices) => {
-  const problem = problemOf(new ApiError(refusal, 409), "Sample Inc");
+const refused = (code: Refusal, facts: Partial<Refused> = {}) =>
+  new ApiError("The sentence of the service", 409, false, { detail: "", code, ...facts });
+const CLOSE = { last_close: "418.6300", last_close_day: "2026-12-11", currency: "USD" };
+
+it.each<[Refusal, Partial<Refused>, RegExp, boolean?]>([
+  ["no_company", {}, /not in the app any more/],
+  ["no_source", {}, /No closing price of Sample Inc is stored yet/, true],
+  ["no_close", {}, /No closing price of Sample Inc is stored yet/, true],
+  ["close_too_old", CLOSE, /is from 11 December 2026\. That is too old/, true],
+  ["close_too_old", {}, /price of Sample Inc is too old: it has to be/, true],
+  ["other_currency", { ...CLOSE, currency: "CHF" }, /is stored in CHF, but/],
+  ["outside_calendar", {}, /not known that far ahead/],
+  ["no_trading_day", {}, /does not trade on this day/],
+  ["too_near", {}, /too near/],
+  ["too_far", {}, /too far ahead/],
+  ["level_too_far", CLOSE, /the last close, which was \$418\.63 on 11 December 2026\. Is the decimal point/],
+  ["level_too_far", {}, /the last close\. Is the decimal point/],
+  ["asked_already", { question_id: 41 }, /asked already/],
+  ["terms_changed", {}, /has changed since you looked/],
+  ["deadline_passed", {}, /too late to lock/, true],
+])("explains %s with %o", (code, facts, text, needsPrices) => {
+  const problem = problemOf(refused(code, facts), "Sample Inc");
   expect(problem.text).toMatch(text);
+  expect(problem.text).not.toMatch(/\d{4}-\d\d|sentence of the service/);
   expect(problem.needsPrices).toBe(needsPrices);
+  expect(problem.same).toBe(facts.question_id);
 });
 
-it("knows the question that was asked before, and an answer that got lost", () => {
-  const same = new ApiError("This question has been asked already. It is number 41", 409);
-  expect(problemOf(same, "Sample Inc").same).toBe(41);
-  expect(problemOf(new ApiError("No answer", 0), "Sample Inc").text).toMatch(/no question is stored twice/);
+it("shows the sentence of the service for a word that it does not know", () => {
+  expect(problemOf(refused("brand_new" as Refusal), "Sample Inc").text).toBe("The sentence of the service.");
+  expect(problemOf(new ApiError("Something else", 409), "Sample Inc").text).toBe("Something else.");
+});
+
+it.each([
+  [listedForecast({ call: "right" }), listedResult(), "Right"],
+  [listedForecast({ call: "wrong" }), listedResult(), "Wrong"],
+  [listedForecast({ call: "no_call" }), listedResult(), "No call"],
+  [null, listedResult(), "No forecast"],
+  [listedForecast(), listedResult({ answer: null, currency: "EUR" }), "Closed in another currency"],
+])("says what came of a question: %#", (forecast, result, text) => {
+  expect(verdict({ forecast, result })).toBe(text);
 });

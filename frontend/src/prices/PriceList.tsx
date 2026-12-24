@@ -3,7 +3,7 @@ import { listPriceQuestions } from "../api/prices";
 import type { PriceQuestion, PriceState } from "../api/types";
 import { useVisits } from "../lib/browser";
 import { showDay, showMoment } from "../lib/dates";
-import { perShare } from "../lib/decimal";
+import { chanceText, perShare } from "../lib/decimal";
 import { useAnswer } from "../lib/useAnswer";
 import { sentence } from "../lib/words";
 import { Kinds } from "../reports/Kinds";
@@ -12,7 +12,8 @@ import { Rows } from "../reports/Rows";
 import { levelOf } from "../run/question";
 import { ButtonLink } from "../ui/ButtonLink";
 import { LIST, askLink, questionLink } from "./address";
-import { HORIZONS, standing } from "./words";
+import own from "./PriceList.module.css";
+import { HORIZONS, closeOf, standing, verdict } from "./words";
 
 const OPEN: PriceState[] = ["no_forecast", "running", "locked"];
 
@@ -72,9 +73,9 @@ export function PriceList() {
 }
 
 function Row({ question }: { question: PriceQuestion }) {
-  const { company, state, level_kind, last_close, currency } = question;
+  const { company, state, level_kind, last_close, currency, forecast, result } = question;
   return (
-    <a className={css.row} href={questionLink(question.id)}>
+    <a className={`${css.row ?? ""} ${own.row ?? ""}`} href={questionLink(question.id)}>
       <span className={css.name}>
         {company.name}
         <span>
@@ -90,8 +91,20 @@ function Row({ question }: { question: PriceQuestion }) {
         </span>
       </span>
       <span>{showDay(question.day)}</span>
+      <span>
+        {forecast && (
+          <>
+            We said {chanceText(forecast.median)}
+            {forecast.made_up && <span className={css.small}>Made up by fake agents</span>}
+            {forecast.versions > 1 && (
+              <span className={css.small}>The first of {forecast.versions} versions</span>
+            )}
+          </>
+        )}
+      </span>
       <span className={css.state}>
-        {standing(state, question)}
+        {result ? verdict(question) : standing(state, question)}
+        {result && <span className={css.small}>Closed at {closeOf(result)}</span>}
         {(state === "no_forecast" || state === "running") && (
           <span className={css.small}>Lock before {showMoment(question.lock_before)}</span>
         )}

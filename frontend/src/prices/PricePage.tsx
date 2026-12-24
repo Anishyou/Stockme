@@ -1,9 +1,8 @@
 import { useEffect, useRef, useState } from "react";
 import { messageOf, type ApiError } from "../api/request";
 import type { PriceQuestion, PriceState } from "../api/types";
-import { showDay, showMoment, showWeekday } from "../lib/dates";
-import { perShare } from "../lib/decimal";
-import { capital, sentence } from "../lib/words";
+import { showDay } from "../lib/dates";
+import { sentence } from "../lib/words";
 import { Arguments } from "../reports/Arguments";
 import band from "../reports/Band.module.css";
 import { Collect } from "../reports/Collect";
@@ -23,7 +22,7 @@ import { PriceOutcome } from "./PriceOutcome";
 import { PriceResults } from "./PriceResults";
 import { TradingHours } from "./TradingHours";
 import { usePrice } from "./usePrice";
-import { HORIZONS, about, ask, expectation, outcome, standing } from "./words";
+import { about, ask, expectation, factsOf, outcome, standing } from "./words";
 
 /** One question about a share price: the forecast before its day, and how close it was after it. */
 export function PricePage({
@@ -101,6 +100,12 @@ export function PricePage({
             <div className={css.notes}>
               <p>Fake agents made up answers here. This is a test, not a forecast.</p>
             </div>
+          )}
+          {forecast?.locked_during_trading && (
+            <p className={css.next}>
+              This forecast locked during trading hours, when a newer price than the last close could be
+              known. It still gets its score, but the Lab does not compare it with price only.
+            </p>
           )}
           {work.data && work.data.versions.length > 1 && version && (
             <Versions
@@ -273,18 +278,19 @@ const Missing = ({
 
 /** What was asked, word for word. None of it can change. */
 function Facts({ question }: { question: PriceQuestion }) {
-  const { company, currency } = question;
-  const facts: [name: string, value: string, about: string][] = [
+  const { company } = question;
+  const { day, lastClose, lock } = factsOf(question);
+  const facts = [
     ["Company", company.name, company.ticker],
-    ["Day", showWeekday(question.day), `${capital(HORIZONS[question.horizon].toLowerCase())} ahead`],
+    day,
     [
       "Price to beat",
       levelOf(question),
       question.level_kind === "last_close" ? "The last close" : "Chosen when it was asked",
     ],
-    ["Last close", perShare(question.last_close, currency), `On ${showDay(question.last_close_day)}`],
-    ["Lock before", showMoment(question.lock_before), "Later, a forecast would already know too much"],
-  ];
+    lastClose,
+    lock,
+  ] as const;
   return (
     <section aria-label="The question" className={band.block}>
       <h2>The question</h2>
