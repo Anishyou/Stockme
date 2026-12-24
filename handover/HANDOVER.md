@@ -18,7 +18,7 @@ has begun.** Each part has a spec with the same number in `docs/specs/`.
 | 009 The first 20 companies | Merged |
 | 010 Monthly budget | Merged. Set in the interface |
 | 008 Run screen, 016 Reports, 017 Lab | Merged |
-| 019 Landing page and Coming next | In review |
+| 019 Landing page and Coming next | Merged. Not online |
 | 011 SEC filings | On `factory/011-edgar`, not reviewed and not merged |
 | What changed since last quarter, post-mortem | Not started. In the mockups, not on the screens |
 
