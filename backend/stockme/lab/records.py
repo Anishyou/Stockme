@@ -7,7 +7,7 @@ from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
 from typing import Any
 
-from sqlalchemy import ColumnElement, Row, String, case, false, func, select, type_coerce
+from sqlalchemy import ColumnElement, Row, String, case, false, func, select, true, type_coerce
 from sqlalchemy.dialects.postgresql import JSONB, distinct_on
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -34,6 +34,7 @@ from stockme.models import (
 )
 from stockme.questions.calendar import EXCHANGES
 from stockme.questions.closes import Closes, ClosingPrice
+from stockme.sources.earlier_reports import Line, earlier_report, newest_line
 
 
 @dataclass(frozen=True, slots=True)
@@ -81,6 +82,8 @@ class LockedForecast:
     locked_at: datetime
     locked_in_time: bool
     reported: bool  # The report time has passed, or the day asked about has ended.
+    # Locked after an earlier report time that the calendar source names. The owner decides.
+    time_disputed: bool = False
     # Only for price questions: how often trading had begun or ended since the last close.
     bells: int | None = None
 
@@ -229,6 +232,7 @@ async def load_forecasts(
     session: AsyncSession, chosen: ColumnElement[bool]
 ) -> dict[Question, list[LockedForecast]]:
     """In the order in which they were locked."""
+    source = newest_line()
     query = (
         select(
             Forecast.id,
@@ -260,11 +264,18 @@ async def load_forecasts(
                     Forecast.statement.cast(JSONB)["index"].astext,
                 )
             ).label("index_name"),
+            EarningsEvent.report_at,
+            EarningsEvent.refused_source_time,
+            *source.c,
         )
         .join(Run, Run.id == Forecast.run_id)
         .outerjoin(EarningsEvent, EarningsEvent.id == Forecast.event_id)
         .outerjoin(PriceQuestion, PriceQuestion.id == Forecast.event_id)
-        .outerjoin(Company, Company.id == PriceQuestion.company_id)
+        .outerjoin(
+            Company,
+            Company.id == func.coalesce(EarningsEvent.company_id, PriceQuestion.company_id),
+        )
+        .outerjoin(source, true())
         .where(chosen, Run.prompt_version.is_not(None))
         .order_by(Forecast.locked_at, Forecast.id)
     )
@@ -284,10 +295,19 @@ async def load_forecasts(
                 locked_at=row.locked_at,
                 locked_in_time=row.in_time,
                 reported=row.reported,
+                time_disputed=_is_disputed(row),
                 bells=_bells(row),
             )
         )
     return forecasts
+
+
+def _is_disputed(row: Row[*tuple[Any, ...]]) -> bool:
+    if row.report_date is None:
+        return False
+    line = Line(row.source, row.report_date, row.hour, row.eps_actual, row.taken_at)
+    earlier = earlier_report(line, Country(row.country), row.report_at, row.refused_source_time)
+    return earlier is not None and earlier.report_at <= row.locked_at
 
 
 def _bells(row: Row[*tuple[Any, ...]]) -> int | None:

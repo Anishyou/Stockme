@@ -124,6 +124,11 @@ class EventPatch(BaseModel):
     eps_estimate: Eps | None = None
     eps_basis: EpsBasis | None = Field(None, description="Only before the first run or result")
     currency: Currency | None = Field(None, description="Only before the first run or result")
+    refused_source_time: Moment | None = Field(
+        None,
+        description="Keeps our report time against the source: `report_at` of `earlier_report`. "
+        "Forecasts locked after it count again, unless the source names yet another time",
+    )
 
     @field_validator("report_at", "eps_basis", "currency")
     @classmethod
@@ -265,7 +270,8 @@ class ScoringOut(BaseModel):
     )
     not_scored_because: LeftOut | None = Field(
         description="not_first_run: its version locked an earlier one. locked_late: the report "
-        "turned out to be before the lock. not_reported_yet. result_missing: the report is out, "
+        "turned out to be before the lock. time_disputed: the calendar source says so, and the "
+        "owner has not decided yet. not_reported_yet. result_missing: the report is out, "
         "but nobody recorded its result. does_not_match: the result has another basis, currency "
         "or index. For closes_above, the end of the day asked about stands for the report"
     )

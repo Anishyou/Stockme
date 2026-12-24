@@ -1,6 +1,6 @@
 """What belongs to one event: where it stands, its results and the list of its runs."""
 
-from datetime import datetime
+from datetime import date, datetime
 from decimal import Decimal
 from enum import StrEnum
 from typing import Annotated, Literal, Self
@@ -44,6 +44,25 @@ class EventWithState(EventOut):
         "or locked (at least one forecast). Once it is out: result_missing, result_incomplete "
         "(recorded for one of the two questions) or result_recorded (for both)"
     )
+
+
+class EarlierReportOut(BaseModel):
+    """The calendar source last named a time for this report that is before ours. Forecasts that
+    locked after it are not scored until `report_at` of the event is corrected, or the time of the
+    source is refused with `refused_source_time`."""
+
+    model_config = ConfigDict(from_attributes=True)
+
+    source: str
+    report_date: date
+    hour: Literal["bmo", "amc", "dmh"] | None = Field(
+        description="Before the market opens, after it closes, in between, or not known"
+    )
+    report_at: datetime = Field(description="The earliest moment that this can mean")
+
+
+class EventDetailOut(EventWithState):
+    earlier_report: EarlierReportOut | None
 
 
 class _ResultIn(BaseModel):

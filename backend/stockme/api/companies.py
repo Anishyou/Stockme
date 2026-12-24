@@ -5,7 +5,12 @@ from sqlalchemy import Select, String, case, func, select, type_coerce
 from sqlalchemy.exc import DBAPIError, IntegrityError
 from sqlalchemy.orm import joinedload
 
-from stockme.api.event_schemas import EventState, EventWithState
+from stockme.api.event_schemas import (
+    EarlierReportOut,
+    EventDetailOut,
+    EventState,
+    EventWithState,
+)
 from stockme.api.schemas import CompanyIn, CompanyOut, EventIn, EventOut, EventPatch
 from stockme.db import REPORT_CANNOT_REOPEN, Session, error_code
 from stockme.models import (
@@ -18,6 +23,7 @@ from stockme.models import (
     Run,
     RunStatus,
 )
+from stockme.sources.earlier_reports import find_earlier_report
 from stockme.sources.finnhub_earnings import SAME_REPORT, in_use
 
 router = APIRouter(tags=["companies"])
@@ -130,13 +136,17 @@ async def list_events(
 
 
 @router.get("/events/{event_id}")
-async def show_one_event(event_id: int, session: Session) -> EventWithState:
+async def show_one_event(event_id: int, session: Session) -> EventDetailOut:
     query = events_with_state().where(EarningsEvent.id == event_id)
     row = (await session.execute(query)).one_or_none()
     if row is None:
         raise HTTPException(404, "No event with this id")
     event, state = row
-    return show_event(event, state)
+    earlier = await find_earlier_report(session, event)
+    return EventDetailOut(
+        **dict(show_event(event, state)),
+        earlier_report=EarlierReportOut.model_validate(earlier) if earlier else None,
+    )
 
 
 @router.patch("/events/{event_id}")

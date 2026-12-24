@@ -172,6 +172,8 @@ class EarningsEvent(Base):
     # Whether a data source may change the value. False as soon as the owner sets it.
     report_at_follows_source: Mapped[bool] = mapped_column(server_default=false())
     eps_estimate_follows_source: Mapped[bool] = mapped_column(server_default=false())
+    # An earlier time that the source named and that the owner has refused.
+    refused_source_time: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
     company: Mapped[Company] = relationship(back_populates="events")

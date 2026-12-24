@@ -113,7 +113,7 @@ def test_reports_from_before_0009_keep_their_numbers_and_forecasts(server: URL) 
             )
             before = [list(connection.scalars(text(q))) for q in (events, forecasts)]
             assert [len(rows) for rows in before] == [1, 1]
-        migrate(server.set(database=name))
+        migrate(server.set(database=name), "0009")
         with engine.begin() as connection:
             assert [list(connection.scalars(text(q))) for q in (events, forecasts)] == before
             subjects = connection.execute(text("SELECT id, kind FROM subjects"))
