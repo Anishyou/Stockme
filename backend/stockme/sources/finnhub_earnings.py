@@ -25,14 +25,10 @@ from stockme.models import Company, Country, EarningsEvent, EpsBasis, Result, Ru
 from stockme.sources.base import Source, filled
 from stockme.sources.client import Http, Site, SourceError
 from stockme.sources.collector import TODAY
+from stockme.sources.finnhub_news import HOST, PAUSE
 from stockme.sources.models import EstimateSnapshot
 
 log = logging.getLogger(__name__)
-
-HOST = "finnhub.io"
-# For 60 requests a minute, over everything we ask Finnhub. That is said to be the limit of
-# the free plan. The documentation that we read does not give a number.
-PAUSE = 1.1
 
 # One quarter and a few days, so that the next report is always in sight. The free
 # plan goes back one month.

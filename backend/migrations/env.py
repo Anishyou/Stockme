@@ -6,6 +6,7 @@ from sqlalchemy import create_engine
 from stockme import models  # noqa: F401  (registers the tables)
 from stockme.config import get_settings
 from stockme.db import Base
+from stockme.markets import models as market_models  # noqa: F401
 from stockme.sources import models as source_models  # noqa: F401
 
 config = context.config

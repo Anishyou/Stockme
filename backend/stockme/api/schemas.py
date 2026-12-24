@@ -15,6 +15,7 @@ from pydantic import (
     field_validator,
 )
 
+from stockme.api.market_schemas import MarketOut
 from stockme.models import AgentState, Country, EpsBasis, Question, Role, RunStatus
 from stockme.providers import PROVIDERS, split_model
 
@@ -249,6 +250,11 @@ class ForecastOut(BaseModel):
     votes: list[VoteOut]
     statement: str = Field(description="Holds the salt, so keep it private until the report")
     digest: str = Field(description="SHA-256 of the statement as UTF-8")
+    market: MarketOut | None = Field(
+        default=None,
+        description="Only for eps_beat. It can still be fetching for some seconds after "
+        "the run is done",
+    )
 
 
 class RunOut(BaseModel):

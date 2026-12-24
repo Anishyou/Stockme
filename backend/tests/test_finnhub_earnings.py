@@ -9,6 +9,7 @@ read on 24 December 2026). Compare them with a real answer as soon as there is a
 import asyncio
 import json
 import logging
+import time
 from collections.abc import AsyncIterator, Callable
 from contextlib import asynccontextmanager
 from dataclasses import dataclass
@@ -27,8 +28,17 @@ from sqlalchemy.exc import DBAPIError
 from stockme.config import Settings
 from stockme.db import ROW_NEVER_CHANGES, error_code
 from stockme.main import create_app
-from stockme.models import Country
-from stockme.sources import FinnhubEarnings, Http, SourceError, finnhub_earnings, usable_sources
+from stockme.models import Company, Country
+from stockme.sources import (
+    SOURCES,
+    Collector,
+    FinnhubEarnings,
+    Http,
+    SourceError,
+    finnhub_earnings,
+    finnhub_news,
+    usable_sources,
+)
 from stockme.sources.finnhub_earnings import Entry, _due, choose, read_answer, report_time
 from tests.helpers import ScriptedFake, add_lineup, document, report_is_out, start_run
 
@@ -192,7 +202,7 @@ def enter(settings: Settings, fake: ScriptedFake, monkeypatch: pytest.MonkeyPatc
 
         changed = settings.model_copy(update={"finnhub_api_key": SecretStr(KEY), **changes})
         http = Http(httpx.MockTransport(answer), pauses=(0.0, 0.0))
-        app = create_app(changed, {"fake": fake}, http)
+        app = create_app(changed, {"fake": fake}, http, [FinnhubEarnings])
         async with (
             app.router.lifespan_context(app),
             AsyncClient(transport=ASGITransport(app), base_url="http://localhost") as client,
@@ -929,11 +939,31 @@ async def test_without_a_key_it_is_off(enter: Enter) -> None:
         assert shown["problem"] == "Set FINNHUB_API_KEY to use this source"
 
 
-def test_requests_keep_to_the_limit_of_the_free_plan(settings: Settings) -> None:
-    http = Http()
+async def test_both_finnhub_sources_share_one_limit(
+    enter: Enter, settings: Settings, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    assert finnhub_news.PAUSE * 60 >= 60
+    times: list[float] = []
+
+    def answer(request: httpx.Request) -> httpx.Response:
+        times.append(time.monotonic())
+        news = request.url.path.endswith("news")
+        return httpx.Response(200, json=[] if news else {"earningsCalendar": []})
+
+    for module in (finnhub_earnings, finnhub_news):
+        monkeypatch.setattr(module, "PAUSE", 0.3)
     changed = settings.model_copy(update={"finnhub_api_key": SecretStr(KEY)})
-    assert usable_sources([FinnhubEarnings], changed, http)
-    assert http._gates["finnhub.io"].pause * 60 >= 60
+    async with enter() as world:
+        sources = usable_sources(SOURCES, changed, Http(httpx.MockTransport(answer)))
+        collector = Collector(sources, world.app.state.sessions)
+        async with world.app.state.sessions() as session:
+            company = await session.get_one(Company, 1)
+        outcomes = await collector.collect(company)
+    assert [(o.source, o.error) for o in outcomes] == [
+        ("finnhub-earnings", None),
+        ("finnhub-news", None),
+    ]
+    assert times[1] - times[0] >= 0.3
 
 
 async def test_it_finds_events_by_itself(enter: Enter) -> None:
