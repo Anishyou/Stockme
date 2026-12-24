@@ -402,6 +402,8 @@ YEARS = """
         currency, started_at)
     SELECT e.id, l.id, '1', 'done', 1, 'gaap', 'USD', e.report_at - interval '1 day'
     FROM earnings_events e, lineups l;
+    INSERT INTO run_documents (run_id, name, title, url, published_at, text)
+    SELECT id, 'D1', 'Report', 'https://example.com', started_at, 'About ' || event_id FROM runs;
     INSERT INTO run_agents (run_id, agent_id, state)
     SELECT r.id, a.id, 'done' FROM runs r JOIN lineup_agents a USING (lineup_id);
     INSERT INTO agent_calls (run_id, agent_id, prompt_version, reserved_usd, cost_usd, cost_known)
