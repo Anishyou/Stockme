@@ -31,6 +31,9 @@ class Settings(BaseSettings):
     # Shared by all runs, because the limits of a provider are shared too.
     max_parallel_calls: int = Field(default=8, ge=1)
 
+    # Sent to the SEC with every request, because it asks for a name and an address.
+    sec_user_agent: str | None = None
+
     # Off unless switched on, so that no test and no second copy of the service
     # starts to use the network by itself. Docker Compose switches it on.
     collect_daily: bool = False

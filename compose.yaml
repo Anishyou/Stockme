@@ -24,6 +24,7 @@ services:
       OPENROUTER_API_KEY: ${OPENROUTER_API_KEY:-}
       RUN_BUDGET_USD: ${RUN_BUDGET_USD:-2.00}
       MAX_PARALLEL_CALLS: ${MAX_PARALLEL_CALLS:-8}
+      SEC_USER_AGENT: ${SEC_USER_AGENT:-}
       COLLECT_DAILY: ${COLLECT_DAILY:-true}
     depends_on:
       db:
