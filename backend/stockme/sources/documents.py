@@ -21,7 +21,7 @@ from stockme.forecasting.answers import storable
 from stockme.models import Company, EarningsEvent
 from stockme.sources.base import Source
 from stockme.sources.models import Kind, SourceDocument
-from stockme.sources.price_history import PriceHistory, price_history
+from stockme.sources.price_history import PastPrices, price_history
 
 log = logging.getLogger(__name__)
 
@@ -209,7 +209,7 @@ class Choice:
     taken: Sequence[Stored]
     left_out: Sequence[Stored]  # For lack of room.
     # Beside the others and not counted as something to read: prices alone are no research.
-    history: PriceHistory | None = None
+    history: PastPrices | None = None
 
     @property
     def problem(self) -> NothingToRead | None:
@@ -329,7 +329,7 @@ def _once_from_all_sources(rows: Sequence[Row[Any]]) -> list[Row[Any]]:
 
 async def load_documents(
     session: AsyncSession, choice: Choice
-) -> Sequence[SourceDocument | PriceHistory]:
+) -> Sequence[SourceDocument | PastPrices]:
     """The taken ones in full, in the same order, and last how the share price moved."""
     taken = [item.id for item in choice.taken]
     documents = {

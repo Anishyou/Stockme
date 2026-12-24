@@ -1,7 +1,8 @@
 """Daily closing prices of companies and of their home indices, as a source delivered them.
 
-They are for questions about prices and for results. Agents see them in one form only, the
-document that sources/price_history.py writes. See docs/specs/021-eodhd.md and 033-past-prices.md.
+They are for questions about prices and for results. Agents see two things only: the last close
+that is stored with a question, and the document that sources/price_history.py writes. See
+docs/specs/021-eodhd.md and 033-past-prices.md.
 """
 
 from collections import defaultdict

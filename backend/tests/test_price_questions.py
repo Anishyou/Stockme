@@ -371,7 +371,6 @@ async def test_what_agents_are_told(
     for words in (*first, *second):
         assert f"Last close when the question was asked: 420.0000 USD on {LAST_DAY}\n" in words
         assert f"count in the shares of {LAST_DAY}" in words
-        assert "211.0" not in words  # With a point, since the random mark has digits too.
         assert "Exactly the level counts as no" in words
         for trace in ("olymarket", "EPS", "beats_index", "earnings report", "S&P"):
             assert trace not in words

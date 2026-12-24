@@ -69,7 +69,7 @@ _ASSUMED_SIZES = (DocumentSize(sum(SHARES.values()) // 5),) * 5
 ASSUMED = Papers(
     _ASSUMED_SIZES,
     f"It is not known yet what the agents will read. Assumed are {_amount(_ASSUMED_SIZES)}, the "
-    "most that a run takes of stored ones.",
+    "most that a run takes of stored ones. A short table of past share prices can come on top.",
 )
 
 
@@ -82,13 +82,14 @@ def stored_papers(choice: Choice) -> Papers:
     if choice.refusal:
         return Papers(ASSUMED.sizes, ASSUMED.source, f"{choice.refusal}.", choice)
     sizes = [DocumentSize(d.text_bytes, d.title_bytes, d.url_bytes) for d in choice.taken]
+    amount = _amount(sizes)
     if history := choice.history:
         parts = (history.text, history.title, history.url)
         sizes.append(DocumentSize(*(len(part.encode()) for part in parts)))
+        amount += ", and its past share prices"
     return Papers(
         sizes,
-        f"No documents are named, so the agents get what is stored of this company now: "
-        f"{_amount(sizes)}.",
+        f"No documents are named, so the agents get what is stored of this company now: {amount}.",
         stored=choice,
     )
 
