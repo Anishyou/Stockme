@@ -2,28 +2,24 @@
 
 from collections import Counter
 from collections.abc import Collection, Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from decimal import Decimal
 
 from stockme.api.schemas import LineupIn
-from stockme.chat.catalogue import Catalogue
-from stockme.chat.companies import Found, find_companies
+from stockme.chat.catalogue import Catalogue, CompanyEntry
+from stockme.chat.companies import Found, Mention, find_companies, similar
 from stockme.chat.estimate import AskPrices, DocumentSize, Estimate, estimate
-from stockme.chat.lineup import Defaults, describe, edit
-from stockme.chat.phrases import count, dollars, listed, quote
-from stockme.chat.understand import understand
-from stockme.chat.words import Token, tokenize, word_set
-from stockme.models import EarningsEvent, Role
+from stockme.chat.lineup import Defaults, describe, differences, edit, rename
+from stockme.chat.phrases import count, dollars, listed, quote, some
+from stockme.chat.understand import Refused, UnknownWords, Wishes, understand
+from stockme.chat.words import Token, tokenize
+from stockme.models import EarningsEvent
 from stockme.providers import Fake, split_model
 
 EXAMPLES = (
     'You can write "research SAP with 5 judges", "without news", "a single agent", '
-    '"make it 7 judges" or "use fake:steady for the judges".'
+    '"add 2 judges", "set the judges to 7" or "2 judges on fake:one and 3 judges on fake:two".'
 )
-MOST_NAMED = 5  # So many companies or odd words fit into a reply that is still read.
-# Without anything else, "go" means start. In "go with 5 judges" it does not.
-GO = word_set("go run")
-GO_ON = GO | word_set("ahead it now please yes ok okay the this lineup")
 
 
 @dataclass(frozen=True)
@@ -33,15 +29,6 @@ class Answer:
     event: EarningsEvent | None
     estimate: Estimate
     obstacle: str | None  # Why this draft cannot be started.
-
-
-@dataclass
-class _Subject:
-    """The report that the draft is about, and what there is to say about finding it."""
-
-    event: EarningsEvent | None = None
-    ahead: bool = False
-    said: list[str] = field(default_factory=list)
 
 
 class Desk:
@@ -69,87 +56,87 @@ class Desk:
         event_id: int | None,
         documents: Sequence[DocumentSize],
     ) -> Answer:
+        event, ahead, said = await self._read_current(event_id)
+        current = rename(lineup) if lineup else self.defaults.lineup()
+        after, wishes = current, Wishes()
         tokens = tokenize(message)
-        subject = await self._find_report(tokens, event_id)
-        wishes = understand(tokens, follow_up=lineup is not None)
-        edited = edit(lineup, wishes, self.defaults)
-        lineup = edited.lineup
+        try:
+            wishes, named, guess = await self._read(tokens, has_company=event is not None)
+            after = edit(lineup and current, wishes, self.defaults)
+            said += guess
+            if named and not (event and event.company_id == named.company_id and ahead):
+                if event and event.company_id != named.company_id:
+                    said.append(
+                        f"This is now about {named.company.name}, not {event.company.name}."
+                    )
+                event, ahead = named, True
+            if named or wishes != Wishes():
+                said += _describe_changes(current, after, first=lineup is None)
+            elif tokens:
+                said.append(EXAMPLES)
+        except Refused as reason:
+            said += [f"{reason} So nothing has changed.", EXAMPLES]
 
         price = await estimate(
-            Counter((agent.role, agent.model) for agent in lineup.agents),
-            subject.event,
+            Counter((agent.role, agent.model) for agent in after.agents),
+            event,
             documents,
             self.ask_prices,
             self.budget_usd,
         )
-        obstacle = self._obstacle(subject, lineup, price)
-
-        words = {token.word for token in tokens}
-        wants_start = wishes.wants_start or bool(words & GO and words <= GO_ON)
-        said = [
-            *subject.said,
-            *edited.done,
-            *edited.problems,
-            *_not_understood(tokens),
-            _describe_agents(lineup),
-            *_describe_cost(price),
-        ]
+        obstacle = self._obstacle(event, ahead, after, price)
+        if event:
+            said.append(f"This draft is about {_describe_report(event)}.")
+        said += [_describe_agents(after), *_describe_cost(price)]
         if obstacle:
             said.append(obstacle)
-        elif wants_start:
+        elif wishes.wants_start:
             said.append("I only draft and cannot start a run. Confirm the draft to start it.")
         else:
             said.append("Nothing starts until you confirm the draft.")
-        return Answer(" ".join(said), lineup, subject.event, price, obstacle)
+        return Answer(" ".join(said), after, event, price, obstacle)
 
-    async def _find_report(self, tokens: list[Token], event_id: int | None) -> _Subject:
-        companies = await self.catalogue.companies() if tokens else []
+    async def _read_current(
+        self, event_id: int | None
+    ) -> tuple[EarningsEvent | None, bool, list[str]]:
+        if event_id is None:
+            return None, False, []
+        report = await self.catalogue.report(event_id)
+        if report is None:
+            return None, False, ["The report of this draft no longer exists."]
+        return report.event, report.ahead, []
+
+    async def _read(
+        self, tokens: list[Token], *, has_company: bool
+    ) -> tuple[Wishes, EarningsEvent | None, list[str]]:
+        """What the message asks for, and the report it is about. Raises Refused."""
+        if not tokens:
+            return Wishes(), None, []
+        companies = await self.catalogue.companies()
         found = find_companies(tokens, companies)
-        current = _Subject()
-        if event_id is not None:
-            report = await self.catalogue.report(event_id)
-            if report is None:
-                current.said.append("The report of this draft no longer exists.")
-            else:
-                current = _Subject(report.event, report.ahead)
-        if not found.mentions or (found.mentions[0].short and current.event):
-            if current.event:
-                current.said.append(f"This draft is about {_describe_report(current.event)}.")
-            suggested = _suggest(found)
-            if not current.event and not suggested:
-                suggested = ["I found no company here that I know. It has to be added first."]
-            current.said += suggested
-            return current
-
-        named = {c.id: c for mention in found.mentions for c in mention.candidates}
-        unclear = [mention for mention in found.mentions if len(mention.candidates) > 1]
-        if unclear:
-            options = [str(company) for company in unclear[0].candidates]
-            return _Subject(
-                said=[
-                    f"{quote(unclear[0].written)} could be {_some(options, 'or')}. Which one do "
-                    "you mean? Give the full name, or add US or DE."
-                ]
-            )
-        if len(named) > 1:
-            names = _some([company.name for company in named.values()])
-            return _Subject(said=[f"You named {names}. A draft is for one company, so which one?"])
-
-        company = next(iter(named.values()))
-        said = []
-        if found.mentions[0].short:
-            said.append(f"I took {quote(found.mentions[0].written)} for {company}.")
+        company = _choose(tokens, found.mentions)
+        try:
+            wishes = understand(tokens, found.mentions, found.countries)
+        except UnknownWords as reason:
+            hint = _hint(tokens, found, companies)
+            if not (hint or found.mentions or has_company):
+                hint = " I found no company here that I know. It has to be added first."
+            raise Refused(f"{reason}{hint}") from None
+        if company is None:
+            return wishes, None, []
         event = await self.catalogue.next_report(company.id)
         if event is None:
-            said.append(f"{company} has no report ahead that I know of. Add its next one first.")
-        else:
-            said.append(f"This draft is about {_describe_report(event)}.")
-        return _Subject(event, event is not None, said)
+            raise Refused(f"{company} has no report ahead that I know of. Add its next one first.")
+        written = _written(tokens, found.mentions[0])
+        guess = [f"I took {written} for {company}."] if found.mentions[0].guessed else []
+        return wishes, event, guess
 
-    def _obstacle(self, subject: _Subject, lineup: LineupIn, price: Estimate) -> str | None:
-        if subject.event is None:
+    def _obstacle(
+        self, event: EarningsEvent | None, ahead: bool, lineup: LineupIn, price: Estimate
+    ) -> str | None:
+        if event is None:
             return "This cannot start yet, because it needs a company with a report ahead."
-        if not subject.ahead:
+        if not ahead:
             return "This cannot start, because the report time has passed."
         needed = {split_model(agent.model)[0] for agent in lineup.agents}
         if missing := sorted(needed - set(self.usable)):
@@ -167,41 +154,56 @@ def _describe_report(event: EarningsEvent) -> str:
     )
 
 
-def _suggest(found: Found) -> list[str]:
-    if found.ordinary:
-        ticker = found.ordinary[0]
-        return [f"If you mean the ticker {ticker}, write ${ticker}."]
-    if found.similar:
-        return [f"Did you mean {_some([str(company) for company in found.similar], 'or')}?"]
-    return []
+def _choose(tokens: list[Token], mentions: list[Mention]) -> CompanyEntry | None:
+    named: dict[int, CompanyEntry] = {}
+    for mention in mentions:
+        if len(mention.candidates) > 1:
+            written = _written(tokens, mention)
+            options = some([str(company) for company in mention.candidates], "or")
+            countries = {company.country for company in mention.candidates}
+            advice = "Please write the full name or the ticker."
+            if len(countries) == len(mention.candidates):
+                word = " ".join(token.raw for token in tokens[mention.start : mention.end])
+                advice = f"Please write {quote(f'{word} US')} or {quote(f'{word} DE')}."
+            raise Refused(f"{written} could be {options}. {advice}")
+        named[mention.candidates[0].id] = mention.candidates[0]
+    if len(named) > 1:
+        names = some([company.name for company in named.values()])
+        raise Refused(f"You named {names}. A draft is for one company, so which one?")
+    return next(iter(named.values()), None)
 
 
-def _not_understood(tokens: Sequence[Token]) -> list[str]:
-    parts: list[list[str]] = []
-    together = False
-    for token in tokens:
-        if token.used:
-            together = False
-            continue
-        if together:
-            parts[-1].append(token.raw)
-        else:
-            parts.append([token.raw])
-        together = not token.end
-    if not parts:
-        return []
-    return [f"I did not understand {_some([quote(' '.join(p)) for p in parts])}. {EXAMPLES}"]
+def _hint(tokens: list[Token], found: Found, companies: Sequence[CompanyEntry]) -> str:
+    """What the words in the way could be about."""
+    if found.mentions:
+        # "General Electric" is not General Motors, though it begins like it.
+        close = found.mentions[0].candidates if found.mentions[0].guessed else []
+    else:
+        tickers = {company.ticker for company in companies}
+        for token in tokens:
+            if token.ticker in tickers and len(token.ticker or "") > 1:
+                return f" If you mean the ticker {token.ticker}, write ${token.ticker}."
+        close = similar((token.word for token in tokens), companies)
+    if not close:
+        return ""
+    return f" Did you mean {some([str(company) for company in close], 'or')}?"
 
 
-def _some(parts: Sequence[str], word: str = "and") -> str:
-    if len(parts) > MOST_NAMED:
-        parts = [*parts[:MOST_NAMED], f"{len(parts) - MOST_NAMED:,} more"]
-    return listed(parts, word)
+def _written(tokens: list[Token], mention: Mention) -> str:
+    return quote(" ".join(token.raw for token in tokens[mention.start : mention.end]))
+
+
+def _describe_changes(before: LineupIn, after: LineupIn, *, first: bool) -> list[str]:
+    changed = differences(before, after)
+    if first:
+        if not changed:
+            return ["This is the default lineup."]
+        return [f"Different from the default lineup: {listed(changed)}."]
+    return [f"Changed: {listed(changed)}."] if changed else ["The agents stay as they are."]
 
 
 def _describe_agents(lineup: LineupIn) -> str:
-    roles = Counter(Role(agent.role) for agent in lineup.agents)
-    said = f"The lineup has {count(roles.total(), 'agent')}: {describe(roles)}."
+    said = f"The lineup has {count(len(lineup.agents), 'agent')}: {describe(lineup.agents)}."
     fakes = sum(split_model(agent.model)[0] == Fake.name for agent in lineup.agents)
     if fakes:
         which = "All of them" if fakes == len(lineup.agents) else f"{fakes:,} of them"

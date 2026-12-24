@@ -1,394 +1,295 @@
-"""Reads what a message asks for: numbers of agents, roles to leave out, and models.
+"""Reads a message, all or nothing: either every clause has one of the shapes below, or the
+message is refused and changes nothing. Guessing at half a sentence would turn "all but the
+judges" into its opposite.
 
-It goes through the words once, from left to right. Whatever it has no use for stays
-unused, so that the reply can say what was not understood.
+Each word or phrase becomes one letter (see PHRASES in words.py). These have more to them:
+C a company, R one role, S several roles, N a number, M one or more models, ? unknown.
+A message is cut into clauses, and the letters of a clause have to match a shape in full.
 """
 
-from collections.abc import Collection, Sequence
+import re
+from collections.abc import Sequence
 from dataclasses import dataclass, field
 from enum import Enum
 
-from stockme.chat.words import (
-    ADDS,
-    ALL,
-    FEWER,
-    FILLER,
-    JOINS,
-    LEAVES_OUT,
-    MORE,
-    MULTIPLES,
-    NEGATIONS,
-    REMOVES,
-    REST,
-    ROLES,
-    SMALL_NUMBERS,
-    STARTS,
-    VERBS,
-    Token,
-    word_set,
-)
-from stockme.forecasting.pipeline import ANALYSTS
+from stockme.chat.companies import Mention
+from stockme.chat.phrases import quote, some
+from stockme.chat.words import LETTER_OF, NUMBERS, ROLE_OF, Token
 from stockme.models import Role
+
+MOST_SYMBOLS = 80  # Nobody says that much about a lineup, and matching it would take time.
+HUGE = 1_000_000_000  # Larger numbers are read as this one.
+LONGEST_PHRASE = max(map(len, LETTER_OF))
+
+
+class Refused(Exception):
+    """The message changes nothing. The text says why."""
+
+
+class UnknownWords(Refused):
+    pass
 
 
 class How(Enum):
     SET = "set"
     ADD = "add"
     REMOVE = "remove"
-    PRESENT = "present"  # Named without a number, as in "with a bull and news".
+    PRESENT = "present"  # "With a bull": at least one.
+    ALONE = "alone"  # "Only judges": nobody else.
+
+
+Roles = tuple[Role, ...]  # Of one word: "bulls" names one, "analysts" names three.
 
 
 @dataclass(frozen=True)
 class Change:
-    roles: tuple[Role, ...]  # One role, or all analysts at once.
+    roles: Roles
     how: How
-    number: int = 0
-
-
-class Target(Enum):
-    ALL = "all"
-    REST = "rest"
-
-
-Whom = tuple[Role, ...] | Target
-
-
-@dataclass(frozen=True)
-class ModelChoice:
-    models: tuple[str, ...]  # To be used in turn.
-    whom: Whom
-    # Only for those that this message adds, as in "add 2 judges on fake:steady".
-    joining: bool = False
+    number: int | None = None  # None is "a bull", "the bull" or "bulls".
+    models: tuple[str, ...] = ()
+    article: bool = False
 
 
 @dataclass
 class Wishes:
     changes: list[Change] = field(default_factory=list)
-    single_agent: bool = False
     nobody_else: bool = False
-    models: list[ModelChoice] = field(default_factory=list)
+    single_agent: bool = False
+    # For these roles, for "all", or for the "rest" that the message gives no model.
+    models: list[tuple[Roles | str, tuple[str, ...]]] = field(default_factory=list)
     wants_start: bool = False
 
 
-MOST = 1_000_000_000  # Larger numbers are read as this one. Nobody can have that many agents.
-NOUNS = word_set("agent agents analyst analysts researcher researchers case side")
-AGENTS = word_set("agent agents")
-ARTICLES = word_set("a an")
-SEVERAL = word_set("judges bulls bears analysts agents researchers")
-DETERMINERS = word_set("the of my our these those any all both")
-KINDS = word_set("different separate independent individual")
-BEFORE_A_ROLE = MORE | FEWER | ARTICLES | DETERMINERS | KINDS
-LONGEST_PHRASE = 10  # Words. Looking further would only cost time.
-NUMBER_WORDS = SMALL_NUMBERS.keys() | MULTIPLES.keys()
-RAISES = word_set("raise increase")
-LOWERS = word_set("reduce decrease lower")
-TO_A_NUMBER = word_set("to be at is are should by")
-WANTS = word_set("use include want need have take")
-# What can stand between a role and its model, as in "the judges should run on ...".
-LINKS = VERBS | word_set("on using uses via to are is be by from at the")
-NO_MEANING = FILLER | JOINS | ALL | VERBS | word_set("plus but out only")
-NOBODY_ELSE = (("nobody", "else"), ("noone", "else"), ("no", "one", "else"), ("nothing", "else"))
-
-
-def understand(tokens: Sequence[Token], *, follow_up: bool) -> Wishes:
-    return _Reading(tokens, follow_up).read()
-
-
 @dataclass
-class _Phrase:
-    """Such as '2 more judges'."""
-
+class Symbol:
+    letter: str
     start: int
-    end: int
-    roles: tuple[Role, ...]
-    number: int | None = None
-    article: bool = False
-    step: How | None = None  # Set by "more", "another" or "fewer".
+    end: int  # Of its tokens.
+    number: int = 0
+    named: tuple[Roles, ...] = ()
+    models: tuple[str, ...] = ()
+
+
+ITEM = "[NA]R(?:[n=]M)?"  # "2 judges", "2 judges on fake:a".
+ITEMS = f"{ITEM}(?:&?{ITEM})*"
+ROLES = "[RS]"
+SHAPES = {
+    "company": "[yY=]?s?[tfn]?Ck*:?",
+    "start": "!(?:[fn]?Ck*)?",
+    "set": f"=?{ITEMS}",
+    "present": f"={ROLES}",
+    # "Set the judges to 7", "judges: 7", "cut to 7 judges". With "to" it is never a step.
+    "set to": f"[sud]?{ROLES}[t:]N|[+-]R[t:]N|[su+d-]?tNR",
+    "step up": f"u{ROLES}bN",
+    "step down": f"(?:d{ROLES}|-R)bN",
+    "add": f"\\+(?:{ITEMS}|{ROLES})|=?\\+?(?:[NA]eR|oR)|NRe",
+    "remove": "-(?:[NA]R(?:&?[NA]R)*|[RS])|-?NlR|[NA]Rl|L(?:[NA]R|[RS])O",
+    "without": f"=?x(?:{ROLES}|AR(?:[&|]AR)*)",
+    "only": f"=?j{ROLES}|{ROLES}j",
+    "nobody else": "z",
+    "single": "=?g(?:[n=]M)?",
+    "models": "[=s]?M[fn][RSvq]|[=s]?(?:w?f)?[RSvq](?:w?[n=t:]|w)M|[=s]?w?[nt:]?M",
+}
+STEPS = {"set to", "step up", "step down", "add", "remove", "without"}
+PATTERNS = {name: re.compile(shape) for name, shape in SHAPES.items()}
+# Where one clause can end and the next begin. People leave out the "and" around a company
+# and before "without".
+CUTS = re.compile("&|(?<=[Ck])(?=[^k&:])|(?<=[Ck]:)(?=.)|(?<=[^&=])(?=x)|(?<=[RSMOegjlz])(?=[fn]C)")
+
+
+def understand(tokens: Sequence[Token], mentions: Sequence[Mention], countries: set[int]) -> Wishes:
+    symbols = _join_lists(_to_symbols(tokens, mentions, countries))
+    letters = _letters(symbols)
+    if re.match("x[,;]", letters):  # "No, make it 7 judges."
+        symbols, letters = symbols[2:], letters[2:]
+    sentences = list(re.finditer("[^.E]+E?", letters))
+    if any(s[0][0] == "Q" or (s[0][-1] == "E" and s[0][0] not in "PY") for s in sentences):
+        raise Refused("I cannot answer questions, I only change the draft.")
+    if unknown := [_quote(tokens, [symbol]) for symbol in symbols if symbol.letter == "?"]:
+        raise UnknownWords(f"I did not understand {some(unknown)}.")
+    if len(symbols) > MOST_SYMBOLS:
+        raise Refused("That is too much at once. Please say it in several messages.")
+    reading = _Reading(tokens)
+    for sentence in sentences:
+        reading.steps = 0
+        begin = sentence.start() + (sentence[0][0] == "P")
+        for part in re.compile("[^,;E]+").finditer(letters, begin, sentence.end()):
+            reading.read_part(symbols[part.start() : part.end()])
+    return reading.finish()
+
+
+def _letters(symbols: Sequence[Symbol]) -> str:
+    return "".join(symbol.letter for symbol in symbols)
+
+
+def _to_symbols(
+    tokens: Sequence[Token], mentions: Sequence[Mention], countries: set[int]
+) -> list[Symbol]:
+    companies = {mention.start: mention.end for mention in mentions}
+    symbols: list[Symbol] = []
+    at = 0
+    while at < len(tokens):
+        token = tokens[at]
+        digits = token.raw.replace(",", "")
+        symbol = Symbol("?", at, at + 1)
+        if at in companies:
+            symbol = Symbol("C", at, companies[at])
+        elif at in countries:
+            symbol.letter = ""
+        elif token.raw in (",", ";", ".", ":", "?"):
+            symbol.letter = "E" if token.raw == "?" else token.raw
+        elif token.is_model:
+            symbol.letter, symbol.models = "M", (token.raw,)
+        elif digits.isdecimal():
+            symbol.letter, symbol.number = "N", int(digits) if len(digits) < 10 else HUGE
+        elif token.word:
+            symbol = _read_words(tokens, at) or symbol
+        if symbol.letter:
+            symbols.append(symbol)
+        at = symbol.end
+    return symbols
+
+
+def _read_words(tokens: Sequence[Token], at: int) -> Symbol | None:
+    """The longest phrase from here on."""
+    words = tuple(token.word for token in tokens[at : at + LONGEST_PHRASE])
+    for length in range(len(words), 0, -1):
+        phrase, end = words[:length], at + length
+        if phrase in LETTER_OF:
+            return Symbol(LETTER_OF[phrase], at, end)
+        if phrase in ROLE_OF:
+            return Symbol("R", at, end, named=(tuple(map(Role, ROLE_OF[phrase].split())),))
+    return Symbol("N", at, at + 1, NUMBERS[words[0]]) if words[0] in NUMBERS else None
+
+
+def _join_lists(symbols: list[Symbol]) -> list[Symbol]:
+    """Makes one symbol of "filings, news and numbers" and of "fake:a, fake:b"."""
+    letters = _letters(symbols)
+    joined: list[Symbol] = []
+    at = 0
+    while at < len(symbols):
+        first, end = symbols[at], at + 1
+        if letters[at : at + 2] in ("vR", "AN"):  # "All judges" are the judges, and "a dozen" 12.
+            at += 1
+            continue
+        if first.letter == "M" and (found := re.compile("(?:,?&?M)+").match(letters, end)):
+            end = found.end()
+        elif first.letter == "R" and (end := _end_of_roles(letters, at)) > at + 1:
+            first.letter = "S"
+        first.named = tuple(roles for symbol in symbols[at:end] for roles in symbol.named)
+        first.models = tuple(model for symbol in symbols[at:end] for model in symbol.models)
+        first.end = symbols[end - 1].end
+        joined.append(first)
+        at = end
+    return joined
+
+
+def _end_of_roles(letters: str, at: int) -> int:
+    # "Or" only makes a list behind "no". Elsewhere it leaves a choice open.
+    last = "[&|]" if letters[:at].endswith("x") else "&"
+    listed = re.compile(f"R(?:,R)*,?{last}R").match(letters, at)
+    if not listed:
+        return at + 1
+    # In "no news, bull and bear on fake:a", the list of what is left out ends at the comma.
+    goes_on = letters[listed.end() : listed.end() + 1] in tuple("n=t:wj")
+    if goes_on and "," in listed[0] and letters[max(at - 1, 0)] in "x-j":
+        return at + 1
+    return listed.end()
 
 
 class _Reading:
-    def __init__(self, tokens: Sequence[Token], follow_up: bool) -> None:
+    def __init__(self, tokens: Sequence[Token]) -> None:
         self.tokens = tokens
-        self.follow_up = follow_up
         self.wishes = Wishes()
-        # Which token names which roles, to find out whom a model is for.
-        self.named: dict[int, tuple[Role, ...]] = {}
+        # Behind "add 2 bulls", it is not clear whether "3 judges" are to be added as well.
+        # Only behind "add a bull" or "drop the bear", one single number after a comma starts
+        # something new. This is 1 behind such a step, and 2 where no number may follow.
+        self.steps = 0
+        self.shapes: set[str] = set()
 
-    def read(self) -> Wishes:
-        # What a number of agents means at this point of the sentence. "Without" differs
-        # from "remove": without a bull there is none, while removing a bull takes one.
-        mode, without = How.SET, False
-        at = 0
-        while at < len(self.tokens):
-            token, word, start = self.tokens[at], self.tokens[at].word, at
-            at += 1
-            if token.used or token.model:
-                pass
-            elif end := self._nobody_else(start):
-                self.wishes.nobody_else, at = True, end
-            elif word in NEGATIONS:
-                at, without = self._negation(start)
-                mode = How.REMOVE if without else How.SET
-            elif word == "no" and token.end:
-                token.used = True  # As in "No, make it 7 judges".
-            elif word in LEAVES_OUT or self._is_leave_out(start):
-                mode, without, token.used = How.REMOVE, True, True
-            elif word in REMOVES:
-                mode, without, token.used = How.REMOVE, False, True
-            elif word in ADDS or (word == "plus" and self.follow_up):
-                mode, without, token.used = How.ADD, False, True
-            elif end := self._single_agent(start):
-                self.wishes.single_agent, at = True, end
-            elif phrase := self._phrase(start):
-                at = phrase.end
-                if without and phrase.number is not None:
-                    # "Without news and 7 judges": the number begins something new.
-                    mode, without = How.SET, False
-                self._change(phrase, mode, without)
-            elif word in STARTS:
-                self.wishes.wants_start = token.used = True
-            elif word in NO_MEANING:
-                token.used = True
-                if word in VERBS or word in ("plus", "but"):
-                    mode, without = How.SET, False
-            if self.tokens[at - 1].end == ".":
-                mode, without = How.SET, False
-        self._choose_models()
-        return self.wishes
-
-    # Agents
-
-    def _phrase(self, start: int) -> _Phrase | None:
-        phrase = _Phrase(start, start, ())
-        at = start
-        while not phrase.roles:
-            if at > start and (not self._follows(at) or at > start + LONGEST_PHRASE):
-                return None
-            token = self.tokens[at]
-            if roles := _roles(token):
-                phrase.roles = self.named[at] = roles
-                at += 1
-            elif read := self._number(at):
-                if phrase.number is not None:
-                    return None
-                phrase.number, at = read
-            elif token.word in BEFORE_A_ROLE or token.model:
-                if token.word in MORE | FEWER:
-                    phrase.step = How.ADD if token.word in MORE else How.REMOVE
-                phrase.article |= token.word in ARTICLES or token.word == "another"
-                at += 1
+    def read_part(self, part: list[Symbol]) -> None:
+        """Cuts it into clauses. The longest shape wins."""
+        letters = _letters(part)
+        if re.search("[RS]&?[NA]?[RS][n=]M", letters):  # "2 bulls and 2 bears on fake:a".
+            raise Refused(f"For whom is the model in {_quote(self.tokens, part)}?")
+        cuts = [cut.span() for cut in CUTS.finditer(letters) if cut.end() < len(letters)]
+        cuts.append((len(letters), len(letters)))
+        start = 0
+        while start < len(letters):
+            for end, following in reversed(cuts):
+                if shape := _shape(letters[start:end]):
+                    self._read_clause(shape, part[start:end], joined=start > 0)
+                    start = following
+                    break
             else:
-                return None
-        if self._follows(at, NOUNS):
-            at += 1
-        counted = phrase.number is not None or phrase.article
-        if counted and self._follows(at, MORE | FEWER):  # "One judge fewer".
-            phrase.step = How.ADD if self.tokens[at].word in MORE else How.REMOVE
-            at += 1
-        phrase.end = at
-        if not counted:
-            self._number_behind(phrase)
-        return phrase
+                raise Refused(f"I did not understand {_quote(self.tokens, part)}.")
 
-    def _number_behind(self, phrase: _Phrase) -> None:
-        """'Set the judges to 7', 'judges: 7' or 'raise the judges by 2'."""
-        at = phrase.end
-        while self._follows(at, TO_A_NUMBER):
-            at += 1
-        read = self._number(at) if self._follows(at) else None
-        if read is None:
-            return
-        behind = read[1]
-        while self._follows(behind, BEFORE_A_ROLE):
-            behind += 1
-        if self._follows(behind) and _roles(self.tokens[behind]):
-            return  # In "judges, bull and 2 bears", the 2 is about the bears.
-        before = self.tokens[max(0, phrase.start - 3) : phrase.start]
-        verb = next((token for token in before if token.word in RAISES | LOWERS), None)
-        if self.tokens[at - 1].word == "by":
-            if verb is None:
-                return
-            phrase.step = How.ADD if verb.word in RAISES else How.REMOVE
-        if verb is not None:
-            verb.used = True
-        phrase.number, phrase.end = read
+    def _read_clause(self, shape: str, clause: list[Symbol], *, joined: bool) -> None:
+        letters = _letters(clause)
+        named = [roles for symbol in clause for roles in symbol.named]
+        number = next((symbol.number for symbol in clause if symbol.letter == "N"), None)
+        models = next((symbol.models for symbol in clause if symbol.letter == "M"), ())
+        wishes = self.wishes
+        self.shapes.add(shape)
 
-    def _change(self, phrase: _Phrase, mode: How, without: bool) -> None:
-        how, number = phrase.step or mode, phrase.number
-        several = self.tokens[phrase.end - 1].word in SEVERAL
-        if number is None and not without and (phrase.article or (how is How.ADD and not several)):
-            number = 1
-        if number is None and (how is How.ADD or phrase.step):
-            return  # "More judges" does not say how many, so it is not understood.
-        for token in self.tokens[phrase.start : phrase.end]:
-            token.used = token.used or not token.model
-        if number is None:
-            change = Change(phrase.roles, How.SET if how is How.REMOVE else How.PRESENT)
-        else:
-            change = Change(phrase.roles, how, number)
-        self.wishes.changes.append(change)
+        if shape != "set" or letters[0] == "=":
+            self.steps = (1 + ("N" in letters)) if shape in ("add", "remove") else 0
+        elif self.steps:
+            self.steps += 1
+            if self.steps > 2 or letters != "NR" or number == 1 or joined:
+                raise Refused(
+                    f"I am not sure about {_quote(self.tokens, clause)}: is that the number you "
+                    "want, or a change to it? Please say it in a message of its own."
+                )
 
-    def _number(self, at: int) -> tuple[int, int] | None:
-        """A whole number in digits or words, and where it ends."""
-        raw = self.tokens[at].raw.replace(",", "")
-        if raw.isdecimal():
-            return (int(raw) if len(raw) < 10 else MOST), at + 1
-        if self.tokens[at].word in ARTICLES and self._follows(at + 1, NUMBER_WORDS):
-            at += 1  # "A hundred".
-        total, part, start = 0, 0, at
-        while at == start or self._follows(at):
-            word = self.tokens[at].word
-            if word in MULTIPLES:
-                part = max(part, 1) * MULTIPLES[word]
-                if part >= 1000:
-                    total, part = total + part, 0
-            elif word in SMALL_NUMBERS and (
-                part % 100 == 0 or (part % 10 == 0 and part % 100 > 10)
-            ):
-                part += SMALL_NUMBERS[word]
-            else:
-                break
-            at += 1
-        return None if at == start else (min(total + part, MOST), at)
-
-    def _single_agent(self, start: int) -> int | None:
-        """'A single agent' is the control: one judge that reads everything itself."""
-        read = self._number(start)
-        if read is None or read[0] != 1 or not self._follows(read[1], AGENTS):
-            return None
-        self.named[read[1]] = (Role.JUDGE,)
-        return self._use(start, read[1] + 1)
-
-    def _nobody_else(self, start: int) -> int | None:
-        """'5 judges and nobody else', 'only judges' or 'judges only'. But not 'only 5 judges'."""
-        for words in NOBODY_ELSE:
-            if tuple(token.word for token in self.tokens[start : start + len(words)]) == words:
-                return self._use(start, start + len(words))
-        if self.tokens[start].word != "only":
-            return None
-        at = start + 1
-        while self._follows(at, {"the"}):
-            at += 1
-        if self._follows(at):
-            return self._use(start, at) if _roles(self.tokens[at]) else None
-        return self._use(start, at) if start - 1 in self.named else None
-
-    def _negation(self, start: int) -> tuple[int, bool]:
-        """'Don't use news' leaves news out. Any other 'not' is too easy to get wrong."""
-        at = start + 1
-        while self._follows(at, WANTS | DETERMINERS | ARTICLES):
-            at += 1
-        if self._follows(at) and _roles(self.tokens[at]):
-            return self._use(start, at), True
-        at = start + 1
-        while self._follows(at) and self.tokens[at].word != "but":
-            at += 1
-        return at, False
-
-    def _is_leave_out(self, start: int) -> bool:
-        """'Leave the bear out' and 'take out the bear', but not 'take 5 judges'."""
-        if self.tokens[start].word not in ("leave", "take"):
-            return False
-        at = start + 1
-        while self._follows(at) and self.tokens[at].word != "out":
-            at += 1
-        return self._follows(at)
-
-    # Models
-
-    def _choose_models(self) -> None:
-        at = 0
-        while at < len(self.tokens):
-            start, models = at, []
-            while at < len(self.tokens) and self.tokens[at].model:
-                models.append(self.tokens[at].raw)
-                self.tokens[at].used = True
-                at += 1
-                if self._word(at) in JOINS and at + 1 < len(self.tokens):
-                    at += self.tokens[at + 1].model  # "fake:a, fake:b and fake:c"
+        if shape in ("set", "add", "remove") and re.search("[NA]", letters):
+            for item in re.finditer("([NA])[el]?R(?:[n=](M))?", letters):
+                count, last = clause[item.start()], clause[item.end() - 1]
+                roles = clause[item.end() - (3 if item[2] else 1)].named[0]
+                article = item[1] == "A"
+                given = None if article else count.number
+                wishes.changes.append(Change(roles, How(shape), given, last.models, article))
+        elif shape in ("add", "remove"):  # "Another judge" and "add the bear".
+            wishes.changes += [Change(r, How(shape), article="o" in letters) for r in named]
+        elif shape in ("present", "only"):
+            how = How.PRESENT if shape == "present" else How.ALONE
+            wishes.changes += [Change(roles, how) for roles in named]
+        elif shape in ("set to", "step up", "step down", "without"):
+            how = {"step up": How.ADD, "step down": How.REMOVE}.get(shape, How.SET)
+            wishes.changes += [Change(roles, how, number or 0) for roles in named]
+        elif shape == "single":
+            wishes.changes.append(Change((Role.JUDGE,), How.SET, 1))
+            wishes.nobody_else = wishes.single_agent = True
             if models:
-                whom = self._whom_behind(at) or self._whom_before(start) or Target.ALL
-                last = {role: c.how for c in self.wishes.changes for role in c.roles}
-                joining = isinstance(whom, tuple) and all(last.get(r) is How.ADD for r in whom)
-                self.wishes.models.append(ModelChoice(tuple(models), whom, joining))
-            else:
-                at += 1
+                wishes.models.append(((Role.JUDGE,), models))
+        elif shape == "models":
+            whom = "all" if "v" in letters else "rest" if "q" in letters else "unnamed"
+            wishes.models.append((tuple(r for roles in named for r in roles) or whom, models))
+        elif shape == "nobody else":
+            wishes.nobody_else = True
+        elif shape == "start":
+            wishes.wants_start = True
 
-    def _whom_behind(self, at: int) -> Whom | None:
-        """'... for the judges and the bear', or 'fake:a judges'."""
-        if self.tokens[at - 1].end:
-            return None
-        if self._word(at) not in ("for", "as"):
-            return self.named.get(at)
-        at += 1
-        everyone = False
-        while self._word(at) in DETERMINERS | ARTICLES | ALL | AGENTS or self._is_number(at):
-            everyone = everyone or self._word(at) in ALL
-            at += 1
-        if self._word(at) in REST:
-            self.tokens[at].used = True
-            return Target.REST
-        roles: list[Role] = []
-        while at in self.named:
-            roles += self.named[at]
-            at += 2 if self._word(at + 1) in NOUNS else 1
-            joined = self._word(at) in JOINS or self.tokens[at - 1].end == ","
-            while self._word(at) in JOINS | {"the"}:
-                at += 1
-            own_model = at + 2 < len(self.tokens) and self.tokens[at + 2].model
-            if not joined or (self._word(at + 1) in LINKS and own_model):
-                break  # "For the judges, bull on fake:b": the bull has its own model.
-        return tuple(roles) or (Target.ALL if everyone else None)
-
-    def _whom_before(self, start: int) -> Whom | None:
-        """'The judges on ...', 'bull and bear with ...' or 'everyone on ...'."""
-        at = start - 1
-        while at >= 0 and self.tokens[at].word in LINKS and not self.tokens[at].end:
-            at -= 1
-        if at < 0 or self.tokens[at].end:
-            return None
-        if at not in self.named and self.tokens[at].word in NOUNS:
-            at -= at - 1 in self.named
-        if self._word(at) in REST:
-            self.tokens[at].used = True
-            return Target.REST
-        roles: list[Role] = []
-        joined = False
-        while at in self.named:
-            roles += self.named[at]
-            at -= 1
-            while self._word(at) == "the":
-                at -= 1
-            if self._word(at) in JOINS:
-                at, joined = at - 1, True
-            elif not (joined and at >= 0 and self.tokens[at].end == ","):
-                break  # Only "filings, news and numbers on ..." is one list, with its "and".
-        everyone = self._word(at) in ALL or (
-            self._word(at) in AGENTS and self._word(at - 1) in ALL | DETERMINERS
-        )
-        return tuple(roles) or (Target.ALL if everyone else None)
-
-    # Tokens
-
-    def _word(self, at: int) -> str:
-        return self.tokens[at].word if 0 <= at < len(self.tokens) else ""
-
-    def _is_number(self, at: int) -> bool:
-        return at < len(self.tokens) and self._number(at) is not None
-
-    def _follows(self, at: int, words: Collection[str] | None = None) -> bool:
-        """Whether this token goes on with the same part of the sentence."""
-        if at >= len(self.tokens) or self.tokens[at].used or self.tokens[at - 1].end:
-            return False
-        return words is None or self.tokens[at].word in words
-
-    def _use(self, start: int, end: int) -> int:
-        for token in self.tokens[start:end]:
-            token.used = True
-        return end
+    def finish(self) -> Wishes:
+        wishes = self.wishes
+        targets = [target for target, _ in wishes.models]
+        names_roles = bool(wishes.changes) or any(isinstance(target, tuple) for target in targets)
+        if "unnamed" in targets and (names_roles or len(targets) > 1):
+            raise Refused('For whom is the model? Write "for the judges" or "for everyone".')
+        if "rest" in targets and not names_roles:
+            raise Refused("The rest of whom? Please name the roles.")
+        if wishes.single_agent and len(wishes.changes) > 1:
+            raise Refused("A single agent works alone, so there is no place for others.")
+        # Behind "add a judge", "nothing else" means no other change.
+        whole = wishes.changes and not self.shapes & STEPS
+        if "nobody else" in self.shapes and not whole:
+            raise Refused("Nobody else than whom? Please list all roles that you want.")
+        return wishes
 
 
-def _roles(token: Token) -> tuple[Role, ...] | None:
-    if token.word in ROLES:
-        return (Role(ROLES[token.word]),)
-    return ANALYSTS if token.word in ("analyst", "analysts") else None
+def _shape(letters: str) -> str | None:
+    return next((name for name, shape in PATTERNS.items() if shape.fullmatch(letters)), None)
+
+
+def _quote(tokens: Sequence[Token], symbols: Sequence[Symbol]) -> str:
+    return quote(" ".join(token.raw for token in tokens[symbols[0].start : symbols[-1].end]))

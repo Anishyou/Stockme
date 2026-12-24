@@ -1,15 +1,90 @@
-"""Cuts a message into words, and knows which words are ordinary."""
+"""The words the chat knows, and how a message is cut into them."""
 
 import re
 import unicodedata
 from dataclasses import dataclass
 
+# Every word or phrase with a meaning, under the letter that stands for it in the shapes
+# of understand.py. A word that is missing here stops the whole message, so only add one
+# that cannot turn the meaning of a sentence around.
+PHRASES = {
+    "": "please|plz|pls|kindly|thanks|thank you|hi|hello|hey|good morning|good evening|"
+    "help|help me|ok|okay|yes|now|also|lets|let us|my|our|i want to|we want to|id like to|"
+    "i would like to|i need to",
+    "Q": "what|whats|why|how|who|when|where|which|is|are|was|were|am|do|does|did|should|would|"
+    "will|can|could|may|might",
+    "P": "can you|could you|would you|will you|can we|could we",
+    "y": "research|analyse|analyze|investigate|examine|study|check|look at|look into|forecast|"
+    "predict|a lineup for|draft a lineup for|make a lineup for|create a lineup for",
+    "Y": "what about|how about",
+    "k": "earnings|next earnings|report|next report|earnings report|next earnings report|stock|"
+    "shares|next quarter|before it reports|before its report|before earnings",
+    "=": "use|with|have|want|i want|need|i need|id like|i would like|include|make it|give me|"
+    "go with|try",
+    "s": "set|change|switch|move|put|bring|upgrade",
+    "+": "add|plus",
+    "-": "remove|delete|drop|cut|get rid of|take out|take away",
+    "x": "without|no|skip|exclude|excluding|omit|leave out|neither|dont use|do not use|dont want|"
+    "i dont want|do not want|i do not want|dont need|i dont need|dont include|do not include",
+    "L": "leave|take",
+    "O": "out|away",
+    "u": "raise|increase",
+    "d": "reduce|lower|decrease",
+    "e": "more|extra|additional",
+    "l": "fewer|less",
+    "o": "another",
+    "t": "to|down to",
+    "b": "by",
+    "f": "for|as",
+    "n": "on|using|uses|run on|runs on|running on|should use|should run on",
+    ":": "should be",
+    "w": "model|models",
+    "v": "all|everyone|everybody|all agents|every agent|all roles|all of them",
+    "q": "rest|others|other agents|other roles|everyone else|everybody else|all others",
+    "j": "only|just",
+    "z": "nobody else|noone else|no one else|nothing else",
+    "g": "single agent|a single agent|one agent|1 agent|just one agent|only one agent|"
+    "just a single agent|only a single agent",
+    "!": "start|start it|start run|start a run|launch|launch it|go|go ahead|run it|save it|confirm",
+    "A": "a|an",
+    "&": "and",
+    "|": "or|nor",
+    ";": "but|then",  # Starts something new. Unlike a comma, it never goes on with a list.
+}
+ROLES = {
+    "filings": "filings|filing|filings analyst|filings analysts|filing analyst|filing analysts",
+    "news": "news|news analyst|news analysts",
+    "numbers": "numbers|numbers analyst|numbers analysts",
+    "bull": "bull|bulls",
+    "bear": "bear|bears",
+    "judge": "judge|judges",
+    "filings news numbers": "analyst|analysts",
+}
+COUNTED = """
+    zero one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen
+    sixteen seventeen eighteen nineteen twenty
+"""
+NUMBERS = {word: n for n, word in enumerate(COUNTED.split())} | {"dozen": 12, "hundred": 100}
+
+# Endings of company names. People leave them out, or write them in another way.
+LEGAL = {
+    **{word: word for word in ("se", "ag", "plc", "llc", "gmbh", "kgaa", "kg", "nv", "sa", "com")},
+    **dict.fromkeys(("corp", "corporation"), "corporation"),
+    **dict.fromkeys(("inc", "incorporated"), "incorporated"),
+    **dict.fromkeys(("co", "company", "companies"), "company"),
+    **dict.fromkeys(("ltd", "limited"), "limited"),
+    **dict.fromkeys(("group", "holding", "holdings", "aktiengesellschaft"), "group"),
+}
+COUNTRIES = {"german": "DE", "germany": "DE", "american": "US", "america": "US", "usa": "US"}
+
 # A number like 1,000 stays in one piece. Otherwise commas separate.
 PIECE = re.compile(r"\d{1,3}(?:,\d{3})+(?![\w,])|[^\s,;]+|[,;]")
-JOINT = re.compile(r"[-/=+\u2010-\u2015]|\.(?=com$)", re.IGNORECASE)
-OPENING, CLOSING = "\"'([{<*_`“\u2018„«", "\"')]}>*_`”\u2019“».!?:…"
-DASHES = ("-", "--", "\u2013", "\u2014")
-LETTERS = str.maketrans({"ø": "o", "ł": "l", "æ": "a", "œ": "o", "đ": "d"})
+JOINT = re.compile(r"[-/\u2010-\u2015]|\.(?=com$)", re.IGNORECASE)
+OPENING, CLOSING = (
+    "\"'([{*_`\u201c\u2018\u201e\u00ab",
+    "\"')]}*_`\u201d\u2019\u201c\u00bb.!?:\u2026",
+)
+LETTERS = str.maketrans({"\u00f8": "o", "\u0142": "l", "\u00e6": "a", "\u0153": "o"})
 UMLAUTS = re.compile("([aou])e")
 
 
@@ -17,16 +92,17 @@ UMLAUTS = re.compile("([aou])e")
 class Token:
     raw: str
     word: str  # As plain() makes it, so that spellings can be compared.
-    end: str = ""  # What follows: "" for nothing, "," or "." for the end of a sentence.
-    model: bool = False  # Looks like provider:model.
     ticker: str | None = None  # Set if a ticker could start here,
     ticker_tokens: int = 1  # which can be cut in two, such as BRK-B.
     marked: bool = False  # Written as $ABC, so it can only be a ticker.
-    used: bool = False
+
+    @property
+    def is_model(self) -> bool:
+        return len(self.raw) > 1 and ":" in self.raw
 
     @property
     def owner(self) -> str:
-        """'Example' in "Example's"."""
+        """'example' in "Example's"."""
         return self.word[:-1] if self.raw.lower().endswith(("'s", "\u2019s")) else self.word
 
 
@@ -37,38 +113,50 @@ def plain(word: str) -> str:
 
 
 def tokenize(text: str) -> list[Token]:
-    text = unicodedata.normalize("NFKC", text)
+    """Words, and as tokens of their own: , ; : ? and the end of a sentence."""
+    text = text.strip().replace("\n", " ; ")
     tokens: list[Token] = []
-    for found in PIECE.finditer(text):
-        piece = found[0]
+    for piece in PIECE.findall(unicodedata.normalize("NFKC", text).replace("=", " : ")):
         bare = piece.lstrip(OPENING).rstrip(CLOSING)
-        end = ""
-        if piece in ",;":
-            end = ","
-        elif any(mark in ".!?" for mark in piece[len(piece.rstrip(CLOSING)) :]):
-            end = "."
-        if bare == "&" or any(letter.isalnum() for letter in bare):
+        # "Judges >= 3" or "- 2 judges" must not become "judges: 3" and "2 judges".
+        odd = any(unicodedata.category(letter) == "Sm" for letter in bare)
+        if bare == "-" and not tokens:
+            tokens.append(Token(bare, ""))
+            continue
+        if odd or bare == "&" or any(letter.isalnum() for letter in bare):
             tokens += _cut(bare)
-        elif bare in DASHES:
-            end = ","
-        # A sentence that has ended stays ended, whatever punctuation follows.
-        if end and tokens and tokens[-1].end != ".":
-            tokens[-1].end = end
-    return tokens
+        mark = _mark(piece, bare)
+        if mark:
+            tokens.append(Token(mark, ""))
+    # "The" says nothing, wherever it stands.
+    return [token for token in tokens if token.word != "the"]
+
+
+def _mark(piece: str, bare: str) -> str:
+    if piece in (",", ";"):
+        return piece
+    if piece in ("-", "\u2013", "\u2014"):
+        return ";"
+    behind = piece[len(piece.rstrip(CLOSING)) :]
+    # The dot of "J.P. Morgan" and "Inc." does not end a sentence.
+    short = "." in bare or len(bare) == 1 or plain(bare) in LEGAL
+    if "?" in behind:
+        return "?"
+    if "!" in behind or ("." in behind and not short):
+        return "."
+    return ":" if ":" in behind else ""
 
 
 def _cut(piece: str) -> list[Token]:
     """One piece between spaces is often one word, but 'bull/bear' and 'AT&T' are more."""
     before, colon, after = piece.partition(":")
-    if colon and plain(before) not in ROLES:
-        return [Token(piece, "", model=True)]
-    if colon:
-        return [*_cut(before), *_cut(after)]
-    if piece[0] == "$" and any(letter.isalpha() for letter in piece):
-        return [Token(piece, plain(piece), ticker=piece[1:].upper(), marked=True)]
-    if piece[0] in "-+$":
-        return [Token(piece, "")]  # Such as -3 or $5. Not a number of agents.
-    parts = [part for part in JOINT.split(piece.replace("&", "-and-")) if part]
+    if colon and before and plain(before) in ("judges", "bulls", "bears"):
+        return [*_cut(before), Token(":", ""), *_cut(after)]
+    if colon or (piece[0] in "-+" and len(piece) > 1):
+        return [Token(piece, "")]  # A model, or a number such as -3 that makes no sense here.
+    if piece[0] == "$":
+        return [Token(piece, "", ticker=piece[1:].upper(), marked=True)]
+    parts = [part for part in JOINT.split(re.sub("[&+]", "-and-", piece)) if part]
     # In capitals it is the country, while "us" is an ordinary word.
     tokens = [Token(part, "usa" if part == "US" else plain(part)) for part in parts]
     ticker = re.sub("['\u2019]s$", "", piece)
@@ -77,112 +165,33 @@ def _cut(piece: str) -> list[Token]:
     return tokens
 
 
-def word_set(text: str) -> frozenset[str]:
-    return frozenset(plain(word) for word in text.split())
+def _by_words(phrases: dict[str, str]) -> dict[tuple[str, ...], str]:
+    return {
+        tuple(plain(word) for word in phrase.split()): letter
+        for letter, listed in phrases.items()
+        for phrase in listed.split("|")
+    }
 
 
-ROLES = {
-    "filing": "filings",
-    "filings": "filings",
-    "news": "news",
-    "numbers": "numbers",
-    "bull": "bull",
-    "bulls": "bull",
-    "bullish": "bull",
-    "bear": "bear",
-    "bears": "bear",
-    "bearish": "bear",
-    "judge": "judge",
-    "judges": "judge",
-}
-
-# fmt: off
-SMALL_NUMBERS = {
-    "zero": 0, "one": 1, "single": 1, "two": 2, "couple": 2, "pair": 2, "three": 3, "four": 4,
-    "five": 5, "six": 6, "seven": 7, "eight": 8, "nine": 9, "ten": 10, "eleven": 11,
-    "twelve": 12, "thirteen": 13, "fourteen": 14, "fifteen": 15, "sixteen": 16, "seventeen": 17,
-    "eighteen": 18, "nineteen": 19, "twenty": 20, "thirty": 30, "forty": 40, "fifty": 50,
-    "sixty": 60, "seventy": 70, "eighty": 80, "ninety": 90,
-}
-# fmt: on
-MULTIPLES = {"dozen": 12, "hundred": 100, "thousand": 1000, "million": 1_000_000}
-
-
-# Words that say nothing the chat would have to act on. Every other word that it has
-# no use for is named in the reply.
-FILLER = word_set(
-    """
-    a about agent agents ahead ai also am an analyse analyses analysis analyst analysts analyze
-    and any are as ask at be before being between both build by calculate can case check choose
-    come coming company compose consider cost costs could create default did different do does
-    draft each earnings eps estimate estimated every examine expected figure find for forecast
-    forecasting forecasts from full get getting give go going good got great has have having
-    hello help here hey hi how i in include including independent individual investigate is it
-    its just keep know let lets like line lineup lineups look looking make making many may me
-    model models much my need needs next nice now of ok okay on once or our out own panel people
-    per perform plan please plz predict prediction predictions prepare price put quarter
-    quarterly question really report reported reporting reports research researched researcher
-    researchers researching result results role roles run running season see separate set setup
-    shall share shares should show side so something stock stocks study such sure take taking
-    team tell thank thanks that the their them then there these they thing this those to
-    together too total try up upcoming us use used uses using very via want wants was way we
-    well were what whats when which who will wish with work working would write yes yet you your
-    """
-)
-STARTS = word_set("start starts begin launch execute save confirm")
-VERBS = word_set(
-    "make use set with want change have give keep take put need get for should let run"
-)
-ADDS = word_set("add adds adding")
-REMOVES = word_set("remove removing drop delete minus cut")
-LEAVES_OUT = word_set("no without skip exclude excluding omit rid")
-NEGATIONS = word_set("not dont never doesnt wont")
-MORE = word_set("more extra additional another further")
-FEWER = word_set("fewer less")
-JOINS = word_set("and or nor")
-ALL = word_set("all every everyone everybody everything each")
-REST = word_set("rest others other else remaining")
-GERMAN, AMERICAN = word_set("german germany"), word_set("american america usa")
-
-# Endings of company names. People leave them out, or write them in another way.
-LEGAL = {
-    **{word: word for word in word_set("se ag plc llc gmbh kgaa kg nv sa spa ab asa oyj com")},
-    **dict.fromkeys(("corp", "corporation"), "corporation"),
-    **dict.fromkeys(("inc", "incorporated"), "incorporated"),
-    **dict.fromkeys(("co", "company", "companies"), "company"),
-    **dict.fromkeys(("ltd", "limited"), "limited"),
-    **dict.fromkeys(("group", "holding", "holdings", "aktiengesellschaft"), "group"),
-}
+LETTER_OF = _by_words(PHRASES)
+ROLE_OF = _by_words(ROLES)
 
 # None of these is taken for a ticker or a company on its own, though many are one:
 # A, ALL, IT, ON, NOW. With a dollar sign they are: $ALL.
-ORDINARY = (
-    FILLER
-    | STARTS
-    | VERBS
-    | ADDS
-    | REMOVES
-    | LEAVES_OUT
-    | NEGATIONS
-    | MORE
-    | FEWER
-    | JOINS
-    | ALL
-    | REST
-    | GERMAN
-    | AMERICAN
-    | ROLES.keys()
-    | SMALL_NUMBERS.keys()
-    | MULTIPLES.keys()
+OTHERS = """
+    about after again ai any api back be been before best big budget cheap cost day days de eps eur
+    fast first free from good great had has he her his i if in it its key last live low main man me
+    most much new nice not of off old one open order over own people play price real same see she so
+    some stop sure team than that their them there these they this time today true two up us usd
+    very was way we week well year you your
+"""
+ORDINARY = frozenset(
+    {word for phrase in (*LETTER_OF, *ROLE_OF) for word in phrase}
+    | {plain(word) for word in OTHERS.split()}
+    | NUMBERS.keys()
     | LEGAL.keys()
-    | word_set(
-        """
-        after again api best big but ceo cheap cheaper cheapest day days de double down eur fast
-        few free gap half he her high his if instead key last low man max min more most new
-        nobody none noone nothing off old only open order out over plus real same several she
-        small some spy than today tomorrow two usd week year years
-        """
-    )
+    | COUNTRIES.keys()
+    | {"the"}
 )
 
 

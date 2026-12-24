@@ -23,6 +23,7 @@ from stockme.models import HOME_INDEX, Country, EarningsEvent, Role
 from stockme.providers import Prices, ProviderError
 
 AskPrices = Callable[[str], Awaitable[Prices]]
+STAGES = (ANALYSTS, DEBATERS, (Role.JUDGE,))
 TIME_LIMIT = 10.0  # Somebody is waiting for the reply.
 
 # How a run usually goes. Rough, until there are real runs to learn from.
@@ -83,22 +84,28 @@ async def estimate(
     usual = _prompt_sizes(numbers, _case(event), sizes, worst=False)
     worst = _prompt_sizes(numbers, _case(event), sizes, worst=True)
 
-    usual_usd = at_most_usd = largest_hold = Decimal(0)
+    usual_usd = at_most_usd = Decimal(0)
+    spent = dict.fromkeys(STAGES, Decimal(0))  # By each stage,
+    held = dict.fromkeys(STAGES, Decimal(0))  # and the most set aside beyond the cost of a call.
     for (role, model), number in agents.items():
         price = prices[model]
         tokens = usual[role] // BYTES_PER_TOKEN
         cost = price.usual.cost(tokens, price.output_limit(USUAL_OUTPUT_TOKENS))
         usual_usd += number * cost
+        stage = next(stage for stage in STAGES if role in stage)
+        spent[stage] += number * cost
         at_most_usd += number * usd(price.ceiling(worst[role], MAX_OUTPUT_TOKENS))
         # The run has to be able to set aside this much for a call, whatever it then costs.
         hold = price.ceiling(usual[role], MAX_OUTPUT_TOKENS) - cost
-        largest_hold = max(largest_hold, hold)
+        held[stage] = max(held[stage], hold)
+    # What has to be free when the dearest call of a stage comes last.
+    needed = max(sum(list(spent.values())[: n + 1]) + held[s] for n, s in enumerate(STAGES))
     return Estimate(
         budget_usd,
         usd(usual_usd),
         at_most_usd,
         _assumptions(documents),
-        _compare(usual_usd, usual_usd + largest_hold, at_most_usd, budget_usd),
+        _compare(usual_usd, needed, at_most_usd, budget_usd),
     )
 
 
@@ -230,7 +237,7 @@ def _compare(usual: Decimal, needed: Decimal, at_most: Decimal, budget: Decimal)
     if needed > budget:
         return [
             "A run sets aside the highest possible price of each call before it makes it. For "
-            f"this lineup, the budget of {dollars(budget)} is probably too small for that, so "
+            f"this lineup, the budget of {dollars(budget)} could be too small for that, and then "
             "the run would be stopped without a forecast."
         ]
     if at_most > budget:

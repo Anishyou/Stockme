@@ -1,141 +1,132 @@
 """Finds the companies that a message names, the way people write them."""
 
 from collections import defaultdict
-from collections.abc import Sequence
+from collections.abc import Iterable, Sequence
 from dataclasses import dataclass, field
 from functools import lru_cache
 
 from stockme.chat.catalogue import CompanyEntry
-from stockme.chat.words import AMERICAN, GERMAN, LEGAL, Token, is_ordinary, tokenize
+from stockme.chat.words import COUNTRIES, LEGAL, Token, is_ordinary, tokenize
+
+LONGEST_NAME = 6  # Words of a message that are looked up together.
 
 
 @dataclass
 class Mention:
     """One place in a message. With several candidates, it does not say which one is meant."""
 
-    written: str
+    start: int
+    end: int
     candidates: list[CompanyEntry]
-    # Only the beginning of a name, such as "Mercedes" for "Mercedes-Benz Group AG".
-    short: bool = False
+    # Only the beginning of a name ("Mercedes"), or a ticker in small letters.
+    guessed: bool = False
 
 
 @dataclass
 class Found:
     mentions: list[Mention] = field(default_factory=list)
-    similar: list[CompanyEntry] = field(default_factory=list)  # To ask "Did you mean ...?"
-    ordinary: list[str] = field(default_factory=list)  # Tickers that are ordinary words.
+    countries: set[int] = field(default_factory=set)  # Tokens that decided between candidates.
 
 
-@dataclass(frozen=True)
-class Name:
-    words: tuple[str, ...]
-    core: int  # So many of them are needed. The rest is an ending such as "SE".
+Index = dict[str, dict[int, CompanyEntry]]
 
 
 @lru_cache(maxsize=20_000)
-def read_name(name: str) -> Name:
+def read_name(name: str) -> tuple[tuple[str, ...], int]:
+    """Its words, and how many of them are needed. The rest is an ending such as 'SE'."""
     words = [LEGAL.get(token.word, token.word) for token in tokenize(name) if token.word]
-    if words[:1] == ["the"]:
-        words = words[1:]
     core = len(words)
     while core and (words[core - 1] in LEGAL.values() or words[core - 1] == "and"):
         core -= 1
-    return Name(tuple(words), core or len(words))
+    return tuple(words), core or len(words)
 
 
-def find_companies(tokens: Sequence[Token], companies: Sequence[CompanyEntry]) -> Found:
-    """Marks the tokens that belong to a company as used."""
-    by_word: dict[str, list[tuple[CompanyEntry, Name]]] = defaultdict(list)
-    by_ticker: dict[str, list[CompanyEntry]] = defaultdict(list)
+def find_companies(tokens: Sequence[Token], companies: Iterable[CompanyEntry]) -> Found:
+    names, beginnings, tickers, small = (
+        defaultdict[str, dict[int, CompanyEntry]](dict) for _ in range(4)
+    )
     for company in companies:
-        name = read_name(company.name)
-        if name.words:
-            by_word[name.words[0]].append((company, name))
-        by_ticker[company.ticker].append(company)
+        words, core = read_name(company.name)
+        for length in range(1, len(words) + 1):
+            # "On", "News" and the like only name a company together with its ending.
+            if not all(is_ordinary(word) for word in words[:length]) or length > core:
+                # Without spaces, so that "JP Morgan" finds "JPMorgan".
+                index = names if length >= core else beginnings
+                index["".join(words[:length])][company.id] = company
+        tickers[company.ticker][company.id] = company
+        if not is_ordinary(company.ticker.lower()):
+            small[company.ticker.lower()][company.id] = company
 
-    found = Found()
-    for short in (False, True):
-        if short and found.mentions:
-            break
-        at = 0
-        while at < len(tokens):
-            length, candidates = _match(tokens, at, by_word, by_ticker, short)
-            if candidates:
-                end = _with_ending(tokens, at + length)
-                candidates = _in_country(tokens, candidates)
-                written = " ".join(token.raw for token in tokens[at:end])
-                found.mentions.append(Mention(written, candidates, short))
-                for token in tokens[at:end]:
-                    token.used = True
-            at += length or 1
-
+    # What is written in full comes first. A guess only counts if nothing else is found.
+    found = Found(_search(tokens, names, tickers))
     if not found.mentions:
-        for token in tokens:
-            known = by_ticker.get(token.ticker or "", [])
-            if known and token.word not in ("a", "i"):
-                found.ordinary.append(token.ticker or "")
-    unknown = {token.word for token in tokens if not token.used and not is_ordinary(token.word)}
-    for company in companies:
-        name = read_name(company.name)
-        if unknown & {company.ticker.lower(), *name.words[: name.core]}:
-            found.similar.append(company)
+        found.mentions = _search(tokens, beginnings, {}, guessed=True)
+    if not found.mentions:
+        found.mentions = _search(tokens, small, {}, guessed=True)
+    if found.mentions:
+        _use_country(tokens, found)
     return found
 
 
+def _search(
+    tokens: Sequence[Token], names: Index, tickers: Index, *, guessed: bool = False
+) -> list[Mention]:
+    mentions: list[Mention] = []
+    at = 0
+    while at < len(tokens):
+        end, candidates = _match(tokens, at, names, tickers)
+        if not candidates:
+            at += 1
+            continue
+        # Past an ending that the company is not registered with, as in "BMW AG".
+        while end < len(tokens) and tokens[end].word in LEGAL:
+            end += 1
+        mentions.append(Mention(at, end, candidates, guessed))
+        at = end
+    return mentions
+
+
 def _match(
-    tokens: Sequence[Token],
-    at: int,
-    by_word: dict[str, list[tuple[CompanyEntry, Name]]],
-    by_ticker: dict[str, list[CompanyEntry]],
-    short: bool,
+    tokens: Sequence[Token], at: int, names: Index, tickers: Index
 ) -> tuple[int, list[CompanyEntry]]:
     """The companies that share the most words with the message from here on."""
+    end, best = at, dict[int, CompanyEntry]()
+    joined, ordinary = "", True
+    for place in range(at, min(at + LONGEST_NAME, len(tokens))):
+        token = tokens[place]
+        if not token.word:
+            break
+        for word in (token.owner, token.word):
+            known = names.get(joined + LEGAL.get(word, word))
+            # "A" and "on" are not "Aon", while "on" and "holding" are "On Holding".
+            by_chance = place > at and word not in LEGAL and ordinary and is_ordinary(word)
+            if known and not by_chance:
+                end, best = place + 1, known
+        joined += LEGAL.get(token.word, token.word)
+        ordinary = ordinary and is_ordinary(token.word)
     token = tokens[at]
-    if token.used:
-        return 0, []
-    longest = 0
-    best: list[CompanyEntry] = []
-    if not token.marked:
-        for company, name in (*by_word[token.word], *by_word[token.owner]):
-            length = 0
-            for word, following in zip(name.words, tokens[at:], strict=False):
-                if word not in (LEGAL.get(following.word, following.word), following.owner):
-                    break
-                length += 1
-            # "On", "News" and the like only name a company together with its ending.
-            ordinary = all(is_ordinary(word) for word in name.words[: name.core])
-            needed = 1 if short else name.core + ordinary
-            if length < needed or (short and is_ordinary(token.word)):
-                continue
-            if length > longest:
-                longest, best = length, []
-            if length == longest and company not in best:
-                best.append(company)
     if token.ticker and (token.marked or not is_ordinary(token.word)):
-        listed = by_ticker.get(token.ticker, [])
-        if listed and token.ticker_tokens > longest:
-            longest, best = token.ticker_tokens, []
-        if token.ticker_tokens == longest:
-            best += [company for company in listed if company not in best]
-    return longest, best
+        listed = tickers.get(token.ticker, {})
+        ticker_end = at + token.ticker_tokens
+        if listed and ticker_end >= end:
+            best = {**best, **listed} if ticker_end == end else listed
+            end = ticker_end
+    return end, list(best.values())
 
 
-def _with_ending(tokens: Sequence[Token], end: int) -> int:
-    """Past an ending that the company is not registered with, as in 'BMW AG'."""
-    while end < len(tokens) and tokens[end].word in LEGAL and tokens[end - 1].end != ".":
-        end += 1
-    return end
-
-
-def _in_country(tokens: Sequence[Token], candidates: list[CompanyEntry]) -> list[CompanyEntry]:
+def _use_country(tokens: Sequence[Token], found: Found) -> None:
     """'SAP US' or 'the German one' decides between companies that are written alike."""
-    for token in tokens:
-        country = None
-        if token.word in GERMAN or token.raw == "DE":
-            country = "DE"
-        elif token.word in AMERICAN:
-            country = "US"
-        if there := [company for company in candidates if company.country == country]:
-            token.used = True
-            return there
-    return candidates
+    for place, token in enumerate(tokens):
+        country = "DE" if token.raw == "DE" else COUNTRIES.get(token.word)
+        if country is None or any(m.start <= place < m.end for m in found.mentions):
+            continue
+        for mention in found.mentions:
+            if there := [c for c in mention.candidates if c.country == country]:
+                mention.candidates = there
+                found.countries.add(place)
+
+
+def similar(words: Iterable[str], companies: Iterable[CompanyEntry]) -> list[CompanyEntry]:
+    """Those with one of these words in their name, to ask "Did you mean ...?"."""
+    unknown = {word for word in words if not is_ordinary(word)}
+    return [c for c in companies if unknown.intersection(read_name(c.name)[0])]

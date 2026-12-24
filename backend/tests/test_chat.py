@@ -1,6 +1,8 @@
 """The chat as the interface uses it: drafts, estimates, and that nothing else happens."""
 
+import asyncio
 import json
+from collections import Counter
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from datetime import UTC, datetime, timedelta
@@ -15,8 +17,10 @@ from pydantic import SecretStr, ValidationError
 from sqlalchemy import text
 from sqlalchemy.exc import DBAPIError
 
+from stockme.chat import estimate as estimates
 from stockme.config import Settings
 from stockme.main import create_app
+from stockme.models import Role
 from stockme.providers import Offer, OpenRouter, Prices, Prompt, ProviderError, Providers, Rate
 from tests.helpers import ScriptedFake, document
 
@@ -124,12 +128,14 @@ async def test_follow_ups_change_the_draft_that_is_sent_back(client: AsyncClient
     second = await say(client, "make it 7 judges", draft=first["draft"])
     assert roles(second) == {"filings": 1, "news": 1, "numbers": 1, "bull": 1, "judge": 7}
     assert second["draft"]["event_id"] == event_id
-    assert "Judges: 7, before 5." in second["reply"]
+    assert "Changed: 7 judges instead of 5." in second["reply"]
     # Edited in the flow, and only priced again.
     changed = second["draft"]
     changed["lineup"]["agents"] = changed["lineup"]["agents"][-2:]
     third = await say(client, "", draft=changed)
-    assert (third["draft"], third["can_start"]) == (changed, True)
+    assert third["draft"]["lineup"]["agents"] == changed["lineup"]["agents"]
+    # The name was made here and described the agents, so it has to go on being true.
+    assert (third["draft"]["lineup"]["name"], third["can_start"]) == ("2 judges", True)
 
 
 async def test_no_message_leaves_a_trace_or_calls_a_model(
@@ -203,10 +209,13 @@ async def test_companies_that_are_not_clear(client: AsyncClient) -> None:
 
     unknown = await say(client, "Research Unknown Corp with 3 judges")
     assert (unknown["event"], unknown["can_start"]) == (None, False)
-    assert '"Unknown Corp"' in unknown["reply"]
-    assert roles(unknown)["judge"] == 3
-    typed = await say(client, "research mrk")
-    assert "Did you mean Merck & Co., Inc. (MRK, US) or Merck KGaA (MRK, DE)?" in typed["reply"]
+    assert '"Unknown"' in unknown["reply"]
+    assert "It has to be added first." in unknown["reply"]
+    assert roles(unknown) == FULL
+    # A draft stays as it is, whatever is unclear about the next message.
+    draft = (await say(client, "SAP with 3 judges"))["draft"]
+    for message in ("Merck", "SAP and Merck KGaA", "Unknown Corp", "7 judges for Mercedes"):
+        assert (await say(client, message, draft=draft))["draft"] == draft
 
 
 async def test_a_draft_whose_report_is_gone_or_over(client: AsyncClient) -> None:
@@ -278,7 +287,14 @@ TITLE = "Quarterly report of an example company, " * 7
 @pytest.mark.parametrize("answer", [USUAL, NOTHING, ONE_LONG, MANY_TINY])
 @pytest.mark.parametrize(
     "message",
-    ["", "a single agent", "no analysts", "no bull, no bear", "2 bulls, no news, 3 judges"],
+    [
+        "",
+        "a single agent",
+        "no analysts",
+        "no bull, no bear",
+        "2 bulls, no news, 3 judges",
+        "no news, no numbers",
+    ],
 )
 async def test_no_run_can_reserve_more_than_the_estimate_says(
     settings: Settings, answer: str, message: str
@@ -350,6 +366,72 @@ async def test_the_estimate_names_its_assumptions_and_warns(settings: Settings) 
         assert "sets aside the highest possible price" in held["reply"]
 
 
+async def test_the_worst_case_counts_large_documents_that_no_analyst_condenses(
+    settings: Settings,
+) -> None:
+    fake = PricedFake()
+    fake.answer = lambda prompt, _: None if prompt.schema_name == "verdict" else NOTHING
+    papers = [document(text="x" * 1_000_000)] * 3
+    sizes = [{"text_bytes": 1_000_000}] * 3
+    message = "SAP, no news, no numbers, no bull, no bear, 1 judge"
+    async with serving(settings, {"fake": fake}) as client:
+        _, price, spent = await run_draft(client, message, papers, sizes)
+    # Both agents read everything.
+    assert Decimal("1.2") < spent["reserved"] <= Decimal(price["at_most_usd"])
+
+
+async def test_the_worst_case_counts_the_longest_addresses(settings: Settings) -> None:
+    """Analysts that find nothing leave the documents to all others, addresses included."""
+    fake = PricedFake()
+    fake.answer = lambda prompt, _: None if prompt.schema_name == "verdict" else NOTHING
+    url = "https://example.com/" + "ä" * 1000
+    papers = [document(url=url, text="x" * 100)] * 20
+    sizes = [{"text_bytes": 100, "title_bytes": 16}] * 20
+    async with serving(settings, {"fake": fake}) as client:
+        _, price, spent = await run_draft(client, "SAP, a single agent", papers, sizes)
+    assert spent["reserved"] <= Decimal(price["at_most_usd"])
+
+
+def test_the_extremes_are_those_of_what_a_run_accepts() -> None:
+    assert len("%C3") * 2083 == estimates.LONGEST_ADDRESS_BYTES
+    # About ten in practice. Fewer allow for more claims, so that errs on the safe side.
+    assert estimates.TOKENS_AROUND_A_CLAIM <= 8
+
+
+async def test_the_budget_has_to_hold_a_stage_and_not_the_whole_run(settings: Settings) -> None:
+    """The dearest calls are those of the analysts, and they are over before any judge is paid."""
+    big = [{"text_bytes": 2_000_000}] * 3
+    # The analysts need $1.51: three calls of $0.15, and $1.05 to set aside for the last one.
+    for budget, warning in (("1.50", "could be too small"), ("1.60", "should be enough, but")):
+        limited = settings.model_copy(update={"run_budget_usd": Decimal(budget)})
+        async with serving(limited, {"fake": PricedFake()}) as client:
+            answer = await say(client, "300 judges", documents=big)
+        assert warning in answer["estimate"]["warnings"][0]
+
+
+async def test_a_price_list_that_hangs_does_not_hold_up_the_reply(
+    settings: Settings, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    class Slow(PricedFake):
+        async def prices(self, model: str) -> Prices:
+            await asyncio.sleep(30)
+            raise AssertionError
+
+    monkeypatch.setattr(estimates, "TIME_LIMIT", 0.01)
+    async with asyncio.timeout(5), serving(settings, {"fake": Slow()}) as client:
+        answer = await say(client, "3 judges")
+    assert "The cost is not known: the price list did not come in time." in answer["reply"]
+
+
+async def test_a_model_that_never_works_matters_more_than_a_busy_price_list() -> None:
+    async def ask_prices(model: str) -> Prices:
+        raise ProviderError(f"no {model}", cost_usd=Decimal(0), retry=model == "fake:a")
+
+    agents = Counter({(Role.BULL, "fake:a"): 1, (Role.JUDGE, "fake:b"): 1})
+    answer = await estimates.estimate(agents, None, [], ask_prices, Decimal(1))
+    assert answer.refused == "no fake:b"
+
+
 async def test_the_cost_of_a_large_lineup_is_asked_for_once(settings: Settings) -> None:
     fake = PricedFake()
     async with serving(settings, {"fake": fake}) as client:
@@ -409,6 +491,9 @@ async def test_prices_and_offers_agree() -> None:
     prices = await provider.prices("vendor/model")
     offer = await provider.offer("vendor/model", prompt)
     assert offer.ceiling_usd == prices.ceiling(prompt.size, 1000)
+    # One token for each byte and 500 for the chat format, at the price of writing a cache.
+    tokens = prompt.size + 500
+    assert offer.ceiling_usd == tokens * Decimal("0.00000375") + 1000 * Decimal("0.00004")
     assert prices.usual == Rate(Decimal("0.000003"), Decimal("0.00002"))
     assert prices.highest.completion == Decimal("0.00004")
     with pytest.raises(ProviderError):

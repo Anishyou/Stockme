@@ -1,18 +1,25 @@
 """What the chat makes of a message, without a database."""
 
+import asyncio
 import time
-from collections import Counter
+from collections.abc import Sequence
+from datetime import UTC, datetime
+from decimal import Decimal
+from itertools import groupby
+from pathlib import Path
 
 import pytest
 
 from stockme.api.schemas import LineupIn
-from stockme.chat.catalogue import CompanyEntry
+from stockme.chat.catalogue import CompanyEntry, Report
 from stockme.chat.companies import find_companies
-from stockme.chat.lineup import MOST_AGENTS, Defaults, Edited, edit
-from stockme.chat.understand import understand
+from stockme.chat.desk import Answer, Desk
+from stockme.chat.lineup import MOST_AGENTS, Defaults
+from stockme.chat.phrases import dollars
 from stockme.chat.words import ORDINARY, tokenize
 from stockme.config import Settings
-from stockme.models import Role
+from stockme.models import Company, Country, EarningsEvent, Role
+from stockme.providers import Prices, Rate
 
 COMPANIES = [
     CompanyEntry(number, *company)
@@ -38,6 +45,7 @@ COMPANIES = [
             ("Deere & Company", "DE", "US"),
             ("News Corporation", "NWSA", "US"),
             ("AT&T Inc.", "T", "US"),
+            ("Aon plc", "AON", "US"),
             ("Amazon.com, Inc.", "AMZN", "US"),
             ("McDonald's Corporation", "MCD", "US"),
             ("Procter & Gamble Company", "PG", "US"),
@@ -45,31 +53,130 @@ COMPANIES = [
         ]
     )
 ]
+# As in backend/stockme/starter.py, for the conversations in chat_messages.txt.
+STARTER = [
+    CompanyEntry(number, *company)
+    for number, company in enumerate(
+        [
+            ("Microsoft", "MSFT", "US"),
+            ("SAP", "SAP", "DE"),
+            ("United Parcel Service", "UPS", "US"),
+            ("DHL", "DHL", "DE"),
+            ("General Motors", "GM", "US"),
+            ("Mercedes-Benz Group", "MBG", "DE"),
+            ("Texas Instruments", "TXN", "US"),
+            ("Infineon", "IFX", "DE"),
+            ("Dow", "DOW", "US"),
+            ("BASF", "BAS", "DE"),
+            ("Pfizer", "PFE", "US"),
+            ("Bayer", "BAYN", "DE"),
+            ("Verizon", "VZ", "US"),
+            ("Deutsche Telekom", "DTE", "DE"),
+            ("Travelers", "TRV", "US"),
+            ("Allianz", "ALV", "DE"),
+            ("JPMorgan Chase", "JPM", "US"),
+            ("Deutsche Bank", "DBK", "DE"),
+            ("Columbia Sportswear", "COLM", "US"),
+            ("adidas", "ADS", "DE"),
+        ]
+    )
+]
 DEFAULTS = Defaults(Settings())
-ROLES = ("filings", "news", "numbers", "bull", "bear", "judge")
+UNCHANGED = "So nothing has changed."
+
+
+class Shelf:
+    """The catalogue without a database. Every company has a report ahead."""
+
+    def __init__(self, companies: Sequence[CompanyEntry]) -> None:
+        self.entries = {company.id: company for company in companies}
+
+    async def companies(self) -> Sequence[CompanyEntry]:
+        return list(self.entries.values())
+
+    async def next_report(self, company_id: int) -> EarningsEvent:
+        entry = self.entries[company_id]
+        event = EarningsEvent(
+            id=company_id,
+            company_id=company_id,
+            period="2027-Q1",
+            report_at=datetime(2027, 2, 1, tzinfo=UTC),
+            eps_estimate=Decimal("1.45"),
+            eps_basis="ifrs",
+            currency="EUR",
+        )
+        event.company = Company(
+            id=entry.id, name=entry.name, ticker=entry.ticker, country=Country(entry.country)
+        )
+        return event
+
+    async def report(self, event_id: int) -> Report:
+        return Report(await self.next_report(event_id), ahead=True)
+
+
+async def ask_prices(model: str) -> Prices:
+    return Prices(Rate(Decimal(0), Decimal(0)), Rate(Decimal(0), Decimal(0)))
+
+
+def say(
+    *messages: str, companies: Sequence[CompanyEntry] = STARTER, lineup: LineupIn | None = None
+) -> Answer:
+    """The answer to the last message. Each one goes on with the draft of the one before."""
+    desk = Desk(
+        Shelf(companies),  # type: ignore[arg-type]
+        ask_prices,
+        {"fake", "openrouter"},
+        DEFAULTS,
+        Decimal(2),
+    )
+    event_id = None
+    for message in messages:
+        before = lineup, event_id
+        answer = asyncio.run(desk.answer(message, lineup, event_id, []))
+        lineup, event_id = answer.lineup, None if answer.event is None else answer.event.id
+        if UNCHANGED in answer.reply:
+            assert (lineup, event_id) == (before[0] or DEFAULTS.lineup(), before[1])
+    return answer
+
+
+def models(lineup: LineupIn, role: Role) -> list[str]:
+    return [agent.model for agent in lineup.agents if agent.role is role]
+
+
+def counts(answer: Answer) -> str:
+    return ",".join(str(len(models(answer.lineup, role))) for role in Role)
+
+
+def summary(answer: Answer) -> str:
+    """Such as "SAP 1,1,1,1,1,5 bull=fake:x", with the models that are not the usual ones."""
+    if UNCHANGED in answer.reply:
+        return "no"
+    said = [answer.event.company.ticker if answer.event else "-", counts(answer)]
+    for role in Role:
+        used, usual = models(answer.lineup, role), DEFAULTS.models(role)
+        if used != [usual[place % len(usual)] for place in range(len(used))]:
+            runs = [(model, len(list(run))) for model, run in groupby(used)]
+            said.append(
+                f"{role}=" + "+".join(f"{model}*{n}" if n > 1 else model for model, n in runs)
+            )
+    return " ".join(said)
+
+
+def table() -> list[tuple[str, str]]:
+    lines = Path(__file__).with_name("chat_messages.txt").read_text().splitlines()
+    pairs = [line.split(" => ") for line in lines if line and not line.startswith("# ")]
+    return [(conversation, expected) for conversation, expected in pairs]
+
+
+@pytest.mark.parametrize(("conversation", "expected"), table())
+def test_conversations(conversation: str, expected: str) -> None:
+    assert summary(say(*conversation.split(" >> "))) == expected
 
 
 def named(message: str) -> list[list[str]]:
     """The tickers and countries of the candidates, for each place that names a company."""
     found = find_companies(tokenize(message), COMPANIES)
     return [[f"{c.ticker} {c.country}" for c in mention.candidates] for mention in found.mentions]
-
-
-def ask(message: str, current: LineupIn | None = None) -> tuple[Edited, list[str]]:
-    """The new lineup, and the words that nothing was made of."""
-    tokens = tokenize(message)
-    find_companies(tokens, COMPANIES)
-    edited = edit(current, understand(tokens, follow_up=current is not None), DEFAULTS)
-    return edited, [token.raw for token in tokens if not token.used]
-
-
-def counts(lineup: LineupIn) -> tuple[int, ...]:
-    agents = Counter(str(agent.role) for agent in lineup.agents)
-    return tuple(agents[role] for role in ROLES)
-
-
-def models(lineup: LineupIn, role: Role) -> list[str]:
-    return [agent.model for agent in lineup.agents if agent.role is role]
 
 
 @pytest.mark.parametrize(
@@ -92,6 +199,7 @@ def models(lineup: LineupIn, role: Role) -> list[str]:
         ("mercedes", "MBG DE"),
         ("1&1 AG with 3 judges", "1U1 DE"),
         ("at&t", "T US"),
+        ("aon", "AON US"),
         ("Amazon", "AMZN US"),
         ("amazon.com", "AMZN US"),
         ("mcdonalds", "MCD US"),
@@ -119,6 +227,7 @@ def test_companies_are_found_the_way_people_write_them(message: str, company: st
         "use all agents, it is a test on news",
         "Use ALL agents. IT is ON a budget, A bull and I",
         "a bull on fake:steady",
+        "put a on hold",
         "the news analyst and 1 bull and 1 bear",
         "aapl",
         "",
@@ -144,155 +253,125 @@ def test_what_is_written_alike_stays_open() -> None:
     assert named("SAP and Siemens") == [["SAP DE"], ["SIE DE"]]
 
 
-@pytest.mark.parametrize(
-    ("message", "expected"),
-    [
-        ("", (1, 1, 1, 1, 1, 5)),
-        ("Research SAP with 5 judges", (1, 1, 1, 1, 1, 5)),
-        ("seven judges, two bears", (1, 1, 1, 1, 2, 7)),
-        ("SAP with twenty-five judges", (1, 1, 1, 1, 1, 25)),
-        ("a dozen judges and a couple of bulls", (1, 1, 1, 2, 1, 12)),
-        ("two hundred judges", (1, 1, 1, 1, 1, 200)),
-        ("5 bulls/3 bears", (1, 1, 1, 5, 3, 5)),
-        ("without news", (1, 0, 1, 1, 1, 5)),
-        ("no bull", (1, 1, 1, 0, 1, 5)),
-        ("no bull, 7 judges", (1, 1, 1, 0, 1, 7)),
-        ("without news, bull or bear and with 3 judges", (1, 0, 1, 0, 0, 3)),
-        ("without a bull and a bear", (1, 1, 1, 0, 0, 5)),
-        ("leave the bear out", (1, 1, 1, 1, 0, 5)),
-        ("don't use the news analyst", (1, 0, 1, 1, 1, 5)),
-        ("no analysts", (0, 0, 0, 1, 1, 5)),
-        ("6 analysts", (2, 2, 2, 1, 1, 5)),
-        ("3 news analysts", (1, 3, 1, 1, 1, 5)),
-        ("single agent", (0, 0, 0, 0, 0, 1)),
-        ("SAP with only one agent please", (0, 0, 0, 0, 0, 1)),
-        ("a single agent and a bull", (0, 0, 0, 1, 0, 1)),
-        ("3 judges and nobody else", (0, 0, 0, 0, 0, 3)),
-        ("only judges", (0, 0, 0, 0, 0, 5)),
-        ("only 3 judges", (1, 1, 1, 1, 1, 3)),
-        ("make it 7 judges", (1, 1, 1, 1, 1, 7)),
-        ("No, make it 7 judges", (1, 1, 1, 1, 1, 7)),
-        ("set the judges to 9", (1, 1, 1, 1, 1, 9)),
-        ("judges: 9", (1, 1, 1, 1, 1, 9)),
-        ("add a news analyst", (1, 2, 1, 1, 1, 5)),
-        ("plus a judge", (1, 1, 1, 1, 1, 6)),
-        ("2 more judges", (1, 1, 1, 1, 1, 7)),
-        ("another judge", (1, 1, 1, 1, 1, 6)),
-        ("one judge fewer", (1, 1, 1, 1, 1, 4)),
-        ("remove a judge", (1, 1, 1, 1, 1, 4)),
-        ("remove the bear and two judges", (1, 1, 1, 1, 0, 3)),
-        ("raise the judges by 2", (1, 1, 1, 1, 1, 7)),
-    ],
-)
-def test_numbers_of_agents(message: str, expected: tuple[int, ...]) -> None:
-    edited, not_understood = ask(message, DEFAULTS.lineup())
-    assert counts(edited.lineup) == expected
-    assert (not_understood, edited.problems) == ([], [])
+def test_a_name_that_only_begins_like_a_known_one_is_asked_about() -> None:
+    for message, close in (
+        ("Research General Electric", "General Motors (GM, US)"),
+        ("United Airlines with 3 judges", "United Parcel Service (UPS, US)"),
+    ):
+        answer = say(message)
+        assert answer.event is None
+        assert f"Did you mean {close}?" in answer.reply
+    assert 'I took "Columbia" for Columbia Sportswear (COLM, US).' in say("Columbia").reply
 
 
-def test_a_first_message_can_name_what_is_there_anyway() -> None:
-    edited, _ = ask("5 judges plus a bull")
-    assert counts(edited.lineup) == (1, 1, 1, 1, 1, 5)
+def test_what_makes_a_tie_clear_is_only_said_if_it_does() -> None:
+    twins = [CompanyEntry(1, "Acme SE", "ACM", "DE"), CompanyEntry(2, "Acme Inc.", "ACM", "US")]
+    unclear = say("research acme", companies=twins)
+    assert 'Please write "acme US" or "acme DE".' in unclear.reply
+    for country, number in (("DE", 1), ("US", 2)):
+        event = say(f"acme {country}", companies=twins).event
+        assert event is not None
+        assert event.company_id == number
+    assert "full name or the ticker" in say("Deutsche").reply
 
 
-@pytest.mark.parametrize(
-    ("message", "problem"),
-    [
-        ("0 judges", "at least one judge"),
-        ("no judges", "at least one judge"),
-        ("1000000 judges", "up to 1,000 agents"),
-        (f"{'9' * 1900} judges", "up to 1,000 agents"),
-        ("million " * 200 + "judges", "up to 1,000 agents"),
-        ("600 bulls and 600 bears", "up to 1,000 agents, not 1,208"),
-        ("remove 9 judges", "cannot remove 9 of 5 judges"),
-        ("two analysts", "three kinds of analysts"),
-    ],
-)
-def test_odd_numbers_change_nothing_and_say_why(message: str, problem: str) -> None:
-    edited, _ = ask(message, DEFAULTS.lineup())
-    assert counts(edited.lineup) == (1, 1, 1, 1, 1, 5)
-    assert problem in " ".join(edited.problems)
-    assert len(" ".join(edited.problems)) < 200
+def test_a_follow_up_that_changes_the_company_says_so() -> None:
+    answer = say("SAP", "columbia with 3 judges")
+    assert 'I took "columbia" for Columbia Sportswear (COLM, US).' in answer.reply
+    assert "This is now about Columbia Sportswear, not SAP." in answer.reply
+
+
+def test_the_reply_says_what_is_different() -> None:
+    assert "This is the default lineup." in say("SAP with 5 judges").reply
+    first = say("SAP, no news, 2 judges on fake:a and 1 judge on fake:b").reply
+    assert (
+        "Different from the default lineup: no news analyst, 3 judges instead of 5 and judges: "
+        "2 on fake:a and 1 on fake:b."
+    ) in first
+    assert "Changed: 7 judges instead of 5." in say("SAP", "7 judges").reply
+    assert "The agents stay as they are." in say("SAP", "5 judges").reply
 
 
 @pytest.mark.parametrize(
     ("message", "words"),
     [
-        ("-3 judges", ["-3"]),
-        ("2.5 judges", ["2.5"]),
-        ("more judges", ["more", "judges"]),
-        ("not 5 judges", ["not", "5", "judges"]),
-        ("don't add 5 judges", ["don't", "add", "5", "judges"]),
-        ("double the judges", ["double"]),
-        ("100 agents", ["100"]),
-        ("research Unknown Corp", ["Unknown", "Corp"]),
-        ("SAP US", ["US"]),
+        ("double the judges", '"double"'),
+        ("all but the bear", '"all"'),
+        ("research Unknown Corp", '"Unknown"'),
+        ("judges 7 bears 2", '"judges 7 bears 2"'),
+        ("a\u202eb\x07c", '"abc"'),  # Nothing that could garble the reply.
+        ("what does fake:x cost?", "cannot answer questions"),
+        ("0 judges", "at least one judge"),
+        (f"{'9' * 1900} judges", "up to 1,000 agents, not a million or more"),
+        ("600 bulls and 600 bears", "up to 1,000 agents, not 1,208"),
+        ("999 judges", "up to 1,000 agents, not 1,004"),
+        ("remove 9 judges", "cannot remove 9 of 5 judges"),
+        ("two analysts", "three kinds of analysts"),
+        ("bull on fake:a and fake:b", "1 bull cannot use 2 models"),
+        ("3 judges on fake:x", "5 judges now"),
+        ("gpt:4 for the judges", "provider:model"),
+        ("https://evil.example/x for the judges", "provider:model"),
+        ("1 bull " * 50, "too much at once"),
     ],
 )
-def test_what_is_not_understood_changes_nothing_and_is_named(
-    message: str, words: list[str]
-) -> None:
-    edited, not_understood = ask(message, DEFAULTS.lineup())
-    assert counts(edited.lineup) == (1, 1, 1, 1, 1, 5)
-    assert not_understood == words
+def test_a_refusal_names_what_is_in_the_way(message: str, words: str) -> None:
+    reply = say("SAP", message).reply
+    refusal, _, rest = reply.partition(UNCHANGED)
+    assert words in refusal
+    assert "You can write" in rest
+    assert len(refusal) < 250
 
 
-@pytest.mark.parametrize(
-    ("message", "judge", "bull", "news"),
-    [
-        ("use fake:a for the judges", "a", "steady", "steady"),
-        ("judges on fake:a, bull on fake:b", "a", "b", "steady"),
-        ("use fake:a for the judges and the bull", "a", "a", "steady"),
-        ("fake:a judges", "a", "steady", "steady"),
-        ("use fake:a for the judges and fake:b for the rest", "a", "b", "b"),
-        ("fake:a for the bull, fake:b for everyone", "b", "a", "b"),
-        ("use fake:a.", "a", "a", "a"),
-        ("the filings, news and numbers analysts should run on fake:a", "one", "steady", "a"),
-    ],
-)
-def test_models(message: str, judge: str, bull: str, news: str) -> None:
-    edited, not_understood = ask(message, DEFAULTS.lineup())
-    assert counts(edited.lineup) == (1, 1, 1, 1, 1, 5)
-    assert models(edited.lineup, Role.JUDGE)[0] == f"fake:{judge}"
-    assert models(edited.lineup, Role.BULL) == [f"fake:{bull}"]
-    assert models(edited.lineup, Role.NEWS) == [f"fake:{news}"]
-    assert not_understood == []
+@pytest.mark.parametrize("message", ["hello", "help", "Thanks!"])
+def test_small_talk_gets_the_examples(message: str) -> None:
+    assert "You can write" in say(message).reply
+
+
+def test_a_new_line_starts_something_new() -> None:
+    for message in (
+        "Research SAP\n3 judges\nno news\nbull and bear on fake:x",
+        "Research SAP\n- 3 judges\n- no news\n- bull and bear on fake:x",
+    ):
+        assert summary(say(message)) == "SAP 1,0,1,1,1,3 bull=fake:x bear=fake:x"
+
+
+def test_the_examples_are_understood() -> None:
+    examples = say("hello").reply.split('"')[1::2]
+    assert len(examples) == 6
+    for example in examples:
+        assert UNCHANGED not in say("SAP", example).reply
 
 
 def test_judges_take_their_models_in_turn() -> None:
-    edited, _ = ask("7 judges")
     five = ["fake:one", "fake:two", "fake:three", "fake:four", "fake:five"]
-    assert models(edited.lineup, Role.JUDGE) == [*five, "fake:one", "fake:two"]
-    edited, _ = ask("use fake:a and fake:b for 3 judges", edited.lineup)
-    assert models(edited.lineup, Role.JUDGE) == ["fake:a", "fake:b", "fake:a"]
-
-
-def test_judges_that_join_use_the_models_of_the_others_or_their_own() -> None:
-    lineup = ask("3 judges on fake:a")[0].lineup
-    assert models(ask("add a judge", lineup)[0].lineup, Role.JUDGE) == ["fake:a"] * 4
-    lineup = ask("add 2 judges on fake:b", lineup)[0].lineup
-    assert models(lineup, Role.JUDGE) == ["fake:a"] * 3 + ["fake:b"] * 2
-
-
-@pytest.mark.parametrize("model", ["gpt:4", "fake:", "https://evil.example/x", "FAKE:a"])
-def test_models_that_cannot_be_used(model: str) -> None:
-    edited, _ = ask(f"use {model} for the judges", DEFAULTS.lineup())
-    assert edited.lineup == DEFAULTS.lineup()
-    # "fake:" without a model is just the word "fake".
-    assert model == "fake:" or "provider:model" in edited.problems[0]
+    assert models(say("7 judges").lineup, Role.JUDGE) == [*five, "fake:one", "fake:two"]
+    lineup = say("3 judges on fake:a, fake:b").lineup
+    assert models(lineup, Role.JUDGE) == ["fake:a", "fake:b", "fake:a"]
+    # Those that join go on with the models of the others.
+    more = say("add 2 judges", lineup=lineup).lineup
+    assert models(more, Role.JUDGE) == ["fake:a", "fake:b", "fake:a", "fake:a", "fake:b"]
 
 
 def test_the_name_follows_the_agents_unless_it_was_given() -> None:
-    lineup = ask("no news")[0].lineup
+    lineup = say("no news").lineup
     assert lineup.name == "1 filings analyst, 1 numbers analyst, 1 bull, 1 bear, 5 judges"
-    assert ask("1 judge", lineup)[0].lineup.name.endswith("1 bear, 1 judge")
-    own = LineupIn(name="My favourite", agents=lineup.agents)
-    assert ask("1 judge", own)[0].lineup.name == "My favourite"
+    # Agents that were removed by hand, so that the name is no longer true.
+    by_hand = lineup.model_copy(update={"agents": lineup.agents[-2:]})
+    assert say("", lineup=by_hand).lineup.name == "2 judges"
+    assert say("3 judges", lineup=by_hand).lineup.name == "3 judges"
+    own = lineup.model_copy(update={"name": "My favourite"})
+    assert say("1 judge", lineup=own).lineup.name == "My favourite"
 
 
 def test_a_lineup_that_does_not_change_keeps_its_order() -> None:
     lineup = LineupIn(name="Mine", agents=list(reversed(DEFAULTS.lineup().agents)))
-    assert ask("what does it cost?", lineup)[0].lineup == lineup
+    for message in ("what does it cost?", "5 judges"):
+        assert say(message, lineup=lineup).lineup == lineup
+
+
+def test_costs_are_never_rounded_below_the_most_they_can_be() -> None:
+    assert dollars(Decimal("1.231"), at_most=True) == "$1.24"
+    assert dollars(Decimal("1.231")) == "$1.23"
 
 
 @pytest.mark.parametrize(
@@ -301,18 +380,20 @@ def test_a_lineup_that_does_not_change_keeps_its_order() -> None:
         "the ",
         "a ",
         "1,000,",
-        "million ",
-        "fake:a and ",
-        "not ",
-        "leave ",
+        "bull,",
+        "1 bull ",
+        "no bull and ",
+        "fake:a,",
         "-",
         "&",
         "\ufdfa",
-        "SAP ",
+        "G ",
     ],
 )
 def test_no_message_takes_long(piece: str) -> None:
+    many = [CompanyEntry(n, f"G Holding {n} Works SE", f"G{n}", "US") for n in range(3000)]
     started = time.monotonic()
-    edited, _ = ask((piece * 2000)[:2000])
-    assert time.monotonic() - started < 1  # In fact less than a tenth of that.
-    assert len(edited.lineup.agents) <= MOST_AGENTS
+    answer = say((piece * 2000)[:2000], companies=many)
+    assert time.monotonic() - started < 2  # In fact less than a tenth of that.
+    assert len(answer.lineup.agents) <= MOST_AGENTS
+    assert len(answer.reply) < 2500

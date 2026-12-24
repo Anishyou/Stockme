@@ -1,9 +1,10 @@
 """Small pieces of the replies."""
 
-from collections.abc import Iterable
+from collections.abc import Iterable, Sequence
 from decimal import ROUND_HALF_UP, ROUND_UP, Decimal
 
-LONGEST_QUOTE = 40
+LONGEST_QUOTE = 60
+MOST_NAMED = 5  # So many companies or odd words fit into a reply that is still read.
 CENT = Decimal("0.01")
 
 
@@ -25,6 +26,12 @@ def quote(text: str) -> str:
     """Words of the user, or of whoever wrote what they pasted. So: short, and printable."""
     text = "".join(letter for letter in text if letter.isprintable())
     return f'"{text if len(text) <= LONGEST_QUOTE else text[:LONGEST_QUOTE] + "..."}"'
+
+
+def some(parts: Sequence[str], word: str = "and") -> str:
+    if len(parts) > MOST_NAMED:
+        parts = [*parts[:MOST_NAMED], f"{len(parts) - MOST_NAMED:,} more"]
+    return listed(parts, word)
 
 
 def dollars(amount: Decimal, *, at_most: bool = False) -> str:
