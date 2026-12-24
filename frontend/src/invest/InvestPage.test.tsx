@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, expect, it, vi, type MockInstance } from "vitest";
 import { serve } from "../test/server";
@@ -13,6 +13,9 @@ const rows = () =>
     .getAllByRole("row")
     .map((row) => row.textContent);
 const press = (name: RegExp) => user.click(screen.getByRole("button", { name }));
+
+/** Right after an answer, "Take it back" takes no press yet. */
+const settle = () => act(() => new Promise((done) => setTimeout(done, 1050)));
 
 /** Whatever would leave the page or stay after it */
 let asked: Pick<MockInstance, "mock">[];
@@ -67,6 +70,7 @@ it("has invented companies only", async () => {
 
 it("asks nobody and stores nothing, whatever is pressed", async () => {
   await useAll();
+  await settle();
   await press(/^Take it back: sell/);
   expect(asked.map((spy) => spy.mock.calls.length)).toEqual([0, 0, 0, 0, 0]);
 });
@@ -176,6 +180,7 @@ it("changes only the sample on a yes, and can take it back", async () => {
   expect(after.some((row) => row.includes("Sample Energy"))).toBe(true);
   const total = (all: string[]) => all.find((row) => row.startsWith("Together"));
   expect(total(after)).toBe(total(before));
+  await settle();
   await press(/^Take it back: sell/);
   await press(/^Take it back: buy/);
   expect(rows()).toEqual(before);
@@ -226,4 +231,21 @@ it("is in the header, marked as a preview", () => {
   const link = screen.getByRole("link", { name: "Invest preview" });
   expect(link).toHaveAttribute("href", "/invest");
   expect(link).toHaveAttribute("aria-current", "page");
+});
+
+it.each([
+  [/^Yes, buy Sample Energy/, /You said yes\./],
+  [/^No, do not buy Sample Energy/, /You said no\./],
+])("does not take an answer back with the second click of a double click: %s", async (name, said) => {
+  const back = /^Take it back: buy/;
+  // Where the first click was, "Take it back" stands by the time of the second one.
+  await press(name);
+  await press(back);
+  expect(screen.getByText(said)).toBeVisible();
+  await settle();
+  await press(back);
+  expect(screen.queryByText(said)).toBeNull();
+  // The same the other way round
+  await press(/^Yes, buy Sample Energy/);
+  expect(screen.queryByText(/You said yes\./)).toBeNull();
 });
