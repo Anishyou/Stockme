@@ -44,6 +44,13 @@ WHY_NO_PRICE: Mapping[NoPrice, str] = {
 }
 
 
+def why_no_price(question: Question, reason: NoPrice) -> str:
+    """Without a full stop, for a table and for a sentence."""
+    if question is Question.CLOSES_ABOVE and reason is NoPrice.NOT_COVERED:
+        return "Polymarket only asks about the shares of US companies, in US dollars"
+    return WHY_NO_PRICE[reason]
+
+
 def price_that_counts(question: Question, saved: MarketPrice | None) -> Decimal | NoPrice:
     """The one rule for the Lab and for the page of a question."""
     if question is Question.BEATS_INDEX:

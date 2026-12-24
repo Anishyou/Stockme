@@ -676,7 +676,7 @@ export interface components {
             note: string | null;
             /**
              * Off By
-             * @description Once the answer is known: how many points of 100 it was away from it, by the whole percent that a page shows
+             * @description Once the answer is known: how many points of 100 it was away from it, by the percent that a page shows. It is whole, but for a chance that a page shows with more digits, such as 49.6%
              */
             off_by: number | null;
             /**
@@ -1794,7 +1794,7 @@ export interface components {
          * @description Why one model alone has no answer to an event that the version was scored on.
          * @enum {string}
          */
-        NoAnswer: "no_forecast" | "different_estimates" | "different_sessions";
+        NoAnswer: "no_forecast" | "different_estimates" | "different_sessions" | "different_documents";
         /**
          * NoChance
          * @enum {string}
@@ -1842,7 +1842,7 @@ export interface components {
             note: string | null;
             /**
              * Off By
-             * @description Once the answer is known: how many points of 100 it was away from it, by the whole percent that a page shows
+             * @description Once the answer is known: how many points of 100 it was away from it, by the percent that a page shows. It is whole, but for a chance that a page shows with more digits, such as 49.6%
              */
             off_by: number | null;
             /** @description locked: it has answered. running: it is at work. other_question: it was asked about another estimate or index than the agents. none: nobody has asked it */
@@ -1888,7 +1888,7 @@ export interface components {
             note: string | null;
             /**
              * Off By
-             * @description Once the answer is known: how many points of 100 it was away from it, by the whole percent that a page shows
+             * @description Once the answer is known: how many points of 100 it was away from it, by the percent that a page shows. It is whole, but for a chance that a page shows with more digits, such as 49.6%
              */
             off_by: number | null;
             /** @description The price as it was saved right after the lock, with its flag for little trading, or the reason for having none as a fixed word. Null before a forecast has locked, and for beats_index */
@@ -2528,8 +2528,9 @@ export interface components {
         Who: "base_rate" | "polymarket" | "one_model";
         /**
          * WhoSaysWhatOut
-         * @description The first forecast that locked counts, for the agents and for one model alone. Neither
-         *     what it says nor the result can change which one that is.
+         * @description The first team that locked, and beside it the first model alone that was asked and read the
+         *     same. If there is none, the first model that locked is shown, and does not count. Neither what
+         *     they say nor the result can change which ones that are.
          */
         WhoSaysWhatOut: {
             question: components["schemas"]["Question"];

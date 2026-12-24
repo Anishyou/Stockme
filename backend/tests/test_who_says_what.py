@@ -15,11 +15,14 @@ from sqlalchemy import text
 
 from stockme.config import Settings
 from stockme.lab.records import Asked, KnownResult, LockedForecast, Records
-from stockme.lab.who import Chance, WhoSaysWhat, choose, points, who_says_what
+from stockme.lab.who import Chance, Voice, WhoSaysWhat, choose, points, who_says_what
 from stockme.main import create_app
 from stockme.markets import MarketPrice
 from stockme.models import Question
 from stockme.sources import Http
+from stockme.sources.documents import Document
+from stockme.sources.documents import store as store_document
+from stockme.sources.models import Kind
 from tests.helpers import (
     EPS_RESULT,
     INDEX_RESULT,
@@ -37,16 +40,20 @@ from tests.price_helpers import (
     FakeCloses,
     add_microsoft,
     ask_price,
+    every_day_one_percent,
     forecast_price,
     let_the_day_end,
     move_lock,
 )
+from tests.test_price_history import same
+from tests.test_price_history import store as store_prices
 from tests.test_price_questions import NEXT_WEEK, PAID, Market
 
 TEAM = ("news", "judge", "judge", "judge")
 LOCKED = datetime(2027, 1, 4, 15, tzinfo=UTC)
 CLOSED = datetime(2027, 1, 11, 21, tzinfo=UTC)
 LEVEL = Asked(("USD",), Decimal(100))
+TIE = (["agents", "polymarket"], "The agents and Polymarket were equally close.")
 
 
 def locked(number: int, median: float, **changes: Any) -> LockedForecast:
@@ -65,6 +72,7 @@ def locked(number: int, median: float, **changes: Any) -> LockedForecast:
         locked_in_time=True,
         reported=False,
         bells=0,
+        read="the same",
     )
     return replace(forecast, **changes)
 
@@ -113,6 +121,13 @@ def compared(
         (0.62, "0.45", None, "The agents put the chance 17 points higher than Polymarket."),
         # A page shows 62% for both.
         (0.621, "0.6249", None, "The agents and Polymarket say the same."),
+        # And here 63% for both, because it rounds a half up.
+        (0.625, "0.63", None, "The agents and Polymarket say the same."),
+        # Near 50% it shows more digits, because the two sides are two answers.
+        (0.496, "0.504", None, "The agents put the chance 0.8 points lower than Polymarket."),
+        (0.504, "0.5", None, "The agents are 0.4 points more confident than Polymarket."),
+        (0.62, "0.504", None, "The agents are 11.6 points more confident than Polymarket."),
+        (0.504, "0.5043", None, "The agents and Polymarket say the same."),
         (0.62, None, 0.7, "The agents are 8 points less confident than one model alone."),
     ],
 )
@@ -135,10 +150,7 @@ def test_how_they_differ_is_said_in_one_sentence(
         # Exactly the level is a no.
         (0.62, "0.55", None, "100", ["polymarket"], "Polymarket was closer than the agents."),
         (0.62, None, 0.7, "99", ["agents"], "The agents were closer than one model alone."),
-        (
-            *(0.6, "0.6", None, "99", ["agents", "polymarket"]),
-            "The agents and Polymarket were equally close.",
-        ),
+        (0.6, "0.6", None, "99", *TIE),
         (
             *(0.6, "0.5", 0.6, "101", ["agents", "one_model"]),
             "The agents and one model alone were equally close, and closer than Polymarket.",
@@ -147,6 +159,10 @@ def test_how_they_differ_is_said_in_one_sentence(
             *(0.6, "0.6", 0.6, "99", ["agents", "polymarket", "one_model"]),
             "All three were equally close.",
         ),
+        # 49.6% and 50.4% are not the same on a page, so nobody can call them equally close.
+        (0.496, "0.504", None, "101", ["polymarket"], "Polymarket was closer than the agents."),
+        (0.496, "0.504", None, "99", ["agents"], "The agents were closer than Polymarket."),
+        (0.625, "0.63", None, "99", *TIE),
         (
             *(0.6, None, None, "99", []),
             "Nobody else gave an answer that counts, so there is nobody to compare with.",
@@ -171,6 +187,20 @@ def test_who_was_closer(
         if away is not None and said.answer:
             away = 100 - away
         assert saying.off_by == away
+
+
+@pytest.mark.parametrize(
+    ("chance", "percent"),
+    [
+        # The same as in frontend/src/lib/decimal.test.ts, for what a page shows.
+        *(("0.69", "69"), ("0.625", "63"), ("0.605", "61"), ("0.004", "0"), ("1", "100")),
+        *(("0.5", "50"), ("0.500000", "50"), ("0.495", "49.5"), ("0.496", "49.6")),
+        *(("0.494", "49"), ("0.504", "50.4"), ("0.505", "51")),
+        *(("0.4999", "49.99"), ("0.50001", "50.001"), ("0.500001", "50.0001")),
+    ],
+)
+def test_the_points_are_those_of_the_page(chance: str, percent: str) -> None:
+    assert str(points(Decimal(chance))) == percent
 
 
 def test_a_price_with_little_trading_is_shown_and_does_not_count() -> None:
@@ -204,6 +234,10 @@ def test_the_choice_only_looks_at_who_locked_when_and_was_asked_what() -> None:
     other = choose(turned)
     assert (other.agents, other.one_model) == (turned[4], turned[1])
 
+    # The price of Polymarket is the one beside our agents, whoever locked first.
+    assert chosen.beside_market == teams[0]
+    assert choose(alone).beside_market == alone[0]
+
     # The first of them was asked something else.
     asked = replace(alone[0], asked=Asked(("USD",), Decimal(99)))
     assert choose([asked, alone[1], *teams]).one_model == alone[1]
@@ -218,11 +252,41 @@ def test_the_choice_only_looks_at_who_locked_when_and_was_asked_what() -> None:
     assert choose([]).made_up is False
 
 
-def test_one_model_that_could_know_more_does_not_count() -> None:
-    said = compared(locked(1, 0.62), locked(2, 0.9, one_model="a:b", bells=1), close="101")
-    saying = said.sayings[list(said.sayings)[2]]
+@pytest.mark.parametrize(
+    ("changes", "note"),
+    [
+        (
+            {"bells": 1},
+            "The exchange opened or closed between the two locks, so one of them could know more. "
+            "It does not count.",
+        ),
+        (
+            {"read": "something else"},
+            "The two did not read the same documents, so one of them could know more. "
+            "It does not count.",
+        ),
+    ],
+)
+@pytest.mark.parametrize("model_first", [False, True])
+def test_one_model_that_could_know_more_does_not_count(
+    changes: dict[str, Any], note: str, model_first: bool
+) -> None:
+    """Nor one that could know less: that would flatter our agents."""
+    alone = locked(1 if model_first else 3, 0.9, one_model="a:b", **changes)
+    forecasts = sorted([locked(2, 0.62), alone], key=lambda f: f.id)
+    said = compared(*forecasts, close="101")
+    saying = said.sayings[Voice.ONE_MODEL]
     assert (saying.chance, saying.counts, said.closest) == (Decimal("0.9"), False, [])
-    assert "could know more" in str(saying.note)
+    assert saying.note == note
+
+    # One that can be compared goes before it, even if it was later. It says the opposite here,
+    # and that decides nothing.
+    for chance in (0.1, 0.99):
+        fair = locked(4, chance, one_model="a:c")
+        assert choose([*forecasts, fair, locked(5, 0.5, one_model="a:d")]).one_model == fair
+    # What nobody knows is not the same either.
+    unknown = [replace(f, read=None) for f in (locked(2, 0.62), locked(3, 0.9, one_model="a:b"))]
+    assert compared(*unknown).sayings[Voice.ONE_MODEL].counts is False
 
 
 # From here on with the whole app. The names of the fixtures are those of the other tests.
@@ -317,7 +381,8 @@ async def test_from_the_first_lock_to_who_was_closer(
     assert shown["one_model"] == {
         "chance": None,
         "counts": False,
-        "note": "No model has answered this alone. It can still be asked.",
+        "note": "No model has answered this alone. It can still be asked. Its answer only counts "
+        "if it reads the same documents as the agents, so it is best asked right after them.",
         "off_by": None,
         "status": "none",
         "model": None,
@@ -422,7 +487,7 @@ async def test_an_offer_says_if_the_answer_would_no_longer_count(
     question = await ask_price(client, await add_microsoft(client), horizon="week")
     run = await forecast_price(client, app, question["id"], await add_lineup(client, *TEAM))
     path = f"price-questions/{question['id']}/who-says-what"
-    assert (await get(client, path))["one_model"]["note"].endswith("It can still be asked.")
+    assert (await get(client, path))["one_model"]["note"].endswith("right after them.")
     # As if a whole session lay between that lock and now. No test can wait for one.
     next_close = NEW_YORK.closing(next(NEW_YORK.sessions_after(LAST_DAY)))
     await move_lock(app, run["id"], next_close + timedelta(minutes=1))
@@ -550,3 +615,131 @@ async def test_no_agent_sees_what_the_others_said(
             read += "\n".join(await session.scalars(query))
     for trace in ("0.6136", "0.4321", "0.4311", "98765", "87654", "olymarket"):
         assert trace not in read
+
+
+async def test_a_fake_model_at_work_is_no_answer_to_real_agents(
+    client: AsyncClient, app: FastAPI, paid: PaidFake, fake: ScriptedFake
+) -> None:
+    await client.put("/api/budget", json={"limit_usd": "100"})
+    question = await ask_price(client, await add_microsoft(client), horizon="week")
+    says(paid, 0.6, 0.6, 0.6)
+    await forecast_price(client, app, question["id"], await add_lineup(client, *TEAM, model=PAID))
+    meanwhile: list[dict[str, Any]] = []
+
+    async def look() -> None:
+        path = f"price-questions/{question['id']}/who-says-what"
+        meanwhile.append((await get(client, path))["one_model"])
+
+    fake.answer = lambda _, __: look()
+    await forecast_price(client, app, question["id"], await add_lineup(client, "judge"))
+    assert [(m["status"], m["can_ask"]) for m in meanwhile] == [("none", True)]
+
+
+@pytest.mark.parametrize("model_first", [False, True])
+async def test_a_model_that_read_something_else_is_shown_and_does_not_count(
+    client: AsyncClient, app: FastAPI, paid: PaidFake, model_first: bool
+) -> None:
+    """Of a report, where no opening of an exchange lies between them. Otherwise yesterday's news
+    would look like the skill of whoever came last."""
+    await client.put("/api/budget", json={"limit_usd": "100"})
+    event_id = await add_event(client)
+    old, new = document(text="Nothing yet."), document(text="Guidance raised.")
+
+    async def run(papers: list[dict[str, Any]], *roles: str) -> dict[str, Any]:
+        body = {"lineup_id": await add_lineup(client, *roles, model=PAID), "documents": papers}
+        started = await client.post(f"/api/events/{event_id}/runs", json=body)
+        assert started.status_code == 202, started.text
+        await app.state.runner.wait(started.json()["id"])
+        shown: dict[str, Any] = await get(client, f"runs/{started.json()['id']}")
+        return shown
+
+    if model_first:
+        says(paid, 0.5)
+        alone = await run([old], "judge")
+    says(paid, 0.9, 0.9, 0.9)
+    team = await run([old, new], *TEAM)
+    if not model_first:
+        says(paid, 0.5)
+        # The same title and address, and another text.
+        alone = await run([old, document(text="Guidance raised?")], "judge")
+    await report_is_out(app, event_id)
+    await add_result(client, event_id, INDEX_RESULT)
+
+    topic = {"question": "beats_index", "version": team["version"]}
+    _, index = await get(client, f"events/{event_id}/who-says-what")
+    said = index["one_model"]
+    assert (said["run_id"], said["chance"], said["counts"]) == (alone["id"], "0.500000", False)
+    assert said["note"].startswith("The two did not read the same documents")
+    assert index["closest"] == []
+    *_, lab = (await get(client, "lab/beside", **topic))["beside"]
+    assert (lab["mean_errors"], lab["comparison"]["shared_events"]) == (None, 0)
+    [left_out] = lab["left_out"]
+    assert (left_out["reason"], left_out["events"]) == ("different_documents", 1)
+
+
+async def test_a_model_asked_right_after_the_agents_reads_the_same_stored_documents(
+    client: AsyncClient, app: FastAPI
+) -> None:
+    """And no longer once something new is stored, be it a story or only one share price."""
+    company_id = await add_microsoft(client)
+    closes = every_day_one_percent(LAST_DAY, 420)
+    owner = {"company_id": company_id}
+    await store_prices(app, same(closes), **owner)
+
+    async def collect(number: int) -> None:
+        news = Document(
+            *(str(number), Kind.NEWS, f"Story {number}", f"https://example.com/{number}"),
+            *(f"Text {number}.", datetime.now(UTC)),
+        )
+        assert await store_document(app.state.sessions, company_id, "test", news)
+
+    await collect(1)
+    await collect(2)
+
+    async def corrected() -> None:
+        # The title and the days stay, and one number is another.
+        day = sorted(closes)[-9]
+        await store_prices(app, same({day: f"{float(closes[day]) * 1.001:.4f}"}), **owner)
+
+    async def report(number: int) -> str:
+        body = {
+            "period": f"2027-Q{number}",
+            "report_at": (datetime.now(UTC) + timedelta(days=30 * number)).isoformat(),
+            **{"eps_basis": "gaap", "currency": "USD"},
+        }
+        event = await client.post(f"/api/companies/{company_id}/events", json=body)
+        assert event.status_code == 201, event.text
+        return f"events/{event.json()['id']}"
+
+    async def run(path: str, *roles: str) -> list[str]:
+        lineup = {"lineup_id": await add_lineup(client, *roles)}
+        started = await client.post(f"/api/{path}/runs", json=lineup)
+        assert started.status_code == 202, started.text
+        await app.state.runner.wait(started.json()["id"])
+        return [document["title"] for document in started.json()["documents"]]
+
+    async def counts(path: str) -> bool:
+        found = await get(client, f"{path}/who-says-what")
+        [shown] = found if isinstance(found, list) else [found]
+        assert shown["one_model"]["status"] == "locked"
+        says_so: bool = shown["one_model"]["counts"]
+        return says_so
+
+    question = await ask_price(client, company_id, horizon="week")
+    prices = f"Closing prices of Microsoft until {LAST_DAY}"
+    for path in (f"price-questions/{question['id']}", await report(1)):
+        for roles in (TEAM, ("judge",)):
+            assert await run(path, *roles) == ["Story 2", "Story 1", prices]
+        assert await counts(path) is True
+
+    path = await report(2)
+    before = await run(path, *TEAM)
+    await corrected()
+    assert await run(path, "judge") == before
+    assert await counts(path) is False
+
+    path = await report(3)
+    await run(path, *TEAM)
+    await collect(3)
+    assert len(await run(path, "judge")) == 4
+    assert await counts(path) is False

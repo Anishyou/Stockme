@@ -9,9 +9,9 @@ from datetime import date
 from decimal import ROUND_HALF_UP, Decimal
 from enum import StrEnum
 
-from stockme.lab.beside import WHY, NoAnswer
+from stockme.lab.beside import WHY, unequal
 from stockme.lab.counting import LeftOut, Scored, first_to_lock, judge_forecasts
-from stockme.lab.market import WHY_NO_PRICE, NoPrice, price_that_counts
+from stockme.lab.market import NoPrice, price_that_counts, why_no_price
 from stockme.lab.records import LockedForecast, Records
 from stockme.markets import MarketPrice
 from stockme.models import Question
@@ -58,8 +58,8 @@ class Chosen:
 def choose(forecasts: Sequence[LockedForecast]) -> Chosen:
     """All forecasts of one question, in the order in which they were locked.
 
-    Only when they locked, who gave them and what they were asked can decide, never what they
-    say or how it turned out.
+    Only when they locked, who gave them, what they were asked and what they read can decide,
+    never what they say or how it turned out.
     """
     first = first_to_lock(forecasts)
     counting = [f for f in forecasts if f.id in first and f.locked_in_time]
@@ -69,10 +69,12 @@ def choose(forecasts: Sequence[LockedForecast]) -> Chosen:
     alone = [f for f in answered if f.one_model]
     agents = teams[0] if teams else None
     same = [f for f in alone if agents is None or f.asked == agents.asked]
+    # Better a later one that can be compared than the first, which is then only shown.
+    fair = [f for f in same if agents is None or unequal(agents, f) is None]
     return Chosen(
         agents=agents,
         agent_versions=len(teams),
-        one_model=same[0] if same else None,
+        one_model=next(iter(fair or same), None),
         asked_otherwise=bool(alone) and not same,
         made_up=bool(answered) and not real,
     )
@@ -81,12 +83,13 @@ def choose(forecasts: Sequence[LockedForecast]) -> Chosen:
 @dataclass(frozen=True, slots=True)
 class Saying:
     """`counts` is whether it takes part in who was closer, and `note` why not, or why it says
-    nothing, in whole sentences. `off_by` is in points from the answer, once that is known."""
+    nothing, in whole sentences. `off_by` is in points from the answer, once that is known. They
+    are whole, but for a chance near 50%, see `points`."""
 
     chance: Decimal | None = None
     counts: bool = False
     note: str | None = None
-    off_by: int | None = None
+    off_by: Decimal | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -120,7 +123,8 @@ class Chance(StrEnum):
 
 
 CHANCE_NOTES = {
-    Chance.FAIR: "It can still be asked.",
+    Chance.FAIR: "It can still be asked. Its answer only counts if it reads the same documents as "
+    "the agents, so it is best asked right after them.",
     Chance.LATER: "It can still be asked, but the exchange has opened or closed since the agents "
     "locked. So its answer would be shown and not count.",
     Chance.CHANGED: "It can no longer be asked the same, because the estimate or the index has "
@@ -151,9 +155,9 @@ def who_says_what(
     }
     if alone:
         status = ModelStatus.LOCKED
-        fair = ours is None or ours.bells == alone.bells
-        why = None if fair else f"{WHY[NoAnswer.DIFFERENT_SESSIONS]}. It does not count."
-        says[Voice.ONE_MODEL] = Saying(_chance(alone), fair, why)
+        why = unequal(ours, alone) if ours else None
+        note = f"{WHY[why]}. It does not count." if why else None
+        says[Voice.ONE_MODEL] = Saying(_chance(alone), not why, note)
     else:
         status = (
             ModelStatus.RUNNING
@@ -162,10 +166,8 @@ def who_says_what(
             if chosen.asked_otherwise
             else ModelStatus.NONE
         )
-        note = MODEL_NOTES[status]
-        if status is ModelStatus.NONE:
-            note = f"{note} {CHANCE_NOTES[chance]}"
-        says[Voice.ONE_MODEL] = Saying(note=note)
+        offer = f" {CHANCE_NOTES[chance]}" if status is ModelStatus.NONE else ""
+        says[Voice.ONE_MODEL] = Saying(note=f"{MODEL_NOTES[status]}{offer}")
     can_ask = status is ModelStatus.NONE and chance in (Chance.FAIR, Chance.LATER)
 
     judged = next((j for f, j in judge_forecasts(records) if main and f.id == main.id), None)
@@ -197,12 +199,19 @@ def _market(
     if isinstance(price, Decimal):
         return Saying(price, True)
     shown = market.price if market and price is NoPrice.THIN else None
-    return Saying(shown, note=f"{WHY_NO_PRICE[price]}.")
+    return Saying(shown, note=f"{why_no_price(question, price)}.")
 
 
-def points(chance: Decimal) -> int:
-    """In whole percent, rounded as on the pages, so that no sentence contradicts them."""
-    return int((chance * 100).quantize(Decimal(1), ROUND_HALF_UP))
+def points(chance: Decimal) -> Decimal:
+    """In percent as the pages show it (chanceText in frontend/src/lib/decimal.ts), so that no
+    sentence contradicts them. It is whole. Only exactly 50% is 50, because on either side of it
+    lies another answer: 49.6% keeps as many digits as it needs to say so."""
+    percent = chance * 100
+    for digits in range(7):
+        near = percent.quantize(Decimal(1).scaleb(-digits), ROUND_HALF_UP)
+        if near != 50 or percent == 50:
+            return near
+    return percent
 
 
 def _with_distance(saying: Saying, answer: bool) -> Saying:
@@ -281,8 +290,8 @@ def _say_when(judged: LeftOut | None, known_on: date) -> str:
     return "The forecast is not scored, so nobody can be called closer."
 
 
-def _points(number: int) -> str:
-    return f"{number} point" if number == 1 else f"{number} points"
+def _points(number: Decimal) -> str:
+    return "1 point" if number == 1 else f"{number.normalize():f} points"
 
 
 def _sentence(text: str) -> str:

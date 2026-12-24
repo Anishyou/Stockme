@@ -9,8 +9,8 @@ from random import Random
 import pytest
 
 from stockme.evaluation import Verdict
-from stockme.lab.beside import WHY, Beside, NoAnswer, Reason, Who, set_beside
-from stockme.lab.market import WHY_NO_PRICE, NoPrice
+from stockme.lab.beside import Beside, NoAnswer, Reason, Who, set_beside, why
+from stockme.lab.market import NoPrice
 from stockme.lab.records import Asked, KnownResult, LockedForecast, Records, Version
 from stockme.markets import MarketPrice, MarketStatus
 from stockme.models import Question
@@ -43,6 +43,7 @@ def locked(version: Version, event_id: int, median: float) -> LockedForecast:
         locked_at=reported(event_id) - timedelta(days=1),
         locked_in_time=True,
         reported=True,
+        read="the same",
     )
 
 
@@ -122,6 +123,30 @@ def test_each_pair_is_scored_on_its_own_shared_events() -> None:
         assert one.further_results is not None
 
 
+def test_one_model_that_could_know_more_or_less_is_left_out() -> None:
+    """Whoever was first. It would flatter one of the two."""
+    forecasts = [
+        *(locked(TEAM, n, 0.8) for n in range(1, 5)),
+        locked(ALONE, 1, 0.9),
+        replace(locked(ALONE, 2, 0.5), bells=1),
+        replace(locked(ALONE, 3, 0.5), read="less"),
+        # Both at once is one reason, the one that a page gives as well.
+        replace(locked(ALONE, 4, 0.5), read="less", bells=1),
+    ]
+    known = results(dict.fromkeys(range(1, 5), True))
+    for version, other in ((TEAM, ALONE), (ALONE, replace(TEAM, one_model="a:d"))):
+        *_, alone = beside(Records([other, version], forecasts, known), {}, version)
+        assert alone.other is not None
+        assert (alone.other.events, alone.comparison.shared_events) == (4, 1)
+        assert alone.left_out == {
+            NoAnswer.DIFFERENT_SESSIONS: 2,
+            NoAnswer.DIFFERENT_DOCUMENTS: 1,
+        }
+        assert alone.mean_errors is not None
+        errors = [alone.mean_errors.version, alone.mean_errors.other]
+        assert sorted(errors) == pytest.approx([0.01, 0.04])
+
+
 def test_who_stands_beside_whom() -> None:
     forecasts = [locked(version, 1, 0.6) for version in (TEAM, ALONE, OTHER, FAKE)]
     records = Records([FAKE, OTHER, ALONE, TEAM], forecasts, results({1: True}))
@@ -172,8 +197,12 @@ def test_enough_results_give_a_verdict_with_the_maths_of_003(
 
 def test_every_reason_has_its_words() -> None:
     reasons: list[Reason] = [*NoChance, *NoPrice, *NoAnswer]
-    assert set(WHY) == set(reasons)
-    assert set(WHY_NO_PRICE) == set(NoPrice)
+    said = [why(question, reason) for question in Question for reason in reasons]
+    # A share price has no quarters.
+    uncovered = [why(question, NoPrice.NOT_COVERED) for question in Question]
+    assert ["single quarters" in text for text in uncovered] == [
+        question is not Question.CLOSES_ABOVE for question in Question
+    ]
     # Each reason of the table is one here, or a price would be missing without a word.
     assert {s.value for s in MarketStatus} - {"saved"} <= {r.value for r in NoPrice}
-    assert not [text for text in WHY.values() if "\u2014" in text or text.endswith(".")]
+    assert not [text for text in said if "\u2014" in text or text.endswith(".")]

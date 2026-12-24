@@ -201,9 +201,20 @@ def compare_versions(records: Records, first: Version, second: Version) -> Duel:
     counted = count_forecasts(records)
     one = counted.get(first.key, Counted())
     two = counted.get(second.key, Counted())
-    different, later = unequal_events(one, two)
+    # Different estimates are different questions, even when both have the same answer.
+    different = {
+        event_id
+        for event_id in one.scored.keys() & two.scored.keys()
+        if one.scored[event_id].forecast.asked != two.scored[event_id].forecast.asked
+    }
+    # Whoever locked later knew more, and that is no skill.
+    later = {
+        event_id
+        for event_id in (one.scored.keys() & two.scored.keys()) - different
+        if one.scored[event_id].forecast.bells != two.scored[event_id].forecast.bells
+    }
     unequal = different | later
-    comparison = compare_shared(without(one.medians, unequal), without(two.medians, unequal))
+    comparison = compare_shared(_without(one.medians, unequal), _without(two.medians, unequal))
     return Duel(
         first=VersionSummary(first, len(one.scored), one.left_out),
         second=VersionSummary(second, len(two.scored), two.left_out),
@@ -212,25 +223,6 @@ def compare_versions(records: Records, first: Version, second: Version) -> Duel:
         comparison=comparison,
         further_results=further_results_for(comparison),
     )
-
-
-def unequal_events(one: Counted, two: Counted) -> tuple[set[int], set[int]]:
-    """Shared events on which the two cannot be compared: those about which they were asked
-    different things, and those for which one could know more."""
-    shared = one.scored.keys() & two.scored.keys()
-    # Different estimates are different questions, even when both have the same answer.
-    different = {
-        event_id
-        for event_id in shared
-        if one.scored[event_id].forecast.asked != two.scored[event_id].forecast.asked
-    }
-    # Whoever locked later knew more, and that is no skill.
-    later = {
-        event_id
-        for event_id in shared - different
-        if one.scored[event_id].forecast.bells != two.scored[event_id].forecast.bells
-    }
-    return different, later
 
 
 def calibrate(records: Records, version: Version) -> CalibrationReport:
@@ -337,7 +329,7 @@ def _events_as_first_recorded(results: Iterable[KnownResult]) -> dict[int, Repor
     return {event.id: event for event in events if event is not None}
 
 
-def without(forecasts: ForecastsByEvent, events: Collection[int]) -> ForecastsByEvent:
+def _without(forecasts: ForecastsByEvent, events: Collection[int]) -> ForecastsByEvent:
     return {event_id: f for event_id, f in forecasts.items() if event_id not in events}
 
 

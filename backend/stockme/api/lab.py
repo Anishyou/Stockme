@@ -19,7 +19,7 @@ from stockme.api.lab_schemas import (
 )
 from stockme.db import Session, one_moment
 from stockme.lab import summaries
-from stockme.lab.beside import WHY, Beside, set_beside
+from stockme.lab.beside import Beside, set_beside, why
 from stockme.lab.counting import LeftOut
 from stockme.lab.market import load_market_prices
 from stockme.lab.records import Records, Version, load_answers, load_records, with_prices
@@ -117,7 +117,7 @@ async def set_beside_others(
     """Is it better than the base rate, Polymarket and one model alone? Each on the events that
     both answered."""
     await one_moment(session)
-    records = await load_records(session, topic)
+    records = await load_records(session, topic, what_was_read=True)
     chosen = find_version(records, version)
     if topic.kind is SubjectKind.PRICE:
         records = await with_prices(session, records, request.app.state.closes)
@@ -132,11 +132,11 @@ async def set_beside_others(
     return BesideAllOut(
         **shown_topic(topic),
         version=VersionOut(**version_fields(summary)),
-        beside=[show_beside(one) for one in beside],
+        beside=[show_beside(topic.question, one) for one in beside],
     )
 
 
-def show_beside(one: Beside) -> BesideOut:
+def show_beside(question: Question, one: Beside) -> BesideOut:
     return BesideOut.model_validate(
         {
             "who": one.who,
@@ -145,7 +145,7 @@ def show_beside(one: Beside) -> BesideOut:
             "comparison": one.comparison,
             "further_results": one.further_results,
             "left_out": [
-                NotSharedOut(reason=reason, events=events, text=WHY[reason])
+                NotSharedOut(reason=reason, events=events, text=why(question, reason))
                 for reason, events in one.left_out.most_common()
             ],
         }

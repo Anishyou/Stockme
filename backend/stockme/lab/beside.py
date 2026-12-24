@@ -12,16 +12,14 @@ from enum import StrEnum
 from stockme.evaluation import Comparison, Forecast, version_score
 from stockme.evaluation.events import ForecastsByEvent
 from stockme.lab.counting import Counted, count_forecasts
-from stockme.lab.market import WHY_NO_PRICE, NoPrice, price_that_counts
-from stockme.lab.records import Records, Version
+from stockme.lab.market import NoPrice, price_that_counts, why_no_price
+from stockme.lab.records import LockedForecast, Records, Version
 from stockme.lab.summaries import (
     FurtherResults,
     VersionSummary,
     compare_shared,
     further_results_for,
     to_beat,
-    unequal_events,
-    without,
 )
 from stockme.markets import MarketPrice
 from stockme.models import Question
@@ -40,12 +38,12 @@ class NoAnswer(StrEnum):
     NO_FORECAST = "no_forecast"
     DIFFERENT_ESTIMATES = "different_estimates"
     DIFFERENT_SESSIONS = "different_sessions"
+    DIFFERENT_DOCUMENTS = "different_documents"
 
 
 Reason = NoChance | NoPrice | NoAnswer
 
-WHY: Mapping[Reason, str] = {
-    **{reason: text for reason, text in WHY_NO_PRICE.items()},
+WHY: Mapping[NoChance | NoAnswer, str] = {
     NoChance.DURING_TRADING: "The forecast locked while the exchange was open. It may have seen "
     "the price of that moment, and only closes are stored",
     NoChance.CLOSES_MISSING: "The last close before the lock is not known, or too few before it",
@@ -53,7 +51,27 @@ WHY: Mapping[Reason, str] = {
     NoAnswer.DIFFERENT_ESTIMATES: "The two were asked about different estimates",
     NoAnswer.DIFFERENT_SESSIONS: "The exchange opened or closed between the two locks, so one of "
     "them could know more",
+    NoAnswer.DIFFERENT_DOCUMENTS: "The two did not read the same documents, so one of them could "
+    "know more",
 }
+
+
+def why(question: Question, reason: Reason) -> str:
+    """Without a full stop."""
+    return why_no_price(question, reason) if isinstance(reason, NoPrice) else WHY[reason]
+
+
+def unequal(ours: LockedForecast, alone: LockedForecast) -> NoAnswer | None:
+    """Why one model alone cannot be compared with the agents, although both have answered. It
+    does not matter who was first, nor what they said."""
+    if ours.asked != alone.asked:
+        return NoAnswer.DIFFERENT_ESTIMATES
+    if ours.bells != alone.bells:
+        return NoAnswer.DIFFERENT_SESSIONS
+    # Not known is not the same.
+    if ours.read is None or ours.read != alone.read:
+        return NoAnswer.DIFFERENT_DOCUMENTS
+    return None
 
 
 @dataclass(frozen=True, slots=True)
@@ -127,15 +145,16 @@ def _market(
 
 
 def _one_model(own: Counted, other: Counted) -> tuple[ForecastsByEvent, Counter[Reason]]:
-    different, later = unequal_events(own, other)
-    left_out = Counter[Reason](
-        {
-            NoAnswer.NO_FORECAST: len(own.scored.keys() - other.scored.keys()),
-            NoAnswer.DIFFERENT_ESTIMATES: len(different),
-            NoAnswer.DIFFERENT_SESSIONS: len(later),
-        }
-    )
-    return without(other.medians, different | later), +left_out
+    found, left_out = {}, Counter[Reason]()
+    for event_id, scored in own.scored.items():
+        theirs = other.scored.get(event_id)
+        if theirs is None:
+            left_out[NoAnswer.NO_FORECAST] += 1
+        elif reason := unequal(scored.forecast, theirs.forecast):
+            left_out[reason] += 1
+        else:
+            found[event_id] = theirs.median
+    return found, left_out
 
 
 def _pair(
