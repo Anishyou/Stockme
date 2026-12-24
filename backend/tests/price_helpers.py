@@ -1,5 +1,6 @@
 """Stands in for the daily prices of spec 021, and lets the day of a question end."""
 
+from collections.abc import Iterable
 from dataclasses import dataclass
 from datetime import UTC, date, datetime
 from decimal import Decimal
@@ -11,7 +12,7 @@ from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from stockme.models import Company, Country
-from stockme.questions.calendar import EXCHANGES
+from stockme.questions.calendar import EXCHANGES, ONE_DAY
 from tests.helpers import add_lineup, document
 
 NEW_YORK = EXCHANGES[Country.US]
@@ -28,7 +29,7 @@ class Price:
 
 
 class FakeCloses:
-    """Prices by ticker and day. With the two functions of the real module."""
+    """Prices by ticker and day. With the functions of the real module."""
 
     def __init__(self) -> None:
         self.prices: dict[tuple[str, date], Price] = {}
@@ -45,6 +46,25 @@ class FakeCloses:
 
     async def close_on(self, session: AsyncSession, company: Company, day: date) -> Price | None:
         return self.prices.get((company.ticker, day))
+
+    async def closes_between(
+        self, session: AsyncSession, companies: Iterable[int], first: date, last: date
+    ) -> dict[int, dict[date, Price]]:
+        found = {}
+        for company_id in companies:
+            ticker = (await session.get_one(Company, company_id)).ticker
+            found[company_id] = {
+                day: price
+                for (whose, day), price in self.prices.items()
+                if whose == ticker and first <= day <= last
+            }
+        return found
+
+
+def every_day_one_percent(last: date, close: float, days: int = 80) -> dict[date, str]:
+    """Closes that go up and down by turns until the last one, so the daily move is known."""
+    before = [last - n * ONE_DAY for n in range(3 * days) if NEW_YORK.trades_on(last - n * ONE_DAY)]
+    return {day: f"{close / 1.01 ** (n % 2):.4f}" for n, day in enumerate(before[:days])}
 
 
 async def add_microsoft(client: AsyncClient, **changes: Any) -> int:
@@ -79,6 +99,10 @@ async def let_the_day_end(app: FastAPI, question_id: int, lock_ago: float = 0) -
     """
     switch = "ALTER TABLE price_questions {} TRIGGER price_questions_never_change"
     async with app.state.sessions.begin() as session:
+        # The day itself stays where it is, so it ends before it has begun.
+        await session.execute(
+            text("ALTER TABLE price_questions DROP CONSTRAINT IF EXISTS ck_price_questions_close")
+        )
         await session.execute(text(switch.format("DISABLE")))
         await session.execute(
             text(
@@ -87,5 +111,17 @@ async def let_the_day_end(app: FastAPI, question_id: int, lock_ago: float = 0) -
                 "FROM (SELECT now() - make_interval(secs => :ago) AS m) AS moment WHERE id = :id"
             ),
             {"id": question_id, "ago": lock_ago},
+        )
+        await session.execute(text(switch.format("ENABLE ALWAYS")))
+
+
+async def move_lock(app: FastAPI, run_id: int, locked_at: datetime) -> None:
+    """Tests run at any time of the day, but what a forecast could know depends on it."""
+    switch = "ALTER TABLE forecasts {} TRIGGER forecasts_never_change"
+    async with app.state.sessions.begin() as session:
+        await session.execute(text(switch.format("DISABLE")))
+        await session.execute(
+            text("UPDATE forecasts SET locked_at = :at WHERE run_id = :id"),
+            {"at": locked_at, "id": run_id},
         )
         await session.execute(text(switch.format("ENABLE ALWAYS")))

@@ -2,7 +2,7 @@ import asyncio
 from dataclasses import asdict
 from typing import Annotated, Any
 
-from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi import APIRouter, Depends, HTTPException, Query, Request
 
 from stockme.api.lab_schemas import (
     CalibrationGroupOut,
@@ -14,12 +14,13 @@ from stockme.api.lab_schemas import (
     ScoreboardRowOut,
     VersionOut,
 )
-from stockme.db import Session
+from stockme.db import Session, one_moment
 from stockme.lab import summaries
 from stockme.lab.counting import LeftOut
-from stockme.lab.records import Records, Version, load_answers, load_records, one_moment
+from stockme.lab.records import Records, Version, load_answers, load_records, with_prices
 from stockme.lab.topics import Topic
-from stockme.models import Horizon, LevelKind, Question
+from stockme.models import Horizon, LevelKind, Question, SubjectKind
+from stockme.questions.price_only import NoChance
 
 router = APIRouter(prefix="/lab", tags=["lab"])
 
@@ -48,8 +49,12 @@ VersionKey = Annotated[str, Query(description="As the scoreboard names it", exam
 
 
 @router.get("/scoreboard")
-async def show_scoreboard(topic: ChosenTopic, session: Session) -> ScoreboardOut:
-    records = await read_records(session, topic)
+async def show_scoreboard(topic: ChosenTopic, session: Session, request: Request) -> ScoreboardOut:
+    await one_moment(session)
+    records = await load_records(session, topic)
+    if about_prices := topic.kind is SubjectKind.PRICE:
+        records = await with_prices(session, records, request.app.state.closes)
+    await session.close()
     rows = await asyncio.to_thread(summaries.scoreboard, records)
     return ScoreboardOut(
         **shown_topic(topic),
@@ -62,6 +67,11 @@ async def show_scoreboard(topic: ChosenTopic, session: Session) -> ScoreboardOut
                     "cost_usd": row.summary.version.cost_usd,
                     "mean_brier": row.mean_brier,
                     "base_rate": row.base_rate,
+                    "without_base_rate": {
+                        reason.value: row.without_base_rate[reason] for reason in NoChance
+                    }
+                    if about_prices
+                    else None,
                 }
             )
             for row in rows
@@ -88,6 +98,7 @@ async def compare_two_versions(
             "first": version_fields(duel.first),
             "second": version_fields(duel.second),
             "different_estimates": duel.different_estimates,
+            "different_sessions": only_for_prices(topic, duel.different_sessions),
             "comparison": duel.comparison,
             "further_results": duel.further_results,
         }
@@ -131,6 +142,7 @@ async def show_leaderboard(
         **shown_topic(topic),
         lineup_id=lineup_id,
         different_estimates=ranking.different_estimates,
+        different_sessions=only_for_prices(topic, ranking.different_sessions),
         shared_events=board.shared_events,
         clusters=board.clusters,
         not_ranked_because=board.not_ranked_because,
@@ -153,6 +165,10 @@ async def read_records(session: Session, topic: Topic) -> Records:
     # Gives the connection back before the calculation starts.
     await session.close()
     return records
+
+
+def only_for_prices(topic: Topic, count: int) -> int | None:
+    return count if topic.kind is SubjectKind.PRICE else None
 
 
 def shown_topic(topic: Topic) -> dict[str, Any]:

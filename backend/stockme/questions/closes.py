@@ -5,6 +5,7 @@ Its module `closing_prices` fits as it is, there is no class to write:
     app = create_app(closes=closing_prices)
 """
 
+from collections.abc import Iterable, Mapping
 from datetime import date
 from decimal import Decimal
 from typing import Protocol
@@ -35,7 +36,7 @@ class ClosingPrice(Protocol):
 
 
 class Closes(Protocol):
-    """Both read the database only. None means "not known".
+    """All read the database only. What is missing is not known.
 
     Whoever stores the close of a day has to renew the adjusted closes of the days before it at
     the same moment, or a split could go unnoticed.
@@ -48,6 +49,11 @@ class Closes(Protocol):
         self, session: AsyncSession, company: Company, day: date
     ) -> ClosingPrice | None:
         """Of exactly this day, and only once it has ended. Never of another day."""
+
+    async def closes_between(
+        self, session: AsyncSession, companies: Iterable[int], first: date, last: date
+    ) -> Mapping[int, Mapping[date, ClosingPrice]]:
+        """All that are known from the first to the last day, by company and day."""
 
 
 # What one share usually becomes. Two for one, but also one for ten.

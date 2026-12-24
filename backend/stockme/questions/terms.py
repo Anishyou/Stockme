@@ -31,6 +31,9 @@ NEAREST = min(span.least for span in SPANS.values())
 FURTHEST = max(span.most for span in SPANS.values())
 # The last close may be from one session before the newest one: sources need some hours.
 FRESH_SESSIONS = 2
+# How many sessions may have ended after the last close when a forecast locks, if that close
+# is the level. With each of them "goes up from here" turns more into "stays above".
+SESSIONS_TO_LOCK = 2
 
 
 class CannotAsk(Exception):
@@ -54,8 +57,14 @@ def usual_day(exchange: Exchange, last_close_day: date, horizon: Horizon) -> dat
     return day
 
 
-def set_terms(exchange: Exchange, day: date, now: datetime) -> Terms:
-    """Raises CannotAsk for a day that nobody can fairly forecast from now on."""
+def set_terms(
+    exchange: Exchange, day: date, now: datetime, from_close_of: date | None = None
+) -> Terms:
+    """Raises CannotAsk for a day that nobody can fairly forecast from now on.
+
+    `from_close_of` is the day of the last close if that is the level, or None for a level that
+    somebody chose. It has to be fresh, or the deadline may have passed already.
+    """
     today = exchange.today(now)
     try:
         if day < today or not exchange.trades_on(day):
@@ -69,15 +78,24 @@ def set_terms(exchange: Exchange, day: date, now: datetime) -> Terms:
             f"It has to be {NEAREST} to {FURTHEST}"
         )
     horizon = next(h for h, span in SPANS.items() if len(ahead) <= span.most)
+    lock_before = exchange.opening(ahead[-SPANS[horizon].least])
+    if from_close_of is not None:
+        # The opening of the next session and not its close: once it trades, everybody sees
+        # the price of a third day.
+        *_, too_late = islice(exchange.sessions_after(from_close_of), SESSIONS_TO_LOCK + 1)
+        lock_before = min(lock_before, exchange.opening(too_late))
     return Terms(
         day=day,
         horizon=horizon,
-        lock_before=exchange.opening(ahead[-SPANS[horizon].least]),
+        lock_before=lock_before,
         closes_at=exchange.closing(day),
     )
 
 
 def is_fresh(exchange: Exchange, last_close_day: date, now: datetime) -> bool:
     """Whether "above the last close" still means "goes up from here"."""
-    *_, oldest = islice(exchange.ended_sessions(now), FRESH_SESSIONS)
+    try:
+        *_, oldest = islice(exchange.ended_sessions(now), FRESH_SESSIONS)
+    except OutsideCalendar as problem:
+        raise CannotAsk(str(problem)) from None
     return oldest <= last_close_day and exchange.closing(last_close_day) <= now

@@ -40,6 +40,13 @@ BEGIN
     RETURN OLD;
 END $$;
 
+-- A subject and what belongs to it share their number, and runs only know that number.
+CREATE FUNCTION keep_number() RETURNS trigger
+LANGUAGE plpgsql SET search_path = public, pg_temp AS $$
+BEGIN
+    RAISE EXCEPTION 'A report keeps its number' USING ERRCODE = 'SM003';
+END $$;
+
 CREATE FUNCTION open_price_question() RETURNS trigger
 LANGUAGE plpgsql SET search_path = public, pg_temp AS $$
 BEGIN
@@ -170,6 +177,14 @@ TRIGGERS = [
     ("earnings_events", "remove_subject", "AFTER DELETE", "ROW", "remove_subject()"),
     # Runs no longer refer to this table directly, so emptying it would not reach them.
     ("earnings_events", "never_empty", "BEFORE TRUNCATE", "STATEMENT", "refuse_change()"),
+    # Price questions refuse every change, see below.
+    (
+        "earnings_events",
+        "keep_number",
+        "BEFORE UPDATE",
+        "ROW WHEN (NEW.id <> OLD.id)",
+        "keep_number()",
+    ),
     ("runs", "hold_report", "BEFORE INSERT", "ROW", "hold_report()"),
     ("price_questions", "add_subject", "AFTER INSERT", "ROW", "add_subject('price')"),
     ("price_questions", "open", "BEFORE INSERT", "ROW", "open_price_question()"),
@@ -269,6 +284,7 @@ def create_tables() -> None:
             "AND lock_before < (day::timestamp AT TIME ZONE 'UTC')",
             name="days",
         ),
+        sa.CheckConstraint("closes_at >= (day::timestamp AT TIME ZONE 'UTC')", name="close"),
     )
     op.create_index("ix_price_questions_closes_at", "price_questions", ["closes_at"])
     op.create_table(

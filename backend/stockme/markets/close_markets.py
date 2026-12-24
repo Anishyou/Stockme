@@ -82,7 +82,6 @@ class OpenQuestion:
 
     day: date
     level: Decimal
-    question: str
     traded: bool
 
 
@@ -125,9 +124,7 @@ def list_open(pages: Sequence[dict[str, Any]], ticker: str) -> list[OpenQuestion
             market = one.market
             if market.closed or not market.active or not market.trading:
                 continue
-            question = OpenQuestion(
-                one.day, one.level, market.question, bool(market.volume or market.last_trade)
-            )
+            question = OpenQuestion(one.day, one.level, bool(market.volume or market.last_trade))
             key = (one.day, one.level)
             if key not in found or question.traded:
                 found[key] = question

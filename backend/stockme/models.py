@@ -195,6 +195,7 @@ class PriceQuestion(Base):
             "AND lock_before < (day::timestamp AT TIME ZONE 'UTC')",
             name="days",
         ),
+        CheckConstraint("closes_at >= (day::timestamp AT TIME ZONE 'UTC')", name="close"),
         Index("ix_price_questions_closes_at", "closes_at"),
     )
 

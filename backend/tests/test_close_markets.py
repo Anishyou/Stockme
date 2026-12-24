@@ -150,6 +150,15 @@ def test_other_pages_do_not_count(changes: dict[str, Any]) -> None:
     assert found.status in (MarketStatus.NO_MARKET, MarketStatus.FAILED)
 
 
+@pytest.mark.parametrize(
+    ("end", "found"), [("2027-01-05T21:00:00Z", True), ("2027-01-06T21:00:00Z", False)]
+)
+def test_an_end_of_the_page_far_from_the_day_is_not_trusted(end: str, found: bool) -> None:
+    """The day is 31 December 2026. A few days are ordinary around holidays."""
+    days = {q.day.day for q in list_open(changed(endDate=end), "MSFT")}
+    assert (31 in days) is found
+
+
 def test_the_list_of_open_questions_holds_no_price() -> None:
     found = list_open(pages(), "MSFT")
     assert [(q.day.day, q.level, q.traded) for q in found] == [
@@ -159,7 +168,7 @@ def test_the_list_of_open_questions_holds_no_price() -> None:
         (31, Decimal(480), True),
         (31, Decimal(555), False),
     ]
-    assert set(vars(found[0])) == {"day", "level", "question", "traded"}
+    assert set(vars(found[0])) == {"day", "level", "traded"}
     assert list_open(changed(closed=True), "MSFT")[1].level == Decimal(555)
 
 

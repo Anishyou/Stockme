@@ -12,7 +12,14 @@ from sqlalchemy.exc import DBAPIError
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import joinedload
 
-from stockme.db import NOTHING_TO_CORRECT, RESULT_EXISTS, SessionFactory, error_code
+from stockme.db import (
+    NOTHING_TO_CORRECT,
+    RESULT_EXISTS,
+    UNIQUE_VIOLATION,
+    SessionFactory,
+    error_code,
+    one_moment,
+)
 from stockme.models import PriceQuestion, PriceResult
 from stockme.questions.closes import Closes, jumped, shares_since
 
@@ -87,6 +94,8 @@ class Recorder:
         """With a reason, a close that has changed since becomes a correction."""
         try:
             async with self._sessions.begin() as session:
+                # Two closes from before and after a correction could make up a split.
+                await one_moment(session)
                 question = await session.get_one(
                     PriceQuestion, question_id, options=[joinedload(PriceQuestion.company)]
                 )
@@ -116,7 +125,7 @@ class Recorder:
                 )
         except DBAPIError as error:
             # Somebody else recorded it at the same moment.
-            if error_code(error) in (RESULT_EXISTS, NOTHING_TO_CORRECT):
+            if error_code(error) in (RESULT_EXISTS, NOTHING_TO_CORRECT, UNIQUE_VIOLATION):
                 return Recorded.SAME
             raise
         return Recorded.NEW

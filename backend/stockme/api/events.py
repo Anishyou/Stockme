@@ -15,9 +15,10 @@ from stockme.db import (
     RESULT_EXISTS,
     Session,
     error_code,
+    one_moment,
 )
 from stockme.lab.counting import first_to_lock
-from stockme.lab.records import load_forecasts, one_moment, version_key
+from stockme.lab.records import load_forecasts, version_key
 from stockme.models import AgentCall, EarningsEvent, Forecast, Lineup, Question, Result, Run
 
 router = APIRouter(tags=["events"])

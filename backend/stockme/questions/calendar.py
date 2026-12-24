@@ -9,6 +9,9 @@ The holidays were compared by code on 24 December 2026, but neither original pag
   independently. Deutsche Boerse itself was only quoted for the end of 2026, and says that
   future years may change.
 
+Independently, a reviewer compared both with the package exchange_calendars 4.13.4 (XNYS and
+XETR): every trading day of 2026 to 2028 is the same.
+
 A wrong day cannot make a wrong score, see docs/specs/022-price-questions.md. To go beyond
 2028, add the holidays and move LAST_DAY.
 """
@@ -125,6 +128,17 @@ class Exchange:
             day += ONE_DAY
             if self.trades_on(day):
                 yield day
+
+    def is_open(self, now: datetime) -> bool:
+        """On a day with half a session until the usual close, so rather too long."""
+        today = self.today(now)
+        return self.trades_on(today) and self.opening(today) <= now < self.closing(today)
+
+    def bells_since(self, day: date, now: datetime) -> int:
+        """How many times a session has opened or closed after this day. Two moments with the
+        same number have the same last close, and trading is on at both or at neither."""
+        ended = sum(self.closing(s) <= now for s in self.sessions(day + ONE_DAY, self.today(now)))
+        return 2 * ended + self.is_open(now)
 
     def ended_sessions(self, now: datetime) -> Iterator[date]:
         """Newest first."""

@@ -8,6 +8,9 @@ from collections.abc import AsyncIterator
 from dataclasses import replace
 from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
+from itertools import islice
+from math import log, sqrt
+from statistics import NormalDist
 from types import SimpleNamespace
 from typing import Any
 
@@ -48,8 +51,10 @@ from tests.price_helpers import (
     FakeCloses,
     add_microsoft,
     ask_price,
+    every_day_one_percent,
     forecast_price,
     let_the_day_end,
+    move_lock,
 )
 
 PAID = "openrouter:vendor/model"
@@ -210,7 +215,98 @@ async def test_from_a_question_to_a_score_by_itself(
     [row] = board["versions"]
     assert (row["prompt_version"], row["events"]) == ("p1", 1)
     assert row["mean_brier"]["median"] == pytest.approx((1 - median) ** 2)
-    assert row["base_rate"]["mean_brier"] == pytest.approx(0.48**2)
+    # One close says nothing about how much the share moves.
+    assert row["base_rate"] is None
+    assert sum(row["without_base_rate"].values()) == 1
+
+
+async def scoreboard_row(client: AsyncClient, **more: str) -> dict[str, Any]:
+    params = {"question": "closes_above", "horizon": "week", **more}
+    [row] = (await get(client, "lab/scoreboard", **params))["versions"]
+    return dict(row)
+
+
+@pytest.mark.parametrize("level", [None, "424.2"])
+async def test_the_price_alone_is_the_forecaster_to_beat(
+    client: AsyncClient, app: FastAPI, closes: FakeCloses, level: str | None
+) -> None:
+    """The share moves by one percent a day and has five sessions left."""
+    for day, close in every_day_one_percent(LAST_DAY, 420).items():
+        closes.put(day, close)
+    body = {"horizon": "week"} | ({"level": level} if level else {})
+    question = await ask_price(client, await add_microsoft(client), **body)
+    run = await forecast_price(client, app, question["id"])
+    await let_the_day_end(app, question["id"])
+    await move_lock(app, run["id"], NEW_YORK.closing(LAST_DAY) + timedelta(minutes=1))
+    closes.put(NEXT_WEEK, "430")
+    closes.put(LAST_DAY + timedelta(days=1), "9999")  # Nobody knew this at the lock.
+    assert await app.state.recorder.record_due() == 1
+
+    kind = {"level": "chosen"} if level else {}
+    row = await scoreboard_row(client, **kind)
+    below = NormalDist().cdf(log(424.2 / 420) / (log(1.01) * sqrt(5))) if level else 0.5
+    assert row["base_rate"]["mean_brier"] == pytest.approx(below**2, abs=1e-5)
+    assert row["base_rate"]["comparison"]["shared_events"] == 1
+    assert row["without_base_rate"] == {"during_trading": 0, "closes_missing": 0}
+
+    # The same forecast, but locked while the share was traded.
+    await move_lock(app, run["id"], NEW_YORK.closing(LAST_DAY) - timedelta(minutes=1))
+    row = await scoreboard_row(client, **kind)
+    assert (row["events"], row["base_rate"]) == (1, None)
+    assert row["without_base_rate"] == {"during_trading": 1, "closes_missing": 0}
+
+
+async def test_two_versions_that_locked_on_different_days_are_no_pair(
+    client: AsyncClient, app: FastAPI, closes: FakeCloses
+) -> None:
+    question = await ask_price(client, await add_microsoft(client), horizon="week")
+    lineups = [await add_lineup(client, "judge") for _ in range(2)]
+    first, second = [
+        await forecast_price(client, app, question["id"], lineup_id) for lineup_id in lineups
+    ]
+    await let_the_day_end(app, question["id"])
+    closes.put(NEXT_WEEK, "430")
+    assert await app.state.recorder.record_due() == 1
+    evening = NEW_YORK.closing(LAST_DAY) + timedelta(minutes=1)
+    ask = {"question": "closes_above", "horizon": "week"}
+    names = {"first": f"{lineups[0]}:p1", "second": f"{lineups[1]}:p1"}
+
+    async def pairs() -> tuple[int, int]:
+        duel = await get(client, "lab/compare", **ask, **names)
+        board = await get(client, "lab/leaderboard", **ask)
+        assert board["different_sessions"] == 0  # The same judge, so its first answer counts.
+        return duel["comparison"]["shared_events"], duel["different_sessions"]
+
+    await move_lock(app, first["id"], evening)
+    await move_lock(app, second["id"], evening + timedelta(hours=3))
+    assert await pairs() == (1, 0)
+    await move_lock(app, first["id"], evening - timedelta(minutes=2))
+    assert await pairs() == (0, 1)
+
+
+async def test_goes_up_locks_within_two_sessions_and_a_chosen_level_later(
+    client: AsyncClient,
+) -> None:
+    company_id = await add_microsoft(client)
+    *_, third = islice(NEW_YORK.sessions_after(LAST_DAY), 3)
+    for horizon in ("month", "quarter"):
+        question = await ask_price(client, company_id, horizon=horizon)
+        assert datetime.fromisoformat(question["lock_before"]) == NEW_YORK.opening(third)
+        chosen = await ask_price(client, company_id, horizon=horizon, level="430")
+        assert chosen["lock_before"] > question["lock_before"]
+
+
+async def test_after_the_calendar_nothing_can_be_asked(
+    client: AsyncClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    async def clock(_: object) -> datetime:
+        return datetime(2029, 1, 3, 12, tzinfo=UTC)
+
+    company_id = await add_microsoft(client)
+    monkeypatch.setattr("stockme.api.price_questions.database_clock", clock)
+    path = f"/api/companies/{company_id}/price-questions"
+    response = await client.post(path, json={"horizon": "week"})
+    assert (response.status_code, "only known" in response.text) == (422, True)
 
 
 async def test_the_recorder_works_by_itself_while_the_app_is_up(
@@ -559,6 +655,9 @@ async def test_nobody_asks_about_what_is_already_decided(
         ("419", "410", "1", False),  # A dividend is not added back.
         ("215", "210", "2", True),  # Two for one: 430 in the shares of the question.
         ("4190", "4200", "0.1", False),  # One for ten.
+        ("2520", "2520", "0.1666666667", False),  # One for six, and exactly the level.
+        ("6300", "6300", "0.0666666667", False),  # One for fifteen.
+        ("6300.01", "6300", "0.0666666667", True),
     ],
 )
 async def test_level_and_close_count_the_same_shares(
@@ -702,11 +801,9 @@ async def test_scores_never_mix_kinds_horizons_or_levels(
     ]
     for params, count in wanted:
         shown = await board(question="closes_above", **params)
-        assert (shown["events_with_result"], len(shown["versions"])) == (count, 1), params
-        assert shown["versions"][0]["events"] == count
-    # How often a chosen level is passed says nothing, so there is no base rate for it.
-    chosen = await board(question="closes_above", horizon="week", level="chosen")
-    assert chosen["versions"][0]["base_rate"] is None
+        # A version is only listed where it has runs, with the cost of these runs.
+        assert (shown["events_with_result"], len(shown["versions"])) == (count, count), params
+        assert [(v["events"], v["runs"]) for v in shown["versions"]] == [(1, 1)] * count
     [row] = (await board(question="eps_beat"))["versions"]
     assert row["prompt_version"] == "1"
 

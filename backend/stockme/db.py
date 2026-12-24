@@ -33,6 +33,13 @@ async def get_session(request: Request) -> AsyncIterator[AsyncSession]:
 Session = Annotated[AsyncSession, Depends(get_session)]
 
 
+async def one_moment(session: AsyncSession) -> None:
+    """All queries that follow see the same state, whatever others write meanwhile. It has to
+    come before the first of them."""
+    await session.connection(execution_options={"isolation_level": "REPEATABLE READ"})
+
+
+UNIQUE_VIOLATION = "23505"
 # Raised by the triggers in migration 0002.
 REPORT_TIME_PASSED = "SM001"
 REPORT_CANNOT_REOPEN = "SM002"

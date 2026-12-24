@@ -9,15 +9,14 @@ from datetime import UTC, datetime
 class ReportedEvent:
     """An earnings report, or the close of a day, whose yes-or-no question has been answered.
 
-    Questions about closes also say when they were asked, because many of them run at the
-    same time, and to which `period` they belong. Those of one period move together.
+    Questions about closes also say to which `period` they belong, because many of them run
+    at the same time. Those of one period move together.
     """
 
     id: int
     country: str
     reported_at: datetime
     outcome: bool
-    asked_at: datetime | None = None
     period: str | None = None
 
     def __post_init__(self) -> None:
@@ -26,8 +25,6 @@ class ReportedEvent:
             raise ValueError(f"Event {self.id} needs a result of True or False to be scored")
         if self.reported_at.utcoffset() is None:
             raise ValueError(f"Event {self.id} needs a report time with a time zone")
-        if self.asked_at is not None and self.asked_at.utcoffset() is None:
-            raise ValueError(f"Event {self.id} needs a time with a time zone when it was asked")
 
     @property
     def cluster(self) -> str:

@@ -2,8 +2,9 @@
 
 from collections import Counter, defaultdict
 from collections.abc import Collection, Iterable, Iterator, Mapping, Sequence
-from dataclasses import dataclass, replace
+from dataclasses import dataclass, field, replace
 from decimal import Decimal
+from typing import Protocol
 
 from stockme.evaluation import (
     CalibrationGroup,
@@ -11,7 +12,6 @@ from stockme.evaluation import (
     Forecast,
     Leaderboard,
     LeaderboardEntry,
-    Prior,
     ReportedEvent,
     Standing,
     Verdict,
@@ -30,7 +30,9 @@ from stockme.evaluation.comparison import (
 )
 from stockme.evaluation.events import ForecastsByEvent, shared_events
 from stockme.lab.counting import Counted, LeftOut, Scored, count_forecasts, reported_event
-from stockme.lab.records import JudgeAnswer, KnownResult, Records, Version
+from stockme.lab.records import JudgeAnswer, KnownResult, Prices, Records, Version
+from stockme.questions.calendar import EXCHANGES
+from stockme.questions.price_only import NoChance, PriceHistory
 
 SMALLEST_COST = Decimal("0.00000001")  # As the calls store it.
 SMALLEST_DIFFERENCE = 1e-6  # The least that `results_needed` plans for.
@@ -54,7 +56,8 @@ class MeanBrier:
 
 @dataclass(frozen=True, slots=True)
 class AgainstBaseRate:
-    """The version comes first in the comparison, so below zero it beats the base rate."""
+    """The version comes first in the comparison, so below zero it beats the base rate. For
+    closes_above, the price-only forecast takes the place of the base rate."""
 
     mean_brier: float
     comparison: Comparison
@@ -62,12 +65,13 @@ class AgainstBaseRate:
 
 @dataclass(frozen=True, slots=True)
 class ScoreboardRow:
-    """Without a scored event there is no score, rather than a misleading 0. There is no base
-    rate for levels that somebody chose, see topics.py."""
+    """Without a scored event there is no score, rather than a misleading 0. For closes_above,
+    `without_base_rate` counts the scored events that have no price-only forecast."""
 
     summary: VersionSummary
     mean_brier: MeanBrier | None
     base_rate: AgainstBaseRate | None
+    without_base_rate: Counter[NoChance] = field(default_factory=Counter)
 
 
 @dataclass(frozen=True, slots=True)
@@ -83,6 +87,7 @@ class Duel:
     first: VersionSummary
     second: VersionSummary
     different_estimates: int
+    different_sessions: int
     comparison: Comparison
     further_results: FurtherResults | None
 
@@ -108,26 +113,64 @@ class ModelRanking:
     """`costs` has one entry for each model on the board."""
 
     different_estimates: int
+    different_sessions: int
     board: Leaderboard
     costs: Mapping[str, JudgeCost]
 
 
 def scoreboard(records: Records) -> list[ScoreboardRow]:
     counted = count_forecasts(records)
-    usual = _events_as_first_recorded(records.results.values())
+    against: Opponent = _BaseRate(records) if records.prices is None else _PriceOnly(records.prices)
     return [
-        _row(version, counted.get(version.key, Counted()), usual, records.prior)
-        for version in records.versions
+        _row(version, counted.get(version.key, Counted()), against) for version in records.versions
     ]
 
 
-def _row(
-    version: Version, own: Counted, usual: Mapping[int, ReportedEvent], prior: Prior | None
-) -> ScoreboardRow:
+class Opponent(Protocol):
+    def forecasts(self, own: Counted) -> tuple[ForecastsByEvent, Counter[NoChance]]:
+        """Its answers to what this version was asked, and for how many it has none."""
+
+
+class _BaseRate:
+    def __init__(self, records: Records) -> None:
+        self._usual = _events_as_first_recorded(records.results.values())
+
+    def forecasts(self, own: Counted) -> tuple[ForecastsByEvent, Counter[NoChance]]:
+        # The base rate answers the same questions as this version, so for the events
+        # that it forecast, its own estimates decide what was a yes.
+        events = {**self._usual, **{event_id: s.event for event_id, s in own.scored.items()}}
+        return {f.event.id: f for f in base_rate(events.values()) if f.event.id in own.scored}, (
+            Counter()
+        )
+
+
+class _PriceOnly:
+    def __init__(self, prices: Prices) -> None:
+        self._questions = prices.questions
+        self._histories = {
+            company_id: PriceHistory(EXCHANGES[country], prices.closes.get(company_id, {}))
+            for company_id, country in prices.countries.items()
+        }
+
+    def forecasts(self, own: Counted) -> tuple[ForecastsByEvent, Counter[NoChance]]:
+        found, without = {}, Counter[NoChance]()
+        for event_id, scored in own.scored.items():
+            question = self._questions[event_id]
+            history = self._histories[question.company_id]
+            chance = history.chance(question, scored.forecast.locked_at)
+            if isinstance(chance, NoChance):
+                without[chance] += 1
+            else:
+                found[event_id] = Forecast(scored.event, chance)
+        return found, without
+
+
+def _row(version: Version, own: Counted, against: Opponent) -> ScoreboardRow:
     summary = VersionSummary(version, len(own.scored), own.left_out)
     if not own.scored:
         return ScoreboardRow(summary, None, None)
     medians = own.medians
+    opponent, without = against.forecasts(own)
     return ScoreboardRow(
         summary,
         MeanBrier(
@@ -139,22 +182,13 @@ def _row(
                 Forecast(s.event, s.forecast.mean) for s in own.scored.values()
             ).mean_brier,
         ),
-        None if prior is None else _against_base_rate(own, medians, usual, prior),
-    )
-
-
-def _against_base_rate(
-    own: Counted, medians: ForecastsByEvent, usual: Mapping[int, ReportedEvent], prior: Prior
-) -> AgainstBaseRate:
-    # The base rate answers the same questions as this version, so for the events
-    # that it forecast, its own estimates decide what was a yes.
-    events = {**usual, **{event_id: s.event for event_id, s in own.scored.items()}}
-    usual_forecasts = {
-        f.event.id: f for f in base_rate(events.values(), prior) if f.event.id in own.scored
-    }
-    return AgainstBaseRate(
-        mean_brier=version_score(usual_forecasts.values()).mean_brier,
-        comparison=_compare(medians, usual_forecasts),
+        AgainstBaseRate(
+            mean_brier=version_score(opponent.values()).mean_brier,
+            comparison=_compare(medians, opponent),
+        )
+        if opponent
+        else None,
+        without,
     )
 
 
@@ -168,11 +202,19 @@ def compare_versions(records: Records, first: Version, second: Version) -> Duel:
         for event_id in one.scored.keys() & two.scored.keys()
         if one.scored[event_id].forecast.asked != two.scored[event_id].forecast.asked
     }
-    comparison = _compare(_without(one.medians, different), _without(two.medians, different))
+    # Whoever locked later knew more, and that is no skill.
+    later = {
+        event_id
+        for event_id in (one.scored.keys() & two.scored.keys()) - different
+        if one.scored[event_id].forecast.bells != two.scored[event_id].forecast.bells
+    }
+    unequal = different | later
+    comparison = _compare(_without(one.medians, unequal), _without(two.medians, unequal))
     return Duel(
         first=VersionSummary(first, len(one.scored), one.left_out),
         second=VersionSummary(second, len(two.scored), two.left_out),
         different_estimates=len(different),
+        different_sessions=len(later),
         comparison=comparison,
         further_results=_further_results(comparison),
     )
@@ -208,19 +250,25 @@ def rank_models(
         for event_id in shared
         if len({own[event_id][0].forecast.asked for own in said.values()}) > 1
     }
-    if shared == different:
-        return ModelRanking(len(different), _board_without_events(said), costs)
+    later = {
+        event_id
+        for event_id in shared - different
+        if len({own[event_id][0].forecast.bells for own in said.values()}) > 1
+    }
+    unequal = different | later
+    if shared == unequal:
+        return ModelRanking(len(different), len(later), _board_without_events(said), costs)
     board = leaderboard(
         {
             name: [
-                forecast for event_id, (_, forecast, _) in own.items() if event_id not in different
+                forecast for event_id, (_, forecast, _) in own.items() if event_id not in unequal
             ]
             for name, own in said.items()
         }
     )
     # The board only saw the events that it could use.
     entries = tuple(replace(e, forecasts=len(said[e.model])) for e in board.entries)
-    return ModelRanking(len(different), replace(board, entries=entries), costs)
+    return ModelRanking(len(different), len(later), replace(board, entries=entries), costs)
 
 
 def _mean_cost(costs: Sequence[Decimal | None]) -> JudgeCost:

@@ -23,12 +23,12 @@ from stockme.api.schemas import (
 )
 from stockme.api.source_schemas import LeftOutDocument, RunStarted
 from stockme.config import Settings
-from stockme.db import Session
+from stockme.db import Session, one_moment
 from stockme.forecasting.monthly import refuse_run
 from stockme.forecasting.prompts import PROMPT_VERSION
 from stockme.forecasting.runner import Runner
 from stockme.lab.counting import LeftOut, Scored, judge_forecasts
-from stockme.lab.records import load_event, one_moment, version_key
+from stockme.lab.records import load_event, version_key
 from stockme.markets import MarketPrice
 from stockme.models import (
     AgentCall,

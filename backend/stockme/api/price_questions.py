@@ -31,11 +31,10 @@ from stockme.api.schemas import AskedCloseOut, CompanyOut, RunIn
 from stockme.api.source_schemas import RunStarted
 from stockme.chat.desk import Desk
 from stockme.chat.estimate import Estimate, estimate, stored_papers
-from stockme.db import TOO_LATE_TO_ASK, Session, error_code
+from stockme.db import TOO_LATE_TO_ASK, UNIQUE_VIOLATION, Session, error_code, one_moment
 from stockme.forecasting.monthly import foresee_refusal
 from stockme.forecasting.obstacles import BlockedBy, Obstacle
 from stockme.forecasting.price_prompts import PRICE_PROMPT_VERSION
-from stockme.lab.records import one_moment
 from stockme.markets import Polymarket
 from stockme.models import (
     Company,
@@ -63,7 +62,6 @@ NO_PRICES = "No source of daily prices is set up, so there is neither a last clo
 TOO_LATE = "The deadline of this question has passed, so it can no longer be forecast"
 # A level ten times as high is a slip of the hand, or prices from before a split.
 FURTHEST_LEVEL = 10
-UNIQUE_VIOLATION = "23505"
 HELD_BACK = (
     "Prices are held back until a forecast is locked, so that nobody chooses or judges a "
     "question by them."
@@ -130,15 +128,16 @@ async def add_price_question(
     exchange = EXCHANGES[Country(company.country)]
     now = await database_clock(session)
     last = await _last_close(session, closes, company, now)
+    last_close = last.close.quantize(Decimal("0.0001"))
+    level = last_close if body.level is None else body.level
+    kind = LevelKind.LAST_CLOSE if level == last_close else LevelKind.CHOSEN
     try:
         day = usual_day(exchange, last.day, body.horizon) if body.horizon else body.day
         assert day is not None  # noqa: S101  (the request names one of the two)
-        terms = set_terms(exchange, day, now)
+        terms = set_terms(exchange, day, now, last.day if kind is LevelKind.LAST_CLOSE else None)
     except CannotAsk as problem:
         raise HTTPException(422, str(problem)) from None
 
-    last_close = last.close.quantize(Decimal("0.0001"))
-    level = last_close if body.level is None else body.level
     if not last_close / FURTHEST_LEVEL <= level <= last_close * FURTHEST_LEVEL:
         raise HTTPException(
             422,
@@ -149,7 +148,7 @@ async def add_price_question(
         company=company,
         day=terms.day,
         level=level,
-        level_kind=LevelKind.LAST_CLOSE if level == last_close else LevelKind.CHOSEN,
+        level_kind=kind,
         last_close=last_close,
         last_close_day=last.day,
         currency=last.currency,
@@ -184,7 +183,11 @@ async def _last_close(
         raise HTTPException(
             409, f"No closing price of {company.name} is known yet. Collect its data first"
         )
-    if not is_fresh(exchange, last.day, now):
+    try:
+        fresh = is_fresh(exchange, last.day, now)
+    except CannotAsk as problem:
+        raise HTTPException(422, str(problem)) from None
+    if not fresh:
         raise HTTPException(
             409,
             f"The last known close of {company.name} is from {last.day}, which is too old to ask "

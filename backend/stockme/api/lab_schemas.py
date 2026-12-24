@@ -77,6 +77,18 @@ class BaseRateOut(_Out):
     comparison: ComparisonOut = Field(description="The version is the first, the base rate second")
 
 
+class WithoutBaseRateOut(_Out):
+    """Scored forecasts that the comparison leaves out, each counted once."""
+
+    during_trading: int = Field(
+        description="Locked while the exchange was open. Such a forecast may have seen the price "
+        "of that moment, and only closes are stored. Runs outside trading hours count"
+    )
+    closes_missing: int = Field(
+        description="The last close before the lock is not known, or too few before it"
+    )
+
+
 class ScoreboardRowOut(VersionOut):
     runs: int = Field(description="All runs, also failed and repeated ones")
     cost_usd: Plain = Field(
@@ -85,8 +97,13 @@ class ScoreboardRowOut(VersionOut):
     )
     mean_brier: MeanBrierOut | None
     base_rate: BaseRateOut | None = Field(
-        description="Empty without a scored event. Also empty for closes_above with a chosen "
-        "level, since a yes depends on how far away it was chosen"
+        description="Empty without a scored event. For closes_above this is not a share of yes "
+        "but a price-only forecast: the chance that a share without a direction gets there from "
+        "its last close before the lock, given how much it moved before. It covers only the "
+        "events that have one, and is empty without any"
+    )
+    without_base_rate: WithoutBaseRateOut | None = Field(
+        default=None, exclude_if=is_missing, description="Only for closes_above"
     )
 
 
@@ -107,6 +124,12 @@ class DuelOut(_About):
     second: VersionOut
     different_estimates: int = Field(
         description="Events left out because the two were asked about different estimates"
+    )
+    different_sessions: int | None = Field(
+        default=None,
+        exclude_if=is_missing,
+        description="Only for closes_above: questions left out because one forecast locked after "
+        "a further session had opened or closed, and so could know more",
     )
     comparison: ComparisonOut
     further_results: FurtherResultsOut | None = Field(description="Empty once it is decided")
@@ -150,6 +173,12 @@ class LeaderboardOut(_About):
     lineup_id: int | None
     different_estimates: int = Field(
         description="Events left out because the models were asked about different estimates"
+    )
+    different_sessions: int | None = Field(
+        default=None,
+        exclude_if=is_missing,
+        description="Only for closes_above: questions left out because not all locked between "
+        "the same opening and close of a session",
     )
     shared_events: int
     clusters: int
