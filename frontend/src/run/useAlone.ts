@@ -16,8 +16,8 @@ const NO_REAL_MODEL =
   "The agents are real, but no real model is known here. The one below is fake. Choose a real one at the judge, or it cannot stand beside them.";
 const FAKE_BESIDE_REAL =
   "The agents are real and this model is fake, so it cannot stand beside them. Choose a real one at the judge.";
-const REAL_BESIDE_FAKE =
-  "The agents are fake, so a real model does not stand beside them. It reads what is stored now.";
+const realBesideFake = (hasOwn: boolean) =>
+  `The agents are fake, so a real model does not stand beside them. It reads ${hasOwn ? "the documents that were added by hand" : "what is stored now"}.`;
 const PLACE_TAKEN =
   "Beside the agents, the place of one model alone is taken or closed. So this answer would only show in the Lab.";
 const LATER =
@@ -99,7 +99,7 @@ export function useAlone({ wanted, hasRun, kind, event, usual, draft, hasOwn }: 
 
   const notes: string[] = [];
   if (said.error) notes.push(NOT_KNOWN);
-  if (isRealBesideFake) notes.push(REAL_BESIDE_FAKE);
+  if (isRealBesideFake) notes.push(realBesideFake(hasOwn));
   else if (isWrongKind) notes.push(!wanted || (chosen && known.length > 0) ? FAKE_BESIDE_REAL : NO_REAL_MODEL);
   const isOther = hasOwn && beside !== undefined && !isRealBesideFake;
   if (isOther) notes.push(OWN_DOCUMENTS);

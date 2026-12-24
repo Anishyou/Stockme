@@ -101,7 +101,7 @@ function BudgetDialog({
             ? "Until you set one, only free fake agents can run."
             : "A run starts only if its whole budget still fits. Open runs go on."}
         </p>
-        <Field label="Most the models may cost per month, in US dollars" hint="0 allows free fake agents only">
+        <Field label="Most the models may cost per month, in US dollars" hint="0 stops all new paid runs. Free fake agents can still run.">
           {(field) => (
             <input
               {...field}

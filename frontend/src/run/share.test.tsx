@@ -208,6 +208,9 @@ it("reads what is stored as long as no team has locked, and beside a test no rea
   await waitFor(() => {
     expect(other.sent(COSTS).at(-1)).toEqual({ agents: [{ role: "judge", model: HAIKU }], documents: [] });
   }, SLOW);
+  await addDocument();
+  expect(await line(/does not stand beside them\. It reads the documents that were added by hand\./)).toBeVisible();
+  expect(asking().queryByText(/what is stored now/)).toBeNull();
 }, 20_000);
 
 it("says that one model alone with documents of its own will not count", async () => {

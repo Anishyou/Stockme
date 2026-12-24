@@ -86,8 +86,9 @@ function otherShown(shown: Version, versions: Version[], { agents: { version }, 
   if (version == null || shown.key === version) return null;
   const ours = versions.find(({ key }) => key === version)?.label ?? "the first team that locked";
   const large = shown.alone ? `${shown.label}, one model alone` : shown.label;
-  const why = made_up ? "because only fake agents have answered this" : "because it locked first";
-  return `The rest of this page shows ${large}. Here, our agents are always ${ours}, ${why}.`;
+  // A real team counts before every test, whenever the test locked.
+  const why = made_up ? "the first to lock. Only fake agents have answered this so far" : "the first real team to lock";
+  return `The rest of this page shows ${large}. Here, our agents are always ${ours}, because it was ${why}.`;
 }
 
 const sentencesIn = (text: string) => text.split(/(?<=\.) /);

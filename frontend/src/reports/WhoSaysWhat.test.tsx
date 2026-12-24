@@ -120,7 +120,7 @@ it("stays about the first team when another one is chosen, and says so", async (
   expect((await section()).queryByText(/The rest of this page/)).toBeNull();
   await user.click(screen.getByRole("button", { name: /^Team 2/ }));
   await screen.findByRole("heading", { level: 1, name: "Sample Inc will probably not go up" });
-  expect((await section()).getByText(/^The rest of this page shows Team 2\. Here, our agents are always Team 1, because it locked first\.$/)).toBeVisible();
+  expect((await section()).getByText(/^The rest of this page shows Team 2\. Here, our agents are always Team 1, because it was the first real team to lock\.$/)).toBeVisible();
   expect((await rows())[0]).toBe("Our agents69%");
   expect(api.sent(PATH).length).toBeGreaterThan(0);
 });
@@ -195,7 +195,7 @@ it("marks the one question that only fake agents have answered", async () => {
   ]);
   // The rest of the page is about the real team, so the note belongs to the first question only.
   expect(said.getAllByText(/The rest of this page shows/)).toHaveLength(1);
-  expect(said.getByText(/because only fake agents have answered this\.$/)).toBeVisible();
+  expect(said.getByText(/because it was the first to lock\. Only fake agents have answered this so far\.$/)).toBeVisible();
 });
 
 it("says a rule once on the page of a report, and no closing sentence about empty rows", async () => {
