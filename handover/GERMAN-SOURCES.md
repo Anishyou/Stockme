@@ -13,8 +13,13 @@ No free source was found that covers all ten.
 | filings.xbrl.org | Nothing from Germany | No |
 | ESAP of the EU | Is to open to the public by July 2027 | Look again then |
 | Finnhub, free plan | News only for North America, calendar only for the US | No |
-| Marketaux, EODHD | News, perhaps on these companies. Few requests a day | Test with a free key |
+| EODHD | News with full text and time in UTC, by ticker such as `SAP.XETRA`. In the free plan 20 calls a day, and a news request costs at least 5. Its package for calendar and news, about $20 a month, adds earnings dates and estimates. Personal use only: its texts may not be shown to others | Most promising, not tested |
+| Marketaux | News from many countries, 100 requests a day for free. No full text confirmed | Second choice |
 | GDELT | Headlines and links, no exact time of publication | No |
+
+The details on EODHD come from its own description on GitHub (`EodHistoricalData`). It is not
+proven that it has enough news on each German company, and its terms on AI were not found.
+It offers tools for AI agents itself.
 
 **Estimates:** SAP, Infineon, BASF, Allianz and Deutsche Bank publish a quarterly EPS
 consensus themselves. For Deutsche Telekom it is unclear. None was found for Bayer,
