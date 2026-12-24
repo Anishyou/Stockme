@@ -20,6 +20,8 @@ interface Seen {
   /** The last look got no answer. It keeps trying. */
   offline: boolean;
   missing: boolean;
+  /** Why the last look failed, unless there is no such run */
+  error: ApiError | null;
   /** The market price did not come, and nobody asks for it any more */
   gaveUp: boolean;
 }
@@ -30,6 +32,7 @@ interface Seen {
  */
 export function useRun(id: number | null) {
   const [seen, setSeen] = useState<Seen | null>(null);
+  const [round, setRound] = useState(0);
 
   /** Takes in a newer picture of the run. One that has ended does not open again. */
   const take = useCallback((run: Run) => {
@@ -42,6 +45,7 @@ export function useRun(id: number | null) {
             live: isRunning(run) || (before?.id === run.id && before.live),
             offline: false,
             missing: false,
+            error: null,
             gaveUp: false,
           },
     );
@@ -79,6 +83,7 @@ export function useRun(id: number | null) {
             // A run that has ended is all here. Only its market price may be missing.
             offline: !missing && (before?.id !== runId || !before.run || isRunning(before.run)),
             missing,
+            error: missing ? null : (error as ApiError),
             gaveUp: false,
           }));
         }
@@ -109,7 +114,7 @@ export function useRun(id: number | null) {
       document.removeEventListener("visibilitychange", again);
       window.removeEventListener("online", again);
     };
-  }, [id, take]);
+  }, [id, take, round]);
 
   const current = seen?.id === id ? seen : null;
   return {
@@ -118,6 +123,11 @@ export function useRun(id: number | null) {
     offline: current?.offline ?? false,
     missing: current?.missing ?? false,
     gaveUp: current?.gaveUp ?? false,
+    error: current?.error ?? null,
+    /** Looks at once, without waiting for the next try */
+    lookAgain: useCallback(() => {
+      setRound((n) => n + 1);
+    }, []),
     take,
   };
 }

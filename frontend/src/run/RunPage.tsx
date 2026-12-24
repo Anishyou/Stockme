@@ -7,7 +7,10 @@ import { askLink, questionLink } from "../prices/address";
 import { GetData } from "../prices/GetData";
 import { TradingHours } from "../prices/TradingHours";
 import { about, ask } from "../prices/words";
+import { Button } from "../ui/Button";
 import { Header } from "../ui/Header";
+import { TestBand, testText } from "../ui/TestBand";
+import { Trouble } from "../ui/Trouble";
 import { Chat, type Message } from "./Chat";
 import { DocumentDialog } from "./DocumentDialog";
 import { Documents } from "./Documents";
@@ -16,7 +19,6 @@ import { EventPicker } from "./EventPicker";
 import { FirstSteps } from "./FirstSteps";
 import { Flow } from "./Flow";
 import { readingOf } from "./hurdle";
-import { isFake } from "./lineup";
 import { MonthlyBudget } from "./MonthlyBudget";
 import { NextStep } from "./NextStep";
 import { narrate, stageOf, type Stage } from "./progress";
@@ -75,7 +77,7 @@ export function RunPage() {
     : (run?.forecasts[0]?.question ?? wanted);
 
   const notes = run
-    ? narrate(run, reveal.done).filter((note) => !screen.log.some((m) => m.id === note.id))
+    ? narrate(run, reveal.done, screen.index).filter((note) => !screen.log.some((m) => m.id === note.id))
     : [];
   const messages = [...screen.log, ...notes.map((note): Message => ({ ...note, from: "app" }))];
   if (screen.missing) {
@@ -83,6 +85,8 @@ export function RunPage() {
     messages.push({ id: `missing-${screen.runId ?? ""}`, from: "app", text });
   }
 
+  // The models of a new draft come from the service. Until then the page knows only its own.
+  const test = screen.loading ? null : testText(agents);
   const stage = stageOf(run);
   const lockedAt = run?.forecasts[0]?.locked_at;
   const phase = screen.loading
@@ -96,15 +100,15 @@ export function RunPage() {
           : screen.hurdles.some((hurdle) => hurdle.kind !== "checking")
             ? "Not ready yet"
             : PHASE.ready;
-  const index = event?.company.home_index ?? "index";
-
   const waiting = busy
     ? "One moment, your click is on its way"
     : screen.asking
       ? "Working on it"
       : screen.loading
         ? "Loading the run"
-        : null;
+        : screen.blocked && screen.trouble
+          ? "Waiting for the server"
+          : null;
 
   function select(role: Role) {
     setSelected(role);
@@ -130,7 +134,7 @@ export function RunPage() {
   };
 
   return (
-    <div className={css.page}>
+    <div className={`${css.page ?? ""} ${test === null ? "" : (css.testing ?? "")}`}>
       <Header current="Run">
         {run && <Spend run={run} />}
         <MonthlyBudget
@@ -141,6 +145,13 @@ export function RunPage() {
           onChange={screen.budget.reload}
         />
       </Header>
+      <TestBand text={test}>
+        {!run && screen.budget.data?.limit_usd === null && (
+          <Button look="quiet" onClick={nextStep.onBudget}>
+            Set a monthly budget for real ones
+          </Button>
+        )}
+      </TestBand>
       <div className={css.body}>
         <div className={css.chat}>
           <Chat
@@ -160,9 +171,6 @@ export function RunPage() {
               <p className={css.lead}>{lead(screen)}</p>
               {price && !run && screen.ahead && (
                 <TradingHours country={price.company.country} className={css.lead} />
-              )}
-              {screen.chosen && agents.every((agent) => isFake(agent.model)) && (
-                <p className={css.lead}>Fake agents: every answer here is made up.</p>
               )}
             </div>
             <div className={css.side}>
@@ -184,14 +192,20 @@ export function RunPage() {
               </div>
             </div>
           </div>
-          {screen.offline && (
+          {screen.trouble && (
+            <Trouble error={screen.trouble} old={!screen.blocked && screen.chosen} onRetry={screen.retry}>
+              {screen.blocked && "Until it works again, nothing can be chosen or started."}
+            </Trouble>
+          )}
+          {screen.offline && run && (
             <p role="status" className={css.offline}>
               Connection lost. The run goes on, and this page keeps trying to reach it.
             </p>
           )}
           {screen.companies && <FirstSteps companies={screen.companies} />}
           {!screen.loading && (
-            <>
+            // Nothing in here leads anywhere without something to forecast. The reason stands above.
+            <div className={css.work} inert={screen.blocked}>
               <Flow
                 kind={kind}
                 draft={agents}
@@ -203,7 +217,8 @@ export function RunPage() {
                 busy={busy}
                 question={question}
                 onQuestion={setWanted}
-                index={index}
+                company={(price ?? event)?.company.name ?? "The company"}
+                index={screen.index}
                 reveal={reveal}
                 gaveUp={screen.gaveUp}
                 judgesRef={judgesRef}
@@ -235,7 +250,7 @@ export function RunPage() {
                   )}
                 </Documents>
               )}
-            </>
+            </div>
           )}
           <EarlierRuns
             kind={kind}
@@ -253,23 +268,23 @@ export function RunPage() {
   );
 }
 
-function title({ kind, event, question, questionError, events }: RunScreen): string {
+function title({ kind, event, question, questionError, events, noReport }: RunScreen): string {
   if (event) return `${event.company.name}, before earnings`;
   if (question) return ask(question);
   if (kind === "price") {
     if (questionError?.status === 404) return "There is no such question";
     return questionError ? "The question cannot be shown" : "Loading the question";
   }
+  if (noReport) return "There is no such report";
+  if (!events.data && events.error) return "The reports cannot be loaded";
   return events.data?.length === 0 ? "No report ahead yet" : "Pick a company";
 }
 
 /** The question in one sentence, or why there is none yet. */
 function lead(screen: RunScreen): string {
-  const { kind, run, event, question, questionError, events, past, companies } = screen;
+  const { kind, run, event, question, events, past, companies, noReport } = screen;
   if (question) return about(question, past);
-  if (kind === "price") {
-    return questionError && questionError.status !== 404 ? questionError.message : "";
-  }
+  if (kind === "price") return "";
   if (event) {
     // The estimate and the date can change later. A forecast stands for what was asked.
     const { eps_estimate, currency, report_at } = run?.forecasts[0] ?? event;
@@ -284,8 +299,12 @@ function lead(screen: RunScreen): string {
     }
     return `${ask} The report ${past ? "came" : "comes"} on ${when}.`;
   }
-  if (events.error) return events.error.message;
-  if (!events.data) return "Loading the reports ahead.";
+  if (!events.data) return events.error ? "" : "Loading the reports ahead.";
+  if (noReport) {
+    return events.data.length > 0
+      ? "Choose another one from the list."
+      : "No report is ahead yet. They can be added on the page Reports.";
+  }
   if (events.data.length > 0) return "Choose whose next report the agents should forecast.";
   return companies?.length === 0
     ? "This is a fresh start: no company has been added so far."

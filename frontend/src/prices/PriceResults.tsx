@@ -5,6 +5,7 @@ import { count } from "../lib/words";
 import css from "../reports/Band.module.css";
 import { nameOf } from "../reports/Collect";
 import { Button } from "../ui/Button";
+import { COMES, type Arrival } from "./arrival";
 import { wasSplit } from "./words";
 
 interface Props {
@@ -13,11 +14,13 @@ interface Props {
   results: PriceResult[];
   /** The day has ended */
   over: boolean;
+  /** How the price gets here */
+  arrival: Arrival;
   onLook: () => void;
 }
 
 /** The recorded close, where it comes from, and what it was before each correction. */
-export function PriceResults({ question, results: [current, ...before], over, onLook }: Props) {
+export function PriceResults({ question, results: [current, ...before], over, arrival, onLook }: Props) {
   return (
     <section aria-label="Result" className={css.block}>
       <h2>Result</h2>
@@ -29,8 +32,10 @@ export function PriceResults({ question, results: [current, ...before], over, on
           ) : (
             <p className={css.lead}>
               {over
-                ? "Not known yet. The service looks for it every hour."
-                : `It comes by itself after the close, at ${showMoment(question.closes_at)}. Nobody types it in.`}
+                ? arrival === "itself"
+                  ? "Not known yet. The server looks for it every hour."
+                  : `Not known yet. It ${COMES[arrival]}.`
+                : `The day ends at ${showMoment(question.closes_at)}. After that, the price ${COMES[arrival]}. Nobody types it in.`}
             </p>
           )}
           {before.length > 0 && (

@@ -222,7 +222,7 @@ it("lets free agents start without waiting for a price", async () => {
 });
 
 it.each([
-  ["the service does not answer", new Response("", { status: 502 }), /does not answer/],
+  ["the service does not answer", new Response("", { status: 502 }), /cannot be reached/],
   [
     "it has no price",
     paidAnswer({ estimate: { ...chatAnswer().estimate, estimated_usd: null, at_most_usd: null } }),
@@ -500,7 +500,7 @@ it("does not start while the name of another model is only half written", async 
   await user.clear(step().getByLabelText("Model"));
   await user.type(step().getByLabelText("Model"), "fake:clever");
   await user.click(button("Start the run"));
-  expect(flowStep(/^Filings/)).toHaveTextContent("fake:clever");
+  expect(flowStep(/^Filings/)).toHaveTextContent("Test model clever");
   await user.click(button("Start the run"));
   await waitFor(() => {
     expect(api.sent(START)).toHaveLength(1);

@@ -1,20 +1,21 @@
 import type { Forecast as Locked, Market, Result } from "../api/types";
 import { chanceText } from "../lib/decimal";
 import { MarketPrice } from "../run/MarketPrice";
+import { callOf, chanceOf } from "../run/question";
 import css from "./Forecast.module.css";
 import { Scale } from "./Scale";
-import { CALL, closeness, deed } from "./words";
+import { CALL, deed } from "./words";
 
 /** The locked answer, large. The number is only here once there is a lock. */
 export function Answer({
   forecast,
-  likely,
+  chanceOf,
   market,
   gaveUp,
 }: {
   forecast: Locked;
-  /** What the chance is about, right after it: "likely to beat" */
-  likely: string;
+  /** What the chance is about, right after it: "chance of a beat" */
+  chanceOf: string;
   market: Market | null;
   /** The market price did not come, and nobody asks for it any more */
   gaveUp: boolean;
@@ -26,7 +27,7 @@ export function Answer({
     <div className={css.answer}>
       <p className={css.sphere}>
         <strong className={size}>{chance}</strong>
-        <span>{likely}</span>
+        <span>{chanceOf}</span>
       </p>
       <Scale forecast={forecast} />
       {market && (
@@ -40,10 +41,12 @@ export function Answer({
 
 /** The question about the index, smaller, with its own judges. */
 export function SecondAnswer({
+  company,
   forecast,
   index,
   result,
 }: {
+  company: string;
   forecast: Locked;
   index: string;
   result: Result | null;
@@ -57,7 +60,7 @@ export function SecondAnswer({
         <strong>
           {result && call
             ? `We said ${chance}. It ${deed(result, null, index)}. ${CALL[call]}`
-            : `${chance}, ${closeness(forecast.median)}.`}
+            : `${chance} ${chanceOf("beats_index", index, null)}. ${callOf(company, forecast, index, null)}.`}
         </strong>
       </p>
       <Scale forecast={forecast} />

@@ -1,20 +1,7 @@
 import type { Company } from "../api/types";
+import { HowTo } from "../connect/HowTo";
 import { count } from "../lib/words";
 import css from "./FirstSteps.module.css";
-
-/** How the first companies get in. The Reports screen shows it as well. */
-export function StarterCommand() {
-  return (
-    <>
-      <p>Add the first 20 companies. In the folder of this project, run</p>
-      <code className={css.command}>docker compose exec api python -m stockme.starter</code>
-      <p>
-        or, without Docker, <code className={css.code}>uv run python -m stockme.starter</code> in{" "}
-        <code className={css.code}>backend/</code>.
-      </p>
-    </>
-  );
-}
 
 /** How to get going while no company has a report ahead. */
 export function FirstSteps({ companies }: { companies: Company[] }) {
@@ -24,7 +11,8 @@ export function FirstSteps({ companies }: { companies: Company[] }) {
       <ol>
         {companies.length === 0 && (
           <li>
-            <StarterCommand />
+            <p>Add the first 20 companies with one command.</p>
+            <HowTo topics={["companies"]}>How to add them</HowTo>
           </li>
         )}
         <li>

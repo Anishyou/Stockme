@@ -64,8 +64,10 @@
 }
 
 .row {
+  position: relative;
+  isolation: isolate;
   display: grid;
-  grid-template-columns: minmax(0, 2fr) minmax(0, 1.2fr) minmax(0, 1fr) minmax(0, 1fr);
+  grid-template-columns: minmax(0, 2fr) minmax(0, 1.2fr) minmax(0, 1fr) minmax(0, 1fr) 12px;
   gap: 4px 24px;
   align-items: center;
   min-height: 72px;
@@ -74,6 +76,30 @@
   color: var(--text-2);
   text-decoration: none;
   overflow-wrap: anywhere;
+}
+
+/* All of the row is a link, so it ends with an arrow and lights up. */
+.row::after {
+  justify-self: end;
+  width: 9px;
+  height: 9px;
+  border: solid var(--text-3);
+  border-width: 2px 2px 0 0;
+  transform: rotate(45deg);
+  content: "";
+}
+
+.row:hover::before {
+  position: absolute;
+  z-index: -1;
+  inset: 0 -14px;
+  border-radius: var(--radius-field);
+  background: var(--card);
+  content: "";
+}
+
+.row:hover::after {
+  border-color: var(--cream);
 }
 
 .row:hover .name {
@@ -118,6 +144,14 @@
   cursor: pointer;
 }
 
+.off {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin-bottom: 18px;
+  color: var(--text-3);
+}
+
 .companies li {
   display: flex;
   flex-wrap: wrap;
@@ -153,5 +187,12 @@
 
   .row {
     grid-template-columns: minmax(0, 1fr);
+    padding-right: 28px;
+  }
+
+  .row::after {
+    position: absolute;
+    top: calc(50% - 5px);
+    right: 6px;
   }
 }

@@ -1,8 +1,10 @@
+import { HowTo } from "../connect/HowTo";
+import { COMES, type Arrival } from "../prices/arrival";
 import css from "./Beginning.module.css";
 import type { Terms } from "./terms";
 
 /** What will stand here, and what is needed for it, while nothing has a score. */
-export function Beginning({ terms }: { terms: Terms }) {
+export function Beginning({ terms, arrival }: { terms: Terms; arrival: Arrival }) {
   const { base, block, subject } = terms;
   return (
     <div className={css.grid}>
@@ -14,7 +16,10 @@ export function Beginning({ terms }: { terms: Terms }) {
               Ask a question on the page <a href="/prices">Share prices</a>.
             </li>
             <li>Let the agents lock a forecast, outside trading hours if it should be compared.</li>
-            <li>Wait for the day. The closing price comes by itself.</li>
+            <li>
+              Wait for the day. The closing price {COMES[arrival]}.
+              {arrival === "not connected" && <HowTo topics={["eodhd"]} />}
+            </li>
           </ol>
         ) : (
           <ol>

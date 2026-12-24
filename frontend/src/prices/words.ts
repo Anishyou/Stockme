@@ -12,8 +12,8 @@ import type {
   Refusal,
   Refused,
 } from "../api/types";
-import { showDay, showMoment, showShortDay, showWeekday } from "../lib/dates";
-import { chanceText, minus, percent, perShare, times } from "../lib/decimal";
+import { showDay, showMoment, showWeekday } from "../lib/dates";
+import { chanceText, minus, perShare, times } from "../lib/decimal";
 import { placeOf } from "../lib/exchanges";
 import { sentence } from "../lib/words";
 import { CALL } from "../reports/words";
@@ -58,15 +58,6 @@ export function factsOf(question: Asked) {
     lastClose: ["Last close", perShare(last_close, currency), `On ${showDay(last_close_day)}`],
     lock: ["Lock before", showMoment(lock_before), "Later, a forecast would already know too much"],
   } as const;
-}
-
-/** What we expect. In the middle, nobody should read a side. */
-export function expectation(question: PriceQuestion, forecast: Forecast): string {
-  const { name } = question.company;
-  const chance = percent(forecast.median);
-  if (chance > 55) return `${name} will probably close above ${levelOf(question)}`;
-  if (chance < 45) return `${name} will probably not close above ${levelOf(question)}`;
-  return `${name} could go either way`;
 }
 
 /** A close in the shares that the level counts in: after two for one, it is doubled. */
@@ -120,7 +111,7 @@ export function standing(state: PriceState, { day }: Pick<PriceQuestion, "day">)
     case "running":
       return "Agents at work";
     case "locked":
-      return `Waits for ${showShortDay(day)}`;
+      return `Waits for ${showDay(day)}`;
     case "too_late":
       return "Too late for a forecast";
     case "result_missing":

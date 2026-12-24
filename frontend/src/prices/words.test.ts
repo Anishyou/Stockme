@@ -40,7 +40,7 @@ it.each([
 });
 
 it("says what a question waits for", () => {
-  expect(standing("locked", { day: "2027-01-25" })).toBe("Waits for 25 January");
+  expect(standing("locked", { day: "2027-01-25" })).toBe("Waits for 25 Jan 2027");
   expect(standing("result_missing", { day: "2027-01-25" })).toBe("Waits for the closing price");
 });
 
@@ -52,14 +52,14 @@ it.each<[Refusal, Partial<Refused>, RegExp, boolean?]>([
   ["no_company", {}, /not in the app any more/],
   ["no_source", {}, /No closing price of Sample Inc is stored yet/, true],
   ["no_close", {}, /No closing price of Sample Inc is stored yet/, true],
-  ["close_too_old", CLOSE, /is from 11 December 2026\. That is too old/, true],
+  ["close_too_old", CLOSE, /is from 11 Dec 2026\. That is too old/, true],
   ["close_too_old", {}, /price of Sample Inc is too old: it has to be/, true],
   ["other_currency", { ...CLOSE, currency: "CHF" }, /is stored in CHF, but/],
   ["outside_calendar", {}, /not known that far ahead/],
   ["no_trading_day", {}, /does not trade on this day/],
   ["too_near", {}, /too near/],
   ["too_far", {}, /too far ahead/],
-  ["level_too_far", CLOSE, /the last close, which was \$418\.63 on 11 December 2026\. Is the decimal point/],
+  ["level_too_far", CLOSE, /the last close, which was \$418\.63 on 11 Dec 2026\. Is the decimal point/],
   ["level_too_far", {}, /the last close\. Is the decimal point/],
   ["asked_already", { question_id: 41 }, /asked already/],
   ["terms_changed", {}, /has changed since you looked/],

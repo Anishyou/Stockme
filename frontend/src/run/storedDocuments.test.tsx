@@ -159,14 +159,16 @@ it("says how to begin with an empty database, and notices the first company", as
   render(<RunPage />);
   const steps = () => within(screen.getByRole("region", { name: "First steps" }));
   await screen.findByRole("region", { name: "First steps" });
-  expect(steps().getByText("docker compose exec api python -m stockme.starter")).toBeVisible();
+  expect(document.body).not.toHaveTextContent(/docker|python/);
+  await user.click(steps().getByRole("button", { name: "How to add them" }));
+  expect(screen.getByText("docker compose exec api python -m stockme.starter")).toBeVisible();
   expect(steps().getByRole("link", { name: "Reports" })).toHaveAttribute("href", "/reports");
   expect(screen.queryByLabelText("Company and report")).toBeNull();
 
   api.set("GET /companies", [EVENT.company]);
   document.dispatchEvent(new Event("visibilitychange"));
   expect(await steps().findByText(/1 company known so far/)).toBeVisible();
-  expect(steps().queryByText(/stockme.starter/)).toBeNull();
+  expect(screen.queryByText(/stockme.starter/)).toBeNull();
 
   api.set("GET /events", [EVENT]);
   document.dispatchEvent(new Event("visibilitychange"));

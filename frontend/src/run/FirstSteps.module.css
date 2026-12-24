@@ -23,24 +23,10 @@
   list-style: decimal;
 }
 
+.steps li > div {
+  margin-top: 10px;
+}
+
 .steps li::marker {
   color: var(--text-4);
-}
-
-.code,
-.command {
-  color: var(--cream);
-  font: 500 14px/1.5 ui-monospace, "SF Mono", Menlo, Consolas, monospace;
-  overflow-wrap: anywhere;
-}
-
-/* The command, on a line of its own. One click selects all of it. */
-.command {
-  display: block;
-  margin: 8px 0;
-  padding: 10px 14px;
-  border: 1px solid var(--line-card);
-  border-radius: var(--radius-field);
-  background: var(--night);
-  user-select: all;
 }

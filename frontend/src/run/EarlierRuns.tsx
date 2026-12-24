@@ -2,6 +2,7 @@ import type { EventRun, RunStatus, SubjectKind } from "../api/types";
 import { showMoment } from "../lib/dates";
 import { usd } from "../lib/decimal";
 import { Button } from "../ui/Button";
+import { TestMark } from "../ui/TestBand";
 import css from "./EarlierRuns.module.css";
 
 const STATUS: Record<RunStatus, string> = {
@@ -32,7 +33,7 @@ export function EarlierRuns({ kind, runs, shown, disabled, onOpen }: Props) {
         {runs.map((run) => (
           <li key={run.id}>
             <span>
-              {STATUS[run.status]}, {showMoment(run.started_at)}
+              {STATUS[run.status]}, {showMoment(run.started_at)} {run.made_up && <TestMark />}
               <span className={css.name}>
                 {run.lineup_name}, {usd(run.spent_usd)}
               </span>

@@ -2,10 +2,12 @@ import { useRef, useState } from "react";
 import { collect } from "../api/reports";
 import { ApiError } from "../api/request";
 import type { Collected, Company, Country, Source } from "../api/types";
+import { HowTo, topicOf, type Topic } from "../connect/HowTo";
 import { capital, list, sentence } from "../lib/words";
 import { Button } from "../ui/Button";
 import css from "./Band.module.css";
 import { inWords } from "./useSave";
+import { FROM } from "./words";
 
 /** Others are shown under the name that the API gives them. */
 const NAMES: Record<string, string> = {
@@ -16,22 +18,25 @@ const NAMES: Record<string, string> = {
   edgar: "filings from SEC EDGAR",
 };
 export const nameOf = (source: string) => NAMES[source] ?? source;
-const FROM: Record<Country, string> = { US: "the United States", DE: "Germany" };
 
-/** What can be collected about a company, or why nothing can. */
-export function sourcesFor(sources: Source[], country: Country): { usable: Source[]; why: string | null } {
+/**
+ * What can be collected about a company, or why nothing can, and which sources to connect then.
+ * One that nobody described here has no steps, so it is not offered.
+ */
+export function sourcesFor(
+  sources: Source[],
+  country: Country,
+): { usable: Source[]; why: string | null; topics: Topic[] } {
   const on = sources.filter((source) => source.usable);
   const usable = on.filter((source) => source.countries.includes(country));
-  if (usable.length > 0) return { usable, why: null };
-  if (on.length > 0) {
-    return { usable, why: `No source that is switched on covers companies from ${FROM[country]}.` };
-  }
-  // One setting can switch on several sources, so each hint is given once.
-  const hints = [...new Set(sources.map((source) => source.problem))].map((problem) => {
-    const names = sources.filter((s) => s.problem === problem).map((s) => nameOf(s.name));
-    return problem === null ? "" : ` ${capital(list(names))}: ${sentence(problem)}`;
-  });
-  return { usable, why: `No source is switched on.${hints.join("")}` };
+  if (usable.length > 0) return { usable, why: null, topics: [] };
+  const off = sources.filter((source) => !source.usable && source.countries.includes(country));
+  const topics = [...new Set(off.flatMap((source) => topicOf(source.name) ?? []))];
+  const why =
+    on.length > 0
+      ? `No connected source covers companies from ${FROM[country]}.`
+      : "No source of news, dates or prices is connected yet.";
+  return { usable, why, topics };
 }
 
 function told({ source, new: found, error }: Collected): string {
@@ -100,16 +105,17 @@ interface Props {
 
 export function Collect({ company, sources, byHand, onDone }: Props) {
   if (!sources) return null;
-  const { usable, why } = sourcesFor(sources, company.country);
+  const { usable, why, topics } = sourcesFor(sources, company.country);
   return (
     <section aria-label="Documents" className={css.block}>
       <h2>Documents</h2>
       <p className={css.lead}>
         {why ??
-          `The agents read what is stored about ${company.name}. Switched on: ${list(usable.map((s) => nameOf(s.name)))}.`}
+          `The agents read what is stored about ${company.name}. Connected: ${list(usable.map((s) => nameOf(s.name)))}.`}
         {why && byHand && " You can still add documents by hand when you prepare a run."}
         {!why && usable.some((source) => source.daily) && " It is also collected once a day by itself."}
       </p>
+      {topics.length > 0 && <HowTo topics={topics} />}
       {!why && <CollectNow company={company} onDone={onDone} />}
     </section>
   );

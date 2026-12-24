@@ -2,11 +2,12 @@ import { useEffect, useRef, useState } from "react";
 import type { EarningsEvent, Question } from "../api/types";
 import { showMoment } from "../lib/dates";
 import { perShare } from "../lib/decimal";
-import { sentence } from "../lib/words";
 import { runLink } from "../run/address";
-import { likely } from "../run/question";
+import { callOf, chanceOf } from "../run/question";
 import { Button } from "../ui/Button";
 import { ButtonLink } from "../ui/ButtonLink";
+import { TestBand, testText } from "../ui/TestBand";
+import { Trouble } from "../ui/Trouble";
 import { writeVersion } from "./address";
 import { Arguments } from "./Arguments";
 import band from "./Band.module.css";
@@ -22,8 +23,7 @@ import { Runs } from "./Runs";
 import { useReport } from "./useReport";
 import { estimateFor } from "./results";
 import { Versions } from "./Versions";
-import type { Version } from "./versions";
-import { deed, expectation, notScored, outcome } from "./words";
+import { deed, notScored, outcome } from "./words";
 
 /** One report of a company: the forecast before it, and whether we were right after it. */
 export function ReportPage({ id, version: first }: { id: number; version: string | null }) {
@@ -53,13 +53,14 @@ export function ReportPage({ id, version: first }: { id: number; version: string
     return (
       <main className={css.alone}>
         <h1>{missing ? "There is no such report" : error ? "The report cannot be shown" : "Loading the report"}</h1>
-        {error && !missing && <p role="alert">{sentence(error.message)}</p>}
+        {error && !missing && <Trouble error={error} onRetry={page.reload} />}
         {error && <a href="/reports">All reports</a>}
       </main>
     );
   }
 
   const main = eps.forecast ? eps : index;
+  const why = main.forecast && notScored(main.forecast);
   const indexName = main.forecast?.index_name ?? event.company.home_index;
   const close = () => {
     setDialog(null);
@@ -69,10 +70,11 @@ export function ReportPage({ id, version: first }: { id: number; version: string
 
   return (
     <main className={css.page}>
+      <TestBand text={version && testText(version.run.agents)} />
       {error && (
-        <p role="status" className={css.offline}>
-          {sentence(error.message)} What stands here may be out of date.
-        </p>
+        <div className={css.offline}>
+          <Trouble error={error} old onRetry={page.reload} />
+        </div>
       )}
       <section aria-label="Forecast" className={css.top}>
         <div className={css.words}>
@@ -84,7 +86,7 @@ export function ReportPage({ id, version: first }: { id: number; version: string
             {title(event, main, eps, index, out, indexName)}
           </h1>
           <p className={css.lead}>{lead(event, main, out)}</p>
-          <Notes main={main} version={version} />
+          {why && <p className={css.notes}>{why}</p>}
           {data.versions.length > 1 && version && (
             <Versions
               of="report"
@@ -106,6 +108,7 @@ export function ReportPage({ id, version: first }: { id: number; version: string
           />
           {eps.forecast && index.forecast && (
             <SecondAnswer
+              company={event.company.name}
               forecast={index.forecast}
               index={index.forecast.index_name ?? event.company.home_index}
               result={index.result}
@@ -118,7 +121,7 @@ export function ReportPage({ id, version: first }: { id: number; version: string
               // Another lineup arrives as a new number.
               key={version?.key}
               forecast={main.forecast}
-              likely={likely(main.forecast.question, indexName, null)}
+              chanceOf={chanceOf(main.forecast.question, indexName, null)}
               market={main.forecast.question === "eps_beat" ? page.market : null}
               gaveUp={page.gaveUp}
             />
@@ -184,7 +187,7 @@ function title(
   if (main.forecast) {
     return out || main.result
       ? outcome(name, main.forecast, main.result, indexName)
-      : expectation(name, main.forecast, indexName);
+      : callOf(name, main.forecast, indexName, null);
   }
   if (!out) return event.eps_estimate ? `Will ${name} beat?` : `Will ${name} beat the ${indexName}?`;
   if (eps.result) {
@@ -223,17 +226,6 @@ const onOneLine = (text: string) => text.replaceAll(" ", "\u00a0");
 /** A source names no hour, so its time is the earliest one that is plausible. */
 const comes = ({ report_at, report_at_follows_source: follows }: EarningsEvent) =>
   `The report comes on ${onOneLine(showMoment(report_at))}${follows ? " at the earliest" : ""}.`;
-
-function Notes({ main, version }: { main: Judged; version: Version | null }) {
-  const why = main.forecast && notScored(main.forecast);
-  if (!version || (!why && !version.fake)) return null;
-  return (
-    <div className={css.notes}>
-      {why && <p>{why}</p>}
-      {version.fake && <p>Fake agents made up answers here. This is a test, not a forecast.</p>}
-    </div>
-  );
-}
 
 /** What is still missing, and the button that leads there. Nothing once all is said. */
 function NextStep({

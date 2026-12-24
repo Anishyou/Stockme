@@ -1,0 +1,42 @@
+.band {
+  position: sticky;
+  z-index: 5;
+  top: 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 20px;
+  min-height: 44px;
+  padding: 4px 24px;
+  border-bottom: 1px solid var(--line-outline);
+  background: var(--pill);
+  color: var(--cream);
+  font-size: 15px;
+  line-height: 1.4;
+}
+
+.band p {
+  padding: 6px 0;
+}
+
+/* As high as the band is without it, so that nothing below has to move */
+.band button {
+  min-height: 34px;
+}
+
+.mark {
+  display: inline-block;
+  padding: 1px 9px;
+  border: 1px solid var(--line-outline);
+  border-radius: 10px;
+  color: var(--cream);
+  font: 500 12px/1.5 var(--body);
+  vertical-align: 2px;
+}
+
+@media (max-width: 900px) {
+  .band {
+    padding: 2px 16px;
+    font-size: 14px;
+  }
+}

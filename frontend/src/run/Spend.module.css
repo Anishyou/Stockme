@@ -16,6 +16,13 @@
   background: var(--line);
 }
 
+/* The number says the same, and the header has no room for both. */
+@media (min-width: 901px) and (max-width: 1240px) {
+  .bar {
+    display: none;
+  }
+}
+
 .bar span {
   display: block;
   height: 8px;
