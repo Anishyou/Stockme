@@ -30,7 +30,7 @@ export function EventPicker({ events, event, questions, question, disabled, onCh
   return (
     <select
       className={css.picker}
-      aria-label="Company and report"
+      aria-label={prices.length === 0 ? "Company and report" : "Report or share price"}
       value={chosen?.id ?? ""}
       disabled={disabled}
       onChange={(change) => {

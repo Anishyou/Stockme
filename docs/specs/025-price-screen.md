@@ -15,7 +15,8 @@ another price to beat. Built on the API of spec 022 and the screens of 008, 016 
 ## Run
 - The Run screen, not a second one. It looks at `kind`, and says the right question everywhere.
 - Before the start stands a hint about the trading hours, in German time. A forecast that locks in
-  them keeps its score, but there is nothing to compare it with.
+  them keeps its score, but is not compared with price only. With other forecasts it is, if they
+  lock in the same trading hours.
 
 ## The page of a question
 - The question, the forecast in large figures, what each model answered, the arguments, and

@@ -1,6 +1,6 @@
 import { act, render, screen, waitFor, within } from "@testing-library/react";
 import { expect, it, vi } from "vitest";
-import { PAID, ask, button, chat, flowStep, step, user } from "../test/page";
+import { PAID, ask, button, chat, flowStep, isBlocked, step, user } from "../test/page";
 import { MARKET, OVER, PRICES_OFF, priceListed, priceQuestion, priceRun, priceRunning } from "../test/prices";
 import { EVENT, lockedRun } from "../test/samples";
 import { chatAnswer, reads, refuse, serve } from "../test/server";
@@ -72,7 +72,7 @@ it("knows from the run alone what it is about", async () => {
 
 it("lets both kinds be picked in one list, and keeps the reports if the questions fail", async () => {
   open("/");
-  const list = await screen.findByLabelText("Company and report");
+  const list = await screen.findByLabelText("Report or share price");
   await waitFor(() => {
     expect(within(list).getAllByRole("group").map((group) => group.getAttribute("label"))).toEqual(["Earnings reports", "Share prices"]);
   });
@@ -144,6 +144,29 @@ it("tells when the exchange is open right now, and looks at the clock again", as
   await act(() => vi.advanceTimersByTimeAsync(61_000));
   expect(main).toHaveTextContent("New York usually trades right now, until 22:00 German time.");
 });
+
+it("says what a lock in trading hours is worth", async () => {
+  open();
+  await title("Will Sample Inc close above $418.63?");
+  const main = screen.getByRole("main");
+  expect(main).toHaveTextContent("still gets its score. But the Lab leaves it out when it compares with price only, and compares it only with forecasts that lock in the same trading hours");
+  expect(main).not.toHaveTextContent("nothing to compare");
+});
+
+it("looks for a run whose start got lost among those of this question", async () => {
+  const api = open("/?price=12", { [START]: () => Promise.reject(new TypeError("Failed to fetch")) });
+  await title("Will Sample Inc close above $418.63?");
+  await waitFor(() => {
+    expect(isBlocked("Start the run")).toBe(false);
+  }, { timeout: 4000 });
+  const newRun = priceListed({ status: "running", version: null, counts_for: [], locked_at: null });
+  api.set("GET /price-questions/12/runs", [newRun]);
+  await user.click(button("Start the run"));
+  await screen.findAllByRole("button", { name: "Cancel the run" });
+  expect(window.location.search).toBe("?price=12&run=3");
+  expect(api.sent(START)).toHaveLength(1);
+  expect(api.sent("GET /events/12/runs")).toHaveLength(0);
+}, 10_000);
 
 it("does not change what a report says", async () => {
   open(`/?event=${EVENT.id}&run=3`, { "GET /runs/3": lockedRun(), "GET /events/7/runs": [priceListed({ counts_for: ["eps_beat"] })] });

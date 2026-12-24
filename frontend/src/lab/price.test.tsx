@@ -90,13 +90,13 @@ it("counts what cannot be compared, in plain words", async () => {
 it("still shows a version that has nothing to be compared with", async () => {
   open([version(1, "Current team", { events: 3, base_rate: null, without_base_rate: { during_trading: 3, closes_missing: 0 } })]);
   await headline("It cannot be told yet how good it is");
-  expect(screen.getByRole("main")).toHaveTextContent("has an error of 0.181 after 3 results. There is nothing to compare it with");
+  expect(screen.getByRole("main")).toHaveTextContent("has an error of 0.181 after 3 results. It cannot be compared with price only: all its forecasts locked during trading hours");
   expect(part(/^Average error/)).toHaveTextContent("1 version has scores, but none that can be compared with price only.");
 });
 
 it.each([
-  [0, "each time one of the two locked after a further session and could know more"],
-  [40, "5 questions left out here, because one of the two locked after a further session"],
+  [0, "each time the exchange opened or closed between the two locks, so the later one could know more"],
+  [40, "5 questions left out here, because the exchange opened or closed between the two locks, so the later one could know more."],
 ])("says that a later lock is not compared: %i shared", async (shared, text) => {
   const none = { verdict: "not_enough_data", mean_difference: null, interval: null, no_interval_because: "Shared events: 0. At least 30 are needed" } as const;
   open([NEW, TEAM], {
@@ -109,7 +109,7 @@ it.each([
   await waitFor(() => {
     expect(part("Compare two versions")).toHaveTextContent(text);
   });
-  expect(part("Model leaderboard")).toHaveTextContent(/a session of the exchange lay between/);
+  expect(part("Model leaderboard")).toHaveTextContent(/the exchange opened or closed between the(ir)? locks/);
   expect(within(part("Model leaderboard")).getByRole("columnheader", { name: "Cost per question" })).toBeVisible();
 });
 

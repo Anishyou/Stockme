@@ -230,8 +230,8 @@ export function summarise(
     : { headline: "The comparison is missing", text: `It could not be loaded. ${sentence(duel.problem)}` };
 }
 
-/** Both were asked the same, but one could know more: a session of the exchange lay between. */
-export const LATER = "one of the two locked after a further session and could know more";
+/** Both were asked the same, but the later one could know a newer price. */
+export const LATER = "the exchange opened or closed between the two locks, so the later one could know more";
 
 /** What stands in the way of comparing the newest two versions */
 export function obstacle(duel: Duel, terms: Terms): string {
@@ -353,7 +353,7 @@ function ofOne(version: ScoredVersion, who: Who, terms: Terms): Summary {
   if (!base) {
     return {
       headline: "It cannot be told yet how good it is",
-      text: say`${who} has an error of ${error}. There is nothing to compare it with: all its forecasts locked during trading hours, or closing prices from before the lock are missing.`,
+      text: say`${who} has an error of ${error}. It cannot be compared with price only: all its forecasts locked during trading hours, or closing prices from before the lock are missing.`,
     };
   }
   const { verdict, no_interval_because: why, mean_difference: mean } = base.comparison;

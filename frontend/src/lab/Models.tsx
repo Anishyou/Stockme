@@ -205,7 +205,7 @@ function Remarks({ board, some, terms }: { board: Leaderboard; some: boolean; te
       )}
       {apart > 0 && shared > 0 && (
         <p className={css.lead}>
-          {things(apart, terms)} left out here, because a session of the exchange lay between the locks.
+          {things(apart, terms)} left out here, because the exchange opened or closed between the locks.
           Whoever locks later can know more.
         </p>
       )}
@@ -278,7 +278,7 @@ function conclusion(board: Leaderboard, some: boolean, terms: Terms): string {
   if (shared === 0) {
     const apart = board.different_sessions ?? 0;
     if (apart > 0) {
-      return `All of these models judged the same ${things(apart, terms)}, but a session of the exchange lay between their locks. Whoever locks later can know more, so they cannot be compared.`;
+      return `All of these models judged the same ${things(apart, terms)}, but the exchange opened or closed between their locks. Whoever locks later can know more, so they cannot be compared.`;
     }
     return different > 0
       ? `All of these models judged the same ${things(different, terms)}, but they were asked about different estimates there, so they cannot be compared.`
