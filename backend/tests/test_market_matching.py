@@ -162,15 +162,27 @@ def test_a_market_that_no_longer_counts(event: Any, market: Any) -> None:
     assert (found.status, found.price) == (MarketStatus.CLOSED, None)
 
 
-@pytest.mark.parametrize(("volume", "status"), [("0", "no_trades"), (None, "failed")])
-def test_without_a_trade_there_is_no_price(volume: str | None, status: str) -> None:
-    untouched = {"volume": volume, "outcomePrices": '["0.5", "0.5"]', "bestBid": None}
+@pytest.mark.parametrize(
+    ("volume", "last_trade", "status"),
+    [
+        ("0", 0.75, "no_trades"),
+        (None, None, "no_trades"),
+        (None, 0, "no_trades"),
+        (None, 0.75, "failed"),  # Somebody has traded, but nobody says how much.
+    ],
+)
+def test_without_a_trade_there_is_no_price(
+    volume: str | None, last_trade: float | None, status: str
+) -> None:
+    untouched = {"volume": volume, "lastTradePrice": last_trade, "bestBid": None}
     found = choose(changed(market=untouched), NVIDIA)
     assert (found.status, found.price) == (status, None)
 
-    events = changed(market=untouched)
-    del events[0]["markets"][0]["volume"]
-    assert choose(events, NVIDIA).status == MarketStatus.FAILED
+
+def test_a_new_market_leaves_out_volume_and_last_trade() -> None:
+    events = changed()
+    del events[0]["markets"][0]["volume"], events[0]["markets"][0]["lastTradePrice"]
+    assert choose(events, NVIDIA).status == MarketStatus.NO_TRADES
 
 
 def test_the_price_is_the_one_of_yes() -> None:

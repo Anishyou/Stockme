@@ -93,6 +93,7 @@ class _Market(BaseModel):
     bid: Chance | None = Field(default=None, alias="bestBid")
     ask: Chance | None = Field(default=None, alias="bestAsk")
     volume: Dollars | None = None
+    last_trade: Chance | None = Field(default=None, alias="lastTradePrice")
     liquidity: Dollars | None = None
     active: bool
     closed: bool
@@ -213,11 +214,12 @@ def _judge(event: _Event, market: _Market, asked: Asked, *, due: bool) -> Found:
     # expects one, its price may already know the result.
     if market.closed or not market.active or not market.trading or due:
         return none(MarketStatus.CLOSED)
-    if market.volume is None:
-        log.warning("Polymarket sent an open market without its volume")
-        return none(MarketStatus.FAILED)
-    if market.volume == 0:
+    # Until somebody trades, Polymarket often leaves the volume out.
+    if market.volume == 0 or (market.volume is None and not market.last_trade):
         return none(MarketStatus.NO_TRADES)
+    if market.volume is None:
+        log.warning("Polymarket sent a market with trades but without its volume")
+        return none(MarketStatus.FAILED)
     return Found(
         MarketStatus.SAVED,
         price=market.prices[market.outcomes.index("Yes")],

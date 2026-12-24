@@ -70,8 +70,8 @@ Seen on 24 December 2026 at `gamma-api.polymarket.com` (public, no key), in the 
 - **What is stored** is one row for each forecast of `eps_beat`: a price with its bid, ask,
   volume and liquidity, or the reason for having none: `not_covered`, `no_market`,
   `other_question`, `closed`, `no_trades` (it shows 50% until somebody trades) or `failed`.
-  Only a volume of 0 is `no_trades`, a missing one is `failed`. Polymarket leaves the
-  volume out for many markets without a trade, so both mean that there was no price yet.
+  Polymarket leaves the volume out for many markets without a trade. So a missing volume
+  is `no_trades` if there is no last trade either, and otherwise `failed`.
   The address, question and figure are also kept for a market that did not count.
 - **Little trading** means less than $1,000 traded, less than $500 on offer, or more than
   10 cents between bid and ask. Anything that is not known counts as too little. One market
