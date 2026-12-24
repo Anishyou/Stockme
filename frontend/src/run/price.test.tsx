@@ -257,9 +257,15 @@ it("asks a model that has not answered this alone yet, and says why", async () =
 it("says before the start that a model alone will not count if all have answered", async () => {
   open("/?price=12&alone", {
     ...answeredBy(...DEFAULT_AGENTS.map(({ model }) => model)),
+    "POST /price-questions/12/estimate": {
+      ...COST,
+      counting: { word: "first", text: "This is the run that counts.", needs_confirmation: false },
+    },
     "GET /lineups": [{ id: 1, name: "Real", agents: [{ position: 1, role: "judge", model: "openrouter:vendor/a" }], created_at: OPEN.lock_before }],
   });
   await line(EXACT);
+  await ready();
+  expect(asking().queryByText("This is the run that counts.")).toBeNull();
   // A real model costs money and is no stand-in for a fake one.
   expect(asking().getByText(/So this one will not count\. For one that can, choose another model below/)).toBeVisible();
 });

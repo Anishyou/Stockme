@@ -449,6 +449,7 @@ export function useRunScreen() {
     knowsTeam,
     /** Why a draft of one model alone has this one */
     aloneNote: run || draft ? null : alone.note,
+    aloneSpent: !run && !draft && alone.spent,
     /** Those of the draft, or those that the run on the screen has read */
     documents: run ? run.documents : documents,
     leftOut: (run && leftOut[run.id]) ?? [],

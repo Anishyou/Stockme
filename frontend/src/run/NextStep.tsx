@@ -43,7 +43,8 @@ export function NextStep({ screen, phase, onAddDocument, onBudget }: Props) {
   };
   const has = (kind: (typeof hurdles)[number]["kind"]) => hurdles.find((hurdle) => hurdle.kind === kind);
   const keys = keysIn(has("key")?.text ?? "");
-  const counting = offered ? countingOf(check, hurdles) : null;
+  // Nothing may say that it counts next to the note that it cannot.
+  const counting = offered && !screen.aloneSpent ? countingOf(check, hurdles) : null;
   return (
     <section aria-label="What to forecast" className={css.ask}>
       <div className={css.row}>
