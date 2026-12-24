@@ -1,4 +1,7 @@
-/* The look of every screen. Values come from docs/design/m1. */
+/*
+ * The look of every screen. Values come from docs/design/m1, except for the lines of
+ * fields and the judges' dots. Those are lighter, so that they stand out by 3 to 1.
+ */
 :root {
   /* Surfaces, from back to front */
   --night: #07080c;
@@ -13,7 +16,7 @@
   --line: #232633;
   --line-card: #2b2e3c;
   --wire: #3a3e50;
-  --line-field: #474a5a;
+  --line-field: #6b6f86;
   --line-button: #5a5d6e;
   --line-outline: #7a7784;
 
@@ -37,7 +40,7 @@
   --bear-ink: #04141d;
 
   /* Judges */
-  --dot: #4a4e63;
+  --dot: #6b6f86;
   --dot-line: #8f8a98;
 
   /* Type */

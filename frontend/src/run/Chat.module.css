@@ -6,7 +6,7 @@
   background: var(--side);
 }
 
-.scroll,
+.talk,
 .next {
   display: flex;
   flex-direction: column;
@@ -114,14 +114,36 @@
     position: sticky;
     top: 0;
     height: calc(100vh - var(--header));
+    overflow-y: auto;
   }
 
   /* Long talks scroll. The cost and the button below them stay in sight. */
   .scroll {
+    display: flex;
+    /* Turned around, the end stays in sight by itself, also when the space changes. */
+    flex-direction: column-reverse;
     min-height: 96px;
     overflow-y: auto;
+  }
+
+  .chat,
+  .scroll {
     scrollbar-width: thin;
     scrollbar-color: var(--line-field) transparent;
+  }
+
+  .next {
+    flex: none;
+  }
+
+  /* On a low screen all of the chat scrolls, and what can be typed stays below it. */
+  .form {
+    position: sticky;
+    bottom: -24px;
+    flex: none;
+    margin-bottom: -24px;
+    padding: 10px 0 24px;
+    background: var(--side);
   }
 }
 

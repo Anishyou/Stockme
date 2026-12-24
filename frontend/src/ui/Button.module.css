@@ -22,11 +22,11 @@
   font-size: 15px;
 }
 
-.main:hover:enabled {
+.main:hover:not(:disabled, [aria-disabled="true"]) {
   background: var(--bright);
 }
 
-.main:disabled {
+.main:is(:disabled, [aria-disabled="true"]) {
   background: var(--pill);
   color: var(--text-3);
 }
@@ -41,12 +41,12 @@
   font-size: 14px;
 }
 
-.outline:hover:enabled,
+.outline:hover:not(:disabled, [aria-disabled="true"]),
 .round:hover:enabled {
   border-color: var(--cream);
 }
 
-.outline:disabled,
+.outline:is(:disabled, [aria-disabled="true"]),
 .round:disabled,
 .quiet:disabled {
   border-color: var(--line-card);

@@ -26,10 +26,6 @@
     opacity 220ms;
 }
 
-.faint {
-  opacity: 0.3;
-}
-
 .falling {
   opacity: 0;
   transition:
@@ -66,8 +62,12 @@
   border-color: transparent;
 }
 
+/* An outer answer that has dropped out: smaller and empty, but still readable */
 .out {
-  transform: scale(0.55);
+  border-color: var(--dot-line);
+  background: transparent;
+  color: var(--text-3);
+  transform: scale(0.72);
 }
 
 .winner {
