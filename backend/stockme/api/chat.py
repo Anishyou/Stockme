@@ -1,14 +1,21 @@
 from collections.abc import Collection, Sequence
 from datetime import datetime
 from decimal import Decimal
-from typing import Annotated
+from typing import Annotated, Self
 
 from fastapi import APIRouter, Depends, Request
-from pydantic import BaseModel, ConfigDict, Field, field_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 from sqlalchemy import func, select
 
 from stockme.api.same_reading import sizes_of
-from stockme.api.schemas import DocumentsOfRun, EventOut, LineupAgentIn, LineupIn, Plain
+from stockme.api.schemas import (
+    DocumentsOfRun,
+    EventOut,
+    LineupAgentIn,
+    LineupIn,
+    Plain,
+    reads_one_or_the_other,
+)
 from stockme.chat.catalogue import Catalogue
 from stockme.chat.desk import Desk
 from stockme.chat.estimate import DocumentSize, Estimate, Papers
@@ -21,6 +28,7 @@ from stockme.forecasting.obstacles import BlockedBy, Obstacle
 from stockme.forecasting.repeats import Counting, CountingWord, find_lineup, foresee_counting
 from stockme.models import EarningsEvent, Horizon, SubjectKind
 from stockme.providers import Prices, ProviderError, Providers, split_model
+from stockme.questions.closes import Closes
 from stockme.sources.documents import NothingToRead
 from stockme.sources.finnhub_earnings import reported_already
 
@@ -86,6 +94,11 @@ class ChatIn(BaseModel):
         default=[], max_length=100, description="For the estimate. Without them, stored ones count"
     )
     documents_of_run: DocumentsOfRun | None = None
+
+    @model_validator(mode="after")
+    def check_reading(self) -> Self:
+        reads_one_or_the_other(self.documents, self.documents_of_run)
+        return self
 
 
 class EstimateOut(BaseModel):
@@ -181,7 +194,9 @@ def show_reading(papers: Papers) -> ReadingOut | None:
     )
 
 
-def open_desk(settings: Settings, sessions: SessionFactory, providers: Providers) -> Desk:
+def open_desk(
+    settings: Settings, sessions: SessionFactory, providers: Providers, closes: Closes | None
+) -> Desk:
     """Hands the chat what it may use: a look at the database, and prices."""
 
     async def ask_prices(model: str) -> Prices:
@@ -190,7 +205,7 @@ def open_desk(settings: Settings, sessions: SessionFactory, providers: Providers
             raise ProviderError(f"no API key is set for {provider}", cost_usd=None)
         return await providers[provider].prices(name)
 
-    catalogue = Catalogue(sessions)
+    catalogue = Catalogue(sessions, closes)
 
     async def foresee(event: EarningsEvent, models: Collection[str]) -> Obstacle | None:
         async with catalogue.reading() as session:

@@ -1041,6 +1041,9 @@ async def test_a_model_can_read_what_the_agents_read_whatever_is_stored_since(
             sizes = await client.post("/api/chat", json=body)
         assert sizes.status_code == 200, sizes.text
         assert sizes.json()["reading"] is None
+        both = {**body, "documents": [{"text_bytes": 9000}]}
+        at = "chat" if "draft" in body else f"{path}/estimate"
+        assert (await client.post(f"/api/{at}", json=both)).status_code == 422
         said = f"The agents get {len(await read_by(first['id']))} documents with "
         assert sizes.json()["estimate"]["assumptions"][0].startswith(said)
 

@@ -42,7 +42,9 @@ async def app(settings: Settings, fake: ScriptedFake) -> AsyncIterator[FastAPI]:
         yield app
 
 
-async def store(app: FastAPI, company_id: int, prices: dict[date, tuple[str, str]]) -> None:
+async def store(
+    app: FastAPI, company_id: int, prices: dict[date, tuple[str, str]], currency: str = "USD"
+) -> None:
     """As the source of 021 does: whatever it says anew is another row."""
     async with app.state.sessions.begin() as session:
         session.add_all(
@@ -52,7 +54,7 @@ async def store(app: FastAPI, company_id: int, prices: dict[date, tuple[str, str
                 trading_day=day,
                 close=Decimal(close),
                 adjusted_close=Decimal(adjusted),
-                currency="USD",
+                currency=currency,
             )
             for day, (close, adjusted) in prices.items()
         )
@@ -91,6 +93,14 @@ async def test_the_list_of_companies_knows_which_share_can_be_asked_about(
     assert not await can_ask()
     await store(app, company_id, {before: ("420", "420")})
     assert await can_ask()
+    # Only the last one counts, also if a question could start from the one before.
+    await store(app, company_id, {newest: ("390", "390")}, currency="EUR")
+    assert not await can_ask()
+    await store(app, company_id, {newest: ("420", "420")})
+    assert await can_ask()
+    unfinished = next(NEW_YORK.sessions_after(LAST_DAY + ONE_DAY))
+    await store(app, company_id, {unfinished: ("421", "421")})
+    assert not await can_ask()
 
 
 async def test_from_a_question_to_its_result_and_baseline_across_a_split(

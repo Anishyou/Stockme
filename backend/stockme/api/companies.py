@@ -2,7 +2,7 @@ from datetime import datetime
 from decimal import Decimal
 from typing import Annotated
 
-from fastapi import APIRouter, HTTPException, Query
+from fastapi import APIRouter, HTTPException, Query, Request
 from sqlalchemy import Select, String, case, exists, func, select, type_coerce
 from sqlalchemy.exc import DBAPIError, IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -33,7 +33,8 @@ from stockme.models import (
     Run,
     RunStatus,
 )
-from stockme.questions.ready import has_current_close
+from stockme.questions.closes import Closes
+from stockme.questions.ready import companies_ready
 from stockme.sources.earlier_reports import find_earlier_report
 from stockme.sources.finnhub_earnings import SAME_REPORT, in_use
 from stockme.sources.models import EstimateSnapshot
@@ -96,15 +97,22 @@ async def add_company(body: CompanyIn, session: Session) -> CompanyOut:
 
 @router.get("/companies")
 async def list_companies(
-    session: Session, country: Country | None = None, limit: Limit = 100, offset: Offset = 0
+    request: Request,
+    session: Session,
+    country: Country | None = None,
+    limit: Limit = 100,
+    offset: Offset = 0,
 ) -> list[CompanyListed]:
-    ready = has_current_close(await database_clock(session))
-    query = select(Company, ready).order_by(Company.name, Company.id).limit(limit).offset(offset)
+    now = await database_clock(session)
+    query = select(Company).order_by(Company.name, Company.id).limit(limit).offset(offset)
     if country is not None:
         query = query.where(Company.country == country)
+    companies = (await session.scalars(query)).all()
+    closes: Closes | None = request.app.state.closes
+    ready = await companies_ready(session, closes, companies, now)
     return [
-        CompanyListed(**dict(CompanyOut.model_validate(company)), can_ask_share=can_ask)
-        for company, can_ask in await session.execute(query)
+        CompanyListed(**dict(CompanyOut.model_validate(company)), can_ask_share=company.id in ready)
+        for company in companies
     ]
 
 

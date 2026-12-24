@@ -10,7 +10,8 @@ from sqlalchemy.orm import joinedload
 
 from stockme.db import SessionFactory
 from stockme.models import Company, EarningsEvent, LineupAgent
-from stockme.questions.ready import has_current_close
+from stockme.questions.closes import Closes
+from stockme.questions.ready import companies_ready
 from stockme.sources.documents import Choice, choose_documents
 from stockme.sources.price_history import PastPrices, price_history
 
@@ -33,8 +34,9 @@ class Report:
 
 
 class Catalogue:
-    def __init__(self, sessions: SessionFactory) -> None:
+    def __init__(self, sessions: SessionFactory, closes: Closes | None) -> None:
         self._sessions = sessions
+        self._closes = closes
 
     async def companies(self) -> Sequence[CompanyEntry]:
         columns = (Company.id, Company.name, Company.ticker, Company.country)
@@ -50,8 +52,10 @@ class Catalogue:
     async def has_current_close(self, company_id: int) -> bool:
         async with self.reading() as session:
             now = (await session.scalars(select(func.clock_timestamp()))).one()
-            query = select(Company.id).where(Company.id == company_id, has_current_close(now))
-            return await session.scalar(query) is not None
+            company = await session.get(Company, company_id)
+            return company is not None and company_id in await companies_ready(
+                session, self._closes, [company], now
+            )
 
     async def next_report(self, company_id: int) -> EarningsEvent | None:
         # The database's clock, because it also decides whether a run may start.

@@ -1,3 +1,4 @@
+from collections.abc import Sequence
 from datetime import date, datetime
 from decimal import Decimal
 from typing import Annotated, Self
@@ -242,6 +243,12 @@ DocumentsOfRun = Annotated[
 ]
 
 
+def reads_one_or_the_other(own: Sequence[BaseModel] | None, of_run: int | None) -> None:
+    """For everything that takes both, so that neither is passed over without a word"""
+    if own and of_run is not None:
+        raise ValueError("a run gets its own documents or those of another run, not both")
+
+
 class RunIn(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
@@ -261,9 +268,8 @@ class RunIn(BaseModel):
     )
 
     @model_validator(mode="after")
-    def reads_one_or_the_other(self) -> Self:
-        if self.documents is not None and self.documents_of_run is not None:
-            raise ValueError("a run gets its own documents or those of another run, not both")
+    def check_reading(self) -> Self:
+        reads_one_or_the_other(self.documents, self.documents_of_run)
         return self
 
 
