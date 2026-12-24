@@ -2,14 +2,14 @@ from datetime import UTC, datetime
 from typing import Annotated
 
 from fastapi import APIRouter, HTTPException, Query
-from sqlalchemy import exists, select
+from sqlalchemy import select
 from sqlalchemy.exc import DBAPIError, IntegrityError
 from sqlalchemy.orm import joinedload
 
 from stockme.api.schemas import CompanyIn, CompanyOut, EventIn, EventOut, EventPatch
 from stockme.db import REPORT_CANNOT_REOPEN, Session, error_code
-from stockme.models import Company, Country, EarningsEvent, Result, Run
-from stockme.sources.finnhub_earnings import SAME_REPORT, same_report
+from stockme.models import Company, Country, EarningsEvent
+from stockme.sources.finnhub_earnings import SAME_REPORT, in_use
 
 router = APIRouter(tags=["companies"])
 
@@ -44,8 +44,14 @@ async def add_event(company_id: int, body: EventIn, session: Session) -> EventOu
     if company is None:
         raise HTTPException(404, "No company with this id")
     other = await session.scalar(
-        same_report(company_id, body.report_at)
-        .where(EarningsEvent.period != body.period)
+        select(EarningsEvent)
+        .where(
+            EarningsEvent.company_id == company_id,
+            EarningsEvent.period != body.period,
+            EarningsEvent.report_at.between(
+                body.report_at - SAME_REPORT, body.report_at + SAME_REPORT
+            ),
+        )
         .order_by(EarningsEvent.id)
         .limit(1)
     )
@@ -99,10 +105,7 @@ async def change_event(event_id: int, body: EventPatch, session: Session) -> Eve
     sent = body.model_dump(exclude_unset=True)
     changed = {field: value for field, value in sent.items() if value != getattr(event, field)}
     if changed.keys() & {"eps_basis", "currency"}:
-        in_use = exists().where(Run.event_id == event.id) | exists().where(
-            Result.event_id == event.id
-        )
-        if await session.scalar(select(in_use)):
+        if await in_use(session, event):
             raise HTTPException(
                 409, "This event has runs or results, so its basis and currency stay"
             )

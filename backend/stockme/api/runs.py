@@ -96,8 +96,8 @@ async def start_run(
         raise HTTPException(
             409,
             f"{out.source} says that {out.period} was reported on {out.report_date}, with an EPS "
-            f"of {out.eps_actual:f}, so this can no longer be forecast. The report time of the "
-            f"event can be corrected with PATCH /api/events/{event.id}",
+            f"of {out.eps_actual:f}, so this can no longer be forecast. If that was another "
+            f"report, correct the report time of the event with PATCH /api/events/{event.id}",
         )
     documents, left_out = await gather_documents(session, body.documents, event, now)
 

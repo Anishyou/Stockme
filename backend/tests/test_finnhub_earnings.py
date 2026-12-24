@@ -9,6 +9,7 @@ read on 24 December 2026). Compare them with a real answer as soon as there is a
 import asyncio
 import json
 import logging
+import random
 import time
 from collections.abc import AsyncIterator, Callable
 from contextlib import asynccontextmanager
@@ -349,6 +350,12 @@ async def test_another_name_for_the_same_report_makes_no_second_event(enter: Ent
         assert len(await world.events()) == 2
 
 
+async def test_one_report_under_two_names_makes_one_event(enter: Enter) -> None:
+    async with enter() as world:
+        assert await world.collected(entry(30), entry(32, quarter=2)) == 2
+        assert (await world.event())[0] == due(entry(30))
+
+
 # When Finnhub renames its quarters
 
 RENAMED = {"quarter": 4}
@@ -387,9 +394,10 @@ async def test_an_event_does_not_move_to_a_report_that_has_one(enter: Enter) -> 
     async with enter() as world:
         await world.collected(entry(5), entry(95, quarter=2))
         before = await world.events()
-        # Renamed, and the nearer report is missing today.
-        await world.collected(entry(95))
-        assert await world.events() == before
+        # Renamed, and the report that the event stands for is missing today.
+        for item in (entry(95), entry(5, quarter=2)):
+            await world.collected(item)
+            assert await world.events() == before
 
 
 @pytest.mark.parametrize("actual", [None, 2])
@@ -421,33 +429,105 @@ async def test_an_old_event_does_not_take_over_a_new_name(enter: Enter, known: b
         assert event == ([due(entry(3))] if known else [])
 
 
-# When a report is postponed after its time has passed
+async def test_an_event_with_a_forecast_never_moves_to_the_next_report(
+    enter: Enter, caplog: pytest.LogCaptureFixture
+) -> None:
+    async with enter() as world:
+        await world.collected(entry(5))
+        run_id = await world.lock()
+        before = await world.event()
+        unreadable = entry(-1, epsActual="n/a", **RENAMED)
+        for answer in ([entry(95)], [unreadable, entry(95)], [entry(-1), entry(95)]):
+            caplog.clear()
+            await world.collected(*answer)
+            assert await world.event() == before
+            assert "Event 1: the source has nothing near its time" in caplog.text
+        # A new date that can be this report, and one that is earlier, are followed.
+        for days in (25, 2):
+            await world.collected(entry(days))
+            assert (await world.event())[0] == due(entry(days))
+        assert await world.in_time(run_id) == {True}
 
 
-@pytest.mark.parametrize("days", [3, 40])
-async def test_a_postponed_report_opens_its_event_again(enter: Enter, days: int) -> None:
+async def test_an_event_that_nobody_used_moves_any_distance(enter: Enter) -> None:
+    async with enter() as world:
+        await world.collected(entry(5))
+        await world.collected(entry(95, epsEstimate=2))
+        assert await world.event() == (due(entry(95)), "2.0000")
+
+
+async def test_an_open_event_without_its_report_is_logged_each_time(
+    enter: Enter, caplog: pytest.LogCaptureFixture
+) -> None:
+    async with enter() as world:
+        await world.collected(entry(30))
+        for item in (entry(5, **RENAMED), entry(-1, epsActual=2, **RENAMED)):
+            caplog.clear()
+            await world.collected(item)
+            assert "Event 1: the source has nothing near its time" in caplog.text
+        assert len(await world.events()) == 2
+
+
+async def test_only_the_owner_opens_a_passed_event_again(
+    enter: Enter, caplog: pytest.LogCaptureFixture
+) -> None:
     async with enter() as world:
         await world.collected(entry(1))
         await report_is_out(world.app, 1)
-        await world.collected(entry(days, epsEstimate=1.6))
-        assert await world.event() == (due(entry(days)), "1.6000")
-
-
-async def test_a_reported_event_does_not_open_again(enter: Enter) -> None:
-    async with enter() as world:
-        await world.collected(entry(1))
-        await world.collected(entry(-1, epsActual=2))
         before = await world.event()
-        await world.collected(entry(3))
+        await world.collected(entry(9, epsEstimate=1.6))
         assert await world.event() == before
+        assert "Event 1: passed, but the source now says" in caplog.text
+        await world.patch(report_at=due(entry(9)).isoformat())
+        await world.collected(entry(9, epsEstimate=1.6))
+        assert await world.event() == (due(entry(9)), "1.6000")
+        assert (await world.start()).status_code == 202
 
 
-async def test_a_passed_event_of_the_owner_does_not_open_again(enter: Enter) -> None:
+@pytest.mark.parametrize("seed", range(4))
+async def test_random_answers_over_half_a_year(
+    enter: Enter, caplog: pytest.LogCaptureFixture, seed: int
+) -> None:
+    """Reports come nearer, move, go missing and get other names. Whatever happens, a forecast
+    stays with its report, and an event that is open after it is named in the log."""
+    rng = random.Random(seed)  # noqa: S311
+    reports = [rng.randint(5, 40) + 91 * number for number in range(3)]  # Days from now.
+    renamed = 0
+    about: dict[int, int] = {}  # Which report an event with a forecast is about.
     async with enter() as world:
-        await world.add_event(entry(-1))
-        before = await world.event()
-        await world.collected(entry(3))
-        assert await world.event() == before
+        await world.execute(
+            "ALTER TABLE estimate_snapshots DISABLE TRIGGER estimate_snapshots_never_change"
+        )
+        for _ in range(20):
+            # Time passes: instead of the clock, everything else moves.
+            days = rng.randint(1, 12)
+            await world.execute(
+                "DELETE FROM estimate_snapshots",
+                "ALTER TABLE earnings_events DISABLE TRIGGER earnings_events_protect",
+                f"UPDATE earnings_events SET report_at = report_at - interval '{days} days'",
+                "ALTER TABLE earnings_events ENABLE ALWAYS TRIGGER earnings_events_protect",
+            )
+            reports = [day - days + (rng.randint(-4, 4) if day > 20 else 0) for day in reports]
+            renamed = rng.choice([renamed, renamed, 0, 1])
+            listed = {
+                number: entry(day, quarter=number + 1 + renamed, epsActual=1 if day < 0 else None)
+                for number, day in enumerate(reports)
+                if -28 <= day <= 100 and rng.random() > 0.15
+            }
+            caplog.clear()
+            await world.collected(*listed.values())
+
+            now = datetime.now(UTC)
+            for event in await world.events():
+                at = datetime.fromisoformat(event["report_at"])
+                nearest = min(range(3), key=lambda n: abs(reports[n] - (at - now).days))
+                assert about.get(event["id"], nearest) == nearest
+                if at > now and event["id"] not in about:
+                    await start_run(world.client, event["id"], "judge")
+                    about[event["id"]] = nearest
+                if at > now and nearest in listed and reports[nearest] < 0:
+                    assert f"Event {event['id']}:" in caplog.text
+    assert len(about) >= 2
 
 
 # What the owner entered
@@ -459,6 +539,18 @@ async def test_what_the_owner_entered_stays(enter: Enter) -> None:
         await world.add_event(own, eps_estimate="2")
         await world.collected(entry(33))
         assert await world.event() == (due(own), "2.0000")
+
+
+async def test_the_time_of_the_owner_stays_when_quarters_are_renamed(
+    enter: Enter, caplog: pytest.LogCaptureFixture
+) -> None:
+    async with enter() as world:
+        await world.add_event(entry(5))
+        for days in (2, -1):
+            caplog.clear()
+            await world.collected(entry(days, **RENAMED))
+            assert await world.event() == (due(entry(5)), None)
+            assert "Event 1: the source has an earlier report time" in caplog.text
 
 
 async def test_an_estimate_that_was_not_entered_is_filled_in(enter: Enter) -> None:
@@ -568,6 +660,13 @@ async def test_a_report_that_is_out_cannot_be_forecast(
             assert part in refused.json()["detail"]
         assert await world.event() == (due(entry(5)), "2.0000")
 
+        # If it was another report, a report time further away from it is the way out.
+        away = datetime.now(UTC) + timedelta(days=21)
+        await world.patch(report_at=away.isoformat())
+        assert (await world.start()).status_code == 202
+        await world.patch(report_at=due(entry(5)).isoformat())
+        assert (await world.start()).status_code == 409
+
         # Only what the source said last counts, and not a report in the future.
         await world.collected(entry(2, epsActual=1.5))
         assert (await world.start()).status_code == 202
@@ -652,10 +751,11 @@ async def test_nothing_changes_after_the_report_time(
         await report_is_out(world.app, 1)
         before = await world.event()
         # Corrected and postponed. The day is still kept, and the log says what was not done.
-        for days, said in ((-2, "has an earlier report time"), (9, "postponed, but it has runs")):
+        for days in (-2, 9):
+            caplog.clear()
             assert await world.collected(entry(days, epsEstimate=9)) == 1
             assert await world.event() == before
-            assert said in caplog.text
+            assert "Event 1: passed, but the source now says" in caplog.text
 
 
 async def test_estimates_are_no_documents(enter: Enter) -> None:
