@@ -1,6 +1,6 @@
-import { useState } from "react";
 import type { Forecast, Run } from "../api/types";
 import { percent } from "../lib/decimal";
+import { useShowAll } from "../lib/useShowAll";
 import { isFake, shortModel } from "../run/lineup";
 import { Button } from "../ui/Button";
 import css from "./ModelAnswers.module.css";
@@ -9,12 +9,11 @@ const FIRST = 7;
 
 /** What each model answered. The dots on the scale do not say whose they are. */
 export function ModelAnswers({ run, forecast }: { run: Run; forecast: Forecast }) {
-  const [all, setAll] = useState(false);
-  const votes = all ? forecast.votes : forecast.votes.slice(0, FIRST);
+  const { list, shown: votes, isCut, showAll } = useShowAll(forecast.votes, FIRST);
   return (
     <section aria-label="How the models answered" className={css.answers}>
       <h2>How the models answered</h2>
-      <ul>
+      <ul ref={list}>
         {votes.map(({ agent: position, probability }) => {
           const model = run.agents.find((agent) => agent.position === position)?.model ?? "";
           const chance = percent(probability);
@@ -32,13 +31,11 @@ export function ModelAnswers({ run, forecast }: { run: Run; forecast: Forecast }
           );
         })}
       </ul>
-      {forecast.votes.length > votes.length && (
+      {isCut && (
         <div>
           <Button
             look="quiet"
-            onClick={() => {
-              setAll(true);
-            }}
+            onClick={showAll}
           >
             Show all {forecast.votes.length}
           </Button>

@@ -2,6 +2,7 @@ import { useState } from "react";
 import type { Role, Run } from "../api/types";
 import { useInView } from "../lib/browser";
 import { showDate } from "../lib/dates";
+import { useShowAll } from "../lib/useShowAll";
 import { count } from "../lib/words";
 import { Button } from "../ui/Button";
 import { ExternalLink } from "../ui/ExternalLink";
@@ -42,10 +43,9 @@ export function Arguments({ run }: { run: Run }) {
 }
 
 function Side({ role, run }: { role: Debater; run: Run }) {
-  const [all, setAll] = useState(false);
   const agents = agentsOf(run.agents, role);
   const claims = claimsOf(agents);
-  const shown = all ? claims : claims.slice(0, FIRST);
+  const { list, shown, isCut, showAll } = useShowAll(claims, FIRST);
   return (
     <div className={`${css.side ?? ""} ${css[role] ?? ""}`}>
       <h2>{NAMES[role]}</h2>
@@ -53,7 +53,7 @@ function Side({ role, run }: { role: Debater; run: Run }) {
       {agents.length > 0 && claims.length === 0 && (
         <p className={css.none}>Found nothing it could back with a source.</p>
       )}
-      <ul>
+      <ul ref={list}>
         {shown.map((claim, i) => {
           const source = run.documents.find((document) => document.name === claim.document);
           return (
@@ -69,13 +69,11 @@ function Side({ role, run }: { role: Debater; run: Run }) {
           );
         })}
       </ul>
-      {claims.length > shown.length && (
+      {isCut && (
         <div>
           <Button
             look="quiet"
-            onClick={() => {
-              setAll(true);
-            }}
+            onClick={showAll}
           >
             Show all {count(claims.length, "argument")}
           </Button>

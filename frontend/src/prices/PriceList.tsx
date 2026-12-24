@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect } from "react";
 import { listPriceQuestions } from "../api/prices";
 import type { PriceQuestion, PriceState } from "../api/types";
 import { useVisits } from "../lib/browser";
@@ -8,14 +8,12 @@ import { useAnswer } from "../lib/useAnswer";
 import { sentence } from "../lib/words";
 import { Kinds } from "../reports/Kinds";
 import css from "../reports/ReportList.module.css";
+import { Rows } from "../reports/Rows";
 import { levelOf } from "../run/question";
-import { Button } from "../ui/Button";
 import { ButtonLink } from "../ui/ButtonLink";
 import { LIST, askLink, questionLink } from "./address";
 import { HORIZONS, standing } from "./words";
 
-/** A long list opens in parts. */
-const FIRST = 20;
 const OPEN: PriceState[] = ["no_forecast", "running", "locked"];
 
 /** The next day first, then the ones that are over, the last one first. */
@@ -63,79 +61,41 @@ export function PriceList() {
       )}
       {data && !empty && (
         <>
-          <Rows title="Open" questions={data.open}>
+          <Rows title="Open" items={data.open} row={(one) => <Row question={one} />}>
             No question is open.
           </Rows>
-          {data.past.length > 0 && <Rows title="Past" questions={data.past} />}
+          {data.past.length > 0 && <Rows title="Past" items={data.past} row={(one) => <Row question={one} />} />}
         </>
       )}
     </main>
   );
 }
 
-function Rows({
-  title,
-  questions,
-  children,
-}: {
-  title: string;
-  questions: PriceQuestion[];
-  /** Said if there are none */
-  children?: string;
-}) {
-  const [all, setAll] = useState(false);
-  const shown = all ? questions : questions.slice(0, FIRST);
-  return (
-    <section aria-label={title} className={css.section}>
-      <h2>{title}</h2>
-      {questions.length === 0 && <p className={css.quiet}>{children}</p>}
-      <ul>
-        {shown.map((question) => (
-          <Row key={question.id} question={question} />
-        ))}
-      </ul>
-      {questions.length > shown.length && (
-        <div>
-          <Button
-            onClick={() => {
-              setAll(true);
-            }}
-          >
-            Show all {questions.length}
-          </Button>
-        </div>
-      )}
-    </section>
-  );
-}
-
 function Row({ question }: { question: PriceQuestion }) {
   const { company, state, level_kind, last_close, currency } = question;
   return (
-    <li>
-      <a className={css.row} href={questionLink(question.id)}>
-        <span className={css.name}>
-          {company.name}
-          <span>
-            {company.ticker}, {HORIZONS[question.horizon].toLowerCase()}
-          </span>
-        </span>
+    <a className={css.row} href={questionLink(question.id)}>
+      <span className={css.name}>
+        {company.name}
         <span>
-          Above {levelOf(question)}
-          <span className={css.small}>
-            {level_kind === "last_close"
-              ? "the last close"
-              : `last close ${perShare(last_close, currency)}`}
-          </span>
+          {company.ticker}, {HORIZONS[question.horizon].toLowerCase()}
         </span>
-        <span>{showDay(question.day)}</span>
-        <span className={css.state}>
-          {standing(state, question)}
-          {(state === "no_forecast" || state === "running") && (
-            <span className={css.small}>Lock before {showMoment(question.lock_before)}</span>
-          )}
+      </span>
+      <span>
+        Above {levelOf(question)}
+        <span className={css.small}>
+          {level_kind === "last_close"
+            ? "the last close"
+            : `last close ${perShare(last_close, currency)}`}
         </span>
-      </a>
-    </li>
+      </span>
+      <span>{showDay(question.day)}</span>
+      <span className={css.state}>
+        {standing(state, question)}
+        {(state === "no_forecast" || state === "running") && (
+          <span className={css.small}>Lock before {showMoment(question.lock_before)}</span>
+        )}
+      </span>
+    </a>
   );
 }

@@ -1,7 +1,7 @@
-import { useState } from "react";
 import type { Question, Run, RunAgent } from "../api/types";
 import { showDate } from "../lib/dates";
 import { percent, usd } from "../lib/decimal";
+import { useShowAll } from "../lib/useShowAll";
 import { count } from "../lib/words";
 import { Button } from "../ui/Button";
 import { ExternalLink } from "../ui/ExternalLink";
@@ -21,11 +21,10 @@ export function Findings({
   run: Run;
   revealed: boolean;
 }) {
-  const [all, setAll] = useState(false);
-  const shown = all ? agents : agents.slice(0, FIRST);
+  const { list, shown, isCut, showAll } = useShowAll(agents, FIRST);
   return (
     <div className={css.findings}>
-      <ul className={css.agents}>
+      <ul ref={list} className={css.agents}>
         {shown.map((agent, i) => (
           <li key={agent.position}>
             <p className={css.agent}>
@@ -41,12 +40,10 @@ export function Findings({
           </li>
         ))}
       </ul>
-      {agents.length > shown.length && (
+      {isCut && (
         <Button
           look="quiet"
-          onClick={() => {
-            setAll(true);
-          }}
+          onClick={showAll}
         >
           Show all {agents.length}
         </Button>
