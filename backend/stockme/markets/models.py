@@ -1,4 +1,4 @@
-from datetime import datetime
+from datetime import date, datetime
 from decimal import Decimal
 from enum import StrEnum
 
@@ -33,13 +33,14 @@ class MarketPrice(Base):
         one_of("eps_basis", EpsBasis),
         CheckConstraint(
             "CASE status WHEN 'saved' "
-            "THEN num_nulls(price, volume, url, question, eps, eps_basis) = 0 "
+            "THEN num_nulls(price, volume, url, question) = 0 "
+            "AND (num_nonnulls(eps, eps_basis), num_nonnulls(day, level)) IN ((2, 0), (0, 2)) "
             "ELSE num_nonnulls(price, bid, ask, volume, liquidity) = 0 END",
             name="complete",
         ),
         CheckConstraint(
             "price BETWEEN 0 AND 1 AND bid BETWEEN 0 AND 1 AND ask BETWEEN 0 AND 1 "
-            "AND volume >= 0 AND liquidity >= 0 AND 'NaN' NOT IN (volume, liquidity, eps)",
+            "AND volume >= 0 AND liquidity >= 0 AND 'NaN' NOT IN (volume, liquidity, eps, level)",
             name="numbers",
         ),
     )
@@ -58,6 +59,9 @@ class MarketPrice(Base):
     question: Mapped[str | None] = mapped_column(Text)
     eps: Mapped[Decimal | None] = mapped_column(Numeric(14, 4))
     eps_basis: Mapped[str | None] = mapped_column(String(10))
+    # The same for a question about the share price.
+    day: Mapped[date | None]
+    level: Mapped[Decimal | None] = mapped_column(Numeric(14, 4))
     # Set by a trigger from the database's clock, whatever the insert says.
     fetched_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.clock_timestamp()

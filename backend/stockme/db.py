@@ -37,7 +37,7 @@ Session = Annotated[AsyncSession, Depends(get_session)]
 REPORT_TIME_PASSED = "SM001"
 REPORT_CANNOT_REOPEN = "SM002"
 ROW_NEVER_CHANGES = "SM003"
-WRONG_REPORT_TIME = "SM004"
+WRONG_REPORT_TIME = "SM004"  # Or another question or subject than that of its run.
 # And in migration 0003.
 REPORT_NOT_OUT_YET = "SM051"
 RESULT_EXISTS = "SM052"
@@ -46,6 +46,8 @@ ESTIMATE_NOT_A_NUMBER = "SM054"
 # And in migration 0006.
 NO_SUCH_FORECAST = "SM141"
 LOCK_TOO_LONG_AGO = "SM142"
+# And in migration 0009.
+TOO_LATE_TO_ASK = "SM221"
 
 
 def error_code(error: DBAPIError) -> str | None:
