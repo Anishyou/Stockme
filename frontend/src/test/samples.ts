@@ -63,6 +63,7 @@ export function sampleRun(change: Partial<RunAnswer> = {}): RunAnswer {
   return {
     id: 3,
     event_id: EVENT.id,
+    kind: "earnings",
     lineup_id: 1,
     version: "1:1",
     prompt_version: "1",

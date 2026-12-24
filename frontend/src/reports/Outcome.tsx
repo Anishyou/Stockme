@@ -72,7 +72,7 @@ function Earnings({ event, result, forecast, elsewhere }: Known) {
         />
       )}
       <Call forecast={forecast} elsewhere={elsewhere} />
-      {estimate === null && forecast?.eps_estimate && (
+      {estimate === null && forecast?.eps_estimate && forecast.eps_basis && (
         <p className={css.text}>
           The forecast was about {perShare(forecast.eps_estimate, forecast.currency)},{" "}
           {BASIS[forecast.eps_basis]}.

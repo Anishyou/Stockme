@@ -294,6 +294,166 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/companies/{company_id}/price-questions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Add Price Question
+         * @description It never changes afterwards. The same company, day and level exist once.
+         */
+        post: operations["add_price_question_api_companies__company_id__price_questions_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/price-questions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Price Questions
+         * @description By the day that they are about. With `upcoming`, only those that can still be forecast.
+         */
+        get: operations["list_price_questions_api_price_questions_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/price-questions/{question_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Show Price Question */
+        get: operations["show_price_question_api_price_questions__question_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/price-questions/{question_id}/runs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Price Runs
+         * @description Newest first.
+         */
+        get: operations["list_price_runs_api_price_questions__question_id__runs_get"];
+        put?: never;
+        /** Start Price Run */
+        post: operations["start_price_run_api_price_questions__question_id__runs_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/price-questions/{question_id}/estimate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Estimate Price Run
+         * @description With the stored documents that a run would read now. It stores and spends nothing.
+         */
+        get: operations["estimate_price_run_api_price_questions__question_id__estimate_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/price-questions/{question_id}/results": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Price Results
+         * @description Newest first, with everything that was corrected later.
+         */
+        get: operations["list_price_results_api_price_questions__question_id__results_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/price-questions/{question_id}/recheck": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Recheck Price Result
+         * @description Reads the stored close once more, for when the source has corrected it. No figure can be
+         *     sent: if the source is wrong, it has to be corrected there.
+         */
+        post: operations["recheck_price_result_api_price_questions__question_id__recheck_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/companies/{company_id}/market-questions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Market Questions
+         * @description The questions about closes of this company that are open on Polymarket now, to ask exactly
+         *     one of them here. Without any price, and nothing of it is stored.
+         */
+        get: operations["list_market_questions_api_companies__company_id__market_questions_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/lab/scoreboard": {
         parameters: {
             query?: never;
@@ -375,6 +535,54 @@ export interface components {
          * @enum {string}
          */
         AgentState: "waiting" | "working" | "done" | "failed" | "stopped";
+        /**
+         * AskedCloseOut
+         * @description Will the share close above the level on this day? None of it ever changes.
+         */
+        AskedCloseOut: {
+            /** Id */
+            id: number;
+            /**
+             * Day
+             * Format: date
+             */
+            day: string;
+            /** Level */
+            level: string;
+            /** @description With last_close, the question is who goes up */
+            level_kind: components["schemas"]["LevelKind"];
+            /**
+             * Last Close
+             * @description The newest one when the question was asked
+             */
+            last_close: string;
+            /**
+             * Last Close Day
+             * Format: date
+             * @description The level counts in the shares of this day
+             */
+            last_close_day: string;
+            /** Currency */
+            currency: string;
+            /** @description By the trading days that still begin after the lock: week 3 to 9, month 10 to 30, quarter 31 to 70. Never scored together */
+            horizon: components["schemas"]["Horizon"];
+            /**
+             * Lock Before
+             * Format: date-time
+             */
+            lock_before: string;
+            /**
+             * Closes At
+             * Format: date-time
+             * @description When the day asked about ends
+             */
+            closes_at: string;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+        };
         /** BaseRateOut */
         BaseRateOut: {
             /**
@@ -389,7 +597,7 @@ export interface components {
          * BlockedBy
          * @enum {string}
          */
-        BlockedBy: "no_company" | "report_time_passed" | "reported" | "no_key" | "no_price" | "no_budget" | "budget_too_low";
+        BlockedBy: "no_company" | "report_time_passed" | "deadline_passed" | "reported" | "no_key" | "no_price" | "no_budget" | "budget_too_low";
         /** BudgetIn */
         BudgetIn: {
             /** Limit Usd */
@@ -443,6 +651,8 @@ export interface components {
         /** CalibrationOut */
         CalibrationOut: {
             question: components["schemas"]["Question"];
+            horizon?: components["schemas"]["Horizon"] | null;
+            level?: components["schemas"]["LevelKind"] | null;
             version: components["schemas"]["VersionOut"];
             /**
              * Groups
@@ -547,7 +757,7 @@ export interface components {
             shared_events: number;
             /**
              * Clusters
-             * @description Seasons with shared events, counted per country
+             * @description Seasons with shared events, counted per country. For closes_above, separate periods with shared questions, in which both countries count together
              */
             clusters: number;
             /**
@@ -628,6 +838,8 @@ export interface components {
         /** DuelOut */
         DuelOut: {
             question: components["schemas"]["Question"];
+            horizon?: components["schemas"]["Horizon"] | null;
+            level?: components["schemas"]["LevelKind"] | null;
             first: components["schemas"]["VersionOut"];
             second: components["schemas"]["VersionOut"];
             /**
@@ -830,12 +1042,14 @@ export interface components {
             mean: string;
             /** Eps Estimate */
             eps_estimate: string | null;
-            eps_basis: components["schemas"]["EpsBasis"];
+            /** @description Empty for closes_above */
+            eps_basis: components["schemas"]["EpsBasis"] | null;
             /** Currency */
             currency: string;
             /**
              * Report At
              * Format: date-time
+             * @description It had to lock before this: the report time, or for closes_above the deadline of the question
              */
             report_at: string;
             /**
@@ -867,7 +1081,7 @@ export interface components {
              * @description SHA-256 of the statement as UTF-8
              */
             digest: string;
-            /** @description Only for eps_beat. It can still be fetching for some seconds after the run is done */
+            /** @description Not for beats_index. It can still be fetching for some seconds after the run is done */
             market?: components["schemas"]["MarketOut"] | null;
         };
         /** FurtherResultsOut */
@@ -892,6 +1106,12 @@ export interface components {
             /** Database */
             database: string;
         };
+        /**
+         * Horizon
+         * @description How far ahead a price question looks. The limits are in questions/terms.py.
+         * @enum {string}
+         */
+        Horizon: "week" | "month" | "quarter";
         /**
          * IndexResultIn
          * @description Both changes in percent, in the first session that could react to the report.
@@ -970,6 +1190,8 @@ export interface components {
         /** LeaderboardOut */
         LeaderboardOut: {
             question: components["schemas"]["Question"];
+            horizon?: components["schemas"]["Horizon"] | null;
+            level?: components["schemas"]["LevelKind"] | null;
             /** Lineup Id */
             lineup_id: number | null;
             /**
@@ -1019,11 +1241,14 @@ export interface components {
              * @description The report turned out to be earlier than the lock
              */
             locked_late: number;
-            /** Not Reported Yet */
+            /**
+             * Not Reported Yet
+             * @description For closes_above, the day has not ended yet
+             */
             not_reported_yet: number;
             /**
              * Result Missing
-             * @description The report is out, but nobody recorded its result
+             * @description The report is out, but nobody recorded its result. For closes_above, the close of the day is not known, or there was none
              */
             result_missing: number;
             /**
@@ -1032,6 +1257,11 @@ export interface components {
              */
             does_not_match: number;
         };
+        /**
+         * LevelKind
+         * @enum {string}
+         */
+        LevelKind: "last_close" | "chosen";
         /** LineupAgentIn */
         LineupAgentIn: {
             role: components["schemas"]["Role"];
@@ -1083,7 +1313,7 @@ export interface components {
             status: components["schemas"]["MarketStatus"] | ("fetching" | "not_asked");
             /**
              * Price
-             * @description The market's chance of a beat
+             * @description The market's chance of a yes
              */
             price?: string | null;
             /** Bid */
@@ -1115,8 +1345,57 @@ export interface components {
              */
             eps?: string | null;
             eps_basis?: components["schemas"]["EpsBasis"] | null;
+            /**
+             * Day
+             * @description Only there for closes_above: the day that the market is about
+             */
+            day?: string | null;
+            /**
+             * Level
+             * @description Only there for closes_above: the level that it asks about
+             */
+            level?: string | null;
             /** Fetched At */
             fetched_at?: string | null;
+        };
+        /**
+         * MarketQuestionOut
+         * @description A question that Polymarket asks too. Create it with this day and level.
+         */
+        MarketQuestionOut: {
+            /**
+             * Day
+             * Format: date
+             */
+            day: string;
+            /** Level */
+            level: string;
+            /** @description Null if it can no longer be asked here */
+            horizon: components["schemas"]["Horizon"] | null;
+            /**
+             * Traded
+             * @description Whether anybody has traded it. If nobody has, there is no price to compare
+             */
+            traded: boolean;
+            /** Can Ask */
+            can_ask: boolean;
+            /**
+             * Reason
+             * @description Why it cannot be asked here
+             */
+            reason: string | null;
+            /**
+             * Question Id
+             * @description If it is one of our questions already
+             */
+            question_id: number | null;
+        };
+        /** MarketQuestionsOut */
+        MarketQuestionsOut: {
+            /** Note */
+            note: string;
+            /** Questions */
+            questions: components["schemas"]["MarketQuestionOut"][];
         };
         /**
          * MarketStatus
@@ -1145,10 +1424,115 @@ export interface components {
          */
         NothingToRead: "nothing_stored" | "all_too_long";
         /**
+         * PriceQuestionIn
+         * @description Asks whether the share closes above a level on a day. All figures come from the stored
+         *     daily prices. What can be chosen is which day and which level.
+         */
+        PriceQuestionIn: {
+            /** @description Takes the usual day: about a week, a month or three months on */
+            horizon?: components["schemas"]["Horizon"] | null;
+            /**
+             * Day
+             * @description A trading day, in place of the horizon. It decides the horizon
+             */
+            day?: string | null;
+            /**
+             * Level
+             * @description Without it, the last known close, so the question is who goes up
+             */
+            level?: number | string | null;
+        };
+        /** PriceQuestionOut */
+        PriceQuestionOut: {
+            /** Id */
+            id: number;
+            /**
+             * Day
+             * Format: date
+             */
+            day: string;
+            /** Level */
+            level: string;
+            /** @description With last_close, the question is who goes up */
+            level_kind: components["schemas"]["LevelKind"];
+            /**
+             * Last Close
+             * @description The newest one when the question was asked
+             */
+            last_close: string;
+            /**
+             * Last Close Day
+             * Format: date
+             * @description The level counts in the shares of this day
+             */
+            last_close_day: string;
+            /** Currency */
+            currency: string;
+            /** @description By the trading days that still begin after the lock: week 3 to 9, month 10 to 30, quarter 31 to 70. Never scored together */
+            horizon: components["schemas"]["Horizon"];
+            /**
+             * Lock Before
+             * Format: date-time
+             */
+            lock_before: string;
+            /**
+             * Closes At
+             * Format: date-time
+             * @description When the day asked about ends
+             */
+            closes_at: string;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            company: components["schemas"]["CompanyOut"];
+            /** @description Until the day ends: no_forecast, running (a run is on, nothing locked yet), locked (at least one forecast) or too_late (the deadline passed without one). After it: result_missing or result_recorded, which happens by itself once the close is known */
+            state: components["schemas"]["PriceState"];
+        };
+        /** PriceResultOut */
+        PriceResultOut: {
+            /** Id */
+            id: number;
+            /** Question Id */
+            question_id: number;
+            /**
+             * Number
+             * @description 1 is the first result. The highest number counts
+             */
+            number: number;
+            /**
+             * Close
+             * @description As published on that day
+             */
+            close: string;
+            /**
+             * Shares
+             * @description What one share has become by splits since the level was set. The close times this is compared with the level
+             */
+            shares: string;
+            /** Currency */
+            currency: string;
+            /** Source */
+            source: string;
+            /** Reason */
+            reason: string | null;
+            /**
+             * Recorded At
+             * Format: date-time
+             */
+            recorded_at: string;
+        };
+        /**
+         * PriceState
+         * @enum {string}
+         */
+        PriceState: "no_forecast" | "running" | "locked" | "too_late" | "result_missing" | "result_recorded";
+        /**
          * Question
          * @enum {string}
          */
-        Question: "eps_beat" | "beats_index";
+        Question: "eps_beat" | "beats_index" | "closes_above";
         /**
          * ReadingOut
          * @description The stored documents that a run without its own would read now.
@@ -1175,6 +1559,27 @@ export interface components {
              */
             warning: string | null;
         };
+        /** RecheckIn */
+        RecheckIn: {
+            /**
+             * Reason
+             * @description Kept with the result, if it changes
+             */
+            reason: string;
+        };
+        /** RecheckOut */
+        RecheckOut: {
+            /** @description new: the result was recorded or corrected. same: nothing has changed. no_close: there is no close of that day. splits_unknown: there is one, but it is not clear yet whether the shares were split */
+            outcome: components["schemas"]["Recorded"];
+            /** @description The newest one */
+            result: components["schemas"]["PriceResultOut"] | null;
+        };
+        /**
+         * Recorded
+         * @description What came of looking for a close.
+         * @enum {string}
+         */
+        Recorded: "new" | "same" | "no_close" | "splits_unknown";
         /** ResultOut */
         ResultOut: {
             /** Id */
@@ -1237,6 +1642,23 @@ export interface components {
             /** Cost Usd */
             cost_usd: string;
         };
+        /**
+         * RunCostOut
+         * @description What a run of a lineup on this question would cost, and whether it could start now.
+         */
+        RunCostOut: {
+            estimate: components["schemas"]["stockme__api__chat__EstimateOut"];
+            reading: components["schemas"]["ReadingOut"] | null;
+            /** Can Start */
+            can_start: boolean;
+            /**
+             * Reason
+             * @description Why it cannot start
+             */
+            reason: string | null;
+            /** @description The same as a fixed word */
+            blocked_by: components["schemas"]["BlockedBy"] | null;
+        };
         /** RunIn */
         RunIn: {
             /** Lineup Id */
@@ -1253,8 +1675,15 @@ export interface components {
         RunOut: {
             /** Id */
             id: number;
-            /** Event Id */
+            /**
+             * Event Id
+             * @description Of the report, or of the price question. See kind
+             */
             event_id: number;
+            /** @default earnings */
+            kind: components["schemas"]["SubjectKind"];
+            /** @description What a run of the kind price is about */
+            price_question?: components["schemas"]["AskedCloseOut"] | null;
             /** Lineup Id */
             lineup_id: number;
             /** Prompt Version */
@@ -1295,8 +1724,15 @@ export interface components {
         RunStarted: {
             /** Id */
             id: number;
-            /** Event Id */
+            /**
+             * Event Id
+             * @description Of the report, or of the price question. See kind
+             */
             event_id: number;
+            /** @default earnings */
+            kind: components["schemas"]["SubjectKind"];
+            /** @description What a run of the kind price is about */
+            price_question?: components["schemas"]["AskedCloseOut"] | null;
             /** Lineup Id */
             lineup_id: number;
             /** Prompt Version */
@@ -1349,6 +1785,8 @@ export interface components {
          */
         ScoreboardOut: {
             question: components["schemas"]["Question"];
+            horizon?: components["schemas"]["Horizon"] | null;
+            level?: components["schemas"]["LevelKind"] | null;
             /** Events With Result */
             events_with_result: number;
             /**
@@ -1388,6 +1826,7 @@ export interface components {
              */
             cost_usd: string;
             mean_brier: components["schemas"]["MeanBrierOut"] | null;
+            /** @description Empty without a scored event. Also empty for closes_above with a chosen level, since a yes depends on how far away it was chosen */
             base_rate: components["schemas"]["BaseRateOut"] | null;
         };
         /**
@@ -1398,12 +1837,12 @@ export interface components {
         ScoringOut: {
             /**
              * Answer
-             * @description True for yes: it beat the estimate of this forecast, or the index
+             * @description True for yes: it beat the estimate of this forecast or the index, or the share closed above the level
              */
             answer: boolean | null;
             /** @description Whether our side was right. A median of exactly 0.5 is no_call */
             call: components["schemas"]["Call"] | null;
-            /** @description not_first_run: its version locked an earlier one. locked_late: the report turned out to be before the lock. not_reported_yet. result_missing: the report is out, but nobody recorded its result. does_not_match: the result has another basis, currency or index */
+            /** @description not_first_run: its version locked an earlier one. locked_late: the report turned out to be before the lock. not_reported_yet. result_missing: the report is out, but nobody recorded its result. does_not_match: the result has another basis, currency or index. For closes_above, the end of the day asked about stands for the report */
             not_scored_because: components["schemas"]["LeftOut"] | null;
         };
         /** SourceOut */
@@ -1431,6 +1870,12 @@ export interface components {
          * @enum {string}
          */
         Standing: "leader" | "tied_with_leader" | "behind_leader" | "not_enough_data";
+        /**
+         * SubjectKind
+         * @description What a run and its forecasts can be about.
+         * @enum {string}
+         */
+        SubjectKind: "earnings" | "price";
         /** ValidationError */
         ValidationError: {
             /** Location */
@@ -2218,10 +2663,313 @@ export interface operations {
             };
         };
     };
+    add_price_question_api_companies__company_id__price_questions_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                company_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PriceQuestionIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PriceQuestionOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_price_questions_api_price_questions_get: {
+        parameters: {
+            query?: {
+                company_id?: number | null;
+                upcoming?: boolean;
+                limit?: number;
+                offset?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PriceQuestionOut"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    show_price_question_api_price_questions__question_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                question_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PriceQuestionOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_price_runs_api_price_questions__question_id__runs_get: {
+        parameters: {
+            query?: {
+                limit?: number;
+                offset?: number;
+            };
+            header?: never;
+            path: {
+                question_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EventRunOut"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    start_price_run_api_price_questions__question_id__runs_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                question_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RunIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RunStarted"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    estimate_price_run_api_price_questions__question_id__estimate_get: {
+        parameters: {
+            query: {
+                lineup_id: number;
+            };
+            header?: never;
+            path: {
+                question_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RunCostOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_price_results_api_price_questions__question_id__results_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                question_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PriceResultOut"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    recheck_price_result_api_price_questions__question_id__recheck_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                question_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RecheckIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RecheckOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_market_questions_api_companies__company_id__market_questions_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                company_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MarketQuestionsOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     show_scoreboard_api_lab_scoreboard_get: {
         parameters: {
             query: {
                 question: components["schemas"]["Question"];
+                /** @description For closes_above, which needs it. Never mixed */
+                horizon?: components["schemas"]["Horizon"] | null;
+                /** @description For closes_above. Without it last_close, which asks who goes up */
+                level?: components["schemas"]["LevelKind"] | null;
             };
             header?: never;
             path?: never;
@@ -2252,11 +3000,15 @@ export interface operations {
     compare_two_versions_api_lab_compare_get: {
         parameters: {
             query: {
-                question: components["schemas"]["Question"];
                 /** @description As the scoreboard names it */
                 first: string;
                 /** @description As the scoreboard names it */
                 second: string;
+                question: components["schemas"]["Question"];
+                /** @description For closes_above, which needs it. Never mixed */
+                horizon?: components["schemas"]["Horizon"] | null;
+                /** @description For closes_above. Without it last_close, which asks who goes up */
+                level?: components["schemas"]["LevelKind"] | null;
             };
             header?: never;
             path?: never;
@@ -2287,9 +3039,13 @@ export interface operations {
     show_calibration_api_lab_calibration_get: {
         parameters: {
             query: {
-                question: components["schemas"]["Question"];
                 /** @description As the scoreboard names it */
                 version: string;
+                question: components["schemas"]["Question"];
+                /** @description For closes_above, which needs it. Never mixed */
+                horizon?: components["schemas"]["Horizon"] | null;
+                /** @description For closes_above. Without it last_close, which asks who goes up */
+                level?: components["schemas"]["LevelKind"] | null;
             };
             header?: never;
             path?: never;
@@ -2320,11 +3076,15 @@ export interface operations {
     show_leaderboard_api_lab_leaderboard_get: {
         parameters: {
             query: {
-                question: components["schemas"]["Question"];
                 /** @description Only these models. Without any, all that judged */
                 model?: string[] | null;
                 /** @description Only this lineup, whose judges all read the same material */
                 lineup_id?: number | null;
+                question: components["schemas"]["Question"];
+                /** @description For closes_above, which needs it. Never mixed */
+                horizon?: components["schemas"]["Horizon"] | null;
+                /** @description For closes_above. Without it last_close, which asks who goes up */
+                level?: components["schemas"]["LevelKind"] | null;
             };
             header?: never;
             path?: never;
