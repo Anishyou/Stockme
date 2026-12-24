@@ -91,7 +91,7 @@ export function ReportPage({ id, version: first }: { id: number; version: string
             onCorrect={() => {
               setDialog("earlier");
             }}
-            onKept={() => {
+            onDecided={() => {
               before.current = data;
               page.reload();
             }}

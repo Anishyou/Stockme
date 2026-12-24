@@ -7,12 +7,14 @@ export const AHEAD: ReportDetail = {
   report_at: "2099-04-22T07:00:00+02:00",
   state: "locked",
   earlier_report: null,
+  time_decision: null,
 };
 export const OUT: ReportDetail = {
   ...EVENT,
   report_at: "2020-04-22T07:00:00+02:00",
   state: "result_missing",
   earlier_report: null,
+  time_decision: null,
 };
 export const US: Company = {
   id: 2,

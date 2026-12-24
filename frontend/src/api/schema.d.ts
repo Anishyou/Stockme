@@ -868,7 +868,7 @@ export interface components {
          *     or price question is.
          */
         CountingOut: {
-            /** @description first: this run would be the one that counts, said only if it costs money. partly: one of the two questions about a report is locked already. running: another run of this lineup is on there. already_locked: all that it would ask is locked already */
+            /** @description first: this run would be the one that counts, said only if it costs money. partly: one of the two questions about a report is locked already, or another open run asks it too. running: another run of this lineup is on there. already_locked: all that it would ask is locked already. time_disputed: the calendar source says that the report is out, so it would not be scored until the owner decides */
             word: components["schemas"]["CountingWord"];
             /** Text */
             text: string;
@@ -882,7 +882,7 @@ export interface components {
          * CountingWord
          * @enum {string}
          */
-        CountingWord: "first" | "partly" | "running" | "already_locked";
+        CountingWord: "first" | "partly" | "running" | "already_locked" | "time_disputed";
         /**
          * Country
          * @enum {string}
@@ -971,9 +971,9 @@ export interface components {
         };
         /**
          * EarlierReportOut
-         * @description The calendar source last named a time for this report that is before ours. Forecasts that
-         *     locked after it are not scored until `report_at` of the event is corrected, or the time of the
-         *     source is refused with `refused_source_time`.
+         * @description The calendar source names a time for this report that is before ours, or already had the
+         *     reported EPS before our time. Forecasts that locked after `report_at` of this are not scored
+         *     until that of the event is corrected, or this one is refused with `refused_source_time`.
          */
         EarlierReportOut: {
             /** Source */
@@ -985,7 +985,7 @@ export interface components {
             report_date: string;
             /**
              * Hour
-             * @description Before the market opens, after it closes, in between, or not known
+             * @description Before the market opens, after it closes, in between, or not known. Null as well for a German company, and if the source had the reported EPS before that hour
              */
             hour: ("bmo" | "amc" | "dmh") | null;
             /**
@@ -994,6 +994,11 @@ export interface components {
              * @description The earliest moment that this can mean
              */
             report_at: string;
+            /**
+             * Seen At
+             * @description When the source was first seen with the reported EPS, if that was before our time. Later lines of the source do not undo it
+             */
+            seen_at: string | null;
         };
         /**
          * EpsBasis
@@ -1058,7 +1063,9 @@ export interface components {
             eps_estimate_follows_source: boolean;
             /** @description Before the report: no_forecast, running (a run is on, nothing locked yet) or locked (at least one forecast). Once it is out: result_missing, result_incomplete (recorded for one of the two questions) or result_recorded (for both) */
             state: components["schemas"]["EventState"];
+            /** @description Set while the owner has to decide which report time is right */
             earlier_report: components["schemas"]["EarlierReportOut"] | null;
+            time_decision: components["schemas"]["TimeDecisionOut"] | null;
         };
         /** EventIn */
         EventIn: {
@@ -1124,7 +1131,7 @@ export interface components {
             currency?: string | null;
             /**
              * Refused Source Time
-             * @description Keeps our report time against the source: `report_at` of `earlier_report`. Forecasts locked after it count again, unless the source names yet another time
+             * @description Keeps our report time against the source. It has to be `report_at` of `earlier_report` as it is now. Forecasts locked after it count again, unless the source names yet another time. Null takes the refusal back
              */
             refused_source_time?: string | null;
         };
@@ -2234,6 +2241,27 @@ export interface components {
          * @enum {string}
          */
         SubjectKind: "earnings" | "price";
+        /**
+         * TimeDecisionOut
+         * @description What the owner decided when the source named an earlier time.
+         */
+        TimeDecisionOut: {
+            /**
+             * Refused Source Time
+             * @description The time of the source that was refused, so ours stays. Null if ours was corrected instead. Sending null in PATCH takes the refusal back
+             */
+            refused_source_time: string | null;
+            /**
+             * Decided At
+             * Format: date-time
+             */
+            decided_at: string;
+            /**
+             * Result Was Known
+             * @description A result of this report was recorded here by then, or the source had the reported EPS. So whoever decided could know which forecasts gain from it
+             */
+            result_was_known: boolean;
+        };
         /** ValidationError */
         ValidationError: {
             /** Location */
@@ -2590,7 +2618,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["EventOut"];
+                    "application/json": components["schemas"]["EventDetailOut"];
                 };
             };
             /** @description Validation Error */

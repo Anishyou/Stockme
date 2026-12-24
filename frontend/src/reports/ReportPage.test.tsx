@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { beforeEach, expect, it, vi } from "vitest";
 import type { NewResult } from "../api/types";
 import { user } from "../test/page";
@@ -641,6 +641,7 @@ const earlier = {
   report_date: "2020-04-21",
   hour: null,
   report_at: "2020-04-20T22:00:00Z",
+  seen_at: null,
 };
 const DISPUTED: Answers = {
   [REPORT]: { ...OUT, earlier_report: earlier },
@@ -675,4 +676,44 @@ it("keeps our time against the source", async () => {
   await waitFor(() => {
     expect(screen.getByRole("heading", { level: 1 })).toHaveFocus();
   });
+});
+
+const decision = (change: object) => ({
+  refused_source_time: earlier.report_at,
+  decided_at: "2020-04-23T10:00:00Z",
+  result_was_known: false,
+  ...change,
+});
+
+it("says when the source had the figure before our time", async () => {
+  const seen = { ...earlier, hour: null, seen_at: "2020-04-21T16:00:00Z" };
+  open({ ...DISPUTED, [REPORT]: { ...OUT, earlier_report: seen } });
+  expect(await screen.findByText(/already had the reported figure on 21 Apr 2020, 16:00/)).toHaveTextContent(
+    "for a report of 21 April 2020. That is 20 Apr 2020, 22:00 at the earliest. Here it is 22 Apr 2020, 05:00.",
+  );
+});
+
+it("says openly that a time was chosen after the result, and takes it back", async () => {
+  const kept = { ...OUT, time_decision: decision({ result_was_known: true }) };
+  const api = open({ [REPORT]: kept, [CHANGE]: OUT });
+  const said = await screen.findByText(/You kept the one here on 23 April/);
+  expect(said).toHaveTextContent("A result was already known then, so this choice was not blind.");
+  api.set(REPORT, { ...OUT, earlier_report: earlier });
+  await user.click(screen.getByRole("button", { name: "Take this back" }));
+  expect(await screen.findByRole("button", { name: "Keep the time here" })).toBeVisible();
+  expect(api.sent(CHANGE)).toEqual([{ refused_source_time: null }]);
+});
+
+it("says a correction only if the result was known", async () => {
+  const corrected = (known: boolean) => ({
+    ...OUT,
+    time_decision: decision({ refused_source_time: null, result_was_known: known }),
+  });
+  open({ [REPORT]: corrected(true) });
+  expect(await screen.findByText(/You corrected the one here/)).toHaveTextContent("not blind");
+  expect(screen.queryByRole("button", { name: "Take this back" })).toBeNull();
+  cleanup();
+  open({ [REPORT]: corrected(false) });
+  await screen.findByRole("region", { name: "Forecast" });
+  expect(screen.queryByText(/You corrected/)).toBeNull();
 });

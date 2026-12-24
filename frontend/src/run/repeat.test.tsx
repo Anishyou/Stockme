@@ -134,3 +134,17 @@ it("does not start a run that its budget would stop", async () => {
   // It is not the budget of the month that is too small.
   expect(screen.queryByRole("button", { name: "Change the monthly budget" })).toBeNull();
 });
+
+it("warns if the source says that the report is out, and still starts", async () => {
+  const text = "The source of the earnings dates says that this report came on 2027-04-20.";
+  const api = serve({
+    "POST /chat": paidAnswer({ counting: { word: "time_disputed", text, needs_confirmation: false } }),
+  });
+  await openReady();
+  expect((await screen.findAllByText(text))[0]).toBeVisible();
+  expect(screen.getAllByText(text)[0]?.className).toMatch(/warning/);
+  await ready();
+  await user.click(button("Start the run"));
+  await screen.findAllByRole("button", { name: "Cancel the run" });
+  expect(api.sent(START)).toHaveLength(1);
+});

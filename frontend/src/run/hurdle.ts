@@ -51,21 +51,28 @@ export const figuresOf = (check: DraftCheck) =>
 export const readingOf = (check: DraftCheck) =>
   check.state === "checked" || check.state === "failed" ? check.reading : null;
 
+/** The source says that the report is out, so the run would lock too late if that is right. */
+const disputeOf = (check: DraftCheck) =>
+  check.state === "checked" && check.counting?.word === "time_disputed" ? check.counting.text : null;
+
 /** Warnings that no hurdle repeats. If the cost is not known, they only say why. */
 export function warningsOf(check: DraftCheck): string[] {
   if (check.state !== "checked") return [];
   const { blocked_by, estimate, reading } = check;
   if (blocked_by === "no_key" || blocked_by === "no_price") return [];
-  return estimate.warnings.filter((warning) => warning !== reading?.warning);
+  const warnings = estimate.warnings.filter((warning) => warning !== reading?.warning);
+  const text = check.can_start ? disputeOf(check) : null;
+  return text ? [...warnings, text] : warnings;
 }
 
 /** Why the run on the screen needs a yes: it costs money and will not be scored. */
 export const repeatOf = (check: DraftCheck) =>
   check.state === "checked" && check.counting?.needs_confirmation ? check.counting.text : null;
 
-/** Whether the run would be scored, unless it cannot start or this stands among the hurdles. */
+/** Whether the run would be scored, unless it cannot start or this is said elsewhere. */
 export function countingOf(check: DraftCheck, hurdles: Hurdle[]): string | null {
-  const text = check.state === "checked" && check.can_start ? check.counting?.text : null;
+  if (check.state !== "checked" || !check.can_start || disputeOf(check)) return null;
+  const text = check.counting?.text;
   return text != null && !hurdles.some((hurdle) => hurdle.text === text) ? text : null;
 }
 
