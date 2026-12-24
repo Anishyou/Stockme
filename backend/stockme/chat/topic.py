@@ -11,7 +11,15 @@ from itertools import product
 
 from stockme.chat.companies import Mention
 from stockme.chat.understand import Refused
-from stockme.chat.words import BEAT_SIGNS, TIME_WORDS, UP_SIGNS, Token, plain
+from stockme.chat.words import (
+    BEAT_SIGNS,
+    PRICE_SIGNS,
+    SHARE_SIGNS,
+    TIME_WORDS,
+    UP_SIGNS,
+    Token,
+    plain,
+)
 from stockme.models import Horizon, SubjectKind
 
 SPAN_NAMES = {
@@ -79,12 +87,17 @@ def _spans() -> dict[tuple[str, ...], Horizon]:
 
 
 SPANS = _spans()
-UP = {tuple(map(plain, sign.split())) for sign in UP_SIGNS}
-BEAT = {tuple(map(plain, sign.split())) for sign in BEAT_SIGNS}
+
+
+def _phrases(signs: list[str]) -> set[tuple[str, ...]]:
+    return {tuple(map(plain, sign.split())) for sign in signs}
+
+
+SHARE, PRICE, UP, BEAT = map(_phrases, (SHARE_SIGNS, PRICE_SIGNS, UP_SIGNS, BEAT_SIGNS))
 # "Add 2 judges this week" is about the team, while "SAP this week" is no span to ask about.
 NOW = {("this", "week"), ("this", "month"), ("today",)}
 REPORT = {"earnings", "report", "reports"}
-LONGEST = max(map(len, [*SPANS, *UP, *BEAT]))
+LONGEST = max(map(len, [*SPANS, *SHARE, *UP, *BEAT]))
 OPENERS = {plain(word) for word in ("will", "is", "are", "does", "if", "whether")}
 # With one of these around it, a message says what to forecast and nothing else.
 ONLY_THE_TOPIC = re.compile(
@@ -101,7 +114,11 @@ def read_topic(
     named = {place for mention in mentions for place in range(mention.start, mention.end)}
     taken: set[int] = set()
     horizons: list[Horizon] = []
-    asks_up = asks_beat = False
+    asks_beat = False
+    # Places of words about a share: its price, and where it goes.
+    prices: set[int] = set()
+    moves: set[int] = set()
+    names_share = False
     now: set[int] = set()
     at = 0
     while at < len(tokens):
@@ -112,7 +129,10 @@ def read_topic(
                 horizons.append(SPANS[phrase])
             # "The judges go up to 7" is about the team.
             elif phrase in UP and _word(tokens, at + length) not in ("to", "by"):
-                asks_up = True
+                moves |= set(range(at, at + length))
+            elif phrase in SHARE or phrase in PRICE:
+                prices |= set(range(at, at + length))
+                names_share |= phrase in SHARE
             elif phrase in BEAT:
                 asks_beat = True
             elif phrase in NOW:
@@ -125,14 +145,22 @@ def read_topic(
         else:
             at += 1
 
-    if (mentions or horizons or asks_up) and now:
+    asks = any(token.word in OPENERS for token in tokens)
+    # "Is the price ok?" can be about the run, and "climb" alone about anything. So a share needs
+    # its company, a span, its name, or a whole question such as "will it go up?"
+    if mentions or horizons:
+        for_share = bool(horizons or prices or moves)
+    else:
+        for_share = bool(moves) if asks else names_share
+    if not for_share:
+        taken -= prices | moves
+    if (mentions or for_share) and now:
         raise Refused(THREE_SPANS)
     left = [place for place in range(len(tokens)) if place not in taken and place not in named]
     if any(tokens[place].word in TIME_WORDS for place in left):
         raise Refused(THREE_SPANS)
     if len(set(horizons)) > 1:
         raise Refused(ONE_SPAN)
-    for_share = asks_up or bool(horizons)
     for_report = asks_beat or any(tokens[place].word in REPORT for place in left)
     if for_share and for_report:
         raise Refused(NOT_BOTH)
@@ -146,7 +174,7 @@ def read_topic(
         return Topic(None, None, [tokens[place] for place in kept], list(mentions), countries)
 
     # "Will SAP go up?" is a question that a forecast answers, and "SAP in a month?" a request.
-    if asks_up or asks_beat:
+    if (for_share and prices | moves) or asks_beat:
         first = next((place for place in left if tokens[place].word), -1)
         for place in left:
             behind_a_verb = _word(tokens, place - 1) in ("forecast", "predict", "research")

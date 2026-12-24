@@ -80,8 +80,10 @@ NUMBERS = {word: n for n, word in enumerate(COUNTED.split())} | {"dozen": 12, "h
 
 # What makes it a question about the share, and what one about the next report. The time spans
 # are in topic.py. "SAP stock" says neither.
+SHARE_SIGNS = ["share price", "stock price", "shares price"]
+# Only beside a company or a span, because a run has a price as well.
+PRICE_SIGNS = ["share", "price", "prices"]
 UP_SIGNS = [
-    *("share", "price", "prices", "share price", "stock price", "shares price"),
     *("go up", "goes up", "going up", "go down", "goes down", "going down", "it go up"),
     *("it goes up", "it go down", "rise", "rises", "it rise", "fall", "falls", "it fall"),
     *("go higher", "go lower", "close higher", "close lower", "be up", "be higher", "climb"),
@@ -225,7 +227,11 @@ OTHERS = """
 """
 ORDINARY = frozenset(
     {word for phrase in (*LETTER_OF, *ROLE_OF) for word in phrase}
-    | {plain(word) for phrase in (*UP_SIGNS, *BEAT_SIGNS) for word in phrase.split()}
+    | {
+        plain(word)
+        for phrase in (*SHARE_SIGNS, *PRICE_SIGNS, *UP_SIGNS, *BEAT_SIGNS)
+        for word in phrase.split()
+    }
     | TIME_WORDS
     | {plain(word) for word in OTHERS.split()}
     | NUMBERS.keys()

@@ -15,8 +15,10 @@ from stockme.chat.catalogue import CompanyEntry, Report
 from stockme.chat.companies import find_companies
 from stockme.chat.desk import Answer, Desk
 from stockme.chat.lineup import MOST_AGENTS, Defaults
+from stockme.chat.models import in_full
 from stockme.chat.phrases import dollars
 from stockme.chat.topic import About
+from stockme.chat.understand import Refused
 from stockme.chat.words import ORDINARY, tokenize
 from stockme.config import Settings
 from stockme.models import Company, Country, EarningsEvent, Horizon, Role, SubjectKind
@@ -400,6 +402,9 @@ def test_what_is_not_understood_gets_one_sentence_with_an_example(message: str, 
     assert UNCHANGED not in say("SAP", "use 7 judges").reply
 
 
+OPUS = "openrouter:vendor/opus-5-6"
+
+
 @pytest.mark.parametrize(
     ("message", "model", "who"),
     [
@@ -420,11 +425,15 @@ def test_a_model_can_be_named_as_people_call_it(message: str, model: str, who: s
 @pytest.mark.parametrize(
     ("message", "reply"),
     [
-        ("use grok for the judges", 'I know no model called "grok" here. Write it with its'),
-        ("use opus 4.1 for the judges", 'I know no model called "opus 4.1" here.'),
+        ("use grok for the judges", 'I know no model called "grok" here, only anthropic:gemini-3'),
+        # Another version is another model, also one that has a number in common.
+        *(
+            (f"use opus {version}", f'I know no model called "opus {version}" here, only {OPUS}. ')
+            for version in ("4.1", "5", "6", "6.5", "56", "5.6.1", "2025")
+        ),
         (
             "use gemini for the judges",
-            '"gemini" could be anthropic:gemini-3-pro or openrouter:vendor/gemini-3-pro.',
+            '"gemini" could be "anthropic:gemini-3-pro" or "openrouter:vendor/gemini-3-pro".',
         ),
     ],
 )
@@ -432,6 +441,31 @@ def test_no_model_is_guessed(message: str, reply: str) -> None:
     said = say("SAP in a week", message, page=SHARES).reply
     assert said.startswith(reply)
     assert UNCHANGED in said
+
+
+@pytest.mark.parametrize(
+    ("named", "model"),
+    [
+        ("haiku 4.5", "anthropic:claude-haiku-4-5-20251001"),  # Nobody has to say its day.
+        ("claude haiku 5.5", "anthropic:claude-haiku-5-5"),
+        ("gpt 5", "openrouter:openai/gpt-5"),
+        ("gpt-5.2 mini", "openrouter:openai/gpt-5.2-mini"),
+        ("gpt 4", None),  # Not the 4o.
+        ("haiku 5", None),
+        ("haiku 5.4", None),
+        ("haiku", None),  # There are two.
+    ],
+)
+def test_the_version_of_a_model_is_compared_in_order(named: str, model: str | None) -> None:
+    known = [
+        *("anthropic:claude-haiku-4-5-20251001", "anthropic:claude-haiku-5-5"),
+        *("openrouter:openai/gpt-5", "openrouter:openai/gpt-5.2-mini", "openrouter:openai/gpt-4o"),
+    ]
+    if model:
+        assert in_full(f"use {named}, 5 judges", known, []) == f"use {model}, 5 judges"
+    else:
+        with pytest.raises(Refused):
+            in_full(f"use {named}, 5 judges", known, [])
 
 
 def test_the_example_works_without_a_company() -> None:
@@ -469,6 +503,8 @@ def test_the_example_works_without_a_company() -> None:
         ("in three months", About(SubjectKind.PRICE, 1), "SAP share quarter 1,1,1,1,1,5"),
         ("what about in a month?", About(SubjectKind.PRICE, 1), "SAP share month 1,1,1,1,1,5"),
         ("will it go up in a month", About(company_id=1), "SAP share month 1,1,1,1,1,5"),
+        ("will it go up?", About(company_id=1), "SAP share week 1,1,1,1,1,5"),
+        ("share price instead", About(company_id=1), "SAP share week 1,1,1,1,1,5"),
         ("earnings instead", About(SubjectKind.PRICE, 1), "SAP 1,1,1,1,1,5"),
         # Words that a share is asked about with do not get in the way of the team.
         ("add 2 judges this week", REPORTS, "- 1,1,1,1,1,7"),
@@ -500,6 +536,12 @@ def test_a_share_and_a_report_follow_each_other() -> None:
         ("SAP above 200 in a month", "did not get that"),
         ("SAP not in a month", "did not"),
         ("let the judges go up to 7", "did not get that"),
+        # Without a company, a span or a whole question, this can be about the run as well.
+        ("is the price ok?", "cannot answer questions"),
+        ("is the share price ok?", "cannot answer questions"),
+        ("price", "did not get that"),
+        ("climb", "did not get that"),
+        ("be up", "did not get that"),
     ],
 )
 def test_an_unclear_question_about_a_share_changes_nothing(message: str, words: str) -> None:

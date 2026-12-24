@@ -31,8 +31,8 @@ for the owner to confirm.
   - "single agent": one judge and nobody else
   - models: "use fake:steady for the judges"
   - several models in one role: "2 judges on fake:a and 3 judges on fake:b"
-  - models by a plain name: "use opus for the judges", if exactly one known model fits. Otherwise the
-    reply says how to write it
+  - models by a plain name: "use opus for the judges", if exactly one known model fits. A
+    version has to be exactly the same: "opus 5" is not 5.6. Otherwise the reply names the known ones
   - the kind of question and how far ahead (035): "SAP in a month with 9 judges", "will SAP go up in
     three months", "Siemens earnings"
   - follow-ups on the draft: "make it 7 judges", "add a news analyst", "remove 2 judges",
@@ -76,6 +76,9 @@ for the owner to confirm.
   company and the span. A message that does not say which kind it means keeps that one. `about` in the
   answer is what to choose now, and `chosen` says whether the message named something to ask about. The
   chat stores no question, so for a share `can_start` is false and the page works out the cost itself.
+- **What asks about a share.** A company or a span beside a word such as "price" or "rises", a whole
+  question such as "will it go up?", or the words "share price". "Is the price ok?" alone changes
+  nothing, because a run has a price as well.
 - **Spans.** A week, a month and three months are understood in the usual words, no others. "This week"
   beside a company asks, while "add 2 judges this week" is about the team. The next quarter can be a
   report or three months, so on the page of a share the reply asks which one.
