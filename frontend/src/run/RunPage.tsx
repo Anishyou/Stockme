@@ -1,4 +1,4 @@
-import { useEffect, useState, type CSSProperties } from "react";
+import { useEffect, useRef, useState, type CSSProperties } from "react";
 import type { Question, Role } from "../api/types";
 import { useHasScrolled, useHeight, useInView, useMedia, useReducedMotion } from "../lib/browser";
 import { showWhen } from "../lib/dates";
@@ -70,6 +70,24 @@ export function RunPage() {
     if (bottom <= window.innerHeight && top >= window.innerHeight * 0.4) return;
     result.scrollIntoView({ block: "end", behavior: reduced ? "auto" : "smooth" });
   }, [seenToEnd, locked, reveal.done, reduced, scrolledRef]);
+
+  // The button that has the keyboard after a start would throw the result away once the run has
+  // ended. So the keyboard goes to the result, or to the word about it if that is out of sight.
+  const mainButton = useRef<HTMLButtonElement>(null);
+  const phaseRef = useRef<HTMLElement>(null);
+  const status = run?.status;
+  const before = useRef(status);
+  useEffect(() => {
+    const ended = before.current === "running" && (status === "done" || status === "failed");
+    before.current = status;
+    if (!ended || document.activeElement !== mainButton.current) return;
+    const result = document.getElementById("result");
+    const box = result?.getBoundingClientRect();
+    const isSeen = box !== undefined && box.top < window.innerHeight - 40 && box.bottom > 40;
+    // The page is about to go to a locked one, unless somebody has scrolled.
+    const goes = status === "done" && !scrolledRef.current;
+    (isSeen || goes ? result : phaseRef.current)?.focus({ preventScroll: true });
+  }, [status, scrolledRef]);
 
   const question = run?.forecasts.some((f) => f.question === wanted)
     ? wanted
@@ -152,6 +170,8 @@ export function RunPage() {
         screen={screen}
         phase={phase}
         revealed={reveal.done}
+        button={mainButton}
+        phaseRef={phaseRef}
         onAddDocument={openDocument}
         onBudget={openBudget}
       />

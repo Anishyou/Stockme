@@ -1,6 +1,7 @@
 import {
   useCallback,
   useEffect,
+  useEffectEvent,
   useRef,
   useState,
   useSyncExternalStore,
@@ -127,6 +128,58 @@ export function afterPause(ms: number, act: () => void, also?: "also hidden"): (
     clearTimeout(timer);
     stopWaiting();
   };
+}
+
+/** The part of the window that an on-screen keyboard leaves free */
+function freeHeight(): number {
+  const view = window.visualViewport;
+  return view ? view.offsetTop + view.height : window.innerHeight;
+}
+
+/** In milliseconds */
+const SETTLED = 80;
+
+/**
+ * Keeps the end of something in sight after the visitor has done something there, also when what
+ * stands above it grows later. It begins anew with each value of `since` but the first, and ends
+ * as soon as the visitor scrolls or presses something else. `from` is the first part that has to
+ * be seen with it. Null for nothing to keep.
+ */
+export function useStaysInSight(
+  whole: RefObject<HTMLElement | null>,
+  from: () => Element | null | undefined,
+  since: number | null,
+) {
+  const first = useRef(since);
+  const scrolled = useHasScrolled(since);
+  const reduced = useReducedMotion();
+  const look = useEffectEvent(() => {
+    const element = whole.current;
+    if (!element || scrolled.current) return;
+    const top = (from() ?? element).getBoundingClientRect().top;
+    const { bottom } = element.getBoundingClientRect();
+    if (top >= 0 && bottom <= freeHeight()) return;
+    element.scrollIntoView({ block: "end", behavior: reduced ? "auto" : "smooth" });
+  });
+  useEffect(() => {
+    if (since === null || since === first.current) return;
+    const leave = ({ target }: Event) => {
+      if (target instanceof Node && !whole.current?.contains(target)) scrolled.current = true;
+    };
+    // Once the page has stopped growing, so that it moves in one go.
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const observer = new ResizeObserver(() => {
+      clearTimeout(timer);
+      timer = setTimeout(look, SETTLED);
+    });
+    observer.observe(document.body);
+    window.addEventListener("pointerdown", leave);
+    return () => {
+      clearTimeout(timer);
+      observer.disconnect();
+      window.removeEventListener("pointerdown", leave);
+    };
+  }, [since, whole, scrolled]);
 }
 
 const SCROLL_KEYS = ["PageUp", "PageDown", "Home", "End", "ArrowUp", "ArrowDown", " "];

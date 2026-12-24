@@ -45,7 +45,10 @@ on 24 December 2026 with "build it like in the pictures". It changes the mockups
 - **A run of this question that is on** is said beside the start button, also right after the Back
   button. Until that is known, nothing starts.
 - **An address with a run that is not about its question or report** says that there is no such run.
-- **On a phone the chat comes last,** for the eye and for the keyboard.
+- **On a phone the chat comes last,** for the eye and for the keyboard. After a message, its answer
+  and the input stay in sight while the page above changes, until somebody scrolls away.
+- **No key throws a result away by accident.** When a run ends, the keyboard goes from the main button
+  to the result, or to the word about it if the visitor has scrolled away from there.
 - **After the result** the page says "38 points short of a sure yes", which does not contradict a right
   call, and says the call once.
 - **"Who says what" has short lines.** "Not asked yet." stands there, the rules one press further under

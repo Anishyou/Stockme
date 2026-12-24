@@ -1,7 +1,8 @@
-import { useEffect, useRef, useState, type KeyboardEvent, type RefObject } from "react";
+import { useEffect, useState, type KeyboardEvent, type RefObject } from "react";
 import { HowTo, keysIn } from "../connect/HowTo";
 import { showMoment } from "../lib/dates";
 import { withModelNames } from "../lib/models";
+import { sentence } from "../lib/words";
 import { askLink, questionLink } from "../prices/address";
 import { GetData } from "../prices/GetData";
 import { Obstacle } from "../prices/Preview";
@@ -26,6 +27,8 @@ interface Props {
   phase: string;
   /** The lock scene has ended, so that nothing leads away from it before */
   revealed: boolean;
+  button: RefObject<HTMLButtonElement | null>;
+  phaseRef: RefObject<HTMLElement | null>;
   onAddDocument: () => void;
   onBudget: () => void;
 }
@@ -39,9 +42,8 @@ const TOO_LATE = {
  * What to forecast and the button that starts it, in one row. Below it stand the exact question
  * with its cost, or what is still missing and what helps.
  */
-export function NextStep({ screen, phase, revealed, onAddDocument, onBudget }: Props) {
+export function NextStep({ screen, phase, revealed, button, phaseRef, onAddDocument, onBudget }: Props) {
   const { hurdles, problem, run, running, elsewhere, kind, check, agents } = screen;
-  const button = useRef<HTMLButtonElement>(null);
   const offered = screen.chosen && screen.ahead && !running && !screen.loading;
   /** These buttons go away when they have helped, so the keyboard moves on to the main one. */
   const helping = (act: () => void) => () => {
@@ -62,7 +64,7 @@ export function NextStep({ screen, phase, revealed, onAddDocument, onBudget }: P
         </p>
       )}
       <div className={`${css.row ?? ""} ${run || screen.loading ? (css.ofRun ?? "") : ""}`}>
-        {run || screen.loading ? <strong className={css.phase}>{phase}</strong> : <AskRow screen={screen} />}
+        {run || screen.loading ? <strong ref={phaseRef} tabIndex={-1} className={css.phase}>{phase}</strong> : <AskRow screen={screen} />}
         {run?.status === "done" && revealed && (
           <ButtonLink href={resultLink(run)}>See who says what</ButtonLink>
         )}
@@ -74,8 +76,8 @@ export function NextStep({ screen, phase, revealed, onAddDocument, onBudget }: P
         <div role="status" className={css.missing}>
           <Line screen={screen} />
           {/* The line above says already that the cost is being worked out. */}
-          {offered && hurdles.map(({ kind, text }) => kind !== "checking" && <p key={text}>{withModelNames(text)}</p>)}
-          {offered && warningsOf(check).map((warning) => <p key={warning}>{withModelNames(warning)}</p>)}
+          {offered && hurdles.map(({ kind, text }) => kind !== "checking" && <p key={text}>{withModelNames(sentence(text))}</p>)}
+          {offered && warningsOf(check).map((warning) => <p key={warning}>{withModelNames(sentence(warning))}</p>)}
           {counting && <p>{counting}</p>}
           {offered && screen.knowsTeam && screen.aloneNote && <p>{screen.aloneNote}</p>}
           {screen.teamNote && <p>{screen.teamNote}</p>}
@@ -257,7 +259,7 @@ function MainButton({
   screen,
   onAddDocument,
   button,
-}: Pick<Props, "screen" | "onAddDocument"> & { button: RefObject<HTMLButtonElement | null> }) {
+}: Pick<Props, "screen" | "onAddDocument" | "button">) {
   const { run, running, busy, hurdles } = screen;
   const step: Step = running
     ? { text: "Cancel the run", act: () => void screen.cancel() }

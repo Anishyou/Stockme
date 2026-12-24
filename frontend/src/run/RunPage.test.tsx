@@ -1,9 +1,10 @@
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import { expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   RUNS,
   START,
   addDocument,
+  ask,
   asking,
   button,
   chat,
@@ -13,6 +14,7 @@ import {
   openReady,
   paidAnswer,
   pickEvent,
+  settle,
   step,
   user,
 } from "../test/page";
@@ -413,6 +415,140 @@ it("goes to the result when it locks, but not if somebody has scrolled away", as
     unmount();
   }
 }, 10_000);
+
+it("takes the keyboard from the main button to the result when a run ends, so that no key throws it away", async () => {
+  // With and without a scroll by hand, which keeps the page where it is.
+  for (const scrolls of [false, true]) {
+    window.history.replaceState(null, "", "/?run=3");
+    const api = serve({});
+    const { unmount } = render(<RunPage />);
+    const main = await screen.findByRole("button", { name: "Cancel the run" });
+    main.focus();
+    if (scrolls) {
+      fireEvent.wheel(document.body);
+      // The result is below what the window shows.
+      const box = { top: 5000, bottom: 5200 } as DOMRect;
+      vi.spyOn(screen.getByRole("region", { name: "Result" }), "getBoundingClientRect").mockReturnValue(box);
+    }
+    api.set("GET /runs/3", lockedRun());
+    await screen.findByRole("button", { name: "Prepare another run" }, { timeout: 3000 });
+    expect(scrolls ? screen.getByText(/^Locked /, { selector: "strong" }) : screen.getByRole("region", { name: "Result" })).toHaveFocus();
+    await settle();
+    await user.keyboard(" {Enter}");
+    expect(window.location.search).toContain("run=3");
+    expect(button("Prepare another run")).toBeVisible();
+    unmount();
+  }
+}, 12_000);
+
+it("leaves the keyboard where it is when a run ends, if it is not on the main button", async () => {
+  window.history.replaceState(null, "", "/?run=3");
+  const api = serve({});
+  render(<RunPage />);
+  await screen.findByRole("button", { name: "Cancel the run" });
+  const judges = flowStep(/judges/);
+  judges.focus();
+  api.set("GET /runs/3", lockedRun());
+  await screen.findByRole("button", { name: "Prepare another run" }, { timeout: 3000 });
+  expect(judges).toHaveFocus();
+});
+
+it("keeps the keyboard in the list when a document is removed", async () => {
+  serve({});
+  await openReady();
+  await addDocument();
+  await addDocument();
+  const papers = within(screen.getByRole("region", { name: "Documents" }));
+  const removers = () => papers.queryAllByRole("button", { name: /^Remove/ });
+  for (const [at, left, next] of [[1, 2, 1], [1, 1, 0]] as const) {
+    removers()[at]?.focus();
+    await user.keyboard("{Enter}");
+    expect(removers()).toHaveLength(left);
+    expect(removers()[next]).toHaveFocus();
+  }
+  await user.keyboard(" ");
+  expect(removers()).toHaveLength(0);
+  expect(papers.getByRole("heading", { name: "Documents" })).toHaveFocus();
+});
+
+describe("the chat below the page", () => {
+  /** What stands above the chat grows, and jsdom has no layout, so the test says where it is. */
+  function layout() {
+    const watching = new Set<() => void>();
+    vi.stubGlobal(
+      "ResizeObserver",
+      class {
+        readonly changed: () => void;
+        constructor(changed: () => void) {
+          this.changed = changed;
+        }
+        observe(element: Element) {
+          if (element === document.body) watching.add(this.changed);
+        }
+        disconnect() {
+          watching.delete(this.changed);
+        }
+      },
+    );
+    const moved: unknown[] = [];
+    Element.prototype.scrollIntoView = function (options) {
+      if (this.tagName === "ASIDE") moved.push(options);
+    };
+    let bottom = 700;
+    vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(
+      () => ({ top: bottom - 300, bottom }) as DOMRect,
+    );
+    const grow = (to: number) => {
+      bottom = to;
+      for (const changed of watching) changed();
+      return act(() => new Promise((done) => setTimeout(done, 120)));
+    };
+    return { moved, grow };
+  }
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it("stays in sight after a message, as long as nobody scrolls away", async () => {
+    const { moved, grow } = layout();
+    serve({});
+    render(<RunPage />);
+    await screen.findByPlaceholderText("Tell it what to do");
+    await grow(1400);
+    expect(moved).toEqual([]); // Nobody has written anything yet.
+    await ask("9 judges");
+    moved.length = 0;
+    await grow(700);
+    expect(moved).toEqual([]); // All of it can be seen.
+    await grow(1400);
+    expect(moved).toEqual([{ block: "end", behavior: "auto" }]);
+    fireEvent.wheel(document.body);
+    await grow(1600);
+    expect(moved).toHaveLength(1);
+    await ask("8 judges");
+    moved.length = 0;
+    await grow(1700);
+    expect(moved).toHaveLength(1);
+    fireEvent.pointerDown(screen.getByRole("heading", { level: 1 }));
+    await grow(1800);
+    expect(moved).toHaveLength(1);
+  });
+
+  it("does not move a page that has the chat at its side", async () => {
+    vi.stubGlobal("matchMedia", () => ({
+      matches: false,
+      addEventListener: () => undefined,
+      removeEventListener: () => undefined,
+    }));
+    const { moved, grow } = layout();
+    serve({});
+    render(<RunPage />);
+    await ask("9 judges");
+    await grow(1400);
+    expect(moved).toEqual([]);
+  });
+});
 
 it("does not move the page for a run that was locked long ago", async () => {
   const scroll = vi.fn();

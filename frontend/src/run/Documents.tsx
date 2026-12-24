@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import { useEffect, useRef, type ReactNode } from "react";
 import type { LeftOutDocument, NewDocument, Reading, RunDocument } from "../api/types";
 import { showDate } from "../lib/dates";
 import { count } from "../lib/words";
@@ -53,11 +53,23 @@ function nextRunReads({ documents, reading, looking, sameAsAgents }: Props) {
 
 export function Documents(props: Props) {
   const { documents, leftOut, disabled, onAdd, onRemove, isNext, sameAsAgents, children } = props;
+  const section = useRef<HTMLElement>(null);
+  const heading = useRef<HTMLHeadingElement>(null);
+  /** Where a document has just been removed. Its button can be gone, and the focus with it. */
+  const removed = useRef<number | null>(null);
+  useEffect(() => {
+    const place = removed.current;
+    if (place === null) return;
+    removed.current = null;
+    if (document.activeElement !== document.body) return;
+    const buttons = section.current?.querySelectorAll<HTMLButtonElement>("li button") ?? [];
+    (buttons[Math.min(place, buttons.length - 1)] ?? heading.current)?.focus();
+  }, [documents]);
   return (
-    <section aria-label="Documents" className={css.documents}>
+    <section ref={section} aria-label="Documents" className={css.documents}>
       <div className={css.top}>
         <div>
-          <h2>Documents</h2>
+          <h2 ref={heading} tabIndex={-1}>Documents</h2>
           <p>
             {isNext
               ? nextRunReads(props)
@@ -85,6 +97,7 @@ export function Documents(props: Props) {
                   disabled={disabled}
                   aria-label={`Remove ${document.title}`}
                   onClick={() => {
+                    removed.current = place;
                     onRemove(place);
                   }}
                 >

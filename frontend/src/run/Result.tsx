@@ -35,6 +35,8 @@ export function Result({ run, forecast, company, index, over, countsFirst, revea
   return (
     <section
       id="result"
+      // Takes the keyboard when a run locks
+      tabIndex={-1}
       aria-label="Result"
       className={`${css.result ?? ""} ${locked ? (css.locked ?? "") : ""}`}
       style={{ "--at": `${forecast ? percent(forecast.median) : 50}%` } as CSSProperties}
