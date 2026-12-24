@@ -475,6 +475,44 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/price-questions/{question_id}/who-says-what": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Compare Price Question */
+        get: operations["compare_price_question_api_price_questions__question_id__who_says_what_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/events/{event_id}/who-says-what": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Compare Report
+         * @description For each question about the report. Without an estimate there is no eps_beat, unless it was
+         *     forecast before the estimate was taken away.
+         */
+        get: operations["compare_report_api_events__event_id__who_says_what_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/lab/scoreboard": {
         parameters: {
             query?: never;
@@ -501,6 +539,27 @@ export interface paths {
         };
         /** Compare Two Versions */
         get: operations["compare_two_versions_api_lab_compare_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/lab/beside": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Set Beside Others
+         * @description Is it better than the base rate, Polymarket and one model alone? Each on the events that
+         *     both answered.
+         */
+        get: operations["set_beside_others_api_lab_beside_get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -556,6 +615,47 @@ export interface components {
          * @enum {string}
          */
         AgentState: "waiting" | "working" | "done" | "failed" | "stopped";
+        /** AgentsSayOut */
+        AgentsSayOut: {
+            /**
+             * Chance
+             * @description Of a yes, from 0 to 1. Null if there is none
+             */
+            chance: string | null;
+            /**
+             * Counts
+             * @description Whether it takes part in who was closer. A chance that does not count is still shown, together with its note
+             */
+            counts: boolean;
+            /**
+             * Note
+             * @description Why there is no chance, or why it does not count
+             */
+            note: string | null;
+            /**
+             * Off By
+             * @description Once the answer is known: how many points of 100 it was away from it, by the whole percent that a page shows
+             */
+            off_by: number | null;
+            /**
+             * Run Id
+             * @description These are null as long as no team has locked
+             */
+            run_id: number | null;
+            /**
+             * Version
+             * @description The lineup and its prompts, as the Lab names it. Empty for very old runs without calls
+             * @example 12:p1
+             */
+            version: string | null;
+            /** Locked At */
+            locked_at: string | null;
+            /**
+             * Versions
+             * @description How many teams have locked. This is the first of them
+             */
+            versions: number;
+        };
         /**
          * AllowanceOut
          * @description Calls to the source, which allows only so many each day (UTC).
@@ -680,6 +780,39 @@ export interface components {
             mean_brier: number;
             /** @description The version is the first, the base rate second */
             comparison: components["schemas"]["ComparisonOut"];
+        };
+        /**
+         * BesideAllOut
+         * @description One version beside everybody else who answered the same.
+         */
+        BesideAllOut: {
+            question: components["schemas"]["Question"];
+            horizon?: components["schemas"]["Horizon"] | null;
+            level?: components["schemas"]["LevelKind"] | null;
+            version: components["schemas"]["VersionOut"];
+            /**
+             * Beside
+             * @description First the base rate, then Polymarket, then each version that is one model alone, newest first. Fake ones only stand beside a version with fake agents
+             */
+            beside: components["schemas"]["BesideOut"][];
+        };
+        /** BesideOut */
+        BesideOut: {
+            /** @description base_rate: for closes_above the price-only forecast, as on the scoreboard. polymarket: its price at the lock, taken as a chance. one_model: a version that is a single judge and nobody else */
+            who: components["schemas"]["Who"];
+            /** @description Only for one_model: which version it is */
+            other: components["schemas"]["VersionOut"] | null;
+            /** @description Of both, on the events that both answered and on no others. So the error of the version differs from one line to the next. Null without such an event */
+            mean_errors: components["schemas"]["MeanErrorsOut"] | null;
+            /** @description The version is the first, the other the second */
+            comparison: components["schemas"]["ComparisonOut"];
+            /** @description Null once it is decided */
+            further_results: components["schemas"]["FurtherResultsOut"] | null;
+            /**
+             * Left Out
+             * @description Scored events of the version without a fair answer of the other. With the shared events they add up to `events` of the version
+             */
+            left_out: components["schemas"]["NotSharedOut"][];
         };
         /**
          * BlockedBy
@@ -1436,9 +1569,14 @@ export interface components {
             made_up: boolean;
             /**
              * Versions
-             * @description How many versions have locked a forecast, this one included. It is the first of them. Versions with fake agents only count here if there are no others
+             * @description How many versions have locked a forecast, this one included. It is the first of them. Versions with fake agents only count here if there are no others, and so do those of one model alone
              */
             versions: number;
+            /**
+             * One Model
+             * @description The model, if it answered alone. Only shown if no team of agents has locked
+             */
+            one_model: string | null;
             /** @description Whether it was right. Null until it can be scored */
             call: components["schemas"]["Call"] | null;
         };
@@ -1582,10 +1720,125 @@ export interface components {
             mean: number;
         };
         /**
+         * MeanErrorsOut
+         * @description Brier scores on the shared events. Lower is better.
+         */
+        MeanErrorsOut: {
+            /** Version */
+            version: number;
+            /** Other */
+            other: number;
+        };
+        /**
+         * ModelStatus
+         * @enum {string}
+         */
+        ModelStatus: "locked" | "running" | "other_question" | "none";
+        /**
+         * NoAnswer
+         * @description Why one model alone has no answer to an event that the version was scored on.
+         * @enum {string}
+         */
+        NoAnswer: "no_forecast" | "different_estimates" | "different_sessions";
+        /**
+         * NoChance
+         * @enum {string}
+         */
+        NoChance: "during_trading" | "closes_missing";
+        /**
+         * NoPrice
+         * @description Why a forecast has no price that counts: those of MarketStatus, and three more.
+         * @enum {string}
+         */
+        NoPrice: "thin" | "not_asked" | "never_asked_there" | "not_covered" | "no_market" | "other_question" | "closed" | "no_trades" | "failed";
+        /** NotSharedOut */
+        NotSharedOut: {
+            /** Reason */
+            reason: components["schemas"]["NoChance"] | components["schemas"]["NoPrice"] | components["schemas"]["NoAnswer"];
+            /** Events */
+            events: number;
+            /**
+             * Text
+             * @description The reason for people
+             */
+            text: string;
+        };
+        /**
          * NothingToRead
          * @enum {string}
          */
         NothingToRead: "nothing_stored" | "all_too_long";
+        /** OneModelSaysOut */
+        OneModelSaysOut: {
+            /**
+             * Chance
+             * @description Of a yes, from 0 to 1. Null if there is none
+             */
+            chance: string | null;
+            /**
+             * Counts
+             * @description Whether it takes part in who was closer. A chance that does not count is still shown, together with its note
+             */
+            counts: boolean;
+            /**
+             * Note
+             * @description Why there is no chance, or why it does not count
+             */
+            note: string | null;
+            /**
+             * Off By
+             * @description Once the answer is known: how many points of 100 it was away from it, by the whole percent that a page shows
+             */
+            off_by: number | null;
+            /** @description locked: it has answered. running: it is at work. other_question: it was asked about another estimate or index than the agents. none: nobody has asked it */
+            status: components["schemas"]["ModelStatus"];
+            /**
+             * Model
+             * @description Who answered
+             * @example openrouter:vendor/model
+             */
+            model: string | null;
+            /** Run Id */
+            run_id: number | null;
+            /**
+             * Version
+             * @description The lineup and its prompts, as the Lab names it. Empty for very old runs without calls
+             * @example 14:p1
+             */
+            version: string | null;
+            /** Locked At */
+            locked_at: string | null;
+            /**
+             * Can Ask
+             * @description Whether a run with a single judge and nobody else could still add this answer. It costs money, so it never starts by itself
+             */
+            can_ask: boolean;
+        };
+        /** PolymarketSaysOut */
+        PolymarketSaysOut: {
+            /**
+             * Chance
+             * @description Of a yes, from 0 to 1. Null if there is none
+             */
+            chance: string | null;
+            /**
+             * Counts
+             * @description Whether it takes part in who was closer. A chance that does not count is still shown, together with its note
+             */
+            counts: boolean;
+            /**
+             * Note
+             * @description Why there is no chance, or why it does not count
+             */
+            note: string | null;
+            /**
+             * Off By
+             * @description Once the answer is known: how many points of 100 it was away from it, by the whole percent that a page shows
+             */
+            off_by: number | null;
+            /** @description The price as it was saved right after the lock, with its flag for little trading, or the reason for having none as a fixed word. Null before a forecast has locked, and for beats_index */
+            market: components["schemas"]["MarketOut"] | null;
+        };
         /**
          * PriceQuestionIn
          * @description Asks whether the share closes above a level on a day. All figures come from the stored
@@ -2022,6 +2275,11 @@ export interface components {
             /** Prompt Version */
             prompt_version: string;
             /**
+             * One Model
+             * @description The model, if this version is one model alone: a single judge that reads the documents itself. Null for a team
+             */
+            one_model: string | null;
+            /**
              * Events
              * @description Scored events
              */
@@ -2159,12 +2417,22 @@ export interface components {
             /** Prompt Version */
             prompt_version: string;
             /**
+             * One Model
+             * @description The model, if this version is one model alone: a single judge that reads the documents itself. Null for a team
+             */
+            one_model: string | null;
+            /**
              * Events
              * @description Scored events
              */
             events: number;
             left_out: components["schemas"]["LeftOutOut"];
         };
+        /**
+         * Voice
+         * @enum {string}
+         */
+        Voice: "agents" | "polymarket" | "one_model";
         /** VoteOut */
         VoteOut: {
             /**
@@ -2178,6 +2446,42 @@ export interface components {
             no: string;
             /** Probability */
             probability: string;
+        };
+        /**
+         * Who
+         * @enum {string}
+         */
+        Who: "base_rate" | "polymarket" | "one_model";
+        /**
+         * WhoSaysWhatOut
+         * @description The first forecast that locked counts, for the agents and for one model alone. Neither
+         *     what it says nor the result can change which one that is.
+         */
+        WhoSaysWhatOut: {
+            question: components["schemas"]["Question"];
+            /**
+             * Made Up
+             * @description Whether only fake agents have answered so far
+             */
+            made_up: boolean;
+            agents: components["schemas"]["AgentsSayOut"];
+            polymarket: components["schemas"]["PolymarketSaysOut"];
+            one_model: components["schemas"]["OneModelSaysOut"];
+            /**
+             * Answer
+             * @description Null until the forecast can be scored
+             */
+            answer: boolean | null;
+            /**
+             * Closest
+             * @description After the answer, of those that count. Several if equally close, and none if there was nobody to compare with
+             */
+            closest: components["schemas"]["Voice"][];
+            /**
+             * Text
+             * @description One or two sentences on how they differ, or who was closer
+             */
+            text: string;
         };
         /**
          * WithoutBaseRateOut
@@ -3302,6 +3606,68 @@ export interface operations {
             };
         };
     };
+    compare_price_question_api_price_questions__question_id__who_says_what_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                question_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WhoSaysWhatOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    compare_report_api_events__event_id__who_says_what_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                event_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WhoSaysWhatOut"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     show_scoreboard_api_lab_scoreboard_get: {
         parameters: {
             query: {
@@ -3363,6 +3729,43 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["DuelOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    set_beside_others_api_lab_beside_get: {
+        parameters: {
+            query: {
+                /** @description As the scoreboard names it */
+                version: string;
+                question: components["schemas"]["Question"];
+                /** @description For closes_above, which needs it. Never mixed */
+                horizon?: components["schemas"]["Horizon"] | null;
+                /** @description For closes_above. Without it last_close, which asks who goes up */
+                level?: components["schemas"]["LevelKind"] | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BesideAllOut"];
                 };
             };
             /** @description Validation Error */
