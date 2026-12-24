@@ -1,0 +1,131 @@
+# 021 News and closing prices from EODHD
+
+**Goal:** news with full text for German companies, and the daily closing prices of all
+companies and their home indices, without anybody typing something in. Built on the shared
+layer of spec 006.
+
+## Rules
+- **News** are documents of kind `news`: the whole article, its time in UTC, and its link as
+  address. Tickers are `SAP.XETRA` and `VZ.US`.
+- **If Finnhub is switched on as well,** US news come from there and EODHD only covers
+  Germany. The same article never takes the room of a run twice.
+- **Prices** go to a table of their own, `daily_prices`: company or index, trading day, close,
+  adjusted close, currency, source and time of the fetch. Rows never change, in the database
+  as well. A changed value is a new row.
+- **Prices never reach an agent.** They are not in `source_documents` and not in a prompt.
+- **`close_on` never guesses.** Without a close for exactly that day, the answer is None.
+- **A daily allowance** limits the calls, because the free plan has 20 a day. It holds
+  across restarts, is shared out fairly, and keeps a part for prices.
+  `GET /api/sources` says what is waiting because of it.
+- **The key** `EODHD_API_KEY` switches both on. EODHD only takes it in the address. That is
+  the one exception to "keys never in an address" in spec 006, see below.
+
+## Done when
+- Tests prove the rules above, with shortened real answers as samples
+- Lint, strict types and all tests pass
+
+## Not part of this
+The earnings calendar, which is only in a paid plan of EODHD.
+
+## The key in the address
+EODHD's documentation knows no other way than `?api_token=...`, so spec 006 is broken here on
+purpose. What keeps the key from getting further, each with a test in `test_eodhd_key.py`:
+- Only the shared client (`client.py`) puts it into the address, at the last moment. The
+  connectors never hold an address with a key.
+- It goes to `eodhd.com` over HTTPS and to no other host. **Redirects are refused,** also
+  within EODHD.
+- No error names an address, and no exception of httpx hangs on ours, since those carry the
+  whole request.
+- The request logs of httpx and httpcore are off, whatever level the rest of the log has.
+- An article that contains the key is not stored. A test looks through all tables, answers of
+  the API and logs after every kind of answer.
+
+What stays: EODHD itself, and whoever runs a proxy that opens HTTPS, can read the key in their
+own logs. It should be used for nothing else, and be replaced if in doubt.
+
+## What EODHD sends
+Seen on 24 December 2026 with its public key `demo`, which only answers for a few US symbols.
+Shortened samples are in `backend/tests/fixtures/eodhd/`. The words of the articles in them are
+invented, because the articles belong to their publishers and this repository is public.
+
+- **News:** a list, newest first, with `date`, `title`, `content`, `link`, `symbols`, `tags`
+  and `sentiment`. All times were in UTC (`+00:00`). There is no id and no publisher.
+  Titles and links are written for HTML (`&amp;`), the text has line breaks instead of tags.
+- One request gives at most 1,000 items, however long the time asked for. For Amazon that was
+  29 days. Half of the texts had less than 3,500 bytes, one in thirty more than 15,000. Some are
+  cut off by EODHD and end with "Continue Reading".
+- **Prices:** `date`, `open`, `high`, `low`, `close`, `adjusted_close` and `volume`. `close` is
+  what was paid: Apple goes from 499.23 to 129.04 with its split in August 2020.
+  `adjusted_close` changes for all earlier days with each dividend and split.
+- Weekends are simply missing. A wrong key gets status 401, a symbol that the plan does not
+  cover 403, both without an address in the text.
+- **Indices** are `GSPC.INDX` (S&P 500, without dividends) and `GDAXI.INDX` (DAX, dividends
+  included, as it is usually quoted). Both are from the documentation: `demo` gets 403.
+
+## Decided while building
+- **US news come from Finnhub if it is on.** It has no daily limit that matters, and every
+  call saved goes to a German company, which has no other source. The price is that agents
+  then read summaries of US articles, not whole ones.
+- **The same article from both** can only meet if the Finnhub key was added later. Then a run
+  takes the one with the longer text. They count as the same if the titles have the same
+  letters and digits, less than 24 hours apart. The links cannot tell, because Finnhub gives
+  its own. Such a copy is not listed under `left_out`, since nothing is lost.
+- **Left out,** with a line in the log that says how many of each:
+  - items without a title, a link or a time with its time zone, or that contain the key
+  - lists: items with more than 10 different US symbols, such as "Most active stocks". They
+    were 11% of Amazon's news, and half of them named Amazon only once.
+  - items that name a prediction market, items dated in the future, and the same words within
+    24 hours, all as in spec 013
+- **An article longer than 15,000 bytes** is cut there and says so. That is a quarter of what a
+  run gets of news. Otherwise a single one could take nearly all of it.
+- **The id** is a hash of the link without the parts that only track readers.
+- **Midnight sharp** is taken for a mere date, so it counts from the end of that day.
+- **Closing prices** are stored once their day is final: from 18:00 in New York and from 21:00
+  in Berlin. Always the past 360 days are asked for, since the free plan has one year and it
+  costs the same. A dividend therefore adds about 250 rows for one company.
+- **Days without trading:** EODHD can fill holidays with the price of the day before and a
+  volume of 0. Those are not stored, because that would be a neighbour's value. For an index
+  the price must have stood still as well.
+- **Reading prices:** `stockme/closing_prices.py` has `close_on`, `latest_close` and
+  `index_close_on`. If there are several rows for a day, the newest counts. Nothing in
+  `forecasting/` or `sources/` but the connector itself may import it, which a test checks.
+  Articles can still quote a share price. That is news, and stays.
+
+### The daily allowance
+- `EODHD_DAILY_CALLS` is what the plan has (20). Half is for prices, half for news, and neither
+  may touch the other's half. `EODHD_NEWS_CALLS` is what one request for news counts. EODHD's
+  documentation says 5 in its table and 10 in its example, so it is 10 until somebody has looked
+  at the dashboard.
+- **On the free plan that means:** one company gets news each day, or two if it is 5. So each of
+  the 10 German companies has a turn every 10 or 5 days. And 10 prices a day for 20 companies
+  and 2 indices, so a close arrives up to three days late, but none is ever missed.
+- **Who comes first:** companies with a report ahead. Spec 022 can add those with an open
+  question in `something_ahead()`. Within both groups, the one whose last request is the longest
+  ago. A failed request counts as a turn, or a company that always fails would hold up all
+  others. The first company of a country on each day brings the home index with it.
+- **"Collect now" jumps the line,** but not the limit.
+- Each request is written to `counted_requests` before it is sent, so neither a restart nor a
+  crash forgets it. The day is the one in UTC, as at EODHD.
+- **What counts:** an answer, an unknown symbol (404), and a request without any answer, because
+  it may have arrived. Other refusals are free, as EODHD says. Nothing is tried twice in a
+  row, since every try can count. The daily collection tries again an hour later.
+- If EODHD says that nothing is left (402), both halves are closed until the next day.
+- `GET /api/sources` has `allowance` for each source: calls a day, spent, calls for one
+  request, and the names that are waiting because of it, the next one first.
+
+## Unproven without a real key
+- whether there is enough news on each German company, in which language, and whether they
+  come under `SAP.XETRA` and not only under a US symbol
+- all German prices, their symbols (such as `DHL.XETRA`) and both indices
+- what a request for news counts, and what refusals count
+- whether the free plan accepts 360 days, and what it answers when nothing is left
+- whether holidays are filled as described, also for an index with a volume
+- whether EODHD's terms allow giving its articles to AI models. Its free plan is for
+  personal use only
+
+## Known gaps
+- A company with more than 1,000 items since its last report misses the oldest ones.
+- A large company fills the share of a run with about 18 articles, which can be a single day.
+- With the same article under another title, both copies are taken.
+- Closes older than 360 days are not renewed, so their adjusted ones stay as they were.
+- If a company changes its ticker, the prices under both names are one series.

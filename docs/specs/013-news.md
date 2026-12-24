@@ -27,7 +27,7 @@ built on the shared layer of spec 006.
   day, which looks like a company without news. The ticker alone would be worse: `DTE` is
   Deutsche Telekom in Frankfurt and an energy company in New York. So German companies have
   no news from here until a key proves the documentation wrong. Then it takes
-  `Country.DE` in `countries` and `.DE` after the ticker.
+  `Country.DE` in `countries` and `.DE` after the ticker. Theirs come from EODHD, see spec 021.
 - **One request for each company and day,** from the day of the last report (two days
   before it, see 006) to today. The documentation names no limit on the items in one answer
   and no pages, so nothing is split. If there is a limit, only the first collection of a

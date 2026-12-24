@@ -105,7 +105,8 @@ request: SEC EDGAR filings, earnings dates and estimates, news, market prices.
      for a source that finds such events.
    - `from_settings` returns None if `filled(settings.its_key)` is None. Otherwise it gets
      its access with `http.only({"host": seconds between requests}, headers)`. Keys go
-     into headers, never into an address.
+     into headers, never into an address. The one exception is EODHD, which takes its key
+     nowhere else: `key_in_address`, see spec 021.
    - `fetch` yields a `Document` for each item published after `since`, as soon as it has
      it. It skips `known` ids only if their text can never change.
 3. HTML goes through `plain_text`, a mere date through `end_of_day`.
@@ -116,4 +117,6 @@ request: SEC EDGAR filings, earnings dates and estimates, news, market prices.
 6. For anything but documents, base the class on `Source`, and bring a table and
    `collect`. Something that is not collected per company, such as prices at the lock,
    needs no class here at all, only `http.only` from the `Http` in `main.py`.
-7. Test with `create_app(settings, providers, Http(httpx.MockTransport(...)), [YourClass])`.
+7. If the source only allows so many calls a day, put each request into
+   `Share.request` and override `next_up` and `allowance`, as in `eodhd_news.py`.
+8. Test with `create_app(settings, providers, Http(httpx.MockTransport(...)), [YourClass])`.
