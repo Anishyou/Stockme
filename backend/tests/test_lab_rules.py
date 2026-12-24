@@ -8,7 +8,7 @@ from random import Random
 import pytest
 
 from stockme.evaluation import Standing, Verdict
-from stockme.lab.counting import LeftOut, count_forecasts
+from stockme.lab.counting import Call, LeftOut, count_forecasts
 from stockme.lab.records import (
     Asked,
     JudgeAnswer,
@@ -18,6 +18,7 @@ from stockme.lab.records import (
     Version,
 )
 from stockme.lab.summaries import (
+    JudgeCost,
     calibrate,
     compare_versions,
     rank_models,
@@ -59,6 +60,7 @@ class Locks:
         self.forecasts.append(
             LockedForecast(
                 id=number,
+                run_id=number,
                 event_id=event_id,
                 version=version.key,
                 lineup_id=version.lineup_id,
@@ -85,6 +87,25 @@ def test_exactly_the_estimate_is_a_no(reported: str, beat: bool) -> None:
     locks.add(A, 1, asked=eps("1.45"))
     counted = count_forecasts(locks.records([result(1, reported)]))[A.key]
     assert counted.scored[1].event.outcome is beat
+
+
+@pytest.mark.parametrize(
+    ("chance", "reported", "call"),
+    [
+        (0.500001, "2", Call.RIGHT),
+        (0.499999, "2", Call.WRONG),
+        (0.500001, "1", Call.WRONG),
+        (0.499999, "1", Call.RIGHT),
+        (0.5, "2", Call.NO_CALL),
+        (0.5, "1", Call.NO_CALL),
+    ],
+)
+def test_the_call_is_right_or_wrong_and_half_is_none(
+    chance: float, reported: str, call: Call
+) -> None:
+    locks = Locks()
+    locks.add(A, 1, chance, asked=eps("1"))
+    assert count_forecasts(locks.records([result(1, reported)]))[A.key].scored[1].call == call
 
 
 @pytest.mark.parametrize(
@@ -279,6 +300,35 @@ def test_a_models_first_answer_counts_and_the_lower_seat() -> None:
     assert (board.shared_events, board.not_ranked_because is None) == (1, False)
     means = {e.model: (e.forecasts, e.mean_brier) for e in board.entries}
     assert means == {"x": (1, pytest.approx(0.1**2)), "y": (1, pytest.approx(0.6**2))}
+
+
+def test_the_cost_of_a_model_is_that_of_the_answers_that_count() -> None:
+    locks = Locks()
+    first, repeated, other = locks.add(A, 1), locks.add(A, 1), locks.add(A, 2)
+    unscored = locks.add(A, 3)
+    cost = Decimal
+    answers = [
+        JudgeAnswer(first, "x", 0.5, cost("0.02")),
+        JudgeAnswer(first, "x", 0.5, cost("0.50")),  # The upper seat.
+        JudgeAnswer(first, "y", 0.5, cost("0.03")),
+        JudgeAnswer(first, "z", 0.5, cost(0)),
+        JudgeAnswer(repeated, "x", 0.5, cost("0.70")),
+        JudgeAnswer(other, "x", 0.5, cost("0.03")),
+        JudgeAnswer(other, "y", 0.5, None),
+        JudgeAnswer(unscored, "x", 0.5, None),
+    ]
+    records = locks.records([result(1), result(2)])
+    # Free is a price. An unclear one is counted and never guessed.
+    costs = rank_models(records, answers, {"x", "y", "z", "never"}).costs
+    assert costs == {
+        "x": JudgeCost(cost("0.025"), 0),
+        "y": JudgeCost(cost("0.03"), 1),
+        "z": JudgeCost(cost(0), 0),
+        "never": JudgeCost(None, 0),
+    }
+    # The mean is rounded to as many places as a cost has.
+    cheap = [JudgeAnswer(first, "x", 0.5, cost("0.01")), JudgeAnswer(other, "x", 0.5, cost("1E-8"))]
+    assert rank_models(records, cheap, ()).costs == {"x": JudgeCost(cost("0.00500000"), 0)}
 
 
 def test_a_model_answers_by_the_lock_and_not_by_the_version() -> None:

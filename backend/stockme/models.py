@@ -1,3 +1,4 @@
+import json
 from datetime import datetime
 from decimal import Decimal
 from enum import StrEnum
@@ -335,6 +336,12 @@ class Forecast(Base):
     digest: Mapped[str] = mapped_column(String(64))
 
     votes: Mapped[list["Vote"]] = relationship()
+
+    @property
+    def index_name(self) -> str | None:
+        """Only the statement keeps it. The company may have another home by now."""
+        name: str | None = json.loads(self.statement).get("index")
+        return name
 
 
 class Vote(Base):

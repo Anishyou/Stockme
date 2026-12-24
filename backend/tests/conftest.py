@@ -4,6 +4,7 @@ import os
 import uuid
 from collections.abc import AsyncIterator, Iterator
 from pathlib import Path
+from typing import Any
 
 import httpx
 import pytest
@@ -12,7 +13,7 @@ from alembic.config import Config
 from fastapi import FastAPI
 from httpx import ASGITransport, AsyncClient
 from pydantic import SecretStr
-from sqlalchemy import URL, create_engine, make_url, text
+from sqlalchemy import URL, create_engine, event, make_url, text
 
 from stockme.config import Settings
 from stockme.main import create_app
@@ -88,6 +89,21 @@ async def app(settings: Settings, fake: ScriptedFake) -> AsyncIterator[FastAPI]:
     app = create_app(settings, {"fake": fake})
     async with app.router.lifespan_context(app):
         yield app
+
+
+@pytest.fixture
+def queries(app: FastAPI) -> Iterator[list[str]]:
+    """Everything that is read from the database from here on."""
+    seen: list[str] = []
+    engine = app.state.sessions.kw["bind"].sync_engine
+
+    def note(_: Any, __: Any, statement: str, *___: Any) -> None:
+        if "FROM" in statement:
+            seen.append(statement)
+
+    event.listen(engine, "before_cursor_execute", note)
+    yield seen
+    event.remove(engine, "before_cursor_execute", note)
 
 
 @pytest.fixture

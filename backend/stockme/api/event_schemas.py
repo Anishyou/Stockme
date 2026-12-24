@@ -1,12 +1,21 @@
-"""What belongs to one event: its results and the list of its runs."""
+"""What belongs to one event: where it stands, its results and the list of its runs."""
 
 from datetime import datetime
 from decimal import Decimal
-from typing import Annotated, Literal
+from enum import StrEnum
+from typing import Annotated, Literal, Self
 
-from pydantic import AfterValidator, BaseModel, ConfigDict, Field, HttpUrl, StringConstraints
+from pydantic import (
+    AfterValidator,
+    BaseModel,
+    ConfigDict,
+    Field,
+    HttpUrl,
+    StringConstraints,
+    model_validator,
+)
 
-from stockme.api.schemas import Currency, Eps, Plain, storable_text
+from stockme.api.schemas import VERSION, Currency, Eps, EventOut, Plain, storable_text
 from stockme.models import EpsBasis, Question, RunStatus
 
 # A share cannot lose more than all of its value.
@@ -18,6 +27,25 @@ Reason = Annotated[
 ]
 
 
+class EventState(StrEnum):
+    """Where an event stands. Before the report the runs decide, after it the results."""
+
+    NO_FORECAST = "no_forecast"
+    RUNNING = "running"
+    LOCKED = "locked"
+    RESULT_MISSING = "result_missing"
+    RESULT_INCOMPLETE = "result_incomplete"
+    RESULT_RECORDED = "result_recorded"
+
+
+class EventWithState(EventOut):
+    state: EventState = Field(
+        description="Before the report: no_forecast, running (a run is on, nothing locked yet) "
+        "or locked (at least one forecast). Once it is out: result_missing, result_incomplete "
+        "(recorded for one of the two questions) or result_recorded (for both)"
+    )
+
+
 class _ResultIn(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
@@ -25,6 +53,21 @@ class _ResultIn(BaseModel):
     reason: Reason | None = Field(
         None, description="Only for a correction, which needs one. The first result has none"
     )
+    corrects: int | None = Field(
+        None,
+        ge=1,
+        description="Only for a correction, which needs it: the `number` of the result that it "
+        "corrects. If that is not the newest one of this question, the correction is refused",
+    )
+
+    @model_validator(mode="after")
+    def says_what_it_corrects(self) -> Self:
+        if (self.reason is None) != (self.corrects is None):
+            raise ValueError(
+                "a correction needs both a reason and, as corrects, the number of the result "
+                "that it corrects. A first result has neither"
+            )
+        return self
 
 
 class EpsResultIn(_ResultIn):
@@ -74,9 +117,18 @@ class EventRunOut(BaseModel):
     id: int
     lineup_id: int
     lineup_name: str
+    prompt_version: str | None
+    version: str | None = Field(description=VERSION, examples=["12:1"])
     status: RunStatus
     error: str | None
     started_at: datetime
     finished_at: datetime | None
     budget_usd: Plain
     spent_usd: Plain
+    locked_at: datetime | None = Field(
+        description="When its first forecast was locked. The other one follows at once"
+    )
+    counts_for: list[Question] = Field(
+        description="The questions for which its forecast counts for its version, because it was "
+        "the first to lock. Whether it could be scored, the forecast says itself"
+    )

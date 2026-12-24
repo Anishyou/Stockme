@@ -1,11 +1,12 @@
-"""Reads everything the Lab needs about one question, in a fixed number of queries."""
+"""Reads what the Lab needs about one question, or a page about one event, in a fixed number
+of queries."""
 
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from datetime import datetime
 from decimal import Decimal
 
-from sqlalchemy import String, func, select, type_coerce
+from sqlalchemy import ColumnElement, String, case, false, func, select, type_coerce
 from sqlalchemy.dialects.postgresql import JSONB, distinct_on
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -54,6 +55,7 @@ class KnownResult:
 @dataclass(frozen=True, slots=True)
 class LockedForecast:
     id: int
+    run_id: int
     event_id: int
     version: str
     lineup_id: int
@@ -93,6 +95,8 @@ class JudgeAnswer:
     forecast_id: int
     model: str
     probability: float
+    # Of the calls behind it, or empty if one of them has an unclear cost.
+    cost_usd: Decimal | None = None
 
 
 def version_key(lineup_id: int, prompt_version: str) -> str:
@@ -102,6 +106,20 @@ def version_key(lineup_id: int, prompt_version: str) -> str:
 RUN_COSTS = (
     select(AgentCall.run_id, func.sum(AgentCall.cost_usd).label("cost_usd"))
     .group_by(AgentCall.run_id)
+    .subquery()
+)
+ANSWER_COSTS = (
+    select(
+        AgentCall.run_id,
+        AgentCall.agent_id,
+        case(
+            (
+                func.bool_and(func.coalesce(AgentCall.cost_known, false())),
+                func.sum(AgentCall.cost_usd),
+            )
+        ).label("cost_usd"),
+    )
+    .group_by(AgentCall.run_id, AgentCall.agent_id)
     .subquery()
 )
 
@@ -114,9 +132,16 @@ async def one_moment(session: AsyncSession) -> None:
 async def load_records(session: AsyncSession, question: Question) -> Records:
     return Records(
         versions=await _versions(session),
-        forecasts=await _forecasts(session, question),
-        results=await _results(session, question),
+        forecasts=(await load_forecasts(session, Forecast.question == question))[question],
+        results=(await _results(session, Result.question == question))[question],
     )
+
+
+async def load_event(session: AsyncSession, event_id: int) -> list[Records]:
+    """All forecasts and results of one event, for each question. The versions stay empty."""
+    forecasts = await load_forecasts(session, Forecast.event_id == event_id)
+    results = await _results(session, Result.event_id == event_id)
+    return [Records((), forecasts[question], results[question]) for question in Question]
 
 
 async def _versions(session: AsyncSession) -> list[Version]:
@@ -138,11 +163,16 @@ async def _versions(session: AsyncSession) -> list[Version]:
     return [Version(*row) for row in rows]
 
 
-async def _forecasts(session: AsyncSession, question: Question) -> list[LockedForecast]:
+async def load_forecasts(
+    session: AsyncSession, chosen: ColumnElement[bool]
+) -> dict[Question, list[LockedForecast]]:
+    """In the order in which they were locked."""
     query = (
         select(
             Forecast.id,
+            Forecast.run_id,
             Forecast.event_id,
+            Forecast.question,
             Run.lineup_id,
             Run.prompt_version,
             Forecast.median,
@@ -155,52 +185,62 @@ async def _forecasts(session: AsyncSession, question: Question) -> list[LockedFo
             # The report time as it stands now, like `locked_in_time` everywhere else.
             (Forecast.locked_at < EarningsEvent.report_at).label("in_time"),
             (EarningsEvent.report_at <= func.now()).label("reported"),
+            # Only the statement says which index the judges were asked about. The company
+            # may have another home by now.
+            case(
+                (
+                    Forecast.question == Question.BEATS_INDEX,
+                    Forecast.statement.cast(JSONB)["index"].astext,
+                )
+            ).label("index_name"),
         )
         .join(Run, Run.id == Forecast.run_id)
         .join(EarningsEvent, EarningsEvent.id == Forecast.event_id)
-        .where(Forecast.question == question, Run.prompt_version.is_not(None))
+        .where(chosen, Run.prompt_version.is_not(None))
         .order_by(Forecast.locked_at, Forecast.id)
     )
-    if question == Question.BEATS_INDEX:
-        # Only the statement says which index the judges were asked about. The company
-        # may have another home by now.
-        query = query.add_columns(
-            Forecast.statement.cast(JSONB)["index"].astext.label("index_name")
+    forecasts: dict[Question, list[LockedForecast]] = {question: [] for question in Question}
+    for row in await session.execute(query):
+        forecasts[Question(row.question)].append(
+            LockedForecast(
+                id=row.id,
+                run_id=row.run_id,
+                event_id=row.event_id,
+                version=version_key(row.lineup_id, row.prompt_version),
+                lineup_id=row.lineup_id,
+                asked=(
+                    Asked((row.eps_basis, row.currency), row.eps_estimate)
+                    if row.question == Question.EPS_BEAT
+                    else Asked((row.index_name,))
+                ),
+                median=float(row.median),
+                geometric_mean=float(row.geometric_mean),
+                mean=float(row.mean),
+                locked_at=row.locked_at,
+                locked_in_time=row.in_time,
+                reported=row.reported,
+            )
         )
-    return [
-        LockedForecast(
-            id=row.id,
-            event_id=row.event_id,
-            version=version_key(row.lineup_id, row.prompt_version),
-            lineup_id=row.lineup_id,
-            asked=(
-                Asked((row.eps_basis, row.currency), row.eps_estimate)
-                if question == Question.EPS_BEAT
-                else Asked((row.index_name,))
-            ),
-            median=float(row.median),
-            geometric_mean=float(row.geometric_mean),
-            mean=float(row.mean),
-            locked_at=row.locked_at,
-            locked_in_time=row.in_time,
-            reported=row.reported,
-        )
-        for row in await session.execute(query)
-    ]
+    return forecasts
 
 
-async def _results(session: AsyncSession, question: Question) -> dict[int, KnownResult]:
+async def _results(
+    session: AsyncSession, chosen: ColumnElement[bool]
+) -> dict[Question, dict[int, KnownResult]]:
+    """The newest of each event, by its id."""
     rows = await session.execute(
         select(Result, EarningsEvent.report_at, Company.country)
         .join(EarningsEvent, EarningsEvent.id == Result.event_id)
         .join(Company, Company.id == EarningsEvent.company_id)
-        .where(Result.question == question)
-        .ext(distinct_on(Result.event_id))
-        .order_by(Result.event_id, Result.number.desc())
+        .where(chosen)
+        .ext(distinct_on(Result.event_id, Result.question))
+        .order_by(Result.event_id, Result.question, Result.number.desc())
     )
-    return {
-        result.event_id: _known(result, country, report_at) for result, report_at, country in rows
-    }
+    results: dict[Question, dict[int, KnownResult]] = {question: {} for question in Question}
+    for result, report_at, country in rows:
+        known = _known(result, country, report_at)
+        results[Question(result.question)][result.event_id] = known
+    return results
 
 
 def _known(result: Result, country: str, report_at: datetime) -> KnownResult:
@@ -238,15 +278,19 @@ async def load_answers(
 ) -> list[JudgeAnswer]:
     """What each judge said, by its position in the panel."""
     query = (
-        select(Vote.forecast_id, LineupAgent.model, Vote.probability)
+        select(Vote.forecast_id, LineupAgent.model, Vote.probability, ANSWER_COSTS.c.cost_usd)
         .join(Forecast, Forecast.id == Vote.forecast_id)
         .join(LineupAgent, LineupAgent.id == Vote.agent_id)
+        .outerjoin(
+            ANSWER_COSTS,
+            (ANSWER_COSTS.c.run_id == Forecast.run_id) & (ANSWER_COSTS.c.agent_id == Vote.agent_id),
+        )
         .where(Forecast.question == question)
         .order_by(Vote.forecast_id, LineupAgent.position)
     )
     if lineup_id is not None:
         query = query.where(LineupAgent.lineup_id == lineup_id)
     return [
-        JudgeAnswer(forecast_id, model, float(probability))
-        for forecast_id, model, probability in await session.execute(query)
+        JudgeAnswer(forecast_id, model, float(probability), cost_usd)
+        for forecast_id, model, probability, cost_usd in await session.execute(query)
     ]

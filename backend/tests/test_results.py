@@ -22,6 +22,7 @@ from stockme.db import (
     error_code,
 )
 from tests.helpers import (
+    CORRECTION,
     EPS_RESULT,
     INDEX_RESULT,
     ScriptedFake,
@@ -39,7 +40,7 @@ INSERT = """
     SELECT id, 'eps_beat', 2, 'ifrs', 'EUR', 'https://example.com', {reason} FROM earnings_events
 """
 FIRST = INSERT.format(reason="NULL")
-CORRECTION = INSERT.format(reason="'A typo'")
+SECOND = INSERT.format(reason="'A typo'")
 MOVE = "UPDATE earnings_events SET report_at = clock_timestamp() + interval '1 day'"
 
 
@@ -80,7 +81,7 @@ async def test_a_result_keeps_the_facts_and_where_they_are_from(
 
 async def test_a_correction_is_a_new_row_with_a_reason(client: AsyncClient, reported: int) -> None:
     url = f"/api/events/{reported}/results"
-    early = await client.post(url, json={**EPS_RESULT, "reason": "A typo"})
+    early = await client.post(url, json={**EPS_RESULT, **CORRECTION})
     assert early.status_code == 409
     assert "nothing to correct" in early.json()["detail"]
 
@@ -91,7 +92,7 @@ async def test_a_correction_is_a_new_row_with_a_reason(client: AsyncClient, repo
 
     # The estimate of the first recording stays, even if the event is edited in between.
     await client.patch(f"/api/events/{reported}", json={"eps_estimate": "9"})
-    correction = {**EPS_RESULT, "reported_eps": "1.4000", "reason": " A typo "}
+    correction = {**EPS_RESULT, "reported_eps": "1.4000", "reason": " A typo ", "corrects": 1}
     second = await add_result(client, reported, correction)
     assert (second["number"], second["reason"]) == (2, "A typo")
     assert second["event_eps_estimate"] == first["event_eps_estimate"] == "1.4500"
@@ -126,8 +127,11 @@ async def test_no_result_before_the_report(client: AsyncClient, sessions: Sessio
         {"currency": "EURO"},
         {"source_url": "javascript:alert(1)"},
         {"source_url": None},
-        {"reason": "  "},
-        {"reason": "a\x00b"},
+        {"reason": "  ", "corrects": 1},
+        {"reason": "a\x00b", "corrects": 1},
+        {"reason": "A typo"},
+        {"corrects": 1},
+        {"reason": "A typo", "corrects": 0},
         {"share_change_pct": "1"},
         {**INDEX_RESULT, "reported_eps": "1"},
         {"beat": True},
@@ -204,10 +208,10 @@ async def test_raw_sql_cannot_choose_what_the_database_decides(
             text("SELECT number, event_eps_basis, event_currency FROM results")
         )
         assert stored.one() == (1, "ifrs", "EUR")
-        incomplete = CORRECTION.replace("2, 'ifrs'", "NULL, 'ifrs'")
+        incomplete = SECOND.replace("2, 'ifrs'", "NULL, 'ifrs'")
         assert await refusal(session, incomplete) == "23514"  # check constraint
         await session.execute(text("SET session_replication_role = replica"))
-        nowhere = CORRECTION.replace("SELECT id,", "SELECT id + 1,")
+        nowhere = SECOND.replace("SELECT id,", "SELECT id + 1,")
         assert await refusal(session, nowhere) == "23503"  # foreign key
     shown = (await client.get(f"/api/events/{reported}/results")).json()[0]
     assert shown["event_eps_estimate"] == "1.4500"
@@ -236,7 +240,7 @@ async def test_a_correction_keeps_the_index_of_what_it_corrects(
     await add_result(client, reported, INDEX_RESULT)
     async with sessions.begin() as session:
         await session.execute(text("UPDATE companies SET country = 'US'"))
-    corrected = await add_result(client, reported, {**INDEX_RESULT, "reason": "A typo"})
+    corrected = await add_result(client, reported, {**INDEX_RESULT, **CORRECTION})
     assert (corrected["number"], corrected["index_name"]) == (2, "DAX")
 
 
@@ -277,12 +281,52 @@ async def test_of_two_people_at_once_only_one_is_first(client: AsyncClient, repo
     url = f"/api/events/{reported}/results"
     answers = await asyncio.gather(*(client.post(url, json=EPS_RESULT) for _ in range(6)))
     assert sorted(a.status_code for a in answers) == [201] + [409] * 5
-    # Corrections all count as rows, one after the other.
-    body = {**EPS_RESULT, "reason": "Again"}
-    answers = await asyncio.gather(*(client.post(url, json=body) for _ in range(4)))
-    assert sorted(a.json()["number"] for a in answers) == [2, 3, 4, 5]
-    shown = [r["number"] for r in (await client.get(url)).json()]
-    assert shown == [5, 4, 3, 2, 1]
+    # Of several corrections of the same result as well, whether they say the same or not.
+    for newest in (1, 2):
+        bodies = [
+            {**EPS_RESULT, "reported_eps": eps, "reason": "Again", "corrects": newest}
+            for eps in ("1.4", "1.4", "1.4", "1.3")
+        ]
+        answers = await asyncio.gather(*(client.post(url, json=body) for body in bodies))
+        assert sorted(a.status_code for a in answers) == [201] + [409] * 3
+    assert [r["number"] for r in (await client.get(url)).json()] == [3, 2, 1]
+
+
+async def test_a_correction_names_the_newest_result(
+    client: AsyncClient, sessions: SessionFactory, reported: int
+) -> None:
+    url = f"/api/events/{reported}/results"
+    await add_result(client, reported, EPS_RESULT)
+    correction = {**EPS_RESULT, "reported_eps": "1.4", **CORRECTION}
+    second = await add_result(client, reported, correction)
+    again = await client.post(url, json=correction)
+    assert again.status_code == 409
+    assert "is number 2, not 1" in again.json()["detail"]
+    ahead = await client.post(url, json={**correction, "corrects": 3})
+    assert ahead.status_code == 409
+    # The other question counts for itself.
+    await add_result(client, reported, INDEX_RESULT)
+    assert (await add_result(client, reported, {**INDEX_RESULT, **CORRECTION}))["number"] == 2
+    assert (await client.get(url)).json()[2] == second
+    # What was refused holds nobody up and left nothing behind.
+    async with sessions() as session:
+        assert await session.scalar(text("SELECT count(*) FROM results")) == 4
+
+
+async def test_a_correction_waits_for_one_that_is_being_stored(
+    client: AsyncClient, sessions: SessionFactory, reported: int
+) -> None:
+    """At the same moment for sure: the other one is written but not committed yet."""
+    await add_result(client, reported, EPS_RESULT)
+    url = f"/api/events/{reported}/results"
+    async with sessions() as session:
+        await session.execute(text(SECOND))
+        sent = asyncio.create_task(client.post(url, json={**EPS_RESULT, **CORRECTION}))
+        await asyncio.sleep(0.2)
+        assert not sent.done()
+        await session.commit()
+    assert (await sent).status_code == 409
+    assert [r["number"] for r in (await client.get(url)).json()] == [2, 1]
 
 
 async def waits_for(first: AsyncSession, second: AsyncSession, statement: str) -> str | None:
@@ -322,7 +366,7 @@ async def test_an_old_view_of_the_data_does_not_help(
             await old.connection(execution_options={"isolation_level": "REPEATABLE READ"})
             await old.execute(text("SELECT count(*) FROM results"))
             has_result = await new.scalar(text("SELECT count(*) FROM results"))
-            await new.execute(text(CORRECTION if has_result else FIRST))
+            await new.execute(text(SECOND if has_result else FIRST))
             await new.commit()
             assert await refusal(old, attempt) == SERIALIZATION_FAILURE
 
@@ -331,7 +375,7 @@ async def test_a_correction_needs_something_to_correct(
     sessions: SessionFactory, reported: int
 ) -> None:
     async with sessions() as session:
-        assert await refusal(session, CORRECTION) == NOTHING_TO_CORRECT
+        assert await refusal(session, SECOND) == NOTHING_TO_CORRECT
 
 
 async def test_the_runs_of_an_event_are_listed_newest_first(
@@ -350,7 +394,9 @@ async def test_the_runs_of_an_event_are_listed_newest_first(
     assert [run["id"] for run in listed] == [run["id"] for run in reversed(runs)]
     full = (await client.get(f"/api/runs/{runs[-1]['id']}")).json()
     assert Decimal(listed[0]["spent_usd"]) == Decimal("0.02")
-    assert listed[0].items() <= {**full, "lineup_name": "Test"}.items()
+    lab = {"lineup_name": "Test", "counts_for": ["eps_beat", "beats_index"]}
+    lab["locked_at"] = full["forecasts"][0]["locked_at"]
+    assert listed[0].items() <= {**full, **lab}.items()
     page = (await client.get(url, params={"limit": 1, "offset": 1})).json()
     assert page == listed[1:2]
 
