@@ -156,7 +156,7 @@ it("looks a second time for a run that was slow to show up", async () => {
 it("looks for a lost run for a minute, and even then does not promise that there is none", async () => {
   const api = serve({ [RUNS]: lose, [START]: lose });
   await openReady();
-  await screen.findByText(/read only these/);
+  await screen.findByText(/read these and past share prices/);
   vi.useFakeTimers();
   const pass = (ms: number) => act(() => vi.advanceTimersByTimeAsync(ms));
   fireEvent.click(button("Start the run"));

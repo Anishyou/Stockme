@@ -51,6 +51,7 @@ from stockme.questions.calendar import EXCHANGES
 from stockme.sources.documents import choose_documents, load_documents
 from stockme.sources.finnhub_earnings import reported_already
 from stockme.sources.models import SourceDocument
+from stockme.sources.price_history import PastPrices, price_history
 
 router = APIRouter(tags=["runs"])
 
@@ -167,8 +168,9 @@ async def begin(
 
 async def gather_documents(
     session: AsyncSession, given: list[DocumentIn] | None, company_id: int, now: datetime
-) -> tuple[Sequence[DocumentIn | SourceDocument], list[LeftOutDocument]]:
-    """Those of the request, or else the stored ones, with those that did not fit."""
+) -> tuple[Sequence[DocumentIn | SourceDocument | PastPrices], list[LeftOutDocument]]:
+    """Those of the request, or else the stored ones, with those that did not fit. Both with how
+    the share price moved, so that all runs know the same about it."""
     if given is not None:
         late = [str(n) for n, d in enumerate(given, start=1) if d.published_at > now]
         if late:
@@ -177,7 +179,8 @@ async def gather_documents(
                 "Agents must not see the future. Dated after the start of this run: "
                 f"document {', '.join(late)}",
             )
-        return given, []
+        history = await price_history(session, company_id, now)
+        return [*given, *([history] if history else [])], []
 
     choice = await choose_documents(session, company_id, now)
     if refusal := choice.refusal:

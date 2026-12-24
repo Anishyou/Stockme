@@ -21,6 +21,7 @@ from stockme.forecasting.answers import storable
 from stockme.models import Company, EarningsEvent
 from stockme.sources.base import Source
 from stockme.sources.models import Kind, SourceDocument
+from stockme.sources.price_history import PastPrices, price_history
 
 log = logging.getLogger(__name__)
 
@@ -207,6 +208,8 @@ class Choice:
     since: datetime
     taken: Sequence[Stored]
     left_out: Sequence[Stored]  # For lack of room.
+    # Beside the others and not counted as something to read: prices alone are no research.
+    history: PastPrices | None = None
 
     @property
     def problem(self) -> NothingToRead | None:
@@ -274,7 +277,7 @@ async def choose_documents(session: AsyncSession, company_id: int, now: datetime
         fields = dict(row._mapping)
         del fields["source"], fields["first_published_at"], fields["kind"]
         (taken if row.id in fits else left_out).append(Stored(**fields))
-    return Choice(company_id, since, taken, left_out)
+    return Choice(company_id, since, taken, left_out, await price_history(session, company_id, now))
 
 
 def _that_fit(rows: Sequence[Row[Any]], room: int) -> set[int]:
@@ -324,8 +327,10 @@ def _once_from_all_sources(rows: Sequence[Row[Any]]) -> list[Row[Any]]:
     return [row for row in rows if row.kind != Kind.NEWS or row.id in stays]
 
 
-async def load_documents(session: AsyncSession, choice: Choice) -> Sequence[SourceDocument]:
-    """The taken ones in full, in the same order."""
+async def load_documents(
+    session: AsyncSession, choice: Choice
+) -> Sequence[SourceDocument | PastPrices]:
+    """The taken ones in full, in the same order, and last how the share price moved."""
     taken = [item.id for item in choice.taken]
     documents = {
         document.id: document
@@ -333,4 +338,5 @@ async def load_documents(session: AsyncSession, choice: Choice) -> Sequence[Sour
             select(SourceDocument).where(SourceDocument.id.in_(taken))
         )
     }
-    return [documents[number] for number in taken]
+    found = [documents[number] for number in taken]
+    return [*found, choice.history] if choice.history else found

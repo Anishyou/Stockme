@@ -49,7 +49,7 @@ request: SEC EDGAR filings, earnings dates and estimates, news, market prices.
 ## Decided while building
 - **Two kinds of source.** `Source` collects for one company and stores what it finds in
   whatever table it likes. `DocumentSource` builds on it for items that agents read, and
-  does the storing. Runs only ever read `source_documents`, so estimates and market
+  does the storing. Runs read `source_documents` and one table of past share prices (033), so estimates and market
   prices in tables of their own cannot reach an agent by accident.
 - **What a source covers.** Each names its countries. `collect` skips a source that does
   not cover the company, and answers 409 if none is left.

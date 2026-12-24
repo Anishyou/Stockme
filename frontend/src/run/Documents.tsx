@@ -33,7 +33,7 @@ interface Props {
 /** Which documents the next run gets. Those added by hand take the place of the stored ones. */
 function nextRunReads({ documents, reading, looking, onAdd }: Props) {
   if (documents.length > 0) {
-    return "The agents read only these, not what is stored about the company. They cannot search the web.";
+    return "The agents read these and past share prices, not what is stored about the company. They cannot search the web.";
   }
   if (looking) return "Looking up what is stored about this company.";
   if (reading === null) return "The agents read what is stored about this company.";

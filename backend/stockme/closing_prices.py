@@ -1,7 +1,8 @@
 """Daily closing prices of companies and of their home indices, as a source delivered them.
 
-They are for questions about prices and for results. No agent may see them, so nothing that
-builds prompts or documents imports this module. See docs/specs/021-eodhd.md.
+They are for questions about prices and for results. Agents see two things only: the last close
+that is stored with a question, and the document that sources/price_history.py writes. See
+docs/specs/021-eodhd.md and 033-past-prices.md.
 """
 
 from collections import defaultdict
@@ -115,6 +116,22 @@ async def index_close_on(session: AsyncSession, country: Country, day: date) -> 
     return await _newest(
         session, DailyPrice.index_name == HOME_INDEX[country], DailyPrice.trading_day == day
     )
+
+
+async def index_closes_between(
+    session: AsyncSession, country: Country, first: date, last: date
+) -> dict[date, ClosingPrice]:
+    """Like closes_between, for the home index of this country."""
+    rows = await session.scalars(
+        select(DailyPrice)
+        .where(
+            DailyPrice.index_name == HOME_INDEX[country],
+            DailyPrice.trading_day.between(first, last),
+        )
+        .ext(distinct_on(DailyPrice.trading_day))
+        .order_by(DailyPrice.trading_day, DailyPrice.id.desc())
+    )
+    return {row.trading_day: _as_stored(row) for row in rows}
 
 
 async def _newest(session: AsyncSession, *which: ColumnElement[bool]) -> ClosingPrice | None:
