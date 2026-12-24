@@ -294,6 +294,7 @@ async def test_the_list_shows_the_first_forecast_and_what_came_of_it(
         "locked_during_trading": made_up["forecasts"][0]["locked_during_trading"],
         "made_up": True,
         "versions": 1,
+        "one_model": "fake:steady",
         "call": None,
     }
 
