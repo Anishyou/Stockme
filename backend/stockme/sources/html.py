@@ -1,7 +1,7 @@
 import asyncio
 import re
 from bisect import bisect_right
-from collections import defaultdict
+from collections import defaultdict, deque
 from functools import cached_property
 from html.parser import HTMLParser
 
@@ -20,6 +20,7 @@ NEVER_END = {
 }
 CELLS = ("td", "th")
 GROUPS = ("thead", "tbody", "tfoot")
+LAID_OUT = {*BLOCKS, *CELLS, *GROUPS}  # Moving these is layout, not a footnote mark.
 RAISED = {"sup", "sub"}
 # Tags whose end may be missing: which open ones a new one ends, and within what.
 IMPLIED = {
@@ -30,7 +31,9 @@ IMPLIED = {
     **dict.fromkeys(("dt", "dd"), (("dt", "dd"), ("dl", *CELLS))),
     **dict.fromkeys(HEADINGS, (HEADINGS, CELLS)),
 }
-MOST_COLUMNS = 100  # That one cell may span. Browsers stop at 1000.
+MOST_SPANNED = 100  # Columns or rows that one cell may take.
+MOST_TEXT = 10_000_000  # Several times the longest filing.
+TOO_LONG = "[The rest of this page is left out: it is too long]"
 
 # Characters that no page contains stand around raised text until its line is complete.
 RAISED_TEXT = re.compile(r" ?\x01 ?([^\x01\x02]*)\x02?")
@@ -38,10 +41,38 @@ JOINED = {"st", "nd", "rd", "th", "tm", "sm", "®", "™"}
 
 
 class _Table:
-    """Which columns hold anything at all. Text outside of tables is in a table of its own."""
+    """Puts cells into columns. Text outside of tables is in a table of its own."""
 
     def __init__(self) -> None:
-        self.used: set[int] = set()
+        self.used: set[int] = set()  # Columns that hold anything at all.
+        self.column = 0  # Of the current cell.
+        self.next_column = 0
+        # Places that cells from rows above take: first column, the one after the
+        # last, and for how many more rows. Those that this row has passed or added
+        # go to the second list. Both are in the order of columns.
+        self._taken: deque[tuple[int, int, int]] = deque()
+        self._passed: list[tuple[int, int, int]] = []
+
+    def start_row(self) -> None:
+        places = [*self._passed, *self._taken]
+        self._taken = deque((first, end, rows - 1) for first, end, rows in places if rows)
+        self._passed = []
+        self.column = self.next_column = 0
+
+    def end_group(self) -> None:
+        """No cell reaches from one group of rows into the next."""
+        self._taken.clear()
+        self._passed.clear()
+
+    def place_cell(self, columns: int, rows: int) -> None:
+        while self._taken and self._taken[0][0] <= self.next_column:
+            place = self._taken.popleft()
+            self._passed.append(place)
+            self.next_column = max(self.next_column, place[1])
+        self.column = self.next_column
+        self.next_column += columns
+        if rows > 1:
+            self._passed.append((self.column, self.next_column, rows - 1))
 
     @cached_property
     def columns(self) -> list[int]:
@@ -61,9 +92,9 @@ class _Reader(HTMLParser):
         self.lines: list[tuple[_Table, dict[int, str]]] = []
         self._tables = [_Table()]
         self._row: dict[int, str] = {}
-        self._column = self._next_column = 0
         self._text: list[str] = []  # Of the current cell or paragraph.
-        self._open: list[tuple[str, bool]] = []  # Tag, and whether it hides its content.
+        # Tag, and whether it hides or raises its content.
+        self._open: list[tuple[str, bool, bool]] = []
         self._places: defaultdict[str, list[int]] = defaultdict(list)  # In the list above.
         self._hiding = 0
 
@@ -78,18 +109,19 @@ class _Reader(HTMLParser):
         if tag in NEVER_END:
             return
         given = dict(attrs)
-        if tag in CELLS and not self._hiding:
-            self._end_cell()
-            # Text can stand before the first cell, such as after a table inside a cell.
-            self._column = self._next_column + (self._next_column in self._row)
-            self._next_column = self._column + _width(given)
-        hides = tag in HIDDEN or _hides(given)
+        style = _read_style(given)
+        # Invisible text keeps its place in a table, but what is not displayed has none.
+        displayed = tag not in HIDDEN and style.get("display") != "none"
+        if displayed and not self._hiding:
+            self._lay_out(tag, given)
+        hides = not displayed or style.get("visibility") in ("hidden", "collapse")
+        raises = tag in RAISED or (tag not in LAID_OUT and _raises(style))
         self._places[tag].append(len(self._open))
-        self._open.append((tag, hides))
+        self._open.append((tag, hides, raises))
         self._hiding += hides
         if tag == "table":
             self._tables.append(_Table())
-        if tag in RAISED:
+        if raises:
             self._write("\x01")
 
     def handle_endtag(self, tag: str) -> None:
@@ -116,15 +148,32 @@ class _Reader(HTMLParser):
     def _end_from(self, places: list[int]) -> None:
         """Ends the first of these tags and everything that is still open inside it."""
         while places and len(self._open) > min(places):
-            tag, hides = self._open.pop()
+            tag, hides, raises = self._open.pop()
             self._places[tag].pop()
-            if tag in RAISED:
+            if raises:
                 self._write("\x02")
+            if tag in GROUPS:
+                self._tables[-1].end_group()
             if tag == "table":
                 if not self._hiding:
                     self._end_line()
                 self._tables.pop()
             self._hiding -= hides
+
+    def _lay_out(self, tag: str, attributes: dict[str, str | None]) -> None:
+        table = self._tables[-1]
+        if tag in GROUPS:
+            table.end_group()
+        elif tag == "tr":
+            table.start_row()
+        elif tag in CELLS:
+            if table.next_column:
+                self._end_cell()
+            else:
+                self._end_line()  # Stray text before the first cell.
+            rows = _span(attributes.get("rowspan"))
+            # 0 means all that follow in this group.
+            table.place_cell(_span(attributes.get("colspan")) or 1, rows or MOST_SPANNED)
 
     def _last(self, tags: tuple[str, ...]) -> int:
         return max((p for tag in tags for p in self._places[tag][-1:]), default=-1)
@@ -144,6 +193,8 @@ class _Reader(HTMLParser):
             self._text.append(" ")
         else:
             self._end_line()
+            if tag == "tr":
+                self._tables[-1].column = 0  # For stray text between rows.
 
     def _end_cell(self) -> None:
         text = " ".join("".join(self._text).split())
@@ -151,16 +202,16 @@ class _Reader(HTMLParser):
         if "\x01" in text:
             text = " ".join(RAISED_TEXT.sub(_lower, text).replace("\x02", "").split())
         if text:
-            before = self._row.get(self._column)
-            self._row[self._column] = f"{before} {text}" if before else text
-            self._tables[-1].used.add(self._column)
+            table = self._tables[-1]
+            before = self._row.get(table.column)
+            self._row[table.column] = f"{before} {text}" if before else text
+            table.used.add(table.column)
 
     def _end_line(self) -> None:
         self._end_cell()
         if self._row:
             self.lines.append((self._tables[-1], self._row))
         self._row = {}
-        self._column = self._next_column = 0
 
 
 def _lower(raised: re.Match[str]) -> str:
@@ -171,19 +222,32 @@ def _lower(raised: re.Match[str]) -> str:
     return f" {text}" if text.startswith(("(", "[")) or not text else f" [{text}]"
 
 
-def _width(attributes: dict[str, str | None]) -> int:
-    span = (attributes.get("colspan") or "").strip()
-    return min(int(span), MOST_COLUMNS) if re.fullmatch("[1-9][0-9]{0,2}", span) else 1
+def _span(value: str | None) -> int:
+    digits = re.match("[0-9]{1,4}", (value or "").strip())
+    return min(int(digits[0]), MOST_SPANNED) if digits else 1
 
 
-def _hides(attributes: dict[str, str | None]) -> bool:
-    if "hidden" in attributes:
-        return True
-    style: dict[str, str] = {}
+def _read_style(attributes: dict[str, str | None]) -> dict[str, str]:
+    style = {"display": "none"} if "hidden" in attributes else {}
     for declaration in (attributes.get("style") or "").lower().split(";"):
         name, _, value = declaration.partition(":")
         style[name.strip()] = value.replace("!important", "").strip()
-    return style.get("display") == "none" or style.get("visibility") in ("hidden", "collapse")
+    return style
+
+
+def _raises(style: dict[str, str]) -> bool:
+    """Most programs that write filings raise a footnote mark by a style, not by <sup>."""
+    height = style.get("vertical-align", "")
+    if height in ("super", "sub", "text-top") or _is_length(height):
+        return True
+    moved = _is_length(style.get("top", "")) or _is_length(style.get("bottom", ""))
+    return moved and style.get("position") == "relative"
+
+
+def _is_length(value: str) -> bool:
+    """Such as -3.5pt or 30%, but not 0."""
+    number = re.match(r"[-+]?([0-9]*\.?[0-9]+)", value)
+    return number is not None and float(number[1]) != 0
 
 
 def html_to_text(html: str) -> str:
@@ -191,7 +255,15 @@ def html_to_text(html: str) -> str:
     reader = _Reader()
     reader.feed(html)
     reader.finish()
-    return "\n".join(table.line(row) for table, row in reader.lines)
+    lines = []
+    size = 0
+    for table, row in reader.lines:
+        lines.append(table.line(row))
+        size += len(lines[-1])
+        if size > MOST_TEXT:  # Wide cells can make far more text than there was HTML.
+            lines[-1] = TOO_LONG
+            break
+    return "\n".join(lines)
 
 
 async def plain_text(html: str) -> str:

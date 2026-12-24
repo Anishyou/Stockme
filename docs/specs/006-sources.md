@@ -77,9 +77,12 @@ request: SEC EDGAR filings, earnings dates and estimates, news, market prices.
 - **From HTML to text:**
   - Hidden parts are dropped with the scripts. Agents read what people see.
   - An empty table cell keeps its place, so that a figure stays under its period. Only
-    columns that are empty in the whole table are dropped. Cells over several rows
-    (`rowspan`) are not followed, so the row below one can be shifted.
-  - Raised and lowered text is set apart, such as `1,234 [1]` for a footnote.
+    columns that are empty in the whole table are dropped. A cell over several columns
+    or rows (`colspan`, `rowspan`, at most 100 of each) takes all its places, with its
+    text in the first one. A cell that is not displayed has no place.
+  - Raised and lowered text is set apart, such as `1,234 [1]` for a footnote, whether a
+    tag or a style moves it.
+  - A page gives at most 10 million characters. Its last line says if more was left out.
 - **The daily collection** looks every hour for what is missing on this day (UTC), so a
   failure is tried again. A collection on request counts for the day as well. It is off
   unless `COLLECT_DAILY` is true, which Docker Compose sets, so no test starts it. Each
