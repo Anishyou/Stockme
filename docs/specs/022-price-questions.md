@@ -46,8 +46,13 @@ day of an IPO, needs its own table with its deadline, one branch in the trigger
   York (NYSE or Nasdaq) in US dollars, Xetra in euros.
 - **Exactly the level is a no.**
 - **Splits.** The level counts in the shares of the day of the last close. If one share has become
-  two by the day asked about, the close is doubled before it is compared. If nobody can say
-  whether there was a split, no result is recorded.
+  two by the day asked about, the close is doubled before it is compared.
+- **How a split is noticed.** The source of 021 does not name splits, but it changes the adjusted
+  closes of all earlier days. The ratio of paid to adjusted price on both days gives the number:
+  close to 1 means dividends only (up to 15% of the price), close to a usual ratio (1.5, 2, 3, 4,
+  5, 6, 7, 8, 10, 15, 20, 25, 30, 40, 50, or one for that many) means a split. Anything else is not
+  guessed, and no result is recorded. If the price has moved by more than a third and nothing
+  points to a split, the result waits for the next close, in case the source is late.
 - **Dividends are not added back.** On its ex-day a share falls by about the dividend, and that
   counts against "above". It is the price that everybody sees, and what Polymarket compares.
 - **A day without a close**, such as a halt or an exchange that stays shut unexpectedly: no
@@ -78,7 +83,8 @@ deadline keeps that true:
   day that is nearer than three sessions or further than 70 is refused.
 - The horizon is fixed when the question is asked. Scores are never mixed across horizons.
 - The last close has to be from one of the last two sessions that have ended. Older prices mean
-  that the collection is broken, and "goes up" would mean something else.
+  that nothing was collected, and "goes up" would mean something else. On the free plan of 021 a
+  close can be three days late. "Collect now" fetches it at once, as long as calls are left.
 
 ## What agents are told
 - The roles stay. The wording is new and lives in `forecasting/price_prompts.py`, with a version
@@ -97,6 +103,8 @@ deadline keeps that true:
 - Every hour, plain code looks for questions whose day has ended and that have no result, reads
   the close and records it. No model and no network are involved. The database refuses a result
   before the closing time.
+- It never gives up: a close may be days late, and "not there yet" cannot be told from "no trading
+  that day". Until then the state is `result_missing`.
 - `POST /api/price-questions/{id}/recheck` with a reason reads the stored close again. If the
   source has corrected it, the new figure becomes a correction. No figure can be sent.
 
@@ -162,11 +170,26 @@ The price itself is fetched after the lock, by the same code and with the same l
 - **What follows:** at least three blocks are needed for any verdict. That is three months for the
   week, three quarters for the month and **three calendar years for three months**. More questions
   within a block do not shorten this. The weekly question is the one that teaches quickly.
+- **Tried out** with invented prices: 20 shares that follow a common market, a question about each
+  every week, and two forecasters that are equally good, one always at 60% and one at 40%. A
+  95% interval should miss the truth, which is no difference, in about 5% of cases:
+
+| Horizon | Length | Each question alone | Each calendar week | Blocks as above |
+|---|---|---|---|---|
+| week | 6 months | 42% | 5% | 4% |
+| week | 12 months | 38% | 6% | 6% |
+| month | 12 months | 63% | 40% | 6% |
+| month | 24 months | 67% | 36% | 8% |
+| quarter | 3 years | 87% | 62% | 5% |
+| quarter | 5 years | 75% | 58% | 6% |
+
+  With 400 rounds each, the last column is right to about 2 points, the others are rougher. Real
+  markets are less tidy than this, with calm and wild years.
 
 ## API
 - `POST /api/companies/{id}/price-questions` with `horizon`, or with `day`, and `level` if it is not
   the last close
-- `GET /api/price-questions` (`company_id`, `open_only`), `GET /api/price-questions/{id}`
+- `GET /api/price-questions` (`company_id`, `upcoming`), `GET /api/price-questions/{id}`
 - `POST` and `GET /api/price-questions/{id}/runs`, as for events
 - `GET /api/price-questions/{id}/estimate?lineup_id=`: the cost, and whether a run could start
 - `GET /api/price-questions/{id}/results`, `POST /api/price-questions/{id}/recheck`
@@ -177,9 +200,19 @@ The price itself is fetched after the lock, by the same code and with the same l
 - Runs count towards the monthly budget as all others do.
 
 ## Joining it with daily prices (021)
-This part needs three answers, described in `questions/closes.py`: the latest close, the close of
-a day, and how many shares one share has become between two days. `create_app` takes them as
-`closes`. Without them, questions cannot be created and the API says so.
+`stockme/closing_prices.py` of 021 has the two functions that `questions/closes.py` describes, so it
+can be handed over as it is. Tried in a scratch copy with both branches: a question went to its
+result with rows of `daily_prices`, across a split, and the tests of prices, sources, migrations
+and price questions passed. Five small steps:
+1. `migrations/versions/0009_price_questions.py`: `down_revision = "0008"`.
+2. `main.py`, last line: `app = create_app(closes=closing_prices)`, with
+   `from stockme import closing_prices`.
+3. `sources/allowance.py`, `something_ahead()`: also companies with a price question that has no
+   result yet, so that their closes are fetched first.
+4. `sources/collector.py`: both branches changed one import line. Keep both names.
+5. `npm run api:types`, since both changed the generated file.
+
+Until then `POST .../price-questions` answers that no source of daily prices is set up.
 
 ## Done when
 - A test goes from a question to a locked forecast, a close and a score, without a hand on it
@@ -187,3 +220,23 @@ a day, and how many shares one share has become between two days. `create_app` t
   statements are unchanged, no market price is visible before the lock or reaches an agent, the
   base rate does not look ahead
 - Lint, strict types and all tests pass
+
+## Decided while building
+- The Lab leaves out `horizon` and `level`, and a market price leaves out `day` and `level`, where
+  they mean nothing. So answers about earnings stay the same to the letter. `GET /api/runs/{id}`
+  has two new fields, `kind` and `price_question`.
+- In `ForecastOut`, `eps_basis` can now be empty. The interface got a few small changes for that.
+- A level more than ten times above or below the last close is refused as a slip of the hand.
+- News are collected daily for a company with an open price question, as for one with a report
+  ahead.
+
+## Known gaps
+- Holidays and the starting values of the base rate are from memory, see above.
+- A small stock dividend, such as one share for ten, looks like a cash dividend and counts as
+  one. A spin-off as well: the fall in price counts against "above".
+- A split and a dividend of more than 9% within one question give no result.
+- If the source corrects a close later, the result only changes with `recheck`.
+- The chat does not know price questions. They have their own estimate instead.
+- The Lab does not score Polymarket's price itself, for earnings neither.
+- There is no screen yet. A price run opened in today's run screen would be labelled as a
+  question about the index.
