@@ -20,7 +20,7 @@ screens say and do stays as it is.
 
 ## Light and dark
 - Light at first, whatever the system prefers, as in the other project. The switch is remembered in this
-  browser. Without storage it works until the page closes.
+  browser. Without storage it lasts until the next page.
 - `data-theme="dark"` on `<html>`, set by a small file of our own before the first picture, so that
   nothing flashes. No inline script, because of the strict content policy.
 - All colours come from `styles/tokens.css`. No colour stands in a component.
