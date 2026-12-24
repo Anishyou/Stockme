@@ -5,11 +5,11 @@ from contextlib import asynccontextmanager
 from dataclasses import dataclass
 from datetime import UTC, date, datetime, timedelta
 
-from sqlalchemy import ColumnElement, case, delete, func, select, update
+from sqlalchemy import ColumnElement, case, delete, exists, func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from stockme.db import SessionFactory
-from stockme.models import Company, EarningsEvent
+from stockme.models import Company, EarningsEvent, PriceQuestion
 from stockme.sources.base import RoundOverError
 from stockme.sources.client import NotSentError, SourceError
 from stockme.sources.collector import TODAY
@@ -34,11 +34,12 @@ Subject = int | str
 
 
 def something_ahead() -> ColumnElement[bool]:
-    """Whether a forecast about the company can be needed soon. Its news come first.
-
-    More reasons than a report belong here, such as an open question about its price.
-    """
-    return Company.events.any(EarningsEvent.report_at > func.clock_timestamp())
+    """Whether a forecast about the company can still be made. Its news come first."""
+    open_question = exists().where(
+        PriceQuestion.company_id == Company.id,
+        PriceQuestion.lock_before > func.clock_timestamp(),
+    )
+    return Company.events.any(EarningsEvent.report_at > func.clock_timestamp()) | open_question
 
 
 @dataclass(frozen=True)

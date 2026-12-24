@@ -109,7 +109,7 @@ invented, because the articles belong to their publishers and this repository is
   indices stand in one line, and a report ahead makes no difference.
 - **Who comes first for news:** companies that never had a turn or had none for 14 days, then
   those with a report ahead, then the others. In each group the longest wait comes first.
-  Spec 022 can add companies with an open question in `something_ahead()`.
+  Companies with an open question about their price (022) count as having a report ahead.
 - **The longest wait for news** on the free plan, if every request succeeds. Simulated for every
   number of companies with a report ahead:
 

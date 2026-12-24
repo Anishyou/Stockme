@@ -69,6 +69,8 @@ by code on 24 December 2026, but **neither original page was opened:**
   Monday, 1 May, 24, 25, 26 and 31 December, without weekends), with Easter worked out
   independently. Deutsche Boerse itself was only quoted for the end of 2026, and says that future
   years may change.
+- **Both:** independently, a reviewer compared them with the package exchange_calendars 4.13.4 (XNYS
+  and XETR). Every trading day of 2026 to 2028 is the same.
 
 A question can only name a trading day in this table. After 2028 the table refuses instead of
 guessing. A wrong holiday cannot produce a wrong score: the question about it finds no close and
@@ -87,6 +89,14 @@ deadline keeps that true:
 
 - The last session is the day asked about. A weekly question for a Friday has to lock before the
   opening on Wednesday.
+- **"Goes up" locks earlier.** If the level is the last close, at most two sessions may have ended
+  between that close and the lock, or "goes up from here" slowly turns into "stays above". So the
+  deadline is the opening of the **third session after the last close**, or the one in the table
+  if that comes first. The close of that third session would be too late: once it trades,
+  everybody sees the price of a third day. For the default week both moments are the same. The
+  days are counted from the last close and not from the asking, because prices can be late.
+- Somebody who picks another level gets the deadline of the table, up to 11 of 21 or 32 of 63
+  sessions later. What the price says by then is taken into account when it is scored, see below.
 - Horizon, deadline and closing time are worked out when the question is created, and stored. A
   day that is nearer than three sessions or further than 70 is refused.
 - The horizon is fixed when the question is asked. Scores are never mixed across horizons.
@@ -166,16 +176,33 @@ The price itself is fetched after the lock, by the same code and with the same l
 - `question=closes_above` also needs `horizon`. `level` is `last_close` unless said otherwise. The
   two kinds of level are never mixed: "above a level far below the price" is easy and says nothing
   about "goes up".
-- **The base rate.** For "goes up" it is the share of yes among earlier questions of the same
-  horizon and country, starting from 52% for a week, 54% for a month and 57% for three months,
-  worth 100 questions. Shares rise more often than they fall, so 50% would be too easy to beat.
-  The numbers are rough ones for single large shares, without dividends, **from memory. The owner
-  has not confirmed them.** They weigh more than the 10 events for earnings, because 20 shares in
-  the same bad month are closer to one observation than to 20.
-- It only learns from questions that had their result when the scored one was asked. Windows
-  overlap, so counting everything that ended earlier would let it look ahead.
-- **A chosen level has no base rate.** How often a yes comes up depends on how far away the level
-  is. The market's price is the measure there.
+- **The forecaster to beat knows the price and nothing else.** A share of yes cannot be the measure
+  here: whoever locks two sessions later knows whether the share is already above the level, and
+  that alone beats any fixed share. So plain code answers each question from what everybody could
+  know at the lock (`questions/price_only.py`): the chance that a share without a direction gets
+  above the level by the day, from
+  - the close of the last session that ended before the lock,
+  - the sessions that are left until the day, and
+  - how much the share moved a day over the 60 sessions before. At least 40 of these changes have
+    to be known.
+
+  Daily changes are taken as logarithms and as normally distributed. Everything counts in the
+  shares of the level, across splits. It works for chosen levels as well.
+- **It is worked out when the Lab reads,** from the stored closes. Nothing of it exists at the time
+  of a run, so no agent can see it. It never uses a close from after the lock. If the source
+  corrects a close, the baseline follows, as a result does.
+- **In the API it stands under `base_rate`,** as the base rate of earnings does.
+- **Some forecasts have no baseline.** `without_base_rate` counts them, by reason:
+  - `during_trading`: locked while the exchange was open. Such a forecast may have seen the price
+    of that moment, and only closes are stored. Half a session of head start is enough to look
+    skilled, see the table below. So **a run that should count against the baseline has to lock
+    outside trading hours**: 15:30 to 22:00 in Germany for US shares, 9:00 to 17:35 for German ones.
+    It still has a score and can be compared with other versions.
+  - `closes_missing`: the last close before the lock is not stored, or too few before it.
+- **Two forecasts are only compared if they could know the same.** Both have to lock after the same
+  number of sessions since the last close, and both while the exchange was open or both while it
+  was closed. The others are left out of `compare` and `leaderboard` and counted as
+  `different_sessions`.
 - **What counts as a cluster.** Two questions about the same share, a day apart, share most of
   their days, and all shares move with the market, in both countries. So neither the question
   nor the share is independent. Questions are put together by when their day falls, in blocks
@@ -201,6 +228,31 @@ The price itself is fetched after the lock, by the same code and with the same l
   With 400 rounds each, the last column is right to about 2 points, the others are rougher. Real
   markets are less tidy than this, with calm and wild years.
 
+- **Tried out as well:** the same 20 shares, now with calm and wild times, sudden news and a rise of
+  8% a year, over 12, 24 and 60 months. Several forecasters without any skill against the
+  baseline, with the code of the app. How often do they get the verdict "better"? By luck it should be about
+  2.5%, and 2.5% for "worse". 200 rounds each, so right to about 2 points:
+
+| Lock | Last close only | Last close, and knows of the 8% | Knows the price at the next opening | Knows the price in mid-session |
+|---|---|---|---|---|
+| week, right after the last close | 0% | 4% | 34% | 79% |
+| week, two sessions later | 2% | 3% | 50% | 93% |
+| month, right after | 0% | 9% | 18% | 38% |
+| month, two sessions later | 1% | 10% | 23% | 54% |
+| month, 11 sessions later (chosen level) | 2% | 9% | 23% | 60% |
+| quarter, right after | 0% | 3% | 10% | 23% |
+| quarter, two sessions later | 1% | 4% | 12% | 33% |
+| quarter, 32 sessions later (chosen level) | 1% | 5% | 15% | 41% |
+
+  - The first two columns are what the baseline is for: late locks no longer look like skill. To
+    know that shares rise in the long run is worth a little over months.
+  - The last column is why a lock during trading has no baseline.
+  - The third column stays as a gap: overnight, the price moves without a close. Agents get no such
+    price, but an article can name one.
+  - Two versions without skill, one locking right after the close and one two sessions later: the
+    later one was "better" in 100% (week), 76% (month) and 6% (quarter) of the rounds. That is why
+    they are no pair.
+
 ## API
 - `POST /api/companies/{id}/price-questions` with `horizon`, or with `day`, and `level` if it is not
   the last close
@@ -214,26 +266,25 @@ The price itself is fetched after the lock, by the same code and with the same l
 - `GET /api/lab/...` with `horizon` and `level`
 - Runs count towards the monthly budget as all others do.
 
-## Joining it with daily prices (021)
-`stockme/closing_prices.py` of 021 has the two functions that `questions/closes.py` describes, so it
-can be handed over as it is. Tried in a scratch copy with both branches: a question went to its
-result with rows of `daily_prices`, across a split, and the tests of prices, sources, migrations
-and price questions passed. Five small steps:
-1. `migrations/versions/0009_price_questions.py`: `down_revision = "0008"`.
-2. `main.py`, last line: `app = create_app(closes=closing_prices)`, with
-   `from stockme import closing_prices`.
-3. `sources/allowance.py`, `something_ahead()`: also companies with a price question that has no
-   result yet, so that their closes are fetched first.
-4. `sources/collector.py`: both branches changed one import line. Keep both names.
-5. `npm run api:types`, since both changed the generated file.
-
-Until then `POST .../price-questions` answers that no source of daily prices is set up.
+## The daily prices (021)
+- `questions/closes.py` describes what is needed, and `closing_prices.py` of 021 has it. `main.py`
+  hands the module over. Without it, `POST .../price-questions` answers that no source of daily
+  prices is set up.
+- `closing_prices.closes_between` was added for the baseline: all stored closes of some companies in
+  one query.
+- A company with a question that can still be forecast has its news fetched first
+  (`something_ahead()`). Its prices need nothing special: whoever waited longest comes first, so a
+  close arrives after three days at most.
+- 021 stores the closes of about 360 days with the first fetch, so a baseline is there from the first
+  question on.
+- 021 has the rule that nothing that builds prompts imports `closing_prices`. That holds: the engine
+  only sees the question with its last close.
 
 ## Done when
 - A test goes from a question to a locked forecast, a close and a score, without a hand on it
 - Tests prove: the deadline and the question hold against raw SQL, earnings prompts and
   statements are unchanged, no market price is visible before the lock or reaches an agent, the
-  base rate does not look ahead
+  baseline uses nothing from after the lock, and forecasters without skill do not look skilled
 - Lint, strict types and all tests pass
 
 ## Decided while building
@@ -246,11 +297,24 @@ Until then `POST .../price-questions` answers that no source of daily prices is 
   ahead.
 
 ## Known gaps
-- The starting values of the base rate are from memory. The holidays were only compared with quotes
-  of the calendars, see above.
-- A small stock dividend, such as one share for ten, looks like a cash dividend and counts as
-  one. A spin-off as well: the fall in price counts against "above".
-- A split and a dividend of more than 9% within one question give no result.
+- For the holidays, neither original page was opened, see above.
+- **Splits are only guessed from prices.** These cases go wrong or stay open:
+  - A small stock dividend, such as one share for ten, looks like a cash dividend and counts as
+    one. A small spin-off as well: the fall in price counts against "above".
+  - A special dividend or a spin-off of about a third of the price looks like three for two. The
+    close is then multiplied by 1.5, and the answer can be wrong.
+  - Five for four and four for three are no usual splits here, so such a question never gets a
+    result.
+  - A split and a dividend of more than 9% within one question give no result.
+  - Three for two after a large rise, if the source is late with it: the price has then moved by less
+    than a third in total, so nothing looks odd, and the close is compared without the split.
+  - A split between the last stored close and the question: the level is still in old shares when it
+    is set. The result counts it right once the source has worked the split in, but "goes up" was
+    asked from a price that nobody pays any more. The baseline counts it right as well.
+- Within one session, a forecast that locks near the close knows more than one near the opening. They
+  still count as a pair. If one version always ran later in the day, that would look like skill.
+- After the price moved overnight, a forecast could know it from an article, see the table above.
+- On a day with half a session, the exchange counts as open until the usual close.
 - If the source corrects a close later, the result only changes with `recheck`.
 - The chat does not know price questions. They have their own estimate instead.
 - The Lab does not score Polymarket's price itself, for earnings neither.

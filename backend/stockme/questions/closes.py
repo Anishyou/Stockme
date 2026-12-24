@@ -1,8 +1,7 @@
 """What price questions need to know about daily prices. Spec 021 collects them.
 
-Its module `closing_prices` fits as it is, there is no class to write:
-
-    app = create_app(closes=closing_prices)
+Its module `closing_prices` fits as it is, so main.py hands it over. No module that builds
+prompts may lead to it.
 """
 
 from collections.abc import Iterable, Mapping

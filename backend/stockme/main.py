@@ -11,6 +11,7 @@ from sqlalchemy.exc import DataError
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
+from stockme import closing_prices
 from stockme.api import (
     budget,
     chat,
@@ -129,4 +130,4 @@ def create_app(
     return app
 
 
-app = create_app()
+app = create_app(closes=closing_prices)
