@@ -57,39 +57,42 @@
   --scrim: rgb(10 15 28 / 0.4);
 }
 
-:root[data-theme="dark"] {
-  color-scheme: dark;
-  --page: #0a0f1c;
-  --surface: #111a2c;
-  --surface-2: #16203a;
-  --text: #eef2fa;
-  --text-quiet: #9aa4b8;
-  --edge-line: #222e4c;
-  --edge-button: #3a486b;
-  --edge-strong: #66738f;
-  --blue: #7ba3ff;
-  --blue-fill: #2b62e6;
-  --blue-press: #3a6cec;
-  --tint: #16244a;
-  --on-tint: #a9c1ff;
-  --good: #3ccf7e;
-  --good-dot: #3ccf7e;
-  --good-tint: #123129;
-  --warn: #ffb340;
-  --warn-dot: #ffb340;
-  --warn-tint: #33291d;
-  --bad: #ff8a7f;
-  --bad-dot: #ff6b5e;
-  --bad-tint: #371f2b;
-  --bull-text: #ffb26b;
-  --bull-line: #f08c33;
-  --bull-tint: #2c2220;
-  --bear-text: #c3a6ff;
-  --bear-line: #9d6bff;
-  --bear-tint: #211d41;
-  --shadow-card: none;
-  --shadow-high: 0 10px 30px rgb(0 0 0 / 0.45);
-  --scrim: rgb(2 5 12 / 0.65);
+/* Paper is white, so it gets the light version. */
+@media not print {
+  :root[data-theme="dark"] {
+    color-scheme: dark;
+    --page: #0a0f1c;
+    --surface: #111a2c;
+    --surface-2: #16203a;
+    --text: #eef2fa;
+    --text-quiet: #9aa4b8;
+    --edge-line: #222e4c;
+    --edge-button: #3a486b;
+    --edge-strong: #66738f;
+    --blue: #7ba3ff;
+    --blue-fill: #2b62e6;
+    --blue-press: #3a6cec;
+    --tint: #16244a;
+    --on-tint: #a9c1ff;
+    --good: #3ccf7e;
+    --good-dot: #3ccf7e;
+    --good-tint: #123129;
+    --warn: #ffb340;
+    --warn-dot: #ffb340;
+    --warn-tint: #33291d;
+    --bad: #ff8a7f;
+    --bad-dot: #ff6b5e;
+    --bad-tint: #371f2b;
+    --bull-text: #ffb26b;
+    --bull-line: #f08c33;
+    --bull-tint: #2c2220;
+    --bear-text: #c3a6ff;
+    --bear-line: #9d6bff;
+    --bear-tint: #211d41;
+    --shadow-card: none;
+    --shadow-high: 0 10px 30px rgb(0 0 0 / 0.45);
+    --scrim: rgb(2 5 12 / 0.65);
+  }
 }
 
 /* What is the same in both versions */
