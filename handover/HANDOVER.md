@@ -1,16 +1,39 @@
-# Handover, 23 December 2026
+# Handover, 24 December 2026
 
 Everything a new session needs to continue. Update this file when a milestone ends.
 
 ## State
+Version 1 runs from start to end with free fake agents: add a report, prepare a run, watch it
+lock, record the result, compare versions. **No real model has been called and no real season
+has begun.** Each part has a spec with the same number in `docs/specs/`.
 
 | Part | State |
 |---|---|
-| 001 Foundation | Merged. API, Postgres, Docker, checks on every pull request |
-| 002 Forecast engine | Merged after review, 215 tests |
-| 003 Scoring maths | Merged after review, 132 tests. Not connected to the API yet |
-| Mockups, 5 screens | In `docs/design/m1/`. Approved on 23 December 2026, for now |
-| Frontend | Being built, Run first |
+| 001 to 003 Foundation, forecast engine, scoring maths | Merged |
+| 005 Results and Lab, 018 facts for the screens | Merged |
+| 006 Shared layer for data sources | Merged |
+| 012 Earnings dates and estimates, 013 news | Merged, built without a Finnhub key |
+| 014 Polymarket prices | Merged. Never shown to agents |
+| 007 Chat to lineup, 015 its facts | Merged |
+| 009 The first 20 companies | Merged |
+| 010 Monthly budget | Merged. Set in the interface |
+| 008 Run screen, 016 Reports, 017 Lab | Merged |
+| 019 Landing page and Coming next | In review |
+| 011 SEC filings | On `factory/011-edgar`, not reviewed and not merged |
+| What changed since last quarter, post-mortem | Not started. In the mockups, not on the screens |
+
+## Before the first season
+1. **Finnhub key.** Free, set as `FINNHUB_API_KEY`. Then go through "Built without a key" in
+   spec 012 and the same part of 013. Until then, dates and estimates are typed by hand.
+2. **German companies.** Check that each has a quarterly EPS estimate, and on which basis.
+   Nothing collects their reports yet, and Finnhub's free plan covers news only for North
+   American companies.
+3. **SEC filings.** The SEC refuses automated requests that name no contact. The owner has to
+   choose a name and an address for `SEC_USER_AGENT`. Then compare the figures of at least
+   three real filings, review and merge.
+4. **OpenRouter.** Set the key and a monthly limit, ask the owner, then start one cheap run
+   and compare its cost with the OpenRouter dashboard.
+5. **Companies.** Look once more for splits, mergers and takeovers, see spec 009.
 
 ## Decided by the owner
 - One user, no login. The part that starts runs stays on the owner's machine; only
@@ -26,6 +49,8 @@ Everything a new session needs to continue. Update this file when a milestone en
 - The monthly budget for models is set in the interface.
 - The choice of the first 20 companies was left to the builder, see
   `docs/specs/009-companies.md`. They may still change before the first season.
+- The Finnhub connectors were built before there is a key.
+- The builder may merge frontend pull requests as well, once review and checks are clean.
 
 ## Rules that must hold
 1. A forecast is locked before the report and can never change, not even in the database.
@@ -54,11 +79,13 @@ Everything a new session needs to continue. Update this file when a milestone en
   the money reserved per call is deliberately high.
 - Nothing publishes digests before a report yet. Until then, a lock proves nothing to
   outsiders, since the owner of a database can always change it.
-- One lineup can run more than once on an event. The Lab must decide, before any
-  result is known, which run counts. Suggested: the first one that locks.
-- Scoring must skip forecasts with `locked_in_time: false` and use the estimate stored
-  in the forecast.
-- There is no endpoint that lists the runs of an event. The frontend will need one.
+- The list of reports says "Forecast locked" for test runs with fake agents too. The page of
+  the report says that it is a test. The API needs a field for it.
+- Companies cannot be changed or removed, and a report time that the owner has set cannot be
+  handed back to the source.
+- The monthly limit covers models only, not fixed fees for data.
+- Replays of old quarters need a database of their own, see spec 005.
+- The 3D scene has never run on a real graphics card.
 - Web search is off for all models. One that searches without showing it could still
   slip through, so prefer models without built-in search.
 - Only one API process may run: a second would end the first one's runs at start-up.
