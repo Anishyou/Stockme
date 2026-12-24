@@ -29,7 +29,8 @@ been called and no real season has begun.** Each part has a spec with the same n
 | 029 Models straight from Anthropic | Merged |
 | 031 Interface fixes after a design review | On `factory/031-ui-fixes`, not reviewed and not merged |
 | 033 Past share prices for the agents | Merged |
-| 034 Our agents, Polymarket and one model alone | Backend built. Its screens are not |
+| 034 Our agents, Polymarket and one model alone | Backend built. Its screens are 035 |
+| 035 Redesign: ask in one row, see who says what | On `factory/035-redesign`, not reviewed and not merged |
 | 011 SEC filings | On `factory/011-edgar`, not reviewed and not merged |
 | What changed since last quarter, post-mortem | Not started. In the mockups, not on the screens |
 
@@ -99,6 +100,9 @@ been called and no real season has begun.** Each part has a spec with the same n
 - Extra features: model leaderboard, what-changed detector, automatic post-mortem.
 - TypeScript frontend, Python backend, Postgres, Docker.
 - Look: dark and cinematic, with motion that explains.
+- Changes to the approved mockups, with "build it like in the pictures" (24 December 2026): one row
+  to ask in, "Who says what" on the result pages, the tabs Ask and Forecasts, a Lab with less text,
+  and one scale of type. See spec 035.
 - The monthly budget for models is set in the interface.
 - The choice of the first 20 companies was left to the builder, see
   `docs/specs/009-companies.md`. They may still change before the first season.
