@@ -256,7 +256,7 @@ async def test_a_working_run_asks_no_extra_questions(
     assert len(queries) == before + 3  # The votes are the third.
 
 
-async def test_the_list_says_where_each_event_stands_in_one_query(
+async def test_the_list_says_where_each_event_stands_in_two_queries(
     client: AsyncClient, app: FastAPI, desk: Desk, fake: ScriptedFake, queries: list[str]
 ) -> None:
     lineup = await add_lineup(client, "judge")
@@ -279,7 +279,7 @@ async def test_the_list_says_where_each_event_stands_in_one_query(
 
     queries.clear()
     listed = (await client.get("/api/events")).json()
-    assert len(queries) == 1
+    assert len(queries) == 2  # However many there are: the events, and their forecasts.
     assert {event["id"]: event["state"] for event in listed} == {
         new: "no_forecast",
         failed: "no_forecast",
@@ -292,8 +292,11 @@ async def test_the_list_says_where_each_event_stands_in_one_query(
         corrected: "result_incomplete",
         complete: "result_recorded",
     }
+    forecast = {locked, again, missing, complete}
     for event in listed:
         alone = (await client.get(f"/api/events/{event['id']}")).json()
+        # Only the list has the forecast, because the page loads the runs themselves.
+        assert (event.pop("forecast") is None) == (event["id"] not in forecast)
         assert alone == {**event, "earlier_report": None, "time_decision": None}
 
 

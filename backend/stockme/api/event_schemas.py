@@ -50,6 +50,20 @@ class EventWithState(EventOut):
     )
 
 
+class ReportForecastOut(BaseModel):
+    """The first forecast of a team of agents, as the page of the report shows it. Chosen by when
+    it locked and never by what it says. One model alone only counts here if there is no team,
+    and fake agents only if there is nothing real."""
+
+    question: Question = Field(description="eps_beat, or beats_index without an estimate")
+    median: Plain = Field(description="The chance of a yes")
+    made_up: bool = Field(description="Whether at least one agent behind it is a fake one")
+
+
+class EventListed(EventWithState):
+    forecast: ReportForecastOut | None = Field(description="Null until one has locked in time")
+
+
 class EarlierReportOut(BaseModel):
     """The calendar source names a time for this report that is before ours, or already had the
     reported EPS before our time. Forecasts that locked after `report_at` of this are not scored

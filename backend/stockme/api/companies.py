@@ -1,4 +1,5 @@
 from datetime import datetime
+from decimal import Decimal
 from typing import Annotated
 
 from fastapi import APIRouter, HTTPException, Query
@@ -10,20 +11,24 @@ from sqlalchemy.orm import joinedload
 from stockme.api.event_schemas import (
     EarlierReportOut,
     EventDetailOut,
+    EventListed,
     EventState,
     EventWithState,
+    ReportForecastOut,
     TimeDecisionOut,
 )
 from stockme.api.runs import database_clock
 from stockme.api.schemas import CompanyIn, CompanyListed, CompanyOut, EventIn, EventOut, EventPatch
 from stockme.db import REPORT_CANNOT_REOPEN, Session, error_code, one_moment
-from stockme.lab.glance import has_fakes
+from stockme.lab.glance import glance_at_reports, has_fakes
+from stockme.lab.records import LockedForecast
 from stockme.models import (
     REPORT_QUESTIONS,
     Company,
     Country,
     EarningsEvent,
     Forecast,
+    Question,
     Result,
     Run,
     RunStatus,
@@ -142,7 +147,7 @@ async def add_event(company_id: int, body: EventIn, session: Session) -> EventOu
 @router.get("/events")
 async def list_events(
     session: Session, upcoming: bool = False, limit: Limit = 100, offset: Offset = 0
-) -> list[EventWithState]:
+) -> list[EventListed]:
     query = (
         events_with_state()
         .order_by(EarningsEvent.report_at, EarningsEvent.id)
@@ -151,7 +156,24 @@ async def list_events(
     )
     if upcoming:
         query = query.where(EarningsEvent.report_at > func.now())  # As for `state`.
-    return [show_event(*row) for row in await session.execute(query)]
+    await one_moment(session)
+    rows = (await session.execute(query)).all()
+    shown = await glance_at_reports(session, [event.id for event, *_ in rows])
+    return [
+        EventListed(
+            **dict(show_event(event, state, made_up)),
+            forecast=_show_forecast(*shown[event.id]) if event.id in shown else None,
+        )
+        for event, state, made_up in rows
+    ]
+
+
+def _show_forecast(question: Question, forecast: LockedForecast) -> ReportForecastOut:
+    return ReportForecastOut(
+        question=question,
+        median=Decimal(f"{forecast.median:.6f}"),  # As it is stored.
+        made_up=forecast.made_up,
+    )
 
 
 @router.get("/events/{event_id}")
