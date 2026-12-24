@@ -11,6 +11,7 @@ class Fake(Provider):
     """Free answers that fit the schema. The same model name always gives the same answer."""
 
     name = "fake"
+    free = True
 
     @classmethod
     def from_settings(cls, settings: Settings) -> Self:

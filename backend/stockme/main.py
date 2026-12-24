@@ -11,7 +11,7 @@ from sqlalchemy.exc import DataError
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
-from stockme.api import companies, health, lineups, runs, sources
+from stockme.api import budget, companies, events, health, lab, lineups, runs, sources
 from stockme.config import Settings, get_settings
 from stockme.forecasting.calls import Tools
 from stockme.forecasting.runner import Runner
@@ -40,7 +40,11 @@ def create_app(
     source_kinds: Sequence[type[Source]] = SOURCES,
 ) -> FastAPI:
     settings = settings or get_settings()
-    engine = create_async_engine(settings.sqlalchemy_url(), pool_pre_ping=True)
+    # Whoever waits for a lock must then see what the one before has written. A database
+    # can have a stricter level as its default, which would show the state before the wait.
+    engine = create_async_engine(
+        settings.sqlalchemy_url(), pool_pre_ping=True, isolation_level="READ COMMITTED"
+    )
     sessions = async_sessionmaker(engine, expire_on_commit=False)
     runner = Runner(
         Tools(
@@ -73,7 +77,7 @@ def create_app(
     app.add_middleware(
         CORSMiddleware,
         allow_origins=[settings.frontend_origin],
-        allow_methods=["GET", "POST", "PATCH", "DELETE"],
+        allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE"],
         allow_headers=["content-type"],
     )
     app.add_middleware(TrustedHostMiddleware, allowed_hosts=settings.allowed_hosts)
@@ -87,6 +91,9 @@ def create_app(
     api.include_router(lineups.router)
     api.include_router(runs.router)
     api.include_router(sources.router)
+    api.include_router(budget.router)
+    api.include_router(events.router)
+    api.include_router(lab.router)
     app.include_router(api)
     return app
 

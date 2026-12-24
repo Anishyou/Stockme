@@ -38,6 +38,12 @@ def run_on_server(server: URL, statement: str) -> None:
     engine.dispose()
 
 
+def migrate(database: URL, revision: str = "head") -> None:
+    config = Config(BACKEND / "alembic.ini")
+    config.attributes.update(url=database, configure_logger=False)
+    command.upgrade(config, revision)
+
+
 @pytest.fixture(scope="session")
 def server() -> URL:
     url = os.environ.get("TEST_DATABASE_URL")
@@ -50,9 +56,7 @@ def server() -> URL:
 def template(server: URL) -> Iterator[str]:
     name = f"stockme_template_{uuid.uuid4().hex[:12]}"
     run_on_server(server, f"CREATE DATABASE {name}")
-    config = Config(BACKEND / "alembic.ini")
-    config.attributes.update(url=server.set(database=name), configure_logger=False)
-    command.upgrade(config, "head")
+    migrate(server.set(database=name))
     yield name
     run_on_server(server, f"DROP DATABASE {name} WITH (FORCE)")
 
