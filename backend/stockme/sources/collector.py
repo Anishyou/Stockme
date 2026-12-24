@@ -10,7 +10,7 @@ from sqlalchemy import Date, cast, func, select
 from sqlalchemy.dialects.postgresql import insert
 
 from stockme.db import SessionFactory
-from stockme.models import Company, EarningsEvent
+from stockme.models import Company, EarningsEvent, PriceQuestion
 from stockme.sources.base import Allowance, RoundOverError, Source
 from stockme.sources.client import SourceError
 from stockme.sources.models import CollectedDay
@@ -141,8 +141,13 @@ class Collector:
             .order_by(Company.id)
         )
         if not source.without_event:
+            asked = select(PriceQuestion.id).where(
+                PriceQuestion.company_id == Company.id,
+                PriceQuestion.lock_before > func.clock_timestamp(),
+            )
             missing = missing.where(
                 Company.events.any(EarningsEvent.report_at > func.clock_timestamp())
+                | asked.exists()
             )
         async with self._sessions() as session:
             return (await session.scalars(missing)).all()

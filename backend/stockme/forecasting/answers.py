@@ -55,6 +55,7 @@ class _Verdict(BaseModel):
     reason: Text
     eps_beat: _Answer | None = None
     beats_index: _Answer | None = None
+    closes_above: _Answer | None = None
 
 
 @dataclass(frozen=True)

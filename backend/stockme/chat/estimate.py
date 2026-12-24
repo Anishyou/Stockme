@@ -17,9 +17,9 @@ from decimal import Decimal
 from stockme.chat.phrases import count, dollars
 from stockme.forecasting.budget import usd
 from stockme.forecasting.pipeline import ANALYSTS, DEBATERS
-from stockme.forecasting.plan import Case, Claim, Document
+from stockme.forecasting.plan import Case, Claim, Document, PriceCase, price_case
 from stockme.forecasting.prompts import MAX_OUTPUT_TOKENS, build_prompt, gather_material
-from stockme.models import HOME_INDEX, Country, EarningsEvent, Role
+from stockme.models import HOME_INDEX, Country, EarningsEvent, PriceQuestion, Role
 from stockme.providers import Prices, ProviderError
 from stockme.sources.documents import SHARES, Choice
 
@@ -103,7 +103,7 @@ class Estimate:
 
 async def estimate(
     agents: Counter[tuple[Role, str]],
-    event: EarningsEvent | None,
+    subject: EarningsEvent | PriceQuestion | None,
     papers: Papers,
     ask_prices: AskPrices,
     budget_usd: Decimal,
@@ -121,8 +121,9 @@ async def estimate(
     numbers = Counter[Role]()
     for (role, _), number in agents.items():
         numbers[role] += number
-    usual = _prompt_sizes(numbers, _case(event), papers.sizes, worst=False)
-    worst = _prompt_sizes(numbers, _case(event), papers.sizes, worst=True)
+    case = _case(subject)
+    usual = _prompt_sizes(numbers, case, papers.sizes, worst=False)
+    worst = _prompt_sizes(numbers, case, papers.sizes, worst=True)
 
     usual_usd = at_most_usd = Decimal(0)
     spent = dict.fromkeys(STAGES, Decimal(0))  # By each stage,
@@ -177,7 +178,7 @@ async def _read_prices(models: set[str], ask_prices: AskPrices) -> dict[str, Pri
 
 
 def _prompt_sizes(
-    numbers: Counter[Role], case: Case, sizes: Sequence[DocumentSize], *, worst: bool
+    numbers: Counter[Role], case: Case | PriceCase, sizes: Sequence[DocumentSize], *, worst: bool
 ) -> dict[Role, int]:
     """The bytes that an agent of each role reads."""
     longest_title = LONGEST_TITLE_BYTES if worst else USUAL_TITLE_BYTES
@@ -216,8 +217,10 @@ def _prompt_sizes(
     return {role: build_prompt(role, nothing).size + reads[role] for role in Role}
 
 
-def _case(event: EarningsEvent | None) -> Case:
+def _case(event: EarningsEvent | PriceQuestion | None) -> Case | PriceCase:
     now = datetime.now(UTC)
+    if isinstance(event, PriceQuestion):
+        return price_case(event, now)
     if event is None:  # Any company will do: its name makes no difference to the cost.
         return Case(
             company="Example AG",

@@ -1,4 +1,4 @@
-from datetime import datetime
+from datetime import date, datetime
 from decimal import Decimal
 from typing import Annotated, Literal
 
@@ -21,7 +21,7 @@ class MarketOut(BaseModel):
         "nothing was stored, as for lineups of free models. The others say why there is "
         "no price: not_covered, no_market, other_question, closed, no_trades, failed"
     )
-    price: Plain | None = Field(default=None, description="The market's chance of a beat")
+    price: Plain | None = Field(default=None, description="The market's chance of a yes")
     bid: Plain | None = None
     ask: Plain | None = None
     volume: Plain | None = Field(default=None, description="US dollars traded so far")
@@ -33,6 +33,16 @@ class MarketOut(BaseModel):
     question: str | None = None
     eps: Decimal | None = Field(default=None, description="The figure that the market asks about")
     eps_basis: EpsBasis | None = None
+    day: date | None = Field(
+        default=None,
+        exclude_if=lambda day: day is None,
+        description="Only there for closes_above: the day that the market is about",
+    )
+    level: Decimal | None = Field(
+        default=None,
+        exclude_if=lambda level: level is None,
+        description="Only there for closes_above: the level that it asks about",
+    )
     fetched_at: datetime | None = None
 
 

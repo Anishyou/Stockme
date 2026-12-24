@@ -15,9 +15,10 @@ from stockme.db import (
     RESULT_EXISTS,
     Session,
     error_code,
+    one_moment,
 )
 from stockme.lab.counting import first_to_lock
-from stockme.lab.records import load_forecasts, one_moment, version_key
+from stockme.lab.records import load_forecasts, version_key
 from stockme.models import AgentCall, EarningsEvent, Forecast, Lineup, Question, Result, Run
 
 router = APIRouter(tags=["events"])
@@ -92,6 +93,13 @@ async def list_runs(
     """Newest first."""
     await one_moment(session)
     await find_event(session, event_id)
+    return await runs_about(session, event_id, limit, offset)
+
+
+async def runs_about(
+    session: AsyncSession, subject_id: int, limit: int, offset: int
+) -> list[EventRunOut]:
+    """Of a report or of a price question."""
     spent = (
         select(func.coalesce(func.sum(AgentCall.cost_usd), 0))
         .where(AgentCall.run_id == Run.id)
@@ -115,14 +123,14 @@ async def list_runs(
             locked_at.label("locked_at"),
         )
         .join(Lineup, Lineup.id == Run.lineup_id)
-        .where(Run.event_id == event_id)
+        .where(Run.event_id == subject_id)
         .order_by(Run.started_at.desc(), Run.id.desc())
         .limit(limit)
         .offset(offset)
     )
     # Of all runs of the event, also those on another page of the list.
     counts_for: defaultdict[int, list[Question]] = defaultdict(list)
-    forecasts = await load_forecasts(session, Forecast.event_id == event_id)
+    forecasts = await load_forecasts(session, Forecast.event_id == subject_id)
     for question, own in forecasts.items():
         first = first_to_lock(own)
         for forecast in own:

@@ -33,11 +33,18 @@ async def get_session(request: Request) -> AsyncIterator[AsyncSession]:
 Session = Annotated[AsyncSession, Depends(get_session)]
 
 
+async def one_moment(session: AsyncSession) -> None:
+    """All queries that follow see the same state, whatever others write meanwhile. It has to
+    come before the first of them."""
+    await session.connection(execution_options={"isolation_level": "REPEATABLE READ"})
+
+
+UNIQUE_VIOLATION = "23505"
 # Raised by the triggers in migration 0002.
 REPORT_TIME_PASSED = "SM001"
 REPORT_CANNOT_REOPEN = "SM002"
 ROW_NEVER_CHANGES = "SM003"
-WRONG_REPORT_TIME = "SM004"
+WRONG_REPORT_TIME = "SM004"  # Or another question or subject than that of its run.
 # And in migration 0003.
 REPORT_NOT_OUT_YET = "SM051"
 RESULT_EXISTS = "SM052"
@@ -46,6 +53,8 @@ ESTIMATE_NOT_A_NUMBER = "SM054"
 # And in migration 0006.
 NO_SUCH_FORECAST = "SM141"
 LOCK_TOO_LONG_AGO = "SM142"
+# And in migration 0009.
+TOO_LATE_TO_ASK = "SM221"
 
 
 def error_code(error: DBAPIError) -> str | None:

@@ -9,11 +9,11 @@ from stockme.api.event_schemas import EventState, EventWithState
 from stockme.api.schemas import CompanyIn, CompanyOut, EventIn, EventOut, EventPatch
 from stockme.db import REPORT_CANNOT_REOPEN, Session, error_code
 from stockme.models import (
+    REPORT_QUESTIONS,
     Company,
     Country,
     EarningsEvent,
     Forecast,
-    Question,
     Result,
     Run,
     RunStatus,
@@ -41,7 +41,7 @@ def events_with_state() -> Select[EarningsEvent, str]:
         .exists()
     )
     state = case(  # The first that fits.
-        (answered == len(Question), EventState.RESULT_RECORDED),
+        (answered == len(REPORT_QUESTIONS), EventState.RESULT_RECORDED),
         (answered > 0, EventState.RESULT_INCOMPLETE),
         (EarningsEvent.report_at <= func.now(), EventState.RESULT_MISSING),
         (locked, EventState.LOCKED),

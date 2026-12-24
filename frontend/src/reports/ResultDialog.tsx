@@ -228,7 +228,7 @@ export function ResultDialog({ event, question, current, forecast, onNews, onClo
               <NumberField
                 label="Reported earnings per share"
                 hint={
-                  forecast?.eps_estimate
+                  forecast?.eps_estimate && forecast.eps_basis
                     ? `The forecast was about ${perShare(forecast.eps_estimate, forecast.currency)}, ${BASIS[forecast.eps_basis]}. Take the same figure from the report.`
                     : "A loss has a minus, such as -0.20."
                 }
@@ -380,7 +380,7 @@ function Review({
             </Fact>
             <Fact name="Basis">{capital(BASIS[typed.eps_basis])}</Fact>
             <Fact name="Currency">{typed.currency}</Fact>
-            {forecast?.eps_estimate && (
+            {forecast?.eps_estimate && forecast.eps_basis && (
               <Fact name="Estimate in the forecast">
                 {perShare(forecast.eps_estimate, forecast.currency)}, {BASIS[forecast.eps_basis]}
               </Fact>

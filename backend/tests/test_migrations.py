@@ -83,3 +83,55 @@ def test_events_from_before_0007_keep_what_was_entered(server: URL) -> None:
     finally:
         engine.dispose()
         run_on_server(server, f"DROP DATABASE {name} WITH (FORCE)")
+
+
+def test_reports_from_before_0009_keep_their_numbers_and_forecasts(server: URL) -> None:
+    name = f"stockme_test_{uuid.uuid4().hex[:12]}"
+    run_on_server(server, f"CREATE DATABASE {name}")
+    engine = create_engine(server.set(database=name))
+    events = "SELECT e::text FROM earnings_events e ORDER BY id"
+    forecasts = "SELECT f::text FROM forecasts f ORDER BY id"
+    # The second one is deleted before the migration, and its number is never used again.
+    another = """
+        INSERT INTO earnings_events (company_id, period, report_at, eps_basis, currency)
+        VALUES (1, :period, now() + interval '99 days', 'ifrs', 'EUR') RETURNING id
+    """
+    try:
+        migrate(server.set(database=name), "0007")
+        with engine.begin() as connection:
+            for statement in IN_USE.split(";\n"):
+                connection.execute(text(statement))
+            assert connection.scalar(text(another), {"period": "2027-Q2"}) == 2
+            connection.execute(text("DELETE FROM earnings_events WHERE id = 2"))
+            connection.execute(
+                text(
+                    "INSERT INTO forecasts (run_id, event_id, question, median, geometric_mean, "
+                    "mean, eps_basis, currency, report_at, statement, digest) "
+                    "SELECT 1, 1, 'beats_index', 0.6, 0.6, 0.6, 'ifrs', 'EUR', report_at, "
+                    "'{}', encode(sha256('{}'), 'hex') FROM earnings_events"
+                )
+            )
+            before = [list(connection.scalars(text(q))) for q in (events, forecasts)]
+            assert [len(rows) for rows in before] == [1, 1]
+        migrate(server.set(database=name))
+        with engine.begin() as connection:
+            assert [list(connection.scalars(text(q))) for q in (events, forecasts)] == before
+            subjects = connection.execute(text("SELECT id, kind FROM subjects"))
+            assert [tuple(row) for row in subjects] == [(1, "earnings")]
+            assert connection.scalar(text(another), {"period": "2027-Q2"}) == 3
+            # An insert that comes to nothing leaves nothing behind.
+            connection.execute(
+                text(another.replace("RETURNING id", "ON CONFLICT DO NOTHING")),
+                {"period": "2027-Q2"},
+            )
+            assert connection.scalar(text("SELECT count(*) FROM subjects")) == 2
+            connection.execute(text("DELETE FROM earnings_events WHERE id = 3"))
+            assert connection.scalar(text("SELECT count(*) FROM subjects")) == 1
+        for table in ("earnings_events", "subjects"):
+            with engine.connect() as connection, pytest.raises(DBAPIError) as caught:
+                connection.execute(text("SET session_replication_role = replica"))
+                connection.execute(text(f"TRUNCATE {table} CASCADE"))
+            assert error_code(caught.value) == ROW_NEVER_CHANGES
+    finally:
+        engine.dispose()
+        run_on_server(server, f"DROP DATABASE {name} WITH (FORCE)")

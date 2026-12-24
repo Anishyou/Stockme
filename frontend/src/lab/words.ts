@@ -93,6 +93,7 @@ function say(words: TemplateStringsArray, ...parts: (string | { name: string })[
 export const QUESTIONS: Record<Question, string> = {
   eps_beat: "Beats the estimate",
   beats_index: "Beats the index",
+  closes_above: "Closes above the level",
 };
 
 export type MadeUp = "all" | "some" | "none" | "unknown";

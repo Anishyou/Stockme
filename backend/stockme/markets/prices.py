@@ -8,9 +8,11 @@ from sqlalchemy import select
 from sqlalchemy.exc import SQLAlchemyError
 
 from stockme.db import SessionFactory
-from stockme.forecasting.plan import Plan
+from stockme.forecasting.plan import Plan, PriceCase
+from stockme.markets.answers import Found
+from stockme.markets.close_markets import AskedClose
 from stockme.markets.models import MarketPrice, MarketStatus
-from stockme.markets.polymarket import Asked, Found, Polymarket
+from stockme.markets.polymarket import Asked, Polymarket
 from stockme.models import Forecast, Question
 from stockme.providers import Providers, split_model
 from stockme.sources import SourceError
@@ -81,26 +83,16 @@ class PriceSaver:
         async with self._sessions() as session:
             found: Forecast | None = await session.scalar(
                 select(Forecast).where(
-                    Forecast.run_id == run_id, Forecast.question == Question.EPS_BEAT
+                    Forecast.run_id == run_id,
+                    Forecast.question.in_([Question.EPS_BEAT, Question.CLOSES_ABOVE]),
                 )
             )
         return found
 
     async def _ask(self, forecast: Forecast, plan: Plan) -> Found:
-        assert forecast.eps_estimate is not None  # noqa: S101  (the table demands it)
-        asked = Asked(
-            ticker=plan.case.ticker,
-            country=plan.case.country,
-            period=plan.case.period,
-            eps_estimate=forecast.eps_estimate,
-            eps_basis=forecast.eps_basis,
-            currency=forecast.currency,
-            report_at=forecast.report_at,
-            locked_at=forecast.locked_at,
-        )
         try:
             async with asyncio.timeout(self.time_limit):
-                return await self._polymarket.look_up(asked)
+                return await self._look_up(forecast, plan)
         except SourceError as problem:
             log.warning("No market price for run %s: %s", plan.run_id, problem)
         except TimeoutError:
@@ -110,6 +102,32 @@ class PriceSaver:
         except Exception as fault:  # Such as an answer in a form we do not know.
             _log_without_message(plan.run_id, fault)
         return Found(MarketStatus.FAILED)
+
+    async def _look_up(self, forecast: Forecast, plan: Plan) -> Found:
+        case = plan.case
+        if isinstance(case, PriceCase):
+            return await self._polymarket.look_up_close(
+                AskedClose(
+                    ticker=case.ticker,
+                    country=case.country,
+                    currency=case.currency,
+                    day=case.day,
+                    level=case.level,
+                )
+            )
+        assert forecast.eps_estimate is not None and forecast.eps_basis  # noqa: S101  (the table demands it)
+        return await self._polymarket.look_up(
+            Asked(
+                ticker=case.ticker,
+                country=case.country,
+                period=case.period,
+                eps_estimate=forecast.eps_estimate,
+                eps_basis=forecast.eps_basis,
+                currency=forecast.currency,
+                report_at=forecast.report_at,
+                locked_at=forecast.locked_at,
+            )
+        )
 
 
 def _log_without_message(run_id: int, fault: Exception) -> None:

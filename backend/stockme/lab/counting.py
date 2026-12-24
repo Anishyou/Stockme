@@ -72,6 +72,7 @@ def reported_event(result: KnownResult, asked: Asked) -> ReportedEvent | None:
         country=result.country,
         reported_at=result.reported_at,
         outcome=result.value > to_beat,  # Exactly as much is a no.
+        period=result.period,
     )
 
 

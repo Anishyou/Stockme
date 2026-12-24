@@ -9,7 +9,7 @@ from sqlalchemy import func, select
 from stockme.api.schemas import EventOut, LineupIn, Plain
 from stockme.chat.catalogue import Catalogue
 from stockme.chat.desk import Desk
-from stockme.chat.estimate import DocumentSize, Papers
+from stockme.chat.estimate import DocumentSize, Estimate, Papers
 from stockme.chat.lineup import MOST_AGENTS, Defaults
 from stockme.config import Settings
 from stockme.db import SessionFactory
@@ -104,6 +104,16 @@ class ChatOut(BaseModel):
     blocked_by: BlockedBy | None = Field(description="The same as a fixed word")
 
 
+def show_estimate(price: Estimate) -> EstimateOut:
+    return EstimateOut(
+        estimated_usd=price.usual_usd,
+        at_most_usd=price.at_most_usd,
+        budget_usd=price.budget_usd,
+        warnings=price.warnings,
+        assumptions=price.assumptions,
+    )
+
+
 def show_reading(papers: Papers) -> ReadingOut | None:
     if papers.stored is None:
         return None
@@ -164,13 +174,7 @@ async def chat(body: ChatIn, desk: Annotated[Desk, Depends(get_desk)]) -> ChatOu
         changed=answer.changed,
         draft=Draft(event_id=answer.event.id if answer.event else None, lineup=answer.lineup),
         event=EventOut.model_validate(answer.event) if answer.event else None,
-        estimate=EstimateOut(
-            estimated_usd=price.usual_usd,
-            at_most_usd=price.at_most_usd,
-            budget_usd=price.budget_usd,
-            warnings=price.warnings,
-            assumptions=price.assumptions,
-        ),
+        estimate=show_estimate(price),
         reading=show_reading(answer.papers),
         can_start=answer.obstacle is None,
         reason=answer.obstacle.text if answer.obstacle else None,

@@ -12,7 +12,13 @@ from dataclasses import dataclass
 from enum import StrEnum
 from math import comb, fsum
 
-from stockme.evaluation.comparison import DEFAULT_SEED, Verdict, compare_on, too_little_data
+from stockme.evaluation.comparison import (
+    DEFAULT_SEED,
+    Verdict,
+    cluster_name,
+    compare_on,
+    too_little_data,
+)
 from stockme.evaluation.events import Forecast, index_by_event, shared_events
 from stockme.evaluation.intervals import CONFIDENCE, Interval
 from stockme.evaluation.scores import forecast_score
@@ -77,7 +83,7 @@ def leaderboard(
         for name, own in models.items()
         if events
     }
-    because = too_little_data(len(events), clusters)
+    because = too_little_data(len(events), clusters, cluster_name(events))
     order = list(models) if because else sorted(models, key=lambda name: (means[name], name))
 
     # Every pair counts, not only those with the leader: any model could have led.

@@ -7,12 +7,17 @@ from datetime import UTC, datetime
 
 @dataclass(frozen=True, slots=True)
 class ReportedEvent:
-    """An earnings report whose yes-or-no question has been answered."""
+    """An earnings report, or the close of a day, whose yes-or-no question has been answered.
+
+    Questions about closes also say to which `period` they belong, because many of them run
+    at the same time. Those of one period move together.
+    """
 
     id: int
     country: str
     reported_at: datetime
     outcome: bool
+    period: str | None = None
 
     def __post_init__(self) -> None:
         # None would otherwise count as "no" for an event that is still open.
@@ -28,6 +33,8 @@ class ReportedEvent:
         The date of the report counts, not the fiscal period. Companies whose
         fiscal years differ still report into the same market.
         """
+        if self.period is not None:
+            return self.period
         at = self.reported_at.astimezone(UTC)
         return f"{self.country} {at.year}-Q{(at.month + 2) // 3}"
 

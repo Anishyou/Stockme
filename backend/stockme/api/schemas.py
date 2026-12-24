@@ -1,4 +1,4 @@
-from datetime import datetime
+from datetime import date, datetime
 from decimal import Decimal
 from typing import Annotated
 
@@ -17,7 +17,17 @@ from pydantic import (
 
 from stockme.api.market_schemas import MarketOut
 from stockme.lab.counting import Call, LeftOut
-from stockme.models import AgentState, Country, EpsBasis, Question, Role, RunStatus
+from stockme.models import (
+    AgentState,
+    Country,
+    EpsBasis,
+    Horizon,
+    LevelKind,
+    Question,
+    Role,
+    RunStatus,
+    SubjectKind,
+)
 from stockme.providers import PROVIDERS, split_model
 
 
@@ -240,7 +250,8 @@ class ScoringOut(BaseModel):
     changes it. Either `answer` and `call` are set, or `not_scored_because`."""
 
     answer: bool | None = Field(
-        description="True for yes: it beat the estimate of this forecast, or the index"
+        description="True for yes: it beat the estimate of this forecast or the index, or the "
+        "share closed above the level"
     )
     call: Call | None = Field(
         description="Whether our side was right. A median of exactly 0.5 is no_call"
@@ -249,7 +260,7 @@ class ScoringOut(BaseModel):
         description="not_first_run: its version locked an earlier one. locked_late: the report "
         "turned out to be before the lock. not_reported_yet. result_missing: the report is out, "
         "but nobody recorded its result. does_not_match: the result has another basis, currency "
-        "or index"
+        "or index. For closes_above, the end of the day asked about stands for the report"
     )
 
 
@@ -259,9 +270,12 @@ class ForecastOut(BaseModel):
     geometric_mean: Plain
     mean: Plain
     eps_estimate: Decimal | None
-    eps_basis: EpsBasis
+    eps_basis: EpsBasis | None = Field(description="Empty for closes_above")
     currency: str
-    report_at: datetime
+    report_at: datetime = Field(
+        description="It had to lock before this: the report time, or for closes_above the "
+        "deadline of the question"
+    )
     locked_at: datetime
     locked_in_time: bool = Field(
         description="False if the report time was later corrected to before the lock"
@@ -277,7 +291,7 @@ class ForecastOut(BaseModel):
     digest: str = Field(description="SHA-256 of the statement as UTF-8")
     market: MarketOut | None = Field(
         default=None,
-        description="Only for eps_beat. It can still be fetching for some seconds after "
+        description="Not for beats_index. It can still be fetching for some seconds after "
         "the run is done",
     )
 
@@ -285,9 +299,34 @@ class ForecastOut(BaseModel):
 VERSION = "The lineup and its prompts, as the Lab names it. Empty for very old runs without calls"
 
 
+class AskedCloseOut(BaseModel):
+    """Will the share close above the level on this day? None of it ever changes."""
+
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    day: date
+    level: Decimal
+    level_kind: LevelKind = Field(description="With last_close, the question is who goes up")
+    last_close: Decimal = Field(description="The newest one when the question was asked")
+    last_close_day: date = Field(description="The level counts in the shares of this day")
+    currency: str
+    horizon: Horizon = Field(
+        description="By the trading days that still begin after the lock: week 3 to 9, month 10 "
+        "to 30, quarter 31 to 70. Never scored together"
+    )
+    lock_before: datetime
+    closes_at: datetime = Field(description="When the day asked about ends")
+    created_at: datetime
+
+
 class RunOut(BaseModel):
     id: int
-    event_id: int
+    event_id: int = Field(description="Of the report, or of the price question. See kind")
+    kind: SubjectKind = SubjectKind.EARNINGS
+    price_question: AskedCloseOut | None = Field(
+        default=None, description="What a run of the kind price is about"
+    )
     lineup_id: int
     prompt_version: str | None
     version: str | None = Field(description=VERSION, examples=["12:1"])

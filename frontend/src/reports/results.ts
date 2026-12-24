@@ -16,7 +16,7 @@ export function estimateFor(
   forecast: Forecast | null,
   result: Result,
 ): string | null {
-  const on = (basis: EpsBasis, currency: string) =>
+  const on = (basis: EpsBasis | null, currency: string) =>
     basis === result.eps_basis && currency === result.currency;
   if (forecast) return on(forecast.eps_basis, forecast.currency) ? forecast.eps_estimate : null;
   return on(event.eps_basis, event.currency) ? result.event_eps_estimate : null;

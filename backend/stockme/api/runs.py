@@ -1,4 +1,5 @@
 from collections.abc import Sequence
+from dataclasses import dataclass
 from datetime import datetime
 from decimal import Decimal
 from typing import Annotated
@@ -10,6 +11,7 @@ from sqlalchemy.orm import defer, joinedload, selectinload
 
 from stockme.api.market_schemas import show_market
 from stockme.api.schemas import (
+    AskedCloseOut,
     DocumentIn,
     DocumentOut,
     ForecastOut,
@@ -21,12 +23,12 @@ from stockme.api.schemas import (
 )
 from stockme.api.source_schemas import LeftOutDocument, RunStarted
 from stockme.config import Settings
-from stockme.db import Session
+from stockme.db import Session, one_moment
 from stockme.forecasting.monthly import refuse_run
 from stockme.forecasting.prompts import PROMPT_VERSION
 from stockme.forecasting.runner import Runner
 from stockme.lab.counting import LeftOut, Scored, judge_forecasts
-from stockme.lab.records import load_event, one_moment, version_key
+from stockme.lab.records import load_event, version_key
 from stockme.markets import MarketPrice
 from stockme.models import (
     AgentCall,
@@ -39,6 +41,7 @@ from stockme.models import (
     RunAgent,
     RunDocument,
     RunStatus,
+    SubjectKind,
     Vote,
 )
 from stockme.providers import split_model
@@ -78,6 +81,41 @@ async def start_run(
     event = await session.get(EarningsEvent, event_id, options=[joinedload(EarningsEvent.company)])
     if event is None:
         raise HTTPException(404, "No event with this id")
+    ready = await check_request(session, body, settings, runner)
+
+    # The database's clock also decides whether a forecast is in time.
+    now = await database_clock(session)
+    if event.report_at <= now:
+        raise HTTPException(409, "The report time has passed, so this can no longer be forecast")
+    if refusal := await reported_already(session, event, now):
+        raise HTTPException(409, refusal)
+    run = Run(
+        event_id=event.id,
+        prompt_version=PROMPT_VERSION,
+        eps_estimate=event.eps_estimate,
+        eps_basis=event.eps_basis,
+        currency=event.currency,
+        started_at=now,
+    )
+    return await begin(session, run, body, ready, event.company_id, runner)
+
+
+@dataclass(frozen=True)
+class Ready:
+    """A request whose lineup and budget are in order."""
+
+    lineup: Lineup
+    budget: Decimal
+
+
+async def database_clock(session: AsyncSession) -> datetime:
+    now: datetime = (await session.scalars(select(func.clock_timestamp()))).one()
+    return now
+
+
+async def check_request(
+    session: AsyncSession, body: RunIn, settings: Settings, runner: Runner
+) -> Ready:
     lineup = await session.get(Lineup, body.lineup_id, options=[selectinload(Lineup.agents)])
     if lineup is None:
         raise HTTPException(404, "No lineup with this id")
@@ -89,40 +127,34 @@ async def start_run(
     needed = {split_model(agent.model)[0] for agent in lineup.agents}
     if missing := sorted(needed - runner.tools.providers.keys()):
         raise HTTPException(409, f"No API key is set for: {', '.join(missing)}")
+    return Ready(lineup, budget)
 
-    # The database's clock also decides whether a forecast is in time.
-    now = (await session.scalars(select(func.clock_timestamp()))).one()
-    if event.report_at <= now:
-        raise HTTPException(409, "The report time has passed, so this can no longer be forecast")
-    if refusal := await reported_already(session, event, now):
-        raise HTTPException(409, refusal)
-    documents, left_out = await gather_documents(session, body.documents, event, now)
 
-    models = {agent.model for agent in lineup.agents}
-    if refusal := await refuse_run(session, models, budget, runner.tools.providers):
-        raise HTTPException(409, refusal)
-    run = Run(
-        event_id=event.id,
-        lineup_id=lineup.id,
-        prompt_version=PROMPT_VERSION,
-        status=RunStatus.RUNNING,
-        budget_usd=budget,
-        eps_estimate=event.eps_estimate,
-        eps_basis=event.eps_basis,
-        currency=event.currency,
-        started_at=now,
-        documents=[
-            RunDocument(
-                name=f"D{number}",
-                title=document.title,
-                url=str(document.url),
-                published_at=document.published_at,
-                text=document.text,
-            )
-            for number, document in enumerate(documents, start=1)
-        ],
-        agents=[RunAgent(agent_id=a.id, state=AgentState.WAITING) for a in lineup.agents],
+async def begin(
+    session: AsyncSession, run: Run, body: RunIn, ready: Ready, company_id: int, runner: Runner
+) -> RunStarted:
+    """The same for every kind of question: documents, the monthly budget, and off it goes.
+    `run` says what it is about and which prompts its agents get."""
+    documents, left_out = await gather_documents(
+        session, body.documents, company_id, run.started_at
     )
+    models = {agent.model for agent in ready.lineup.agents}
+    if refusal := await refuse_run(session, models, ready.budget, runner.tools.providers):
+        raise HTTPException(409, refusal)
+    run.lineup_id = ready.lineup.id
+    run.status = RunStatus.RUNNING
+    run.budget_usd = ready.budget
+    run.documents = [
+        RunDocument(
+            name=f"D{number}",
+            title=document.title,
+            url=str(document.url),
+            published_at=document.published_at,
+            text=document.text,
+        )
+        for number, document in enumerate(documents, start=1)
+    ]
+    run.agents = [RunAgent(agent_id=a.id, state=AgentState.WAITING) for a in ready.lineup.agents]
     session.add(run)
     await session.commit()
     runner.start(run.id)
@@ -131,7 +163,7 @@ async def start_run(
 
 
 async def gather_documents(
-    session: AsyncSession, given: list[DocumentIn] | None, event: EarningsEvent, now: datetime
+    session: AsyncSession, given: list[DocumentIn] | None, company_id: int, now: datetime
 ) -> tuple[Sequence[DocumentIn | SourceDocument], list[LeftOutDocument]]:
     """Those of the request, or else the stored ones, with those that did not fit."""
     if given is not None:
@@ -144,7 +176,7 @@ async def gather_documents(
             )
         return given, []
 
-    choice = await choose_documents(session, event.company_id, now)
+    choice = await choose_documents(session, company_id, now)
     if refusal := choice.refusal:
         raise HTTPException(409, refusal)
     left_out = [LeftOutDocument.model_validate(document) for document in choice.left_out]
@@ -183,6 +215,7 @@ async def read_run(session: AsyncSession, run_id: int, *, working: bool = False)
         .where(Run.id == run_id)
         .options(
             joinedload(Run.event),
+            joinedload(Run.price_question),
             selectinload(Run.documents).options(defer(RunDocument.text)),
             selectinload(Run.agents).joinedload(RunAgent.agent),
         )
@@ -227,6 +260,10 @@ async def read_run(session: AsyncSession, run_id: int, *, working: bool = False)
     return RunOut(
         id=run.id,
         event_id=run.event_id,
+        kind=SubjectKind.PRICE if run.price_question else SubjectKind.EARNINGS,
+        price_question=(
+            AskedCloseOut.model_validate(run.price_question) if run.price_question else None
+        ),
         lineup_id=run.lineup_id,
         prompt_version=run.prompt_version,
         version=run.prompt_version and version_key(run.lineup_id, run.prompt_version),
@@ -244,7 +281,12 @@ async def read_run(session: AsyncSession, run_id: int, *, working: bool = False)
         ],
         forecasts=[
             show_forecast(
-                forecast, run.event, scorings.get(forecast.id), markets.get(forecast.id), working
+                forecast,
+                # A report can have moved since. The deadline of a price question cannot.
+                forecast.locked_at < (run.event.report_at if run.event else forecast.report_at),
+                scorings.get(forecast.id),
+                markets.get(forecast.id),
+                working,
             )
             for forecast in forecasts
         ],
@@ -252,7 +294,7 @@ async def read_run(session: AsyncSession, run_id: int, *, working: bool = False)
 
 
 async def load_scorings(session: AsyncSession, event_id: int) -> dict[int, ScoringOut]:
-    """Of all forecasts of the event, because only together they show which one was first."""
+    """Of all forecasts of one subject, because only together they show which one was first."""
     return {
         forecast.id: show_scoring(judged)
         for records in await load_event(session, event_id)
@@ -284,7 +326,7 @@ def show_agent(agent: RunAgent, calls: int, cost: Decimal) -> RunAgentOut:
 
 def show_forecast(
     forecast: Forecast,
-    event: EarningsEvent,
+    in_time: bool,
     scoring: ScoringOut | None,
     market: MarketPrice | None,
     working: bool,
@@ -292,7 +334,7 @@ def show_forecast(
     return ForecastOut.model_validate(
         {
             **{name: getattr(forecast, name) for name in FORECAST_FIELDS},
-            "locked_in_time": forecast.locked_at < event.report_at,
+            "locked_in_time": in_time,
             "index_name": forecast.index_name,
             "scoring": scoring,
             "votes": [
@@ -305,7 +347,7 @@ def show_forecast(
                 for vote in sorted(forecast.votes, key=lambda v: v.agent.position)
             ],
             "market": show_market(market, working=working)
-            if forecast.question == Question.EPS_BEAT
+            if forecast.question in (Question.EPS_BEAT, Question.CLOSES_ABOVE)
             else None,
         }
     )

@@ -4,6 +4,8 @@ They are for questions about prices and for results. No agent may see them, so n
 builds prompts or documents imports this module. See docs/specs/021-eodhd.md.
 """
 
+from collections import defaultdict
+from collections.abc import Iterable
 from dataclasses import dataclass
 from datetime import date, datetime
 from decimal import Decimal
@@ -21,6 +23,7 @@ from sqlalchemy import (
     func,
     select,
 )
+from sqlalchemy.dialects.postgresql import distinct_on
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -90,6 +93,23 @@ async def latest_close(session: AsyncSession, company: Company) -> ClosingPrice 
     return await _newest(session, DailyPrice.company_id == company.id)
 
 
+async def closes_between(
+    session: AsyncSession, companies: Iterable[int], first: date, last: date
+) -> dict[int, dict[date, ClosingPrice]]:
+    """All that are stored from the first to the last day, by the id of the company and by day."""
+    rows = await session.scalars(
+        select(DailyPrice)
+        .where(DailyPrice.company_id.in_(companies), DailyPrice.trading_day.between(first, last))
+        .ext(distinct_on(DailyPrice.company_id, DailyPrice.trading_day))
+        .order_by(DailyPrice.company_id, DailyPrice.trading_day, DailyPrice.id.desc())
+    )
+    found: defaultdict[int, dict[date, ClosingPrice]] = defaultdict(dict)
+    for row in rows:
+        if row.company_id is not None:
+            found[row.company_id][row.trading_day] = _as_stored(row)
+    return found
+
+
 async def index_close_on(session: AsyncSession, country: Country, day: date) -> ClosingPrice | None:
     """Like close_on, for the home index of this country."""
     return await _newest(
@@ -104,8 +124,10 @@ async def _newest(session: AsyncSession, *which: ColumnElement[bool]) -> Closing
         .order_by(DailyPrice.trading_day.desc(), DailyPrice.id.desc())
         .limit(1)
     )
-    if row is None:
-        return None
+    return _as_stored(row) if row else None
+
+
+def _as_stored(row: DailyPrice) -> ClosingPrice:
     return ClosingPrice(
         day=row.trading_day,
         close=row.close,

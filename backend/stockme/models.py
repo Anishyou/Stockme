@@ -1,5 +1,6 @@
 import json
-from datetime import datetime
+from collections.abc import Iterable
+from datetime import date, datetime
 from decimal import Decimal
 from enum import StrEnum
 
@@ -12,6 +13,7 @@ from sqlalchemy import (
     Identity,
     Index,
     Numeric,
+    Sequence,
     String,
     Text,
     UniqueConstraint,
@@ -20,7 +22,7 @@ from sqlalchemy import (
     text,
 )
 from sqlalchemy.dialects.postgresql import JSONB
-from sqlalchemy.orm import Mapped, mapped_column, relationship
+from sqlalchemy.orm import Mapped, foreign, mapped_column, relationship
 
 from stockme.db import Base
 
@@ -65,9 +67,34 @@ class AgentState(StrEnum):
 class Question(StrEnum):
     EPS_BEAT = "eps_beat"
     BEATS_INDEX = "beats_index"
+    CLOSES_ABOVE = "closes_above"
 
 
-def one_of(column: str, values: type[StrEnum]) -> CheckConstraint:
+# What is asked about an earnings report. The other one is asked about a day.
+REPORT_QUESTIONS = (Question.EPS_BEAT, Question.BEATS_INDEX)
+
+
+class SubjectKind(StrEnum):
+    """What a run and its forecasts can be about."""
+
+    EARNINGS = "earnings"
+    PRICE = "price"
+
+
+class Horizon(StrEnum):
+    """How far ahead a price question looks. The limits are in questions/terms.py."""
+
+    WEEK = "week"
+    MONTH = "month"
+    QUARTER = "quarter"
+
+
+class LevelKind(StrEnum):
+    LAST_CLOSE = "last_close"  # So "above" means that the share goes up.
+    CHOSEN = "chosen"
+
+
+def one_of(column: str, values: Iterable[StrEnum]) -> CheckConstraint:
     allowed = ", ".join(f"'{value}'" for value in values)
     return CheckConstraint(f"{column} IN ({allowed})", name=column)
 
@@ -96,6 +123,35 @@ class Company(Base):
         return HOME_INDEX[Country(self.country)]
 
 
+# Shared by all kinds, so that a number means one report or one price question, never both.
+SUBJECT_IDS = Sequence("subject_ids", metadata=Base.metadata)
+
+
+class Subject(Base):
+    """Whatever can be forecast: only its number and which table has the rest.
+
+    Triggers add and remove these rows together with the report or question. Runs and
+    forecasts point here, so everything that counts per subject works for each kind.
+    """
+
+    __tablename__ = "subjects"
+    __table_args__ = (one_of("kind", SubjectKind),)
+
+    id: Mapped[int] = mapped_column(primary_key=True, autoincrement=False)
+    kind: Mapped[str] = mapped_column(String(10))
+
+
+def subject_id() -> Mapped[int]:
+    """Deferred, because the trigger adds the subject after the row itself. Before it, an
+    insert that does nothing (ON CONFLICT) would leave a subject behind."""
+    return mapped_column(
+        ForeignKey("subjects.id", deferrable=True, initially="DEFERRED"),
+        SUBJECT_IDS,
+        server_default=SUBJECT_IDS.next_value(),
+        primary_key=True,
+    )
+
+
 class EarningsEvent(Base):
     __tablename__ = "earnings_events"
     __table_args__ = (
@@ -106,7 +162,7 @@ class EarningsEvent(Base):
         Index("ix_earnings_events_report_at", "report_at"),
     )
 
-    id: Mapped[int] = mapped_column(Identity(), primary_key=True)
+    id: Mapped[int] = subject_id()
     company_id: Mapped[int] = mapped_column(ForeignKey("companies.id"))
     period: Mapped[str] = mapped_column(String(7))
     report_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
@@ -121,6 +177,83 @@ class EarningsEvent(Base):
     company: Mapped[Company] = relationship(back_populates="events")
 
 
+class PriceQuestion(Base):
+    """Will the share close above the level on that day? Triggers refuse any change."""
+
+    __tablename__ = "price_questions"
+    __table_args__ = (
+        UniqueConstraint("company_id", "day", "level", name="uq_price_questions_company_day_level"),
+        one_of("horizon", Horizon),
+        one_of("level_kind", LevelKind),
+        CheckConstraint(
+            "level > 0 AND last_close > 0 AND 'NaN' NOT IN (level, last_close)", name="numbers"
+        ),
+        CheckConstraint("(level_kind = 'last_close') = (level = last_close)", name="last_close"),
+        # Whatever the calendar in the code says: never on the day itself.
+        CheckConstraint(
+            "last_close_day < day AND lock_before < closes_at "
+            "AND lock_before < (day::timestamp AT TIME ZONE 'UTC')",
+            name="days",
+        ),
+        CheckConstraint("closes_at >= (day::timestamp AT TIME ZONE 'UTC')", name="close"),
+        Index("ix_price_questions_closes_at", "closes_at"),
+    )
+
+    id: Mapped[int] = subject_id()
+    company_id: Mapped[int] = mapped_column(ForeignKey("companies.id"))
+    day: Mapped[date]
+    level: Mapped[Decimal] = mapped_column(Numeric(14, 4))
+    level_kind: Mapped[str] = mapped_column(String(10))
+    # The newest one when the question was asked. The level counts in the shares of its day.
+    last_close: Mapped[Decimal] = mapped_column(Numeric(14, 4))
+    last_close_day: Mapped[date]
+    currency: Mapped[str] = mapped_column(String(3))
+    horizon: Mapped[str] = mapped_column(String(10))
+    lock_before: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    closes_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    # Set by a trigger from the database's clock, whatever the insert says.
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.clock_timestamp()
+    )
+
+    company: Mapped[Company] = relationship()
+
+
+# Until when a forecast can be locked, whatever it is about. For queries that join both
+# tables from the outside. The trigger `lock_forecast` has the last word.
+DEADLINE = func.coalesce(EarningsEvent.report_at, PriceQuestion.lock_before)
+
+
+class PriceResult(Base):
+    """How the share closed on the day of a question. Facts, never a yes or no.
+
+    Rows never change. As in `Result`, a correction is another row, and the highest number counts.
+    """
+
+    __tablename__ = "price_results"
+    __table_args__ = (
+        UniqueConstraint("question_id", "number", name="uq_price_results_question_number"),
+        CheckConstraint(
+            "close > 0 AND shares > 0 AND 'NaN' NOT IN (close, shares)", name="numbers"
+        ),
+        CheckConstraint("(number = 1) = (reason IS NULL)", name="reason"),
+    )
+
+    id: Mapped[int] = mapped_column(Identity(), primary_key=True)
+    question_id: Mapped[int] = mapped_column(ForeignKey("price_questions.id"))
+    # Set by a trigger, like the time below.
+    number: Mapped[int] = mapped_column(server_default=FetchedValue())
+    close: Mapped[Decimal] = mapped_column(Numeric(14, 4))  # As published on that day.
+    # What one share of the day of the last close has become: 2 after a split of two for one.
+    shares: Mapped[Decimal] = mapped_column(Numeric(20, 10))
+    currency: Mapped[str] = mapped_column(String(3))
+    source: Mapped[str] = mapped_column(String(40))
+    reason: Mapped[str | None] = mapped_column(Text)
+    recorded_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.clock_timestamp()
+    )
+
+
 class Result(Base):
     """What happened after a report: facts, never a yes or no.
 
@@ -131,7 +264,7 @@ class Result(Base):
     __tablename__ = "results"
     __table_args__ = (
         UniqueConstraint("event_id", "question", "number", name="uq_results_event_question_number"),
-        one_of("question", Question),
+        one_of("question", REPORT_QUESTIONS),
         one_of("eps_basis", EpsBasis),
         CheckConstraint(
             "CASE question WHEN 'eps_beat' "
@@ -201,13 +334,19 @@ class LineupAgent(Base):
 
 
 class Run(Base):
-    """One lineup working on one event. The estimate is the one its agents are shown."""
+    """One lineup working on one report or price question. The estimate is the one its agents
+    are shown. A price question has none, and no basis either."""
 
     __tablename__ = "runs"
-    __table_args__ = (one_of("status", RunStatus), Index("ix_runs_event_id", "event_id"))
+    __table_args__ = (
+        one_of("status", RunStatus),
+        CheckConstraint("eps_estimate IS NULL OR eps_basis IS NOT NULL", name="eps_basis"),
+        Index("ix_runs_event_id", "event_id"),
+    )
 
     id: Mapped[int] = mapped_column(Identity(), primary_key=True)
-    event_id: Mapped[int] = mapped_column(ForeignKey("earnings_events.id"))
+    # The subject: a report or a price question.
+    event_id: Mapped[int] = mapped_column(ForeignKey("subjects.id"))
     lineup_id: Mapped[int] = mapped_column(ForeignKey("lineups.id"))
     # Which prompts its agents are given. Empty for runs from before this was kept that
     # never called a model.
@@ -216,12 +355,18 @@ class Run(Base):
     error: Mapped[str | None] = mapped_column(Text)
     budget_usd: Mapped[Decimal] = mapped_column(Numeric(14, 8))
     eps_estimate: Mapped[Decimal | None] = mapped_column(Numeric(14, 4))
-    eps_basis: Mapped[str] = mapped_column(String(10))
+    eps_basis: Mapped[str | None] = mapped_column(String(10))
     currency: Mapped[str] = mapped_column(String(3))
     started_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
     finished_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
-    event: Mapped[EarningsEvent] = relationship()
+    # One of the two is there.
+    event: Mapped[EarningsEvent | None] = relationship(
+        primaryjoin=lambda: foreign(Run.event_id) == EarningsEvent.id, viewonly=True
+    )
+    price_question: Mapped[PriceQuestion | None] = relationship(
+        primaryjoin=lambda: foreign(Run.event_id) == PriceQuestion.id, viewonly=True
+    )
     documents: Mapped[list["RunDocument"]] = relationship(order_by="RunDocument.id")
     agents: Mapped[list["RunAgent"]] = relationship()
 
@@ -311,6 +456,11 @@ class Forecast(Base):
         one_of("question", Question),
         CheckConstraint("question <> 'eps_beat' OR eps_estimate IS NOT NULL", name="estimate"),
         CheckConstraint(
+            "CASE question WHEN 'closes_above' THEN num_nonnulls(eps_estimate, eps_basis) = 0 "
+            "ELSE eps_basis IS NOT NULL END",
+            name="eps_basis",
+        ),
+        CheckConstraint(
             "digest = encode(sha256(convert_to(statement, 'UTF8')), 'hex')", name="digest"
         ),
         Index("ix_forecasts_event_id", "event_id"),
@@ -318,15 +468,16 @@ class Forecast(Base):
 
     id: Mapped[int] = mapped_column(Identity(), primary_key=True)
     run_id: Mapped[int] = mapped_column(ForeignKey("runs.id"))
-    event_id: Mapped[int] = mapped_column(ForeignKey("earnings_events.id"))
+    event_id: Mapped[int] = mapped_column(ForeignKey("subjects.id"))
     question: Mapped[str] = mapped_column(String(20))
     median: Mapped[Decimal] = mapped_column(Numeric(7, 6))  # The one that counts.
     geometric_mean: Mapped[Decimal] = mapped_column(Numeric(7, 6))
     mean: Mapped[Decimal] = mapped_column(Numeric(7, 6))
     # Score against these, never against the event, which can still be edited.
     eps_estimate: Mapped[Decimal | None] = mapped_column(Numeric(14, 4))
-    eps_basis: Mapped[str] = mapped_column(String(10))
+    eps_basis: Mapped[str | None] = mapped_column(String(10))
     currency: Mapped[str] = mapped_column(String(3))
+    # The deadline: the report time, or `lock_before` of a price question.
     report_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
     # Set by a trigger from the database's clock, whatever the insert says.
     locked_at: Mapped[datetime] = mapped_column(

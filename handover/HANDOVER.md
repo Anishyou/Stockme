@@ -19,7 +19,8 @@ has begun.** Each part has a spec with the same number in `docs/specs/`.
 | 010 Monthly budget | Merged. Set in the interface |
 | 008 Run screen, 016 Reports, 017 Lab | Merged |
 | 019 Landing page and Coming next | Merged. Not online |
-| 021 News and closing prices from EODHD | On `factory/021-eodhd`, built without a real key |
+| 021 News and closing prices from EODHD | Merged, built without a real key |
+| 022 Questions about the share price | On `factory/022-price-questions`. Backend only, joined with the prices of 021 |
 | 011 SEC filings | On `factory/011-edgar`, not reviewed and not merged |
 | What changed since last quarter, post-mortem | Not started. In the mockups, not on the screens |
 
@@ -38,6 +39,15 @@ has begun.** Each part has a spec with the same number in `docs/specs/`.
 5. **OpenRouter.** Set the key and a monthly limit, ask the owner, then start one cheap run
    and compare its cost with the OpenRouter dashboard.
 6. **Companies.** Look once more for splits, mergers and takeovers, see spec 009.
+7. **Trading days for 022.** `questions/calendar.py` was compared by code, but neither original page
+   was opened. New York: all three years (2026 to 2028) equal the calendar of the NYSE of 23
+   December 2025, as quoted by a web search. The page itself, "NYSE Group Announces 2026, 2027
+   and 2028 Holiday and Early Closings Calendar" at ir.theice.com, was blocked. Xetra: equal to
+   the rule quoted from the calendar of STOXX (1 January, Good Friday, Easter Monday, 1 May, 24,
+   25, 26 and 31 December, without weekends), with Easter worked out independently. Deutsche
+   Boerse itself was only quoted for the end of 2026, and says that future years may change.
+   Independently, a reviewer compared both with the package exchange_calendars 4.13.4: every
+   trading day of the three years is the same.
 
 ## Decided by the owner
 - One user, no login. The part that starts runs stays on the owner's machine; only
