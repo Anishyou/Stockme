@@ -5,6 +5,7 @@ import { preferReducedMotion } from "../test/setup";
 import { ARGUE, Hero, REST } from "./Hero";
 import css from "./Hero.module.css";
 import { MotionSwitch, PauseButton } from "./motion";
+import { MOST_JUDGES } from "./samples";
 import type Landscape from "./scene/Landscape";
 import { timing } from "./scene/lock";
 import { WORDS } from "./words";
@@ -194,6 +195,47 @@ it("says once that it stands still if the visitor has moved on", () => {
   expect(screen.getByText(/^Too slow to move here/)).toBe(status);
   expect(status).toHaveAttribute("aria-live", "polite");
   expect(screen.getByRole("button", { name: "Pause motion" })).toHaveFocus();
+});
+
+it("counts judges that come faster than the picture is drawn, up to the limit", () => {
+  show();
+  const button = screen.getByRole("button", { name: "Add a judge" });
+  act(() => {
+    // Both before React has drawn the first one
+    button.click();
+    button.click();
+  });
+  expect(scene.props?.story.answers).toHaveLength(7);
+  expect(screen.getByText("12 agents are arguing about Sample Software.")).toBeVisible();
+  act(() => {
+    for (let i = 0; i < 40; i++) button.click();
+  });
+  expect(scene.props?.story.answers).toHaveLength(MOST_JUDGES);
+  expect(screen.getByText("30 agents are arguing about Sample Software.")).toBeVisible();
+  expect(button).toHaveAttribute("aria-disabled", "true");
+});
+
+it("keeps the focus if the visitor turns motion off meanwhile", () => {
+  let changed = (): void => undefined;
+  const media = {
+    matches: false,
+    addEventListener: (_: string, act: () => void) => {
+      const before = changed;
+      changed = () => {
+        before();
+        act();
+      };
+    },
+    removeEventListener: () => undefined,
+  };
+  vi.stubGlobal("matchMedia", () => media);
+  show();
+  screen.getByRole("button", { name: "Lock the forecast" }).focus();
+  media.matches = true;
+  act(() => {
+    changed();
+  });
+  expect(screen.getByText(/^Sample Software is locked at 69%/)).toHaveFocus();
 });
 
 it.each([

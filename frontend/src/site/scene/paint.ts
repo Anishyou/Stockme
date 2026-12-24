@@ -7,7 +7,7 @@ export const MOST_DENSE = 2;
 /** A dash and a gap, in pixels */
 export const DASHES = [7, 9];
 
-type Colours = Record<Tone | "ground" | "ink", string>;
+export type Colours = Record<Tone | "ground" | "ink" | "clear", string>;
 
 /** The colours stand in the style sheets. A canvas has to ask for them. */
 export function coloursOf(element: Element): Colours {
@@ -19,6 +19,7 @@ export function coloursOf(element: Element): Colours {
     bear: of("--bear-on-blue"),
     ground: of("--blue-fill"),
     ink: of("--on-tint"),
+    clear: of("--clear-on-blue"),
   };
 }
 
@@ -56,7 +57,8 @@ export function paint(
     pen.fill();
     const mist = pen.createLinearGradient(0, top, 0, foot);
     mist.addColorStop(0, colours.white);
-    mist.addColorStop(1, "transparent");
+    // Not "transparent", which is black in some browsers and turns the haze grey
+    mist.addColorStop(1, colours.clear);
     pen.globalAlpha = haze;
     pen.fillStyle = mist;
     pen.fill();

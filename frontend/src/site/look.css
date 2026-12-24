@@ -4,10 +4,12 @@
  */
 :root {
   /* The two sides on the blue panel, where their usual lines would hardly stand out */
-  --bull-on-blue: #ffc489;
-  --bear-on-blue: #dccbff;
+  --bull-on-blue: #ffd09c;
+  --bear-on-blue: #e2d5ff;
   /* Lines around buttons and cards on the blue panel */
   --line-on-blue: rgb(255 255 255 / 0.55);
+  /* Where the haze of the landscape ends: white, but nothing of it */
+  --clear-on-blue: rgb(255 255 255 / 0);
   --soft-on-blue: rgb(255 255 255 / 0.28);
   --hover-on-blue: rgb(255 255 255 / 0.16);
   --shadow-panel: 0 16px 40px rgb(10 30 90 / 0.26);

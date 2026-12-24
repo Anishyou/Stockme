@@ -61,7 +61,9 @@ type Voice = "off" | "polite" | "focus";
 export function Hero() {
   const { still, setPaused } = useMotion();
   const [works] = useState(() => still || canDraw());
-  const [failed, setFailed] = useState<Voice | null>(null);
+  const [failed, setFailed] = useState<"told" | "silent" | null>(null);
+  /** The focus is on a button of the picture, which must not drop it when it goes. */
+  const [held, setHeld] = useState(false);
   const [panel, view] = useRoom(true);
   const [seen, inSight] = useRunning(0.2);
   const [area] = useState(() => both(panel, seen));
@@ -102,8 +104,7 @@ export function Hero() {
 
   /** The picture stops, but keeps the company and the judges. Whoever has used it is told once. */
   const fail = () => {
-    const pressed = document.activeElement?.closest("[data-part=bar] button");
-    setFailed(pressed ? "focus" : asked ? "polite" : "off");
+    setFailed((before) => before ?? (asked || held ? "told" : "silent"));
   };
 
   if (stands) {
@@ -120,8 +121,9 @@ export function Hero() {
             </>
           )
         }
-        status={failed && failed !== "off" ? `Too slow to move here. ${end}` : end}
-        voice={failed ?? "off"}
+        status={failed === "told" ? `Too slow to move here. ${end}` : end}
+        voice={held ? "focus" : failed === "told" ? "polite" : "off"}
+        onHold={setHeld}
       />
     );
   }
@@ -166,6 +168,7 @@ export function Hero() {
       }
       status={status}
       voice={asked ? "polite" : "off"}
+      onHold={setHeld}
     >
       <Act
         idle={phase === "locking"}
@@ -183,8 +186,11 @@ export function Hero() {
             setShow((show) => ({ ...show, news: show.news + 1 }));
             return;
           }
-          story.join(answersOf(sample, judges + 1));
-          setShow((show) => ({ ...show, judges: show.judges + 1 }));
+          // The story counts them, because a second press can come before this is drawn again.
+          const more = story.answers.length + 1;
+          if (more > MOST_JUDGES) return;
+          story.join(answersOf(sample, more));
+          setShow((show) => ({ ...show, judges: more }));
         })}
       >
         {other}
@@ -230,6 +236,17 @@ function Act({
   );
 }
 
+/** How late news flies past the locked answer, in pixels beside it. It never crosses the card. */
+const flight = (narrow: boolean) => {
+  const [start, hit, back, gone] = narrow ? [60, 8, 24, 42] : [-180, -62, -130, -220];
+  return {
+    "--start": `${start}px`,
+    "--hit": `${hit}px`,
+    "--back": `${back}px`,
+    "--gone": `${gone}px`,
+  };
+};
+
 /** Seconds until each of the four arguments is said */
 const SAID = [0.4, 1.7, 3.1, 4.4];
 
@@ -257,13 +274,13 @@ function Beside({
   const point = heightOf(view, answer);
   const right = scale.x + 26;
   // On phones the words stand left of the scale, where no line runs at that moment: over the way to
-  // today, under the way to a miss, and with the answer on the side that its line leaves free.
+  // today, under the way to a no, and with the answer on the side that its line leaves free.
   const bull = narrow ? at(rim, scale.top - 8) : at(right, heightOf(view, 86));
   const bear = narrow
     ? at(Math.min(tip.x - 34, scale.x - 46 - 140), bar - 8)
     : at(right, heightOf(view, 14));
   const falls = answer < 50;
-  const card = narrow ? at(scale.x - 46, falls ? scale.top - 10 : bar - 8) : at(right, point);
+  const card = narrow ? at(scale.x - 46, falls ? scale.top - 5 : bar - 8) : at(right, point);
   return (
     <>
       <span
@@ -311,10 +328,7 @@ function Beside({
       {news > 0 && (
         <div key={news}>
           <span className={css.shield} style={vars(at(scale.x, point))} />
-          <span
-            className={css.news}
-            style={vars({ ...at(scale.x, point), "--away": narrow ? "60px" : "-150px" })}
-          >
+          <span className={css.news} style={vars({ ...at(scale.x, point), ...flight(narrow) })}>
             Late news
           </span>
         </div>
@@ -330,6 +344,7 @@ function Layout({
   picture,
   status,
   voice,
+  onHold,
   children,
 }: {
   area: (element: HTMLElement | null) => void;
@@ -337,6 +352,8 @@ function Layout({
   picture: ReactNode;
   status: string;
   voice: Voice;
+  /** Whether the focus is in the bar with the buttons */
+  onHold: (held: boolean) => void;
   children?: ReactNode;
 }) {
   const told = useRef<HTMLParagraphElement>(null);
@@ -365,7 +382,16 @@ function Layout({
         </div>
       </div>
       <div className={css.gap} />
-      <div className={css.bar} data-part="bar">
+      <div
+        className={css.bar}
+        data-part="bar"
+        onFocus={() => {
+          onHold(true);
+        }}
+        onBlur={() => {
+          onHold(false);
+        }}
+      >
         <div className={css.told}>
           <p
             ref={told}

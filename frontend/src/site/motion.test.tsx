@@ -74,3 +74,27 @@ it("shows the finished picture and no button if the visitor prefers no motion", 
   expect(vi.getTimerCount()).toBe(0);
   expect(screen.queryByRole("button")).toBeNull();
 });
+
+it("keeps the pause button until the focus has left it", () => {
+  let changed = (): void => undefined;
+  const media = {
+    matches: false,
+    addEventListener: (_: string, act: () => void) => {
+      changed = act;
+    },
+    removeEventListener: () => undefined,
+  };
+  vi.stubGlobal("matchMedia", () => media);
+  show();
+  screen.getByRole("button", { name: "Pause motion" }).focus();
+  media.matches = true;
+  act(() => {
+    changed();
+  });
+  const button = screen.getByRole("button", { name: "Motion is off" });
+  expect(button).toHaveFocus();
+  act(() => {
+    button.blur();
+  });
+  expect(screen.queryByRole("button")).toBeNull();
+});

@@ -76,22 +76,33 @@ export function useBeats(
   return [ref, still || held ? finished : beat];
 }
 
-/** Stops and starts everything on the page. Without motion there is nothing to stop. */
+/**
+ * Stops and starts everything on the page. Without motion there is nothing to stop, so then it is
+ * not there. If it has the focus at that moment, it stays until the focus has moved on.
+ */
 export function PauseButton() {
   const { paused, setPaused, still } = useMotion();
-  if (still) return null;
-  const label = paused ? "Play motion" : "Pause motion";
+  const [held, setHeld] = useState(false);
+  if (still && !held) return null;
+  const label = still ? "Motion is off" : paused ? "Play motion" : "Pause motion";
   return (
     <button
       type="button"
       className={buttons.icon}
       aria-label={label}
+      aria-disabled={still}
       title={label}
+      onFocus={() => {
+        setHeld(true);
+      }}
+      onBlur={() => {
+        setHeld(false);
+      }}
       onClick={() => {
-        setPaused(!paused);
+        if (!still) setPaused(!paused);
       }}
     >
-      <Icon name={paused ? "play" : "pause"} />
+      <Icon name={paused || still ? "play" : "pause"} />
     </button>
   );
 }

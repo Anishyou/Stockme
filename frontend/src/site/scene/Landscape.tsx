@@ -1,6 +1,6 @@
 import { useEffect, useEffectEvent, useRef } from "react";
 import css from "./Landscape.module.css";
-import { coloursOf, MOST_DENSE, paint } from "./paint";
+import { coloursOf, MOST_DENSE, paint, type Colours } from "./paint";
 import { paceKeeper } from "./pace";
 import { picture } from "./picture";
 import type { Story } from "./story";
@@ -33,8 +33,10 @@ interface Props {
 export default function Landscape({ view, story, running, onFrame, onFail }: Props) {
   const canvas = useRef<HTMLCanvasElement>(null);
   const most = useRef(MOST_DENSE);
+  // The page is always light, so once is enough.
+  const colours = useRef<Colours>(null);
 
-  const draw = useEffectEvent(() => {
+  const attempt = () => {
     const element = canvas.current;
     const pen = element?.getContext("2d");
     if (!element || !pen) {
@@ -47,7 +49,16 @@ export default function Landscape({ view, story, running, onFrame, onFail }: Pro
       element.width = width;
       element.height = height;
     }
-    paint(pen, picture(story, view), view, coloursOf(element), density);
+    colours.current ??= coloursOf(element);
+    paint(pen, picture(story, view), view, colours.current, density);
+  };
+  // A canvas can give up in the middle, for example without memory. The page then goes on without.
+  const draw = useEffectEvent(() => {
+    try {
+      attempt();
+    } catch {
+      onFail();
+    }
   });
   const step = useEffectEvent((seconds: number) => {
     story.advance(seconds);

@@ -114,7 +114,7 @@ function ridges({ width, height, narrow, distance, scale }: View, drift: number)
       // Beside a question the distance is quiet.
       width: scale ? 1 : mix(1, 1.9, near),
       alpha: scale ? 0.25 : mix(0.42, 0.72, near),
-      haze: scale ? mix(0.13, 0.07, near) : mix(0.2, 0.1, near),
+      haze: scale ? mix(0.07, 0.04, near) : mix(0.2, 0.1, near),
       top: home - swing,
       foot: home + mix(90, 190, near),
       floor: i === last ? height : Math.min(height, homeOf(next) + swingOf(next) * HIGHEST),
@@ -262,7 +262,12 @@ function answers(
 function labels({ narrow, beside, bar, rim, scale }: View, line: Spot[]): Label[] {
   const tip = line[0];
   if (!tip || !scale) return [];
-  const today: Label = { text: "Today", x: tip.x + (narrow ? 8 : 4), y: tip.y - 24, side: "end" };
+  const today: Label = {
+    text: "Today",
+    x: tip.x + (narrow ? 8 : 4),
+    y: tip.y - (narrow ? 19 : 24),
+    side: "end",
+  };
   const x = narrow ? rim : beside * 0.12 + 12;
   const wide = narrow ? 74 : 120;
   const near = line.filter((spot) => spot.x > x - 30 && spot.x < x + wide + 30).map(({ y }) => y);
