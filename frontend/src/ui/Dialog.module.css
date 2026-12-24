@@ -15,12 +15,20 @@
 
 .top {
   display: flex;
-  align-items: center;
+  align-items: flex-start;
   justify-content: space-between;
   gap: 16px;
   margin-bottom: 18px;
 }
 
+.top button {
+  flex: none;
+}
+
 .top h2 {
+  min-width: 0;
+  /* Level with the button if it takes one line */
+  margin-block: auto;
   font-size: 20px;
+  overflow-wrap: anywhere;
 }

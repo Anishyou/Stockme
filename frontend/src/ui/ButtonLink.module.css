@@ -1,0 +1,42 @@
+/* Looks like the buttons in Button.module.css, but leads to another page. */
+.main,
+.outline {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  font-weight: 600;
+  text-decoration: none;
+  transition:
+    background 200ms,
+    border-color 200ms;
+}
+
+.main {
+  min-height: 48px;
+  padding: 0 26px;
+  border-radius: 24px;
+  background: var(--cream);
+  font-size: 15px;
+}
+
+.main,
+.main:hover {
+  color: var(--ink);
+}
+
+.main:hover {
+  background: var(--bright);
+}
+
+.outline {
+  min-height: 44px;
+  padding: 0 20px;
+  border: 1px solid var(--line-outline);
+  border-radius: 22px;
+  font-size: 14px;
+}
+
+.outline:hover {
+  border-color: var(--cream);
+}

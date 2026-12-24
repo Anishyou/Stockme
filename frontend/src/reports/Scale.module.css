@@ -1,0 +1,9 @@
+.scale {
+  width: 100%;
+}
+
+.about {
+  margin-top: 10px;
+  color: var(--text-3);
+  font-size: 14px;
+}

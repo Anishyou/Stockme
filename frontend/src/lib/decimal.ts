@@ -46,9 +46,37 @@ export function isMore(amount: string, than: string): boolean {
   return a !== null && b !== null && a > b;
 }
 
+/** The exact difference to 8 digits. The API keeps no more than 4 for earnings and changes. */
+export function minus(a: string, b: string): string | null {
+  const [x, y] = [scaled(a, 8), scaled(b, 8)];
+  if (x === null || y === null) return null;
+  const size = x - y;
+  const digits = (size < 0n ? -size : size).toString().padStart(9, "0");
+  return `${size < 0n ? "-" : ""}${digits.slice(0, -8)}.${digits.slice(-8)}`;
+}
+
+/** "1.4500" is "1.45": without the zeros that say nothing. */
+export const trimmed = (value: string) =>
+  value.includes(".") ? value.replace(/\.?0+$/, "") : value;
+
 /** A chance such as "0.69" in whole percent. */
 export function percent(chance: string): number {
   return Number(scaled(chance, 2) ?? 0n);
+}
+
+/**
+ * "69%". Only exactly 0.5 is shown as "50%", because the API takes that for no call: "49.6%"
+ * is one, so it gets as many digits as it needs to say so.
+ */
+export function chanceText(chance: string): string {
+  const whole = percent(chance);
+  if (whole !== 50 || !/[1-9]/.test(minus(chance, "0.5") ?? "0")) return `${whole}%`;
+  const exact = (digits: number) => {
+    const [, tens = "", rest = ""] = /^0\.(\d\d)(\d+)$/.exec(round(chance, digits + 2) ?? "") ?? [];
+    return `${tens}.${rest}`;
+  };
+  const digits = [1, 2, 3, 4, 5, 6].find((n) => !/^50\.0+$/.test(exact(n))) ?? 1;
+  return `${exact(digits)}%`;
 }
 
 const SIGNS: Record<string, string> = { USD: "$", EUR: "€" };

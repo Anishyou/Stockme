@@ -1,0 +1,109 @@
+.form {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+
+.form:focus {
+  outline: none;
+}
+
+.pair {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 18px 14px;
+  align-items: start;
+}
+
+.lead {
+  color: var(--text-2);
+}
+
+.lead a {
+  overflow-wrap: anywhere;
+}
+
+.problem {
+  padding: 11px 16px;
+  border: 1px solid var(--cream);
+  border-radius: var(--radius-field);
+  overflow-wrap: anywhere;
+}
+
+.note {
+  padding-left: 14px;
+  border-left: 2px solid var(--line-outline);
+  color: var(--text-2);
+}
+
+.check {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  color: var(--text-2);
+}
+
+.check input {
+  flex: none;
+  width: 20px;
+  height: 20px;
+  margin: 1px 0 0;
+  accent-color: var(--cream);
+}
+
+.buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+
+.short {
+  min-height: 84px;
+}
+
+/* What was typed, once more, before it is stored for good */
+.review {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+
+.review:focus {
+  outline: none;
+}
+
+.facts > div {
+  display: grid;
+  grid-template-columns: minmax(0, 150px) minmax(0, 1fr);
+  gap: 4px 16px;
+  padding: 11px 0;
+  border-top: 1px solid var(--line-card);
+}
+
+.facts dt {
+  color: var(--text-3);
+}
+
+.facts dd {
+  font-weight: 500;
+  overflow-wrap: anywhere;
+}
+
+.facts dd p {
+  color: var(--text-3);
+  font-weight: 400;
+}
+
+.facts strong {
+  font: 600 24px/1.2 var(--display);
+}
+
+@media (max-width: 480px) {
+  .pair {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .facts > div {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

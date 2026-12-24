@@ -27,14 +27,15 @@
   color: var(--text-4);
 }
 
-.steps code {
+.code,
+.command {
   color: var(--cream);
   font: 500 14px/1.5 ui-monospace, "SF Mono", Menlo, Consolas, monospace;
   overflow-wrap: anywhere;
 }
 
 /* The command, on a line of its own. One click selects all of it. */
-.steps li > code {
+.command {
   display: block;
   margin: 8px 0;
   padding: 10px 14px;

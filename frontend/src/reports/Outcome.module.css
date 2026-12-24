@@ -1,0 +1,81 @@
+.outcome {
+  background: var(--cream);
+  color: var(--ink);
+}
+
+.inside {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(320px, 100%), 1fr));
+  gap: 32px 72px;
+  max-width: var(--widest);
+  margin: 0 auto;
+  padding: 40px var(--side-room) 44px;
+  animation: rise 420ms var(--ease-out) both;
+}
+
+.inside > * {
+  min-width: 0;
+}
+
+.inside h2 {
+  font-size: 28px;
+  line-height: 1.2;
+  letter-spacing: -0.02em;
+  overflow-wrap: anywhere;
+}
+
+.text {
+  margin-top: 16px;
+}
+
+.bars {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  gap: 12px;
+  margin-top: 20px;
+}
+
+.bars li {
+  display: grid;
+  grid-column: 1 / -1;
+  grid-template-columns: subgrid;
+  align-items: center;
+}
+
+.bars strong {
+  font-weight: 600;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.lane {
+  position: relative;
+  height: 22px;
+}
+
+.bar {
+  position: absolute;
+  top: 0;
+  height: 100%;
+  min-width: 2px;
+  background: var(--bar-quiet);
+  animation: wipe 500ms var(--ease-out) 200ms both;
+}
+
+.fact {
+  background: var(--ink);
+  animation-delay: 420ms;
+}
+
+@keyframes rise {
+  from {
+    opacity: 0;
+    transform: translateY(16px);
+  }
+}
+
+@keyframes wipe {
+  from {
+    transform: scaleX(0);
+  }
+}

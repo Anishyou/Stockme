@@ -5,16 +5,21 @@ import "./styles/base.css";
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { LabPage } from "./lab/LabPage";
+import { ReportsPage } from "./reports/ReportsPage";
 import { RunPage } from "./run/RunPage";
+import { Fallback } from "./ui/Fallback";
 
 const root = document.getElementById("root");
 if (!root) throw new Error("index.html has no element with the id root");
 
-const isLab = /^\/lab\/?$/.test(window.location.pathname);
+// Each screen is a page of its own. The header lists them. Any other address is the Run screen.
+const SCREENS: Record<string, typeof RunPage> = { "/reports": ReportsPage, "/lab": LabPage };
+const Screen = SCREENS[window.location.pathname.replace(/\/$/, "")] ?? RunPage;
 
-// The other screens follow. The header lists those that exist.
 createRoot(root).render(
   <StrictMode>
-    {isLab ? <LabPage /> : <RunPage />}
+    <Fallback>
+      <Screen />
+    </Fallback>
   </StrictMode>,
 );

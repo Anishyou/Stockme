@@ -43,6 +43,11 @@
   --dot: #6b6f86;
   --dot-line: #8f8a98;
 
+  /* The locked answer on the page of a report, and the bar of the estimate on cream */
+  --sphere: radial-gradient(circle at 32% 24%, #fffdf7 0%, #f3ead9 34%, #d8c8ae 68%, #8f7c62 100%);
+  --sphere-ink: #1a150d;
+  --bar-quiet: #b9b1a2;
+
   /* Type */
   --body: "Inter Variable", Inter, system-ui, sans-serif;
   --display: "Sora Variable", Sora, "Inter Variable", sans-serif;
@@ -50,6 +55,9 @@
   /* Space and shape */
   --header: 73px;
   --edge: clamp(16px, 3vw, 44px);
+  /* Pages that are one column of bands */
+  --side-room: clamp(16px, 4vw, 48px);
+  --widest: 1320px;
   --radius-field: 12px;
   --radius-card: 18px;
 

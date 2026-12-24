@@ -1,4 +1,5 @@
-/* Stands on cream, beside the forecast and clearly smaller than it. */
+/* Stands on cream, beside the forecast and clearly smaller than it. Where it does not stand on
+   cream, --market-line is the colour of its line. */
 .market {
   position: relative;
   display: flex;
@@ -7,7 +8,7 @@
   gap: 14px;
   max-width: 480px;
   padding-left: 22px;
-  border-left: 1px solid var(--ink);
+  border-left: 1px solid var(--market-line, var(--ink));
   overflow-wrap: anywhere;
 }
 
@@ -37,7 +38,7 @@
     max-width: none;
     margin-top: 8px;
     padding: 14px 0 0;
-    border-top: 1px solid var(--ink);
+    border-top: 1px solid var(--market-line, var(--ink));
     border-left: 0;
   }
 }
