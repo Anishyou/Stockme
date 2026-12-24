@@ -1,9 +1,7 @@
 .header {
   display: flex;
-  flex-wrap: wrap;
   align-items: center;
-  justify-content: space-between;
-  gap: 8px 28px;
+  gap: 0 28px;
   min-height: var(--header);
   padding: 12px var(--frame);
   border-bottom: 1px solid var(--edge-line);
@@ -12,9 +10,9 @@
 
 .left {
   display: flex;
-  flex-wrap: wrap;
   align-items: center;
   gap: 28px;
+  margin-right: auto;
 }
 
 .brand {
@@ -68,9 +66,7 @@
   right: 14px;
   bottom: 5px;
   left: 14px;
-  height: 2px;
-  border-radius: 1px;
-  background: currentColor;
+  border-top: 2px solid;
   content: "";
 }
 
@@ -85,42 +81,36 @@
   font-size: var(--type-group);
 }
 
-.right {
+.costs {
   display: flex;
-  flex: 1 1 auto;
-  flex-wrap: wrap;
   align-items: center;
-  justify-content: flex-end;
-  gap: 8px 20px;
-  /* The empty edge of the last button lies outside, so that its icon ends with the page. */
-  margin-right: -8px;
+  gap: 20px;
   color: var(--text-quiet);
   font-size: var(--type-small);
+  white-space: nowrap;
+}
+
+.costs:empty {
+  display: none;
+}
+
+.switch {
+  display: flex;
+  align-items: center;
+  /* The empty edge of the last button lies outside, so that its icon ends with the page. */
+  margin-right: -8px;
 }
 
 /* A line between what the screen shows here and the switch */
-.right > :not(:first-child):last-child::before {
-  align-self: center;
+.costs:not(:empty) + .switch::before {
   width: 1px;
   height: 26px;
-  margin-right: 12px;
+  margin: 0 12px 0 -8px;
   background: var(--edge-line);
   content: "";
 }
 
-/* From here on all of it stands in one row. In the narrow part of that, everything moves closer. */
-@media (min-width: 901px) {
-  .header,
-  .left,
-  .right {
-    flex-wrap: nowrap;
-  }
-
-  .right {
-    white-space: nowrap;
-  }
-}
-
+/* All of it stands in one row. Where that is narrow, everything moves closer. */
 @media (min-width: 901px) and (max-width: 1240px) {
   .header {
     column-gap: 16px;
@@ -143,8 +133,9 @@
     left: 10px;
   }
 
-  .right {
-    gap: 12px;
+  .costs {
+    gap: 14px;
+    font-size: var(--type-axis);
   }
 }
 
@@ -159,14 +150,27 @@
   }
 }
 
+/* The costs get a row of their own. The switch stays at the end of the first one. */
 @media (max-width: 900px) {
   .header {
+    flex-wrap: wrap;
     column-gap: 8px;
     padding-block: 8px;
   }
 
   .left {
     gap: 16px;
+  }
+
+  .costs {
+    flex: 1 0 100%;
+    order: 1;
+    justify-content: flex-end;
+    margin-top: -6px;
+  }
+
+  .costs:not(:empty) + .switch::before {
+    content: none;
   }
 }
 
@@ -180,15 +184,13 @@
     margin: 0;
     padding: 0;
     background: none;
-    /* Smaller than any other text, because it has to fit below its word */
-    font-size: 11px;
     line-height: 1;
     text-align: center;
   }
 
-  /* There the word below the link takes the place of the bar. */
+  /* The bar goes below that word. */
   .nav a[aria-current="page"]:has(.preview)::after {
-    display: none;
+    bottom: -3px;
   }
 
   .nav a[aria-current="page"] .preview {
@@ -199,8 +201,6 @@
 /* On small windows the sign and all screens stay in one line. */
 @media (max-width: 800px) {
   .left {
-    flex: none;
-    flex-wrap: nowrap;
     gap: 6px;
   }
 
@@ -222,6 +222,11 @@
 
 /* There is no room for the name beside five screens and the switch, so phones show the sign. */
 @media (max-width: 560px) {
+  .costs {
+    justify-content: space-between;
+    font-size: var(--type-axis);
+  }
+
   .nav a {
     font-size: var(--type-small);
   }
@@ -232,5 +237,27 @@
     height: 1px;
     overflow: hidden;
     clip-path: inset(50%);
+  }
+}
+
+/* The narrowest phones need every pixel, so that the switch still stands beside the screens. */
+@media (max-width: 370px) {
+  .header {
+    column-gap: 0;
+  }
+
+  .left {
+    gap: 3px;
+  }
+
+  .costs {
+    gap: 8px;
+    font-size: var(--type-group);
+  }
+
+  .nav a {
+    --room: clamp(2px, calc((100vw - 300px) / 10), 6px);
+
+    font-size: var(--type-axis);
   }
 }

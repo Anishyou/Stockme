@@ -5,7 +5,7 @@
 }
 
 .text {
-  white-space: nowrap;
+  position: relative;
   font-variant-numeric: tabular-nums;
 }
 
@@ -19,26 +19,7 @@
 }
 
 /* The number says the same, and the header has no room for both. */
-@media (min-width: 901px) and (max-width: 1240px) {
-  .bar {
-    display: none;
-  }
-
-  .text {
-    font-size: var(--type-small);
-    line-height: 1.3;
-    text-align: right;
-    white-space: normal;
-  }
-}
-
-@media (max-width: 440px) {
-  .bar {
-    width: 64px;
-  }
-}
-
-@media (max-width: 359px) {
+@media (max-width: 1240px) {
   .bar {
     display: none;
   }

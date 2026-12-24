@@ -10,7 +10,7 @@ const SCREENS: { name: string; href: string; preview?: boolean }[] = [
   { name: "Invest", href: "/invest", preview: true },
 ];
 
-/** The top of every screen. What stands before the switch on the right belongs to the screen. */
+/** The top of every screen. What stands before the switch belongs to the screen. */
 export function Header({ current, children }: { current: string; children?: ReactNode }) {
   return (
     <header className={css.header}>
@@ -34,8 +34,8 @@ export function Header({ current, children }: { current: string; children?: Reac
           <a href="/welcome">About</a>
         </nav>
       </div>
-      <div className={css.right}>
-        {children}
+      <div className={css.costs}>{children}</div>
+      <div className={css.switch}>
         <ThemeSwitch />
       </div>
     </header>

@@ -1,0 +1,19 @@
+.short {
+  display: none;
+}
+
+/* The widths at which the header has the least room for its costs */
+@media (min-width: 901px) and (max-width: 1240px), (max-width: 560px) {
+  .full {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+
+  .short {
+    display: inline;
+  }
+}

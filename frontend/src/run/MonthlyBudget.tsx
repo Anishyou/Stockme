@@ -7,6 +7,7 @@ import { usd } from "../lib/decimal";
 import { Button } from "../ui/Button";
 import { Dialog } from "../ui/Dialog";
 import { Field } from "../ui/Field";
+import { Short } from "../ui/Short";
 import css from "./MonthlyBudget.module.css";
 
 /** The same words wherever it is asked for */
@@ -42,11 +43,17 @@ export function MonthlyBudget({
   return (
     <>
       <Button ref={button} look="quiet" onClick={onOpen}>
-        {budget.limit_usd === null
-          ? besideRun
-            ? "Monthly budget: not set"
-            : SET_BUDGET
-          : `This month ${usd(budget.spent_usd)} of ${usd(budget.limit_usd)}`}
+        {budget.limit_usd === null ? (
+          besideRun ? (
+            "Monthly budget: not set"
+          ) : (
+            SET_BUDGET
+          )
+        ) : (
+          <Short short={`This month ${usd(budget.spent_usd)} / ${usd(budget.limit_usd)}`}>
+            {`This month ${usd(budget.spent_usd)} of ${usd(budget.limit_usd)}`}
+          </Short>
+        )}
       </Button>
       {open && (
         <BudgetDialog
