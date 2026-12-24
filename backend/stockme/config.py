@@ -27,6 +27,7 @@ class Settings(BaseSettings):
     frontend_origin: str = "http://localhost:5173"
 
     openrouter_api_key: SecretStr | None = None
+    finnhub_api_key: SecretStr | None = None
     run_budget_usd: Decimal = Field(default=Decimal("2.00"), gt=0, max_digits=8, decimal_places=2)
     # Shared by all runs, because the limits of a provider are shared too.
     max_parallel_calls: int = Field(default=8, ge=1)
