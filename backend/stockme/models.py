@@ -281,6 +281,20 @@ class AgentCall(Base):
     cost_known: Mapped[bool | None]
 
 
+class BudgetLimit(Base):
+    """What models may cost in a month. The latest row counts; triggers keep the others."""
+
+    __tablename__ = "budget_limits"
+    __table_args__ = (CheckConstraint("limit_usd >= 0", name="limit_usd"),)
+
+    id: Mapped[int] = mapped_column(Identity(always=True), primary_key=True)
+    limit_usd: Mapped[Decimal] = mapped_column(Numeric(10, 2))
+    # Set by a trigger from the database's clock, whatever the insert says.
+    set_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.clock_timestamp()
+    )
+
+
 class Forecast(Base):
     """A locked answer to one question. Triggers refuse late, changed and deleted rows."""
 

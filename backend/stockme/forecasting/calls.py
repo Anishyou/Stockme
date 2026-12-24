@@ -125,17 +125,26 @@ class Caller:
         finally:
             # Without a price, the call may have cost anything up to its ceiling.
             charged = reserved if cost is None else usd(cost)
-            self.budget.settle(reserved, charged)
-            await finish(
-                self._close(
-                    call_id,
-                    duration_ms=round((time.monotonic() - started) * 1000),
-                    output=output,
-                    error=error,
-                    cost_usd=charged,
-                    cost_known=cost is not None,
+            # Money that is left over is free once the database says so too. Otherwise the
+            # next call could be booked beside the full reservation of this one. Money that
+            # is missing counts at once, so that no other call is sent.
+            too_dear = charged > reserved
+            if too_dear:
+                self.budget.settle(reserved, charged)
+            try:
+                await finish(
+                    self._close(
+                        call_id,
+                        duration_ms=round((time.monotonic() - started) * 1000),
+                        output=output,
+                        error=error,
+                        cost_usd=charged,
+                        cost_known=cost is not None,
+                    )
                 )
-            )
+            finally:
+                if not too_dear:
+                    self.budget.settle(reserved, charged)
         self.budget.check()
         return output
 
@@ -147,6 +156,9 @@ class Caller:
                     select(Run.status, EarningsEvent.report_at > func.clock_timestamp())
                     .join(Run.event)
                     .where(Run.id == self.run_id)
+                    # The run cannot end until this call is written. Otherwise a new run
+                    # could be given the money of this one just before it is spent.
+                    .with_for_update(read=True, of=Run)
                 )
             ).one()
             if status != RunStatus.RUNNING:
