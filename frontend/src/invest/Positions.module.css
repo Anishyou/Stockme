@@ -1,0 +1,141 @@
+.positions {
+  grid-column: 1 / -1;
+}
+
+.table {
+  width: 100%;
+  border-collapse: collapse;
+  font-variant-numeric: tabular-nums;
+}
+
+.table :is(th, td) {
+  padding: 12px 0 12px 20px;
+  border-top: 1px solid var(--line-card);
+  text-align: right;
+  vertical-align: top;
+}
+
+.table :is(th, td):first-child {
+  padding-left: 0;
+  text-align: left;
+}
+
+.table thead :is(th, td) {
+  padding-top: 0;
+  border-top: 0;
+  color: var(--text-4);
+  font-weight: 500;
+  font-size: 14px;
+}
+
+.table tbody th {
+  font-weight: 500;
+}
+
+.table td {
+  white-space: nowrap;
+}
+
+.table strong {
+  font-weight: 600;
+}
+
+.table .total > * {
+  border-top-color: var(--line-outline);
+  font-weight: 600;
+}
+
+.table .group > * {
+  padding-top: 28px;
+  border-top: 0;
+  color: var(--text-3);
+  font-size: 14px;
+}
+
+.note {
+  display: block;
+  color: var(--text-3);
+  font-weight: 400;
+  font-size: 14px;
+}
+
+.phone {
+  display: none;
+}
+
+.percent {
+  display: inline-block;
+  min-width: 68px;
+  color: var(--text-2);
+  font-weight: 400;
+}
+
+.table .chart {
+  width: 34%;
+  padding-left: 48px;
+}
+
+.ends {
+  display: flex;
+  justify-content: space-between;
+}
+
+.chart:has(.track) {
+  position: relative;
+}
+
+/* Losses go left and gains go right, in the same colour and to the same scale. */
+.track {
+  position: absolute;
+  inset: 0 0 0 48px;
+}
+
+.track::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 50%;
+  width: 1px;
+  background: var(--line-button);
+}
+
+.track span {
+  position: absolute;
+  top: 18px;
+  height: 10px;
+  background: var(--cream);
+}
+
+.gain {
+  border-radius: 0 4px 4px 0;
+}
+
+.loss {
+  border-radius: 4px 0 0 4px;
+}
+
+@media (max-width: 700px) {
+  .table :is(.chart, .paid) {
+    display: none;
+  }
+
+  .phone,
+  .percent {
+    display: block;
+  }
+
+  .table :is(th, td) {
+    padding-left: 12px;
+  }
+}
+
+@media (max-width: 360px) {
+  .table {
+    font-size: 14px;
+  }
+
+  .table :is(th, td) {
+    padding-left: 8px;
+  }
+}

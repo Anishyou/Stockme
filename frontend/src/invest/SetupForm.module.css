@@ -1,0 +1,103 @@
+.wrong {
+  border-color: var(--cream);
+}
+
+.group {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.group legend {
+  margin-bottom: 8px;
+  padding: 0;
+  color: var(--text-4);
+  font-size: 14px;
+}
+
+.styles,
+.limits {
+  display: grid;
+  gap: 8px;
+}
+
+.limits {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+/* A mark and a lighter line tell which one is chosen, not only the colour. */
+.choice {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  min-height: 44px;
+  padding: 12px 14px;
+  border: 1px solid var(--line-field);
+  border-radius: var(--radius-field);
+  cursor: pointer;
+  transition:
+    background 200ms,
+    border-color 200ms;
+}
+
+.choice:hover {
+  border-color: var(--cream);
+}
+
+.choice:has(input:checked) {
+  border-color: var(--cream);
+  background: var(--card-done);
+}
+
+.choice:has(input:focus-visible) {
+  outline: 2px solid var(--bright);
+  outline-offset: 2px;
+}
+
+.choice input {
+  flex: none;
+  width: 18px;
+  height: 18px;
+  margin: 2px 0 0;
+  accent-color: var(--cream);
+}
+
+.choice input:focus-visible {
+  outline: none;
+}
+
+.choice strong {
+  display: block;
+  font-weight: 600;
+}
+
+.about {
+  display: block;
+  color: var(--text-3);
+  font-size: 14px;
+}
+
+.limits .choice {
+  flex-direction: column;
+  gap: 6px;
+}
+
+.note {
+  margin-top: 10px;
+  color: var(--text-4);
+  font-size: 14px;
+}
+
+@media (min-width: 560px) and (max-width: 1000px) {
+  .styles {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+/* The largest amounts have to fit into the smallest phones. */
+@media (max-width: 480px) {
+  .limits .choice {
+    padding: 12px 9px;
+  }
+}

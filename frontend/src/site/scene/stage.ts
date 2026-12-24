@@ -1,4 +1,4 @@
-import { scatter } from "../samples";
+import { scatter } from "../../lib/scatter";
 import {
   clamp,
   easeBoth,

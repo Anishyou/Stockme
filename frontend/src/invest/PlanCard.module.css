@@ -1,0 +1,122 @@
+.rows > li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 320px);
+  gap: 0 28px;
+  padding: 15px 0 7px;
+  border-top: 1px solid var(--line-card);
+}
+
+.rows > .cash {
+  padding-bottom: 0;
+}
+
+.what h3 {
+  font-size: 17px;
+}
+
+.what p {
+  margin-top: 2px;
+  color: var(--text-2);
+}
+
+/* All bars start at the same place, so their lengths can be compared. */
+.part {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 40px 84px;
+  gap: 12px;
+  align-items: center;
+  align-self: start;
+  font-variant-numeric: tabular-nums;
+}
+
+.part > :not(.bar) {
+  text-align: right;
+  white-space: nowrap;
+}
+
+.part strong {
+  font-weight: 600;
+}
+
+.percent {
+  color: var(--text-2);
+}
+
+.bar span {
+  display: block;
+  height: 10px;
+  border-radius: 0 4px 4px 0;
+  background: var(--cream);
+  transition: width 400ms var(--ease-out);
+}
+
+/* Not invested, so it is only an outline. */
+.cash .bar span {
+  border: 1.5px solid var(--text-4);
+  background: transparent;
+}
+
+.behind {
+  grid-column: 1 / -1;
+}
+
+.behind summary {
+  width: fit-content;
+  padding: 9px 0;
+  border-radius: 4px;
+  color: var(--text-3);
+  cursor: pointer;
+}
+
+.behind summary strong {
+  color: var(--cream);
+  font-weight: 600;
+}
+
+.behind summary:hover {
+  color: var(--cream);
+}
+
+.forecast {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin: 0 0 12px;
+  padding-left: 14px;
+  border-left: 2px solid var(--line-outline);
+  color: var(--text-2);
+}
+
+.forecast dl {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 32px;
+}
+
+.forecast dl > div {
+  display: flex;
+  gap: 8px;
+}
+
+.forecast dt {
+  font-weight: 600;
+}
+
+.bull {
+  color: var(--bull);
+}
+
+.bear {
+  color: var(--bear);
+}
+
+@media (max-width: 700px) {
+  .rows > li {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 10px;
+  }
+
+  .rows > li > .behind {
+    margin-top: -6px;
+  }
+}

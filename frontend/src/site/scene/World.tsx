@@ -13,7 +13,7 @@ import {
   type InstancedMesh,
   type ShaderMaterial,
 } from "three";
-import { scatter } from "../samples";
+import { scatter } from "../../lib/scatter";
 import { noiseBlock, SIDE } from "./noise";
 import { numberPicture } from "./number";
 import {
