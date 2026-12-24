@@ -4,12 +4,16 @@ To add one: write a class like OpenRouter, add its key to Settings and list the
 class in stockme/providers/__init__.py.
 """
 
+import json
 from abc import ABC, abstractmethod
 from dataclasses import dataclass
 from decimal import Decimal
 from typing import Any, ClassVar, Self
 
 from stockme.config import Settings
+
+# Tokens that a chat format adds around the text of a prompt.
+FORMAT_TOKENS = 500
 
 
 @dataclass(frozen=True)
@@ -19,6 +23,39 @@ class Prompt:
     schema_name: str
     schema: dict[str, Any]
     max_output_tokens: int
+
+    @property
+    def size(self) -> int:
+        """In bytes, with everything that a model gets to read."""
+        return len((self.system + self.user + json.dumps(self.schema)).encode())
+
+
+@dataclass(frozen=True)
+class Rate:
+    """USD per token and per request."""
+
+    prompt: Decimal = Decimal(0)
+    completion: Decimal = Decimal(0)
+    request: Decimal = Decimal(0)
+
+    def cost(self, prompt_tokens: int, output_tokens: int) -> Decimal:
+        return prompt_tokens * self.prompt + output_tokens * self.completion + self.request
+
+
+@dataclass(frozen=True)
+class Prices:
+    """What a model costs. Offers rely on the highest rate, estimates also on the usual one."""
+
+    usual: Rate = Rate()
+    highest: Rate = Rate()
+    max_output_tokens: int | None = None  # The model's own limit, if it has one.
+
+    def output_limit(self, wanted: int) -> int:
+        return min(wanted, self.max_output_tokens or wanted)
+
+    def ceiling(self, prompt_bytes: int, max_output_tokens: int) -> Decimal:
+        """The most that one call can cost. No tokenizer makes more than one token of a byte."""
+        return self.highest.cost(prompt_bytes + FORMAT_TOKENS, self.output_limit(max_output_tokens))
 
 
 @dataclass(frozen=True)
@@ -69,6 +106,10 @@ class Provider(ABC):
     @abstractmethod
     def from_settings(cls, settings: Settings) -> Self | None:
         """None when the key is missing."""
+
+    @abstractmethod
+    async def prices(self, model: str) -> Prices:
+        """For estimates before a run. Free, like an offer, and refuses the same models."""
 
     @abstractmethod
     async def offer(self, model: str, prompt: Prompt) -> Offer: ...

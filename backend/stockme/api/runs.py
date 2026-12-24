@@ -1,5 +1,5 @@
 from collections.abc import Sequence
-from datetime import UTC, datetime
+from datetime import datetime
 from decimal import Decimal
 from typing import Annotated
 
@@ -39,7 +39,7 @@ from stockme.models import (
     Vote,
 )
 from stockme.providers import split_model
-from stockme.sources.documents import choose_documents
+from stockme.sources.documents import choose_documents, load_documents
 from stockme.sources.finnhub_earnings import reported_already
 from stockme.sources.models import SourceDocument
 
@@ -148,17 +148,10 @@ async def gather_documents(
         return given, []
 
     choice = await choose_documents(session, event.company_id, now)
-    if not choice.taken:
-        since = f"{choice.since.astimezone(UTC):%Y-%m-%d %H:%M} UTC"
-        raise HTTPException(
-            409,
-            f"All documents stored since {since} are too long for a run. "
-            "Send shorter ones with the request"
-            if choice.left_out
-            else f"No stored document of this company was published since {since}. Collect some "
-            f"with POST /api/companies/{event.company_id}/collect or send them with the request",
-        )
-    return choice.taken, [LeftOutDocument.model_validate(d) for d in choice.left_out]
+    if refusal := choice.refusal:
+        raise HTTPException(409, refusal)
+    left_out = [LeftOutDocument.model_validate(document) for document in choice.left_out]
+    return await load_documents(session, choice), left_out
 
 
 @router.get("/runs/{run_id}")

@@ -1,7 +1,7 @@
 from collections.abc import Mapping
 
 from stockme.config import Settings
-from stockme.providers.base import Offer, Prompt, Provider, ProviderError, Reply
+from stockme.providers.base import Offer, Prices, Prompt, Provider, ProviderError, Rate, Reply
 from stockme.providers.fake import Fake
 from stockme.providers.openrouter import OpenRouter
 
@@ -27,10 +27,12 @@ __all__ = [
     "Fake",
     "Offer",
     "OpenRouter",
+    "Prices",
     "Prompt",
     "Provider",
     "ProviderError",
     "Providers",
+    "Rate",
     "Reply",
     "split_model",
     "usable_providers",

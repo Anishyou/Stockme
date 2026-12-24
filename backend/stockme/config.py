@@ -32,6 +32,13 @@ class Settings(BaseSettings):
     # Shared by all runs, because the limits of a provider are shared too.
     max_parallel_calls: int = Field(default=8, ge=1)
 
+    # What the chat puts into a new draft. The judges take the models of their
+    # list in turn. Fake ones cost nothing and make their answers up.
+    default_model: str = "fake:steady"
+    judge_models: list[str] = Field(
+        default=["fake:one", "fake:two", "fake:three", "fake:four", "fake:five"], min_length=1
+    )
+
     # Off unless switched on, so that no test and no second copy of the service
     # starts to use the network by itself. Docker Compose switches it on.
     collect_daily: bool = False
