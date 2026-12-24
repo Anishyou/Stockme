@@ -341,8 +341,8 @@ async def test_thinking_counts_in_the_estimate(settings: Settings, fake: Scripte
         said = " ".join(estimate["assumptions"])
         # 4,000 tokens at 20 USD per million are 0.08. The short prompt is on top.
         assert Decimal("0.08") < Decimal(estimate["estimated_usd"]) < Decimal("0.085")
-        assert "usually writes 4,000 tokens. Its thinking counts" in said
+        assert "usually writes about 5 pages. Its thinking counts" in said
         assert "nobody has measured yet" in said
-        assert "1,500" not in said
+        assert "about 2 pages" not in said
         mixed = (await report.check("anthropic:claude-opus-5-6", "fake:one"))["estimate"]
-        assert "An agent usually writes 1,500 tokens." in mixed["assumptions"]
+        assert "An agent usually writes about 2 pages." in mixed["assumptions"]

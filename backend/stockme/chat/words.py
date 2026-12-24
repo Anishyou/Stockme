@@ -78,6 +78,23 @@ COUNTED = """
 """
 NUMBERS = {word: n for n, word in enumerate(COUNTED.split())} | {"dozen": 12, "hundred": 100}
 
+# What makes it a question about the share, and what one about the next report. The time spans
+# are in topic.py. "SAP stock" says neither.
+UP_SIGNS = [
+    *("share", "price", "prices", "share price", "stock price", "shares price"),
+    *("go up", "goes up", "going up", "go down", "goes down", "going down", "it go up"),
+    *("it goes up", "it go down", "rise", "rises", "it rise", "fall", "falls", "it fall"),
+    *("go higher", "go lower", "close higher", "close lower", "be up", "be higher", "climb"),
+]
+BEAT_SIGNS = [
+    *("beat", "beats", "it beat", "beat estimate", "beat estimates", "beat its estimate"),
+    *("beat its estimates", "beat expectations", "beat its expectations"),
+]
+# Left over beside a time span, one of these is a time that nobody can ask about.
+TIME_WORDS = {
+    *("day", "days", "week", "weeks", "month", "months", "year", "years", "today", "tomorrow"),
+}
+
 # Endings of company names. People leave them out, or write them in another way.
 LEGAL = {
     **{word: word for word in ("se", "ag", "plc", "llc", "gmbh", "kgaa", "kg", "nv", "sa", "com")},
@@ -200,14 +217,16 @@ ROLE_OF = _by_words(ROLES)
 # None of these is taken for a ticker or a company on its own, though many are one:
 # A, ALL, IT, ON, NOW. With a dollar sign they are: $ALL.
 OTHERS = """
-    about after again ai any api back be been before best big budget cheap cost day days de eps eur
-    fast first free from good great had has he her his i if in it its key last live low main man me
-    most much new nice not of off old one open order over own people play price real same see she so
-    some stop sure team than that their them there these they this time today true two up us usd
-    very was way we week well year you your
+    about after again ahead ai any api back be been before best big budget cheap coming cost de
+    during eps eur fast first free from good great had has he her his i if in instead it its key
+    last live low main man me most much new nice not of off old one open order over own people play
+    real same see she so some stop sure team than that their them there these they this time true
+    two up us usd very was way we well whether within you your
 """
 ORDINARY = frozenset(
     {word for phrase in (*LETTER_OF, *ROLE_OF) for word in phrase}
+    | {plain(word) for phrase in (*UP_SIGNS, *BEAT_SIGNS) for word in phrase.split()}
+    | TIME_WORDS
     | {plain(word) for word in OTHERS.split()}
     | NUMBERS.keys()
     | LEGAL.keys()

@@ -16,9 +16,10 @@ from stockme.chat.companies import find_companies
 from stockme.chat.desk import Answer, Desk
 from stockme.chat.lineup import MOST_AGENTS, Defaults
 from stockme.chat.phrases import dollars
+from stockme.chat.topic import About
 from stockme.chat.words import ORDINARY, tokenize
 from stockme.config import Settings
-from stockme.models import Company, Country, EarningsEvent, Role
+from stockme.models import Company, Country, EarningsEvent, Horizon, Role, SubjectKind
 from stockme.providers import Prices, Rate
 from stockme.sources.documents import Choice
 
@@ -83,6 +84,7 @@ STARTER = [
     )
 ]
 DEFAULTS = Defaults(Settings())
+REPORTS, SHARES = About(), About(SubjectKind.PRICE)
 UNCHANGED = "nothing has changed"
 
 
@@ -111,6 +113,9 @@ class Shelf:
         )
         return event
 
+    async def has_current_close(self, company_id: int) -> bool:
+        return self.entries[company_id].ticker != "DHL"
+
     async def report(self, event_id: int) -> Report:
         return Report(await self.next_report(event_id), ahead=True)
 
@@ -131,7 +136,10 @@ async def nothing_to_say(*_: object) -> None:
 
 
 def say(
-    *messages: str, companies: Sequence[CompanyEntry] = STARTER, lineup: LineupIn | None = None
+    *messages: str,
+    companies: Sequence[CompanyEntry] = STARTER,
+    lineup: LineupIn | None = None,
+    page: About = REPORTS,
 ) -> Answer:
     """The answer to the last message. Each one goes on with the draft of the one before."""
     desk = Desk(
@@ -145,11 +153,15 @@ def say(
     )
     event_id = None
     for message in messages:
-        before = lineup, event_id
-        answer = asyncio.run(desk.answer(message, lineup, event_id, []))
+        before = lineup, event_id, page
+        answer = asyncio.run(desk.answer(message, lineup, event_id, [], page))
         lineup, event_id = answer.lineup, None if answer.event is None else answer.event.id
+        page = answer.about
         if UNCHANGED in answer.reply:
             assert (lineup, event_id) == (before[0] or DEFAULTS.lineup(), before[1])
+            assert page.kind == before[2].kind
+            assert page.horizon == before[2].horizon
+            assert event_id is not None or page == before[2]
     return answer
 
 
@@ -166,6 +178,10 @@ def summary(answer: Answer) -> str:
     if UNCHANGED in answer.reply:
         return "no"
     said = [answer.event.company.ticker if answer.event else "-", counts(answer)]
+    if answer.about.kind is SubjectKind.PRICE:
+        tickers = {company.id: company.ticker for company in STARTER}
+        named = tickers.get(answer.about.company_id or -1, "-")
+        said[:1] = [named, "share", answer.about.horizon]
     for role in Role:
         used, usual = models(answer.lineup, role), DEFAULTS.models(role)
         if used != [usual[place % len(usual)] for place in range(len(used))]:
@@ -384,14 +400,97 @@ def test_the_example_works_without_a_company() -> None:
 
 
 @pytest.mark.parametrize(
-    "message", ["SAP in a month with 9 judges", "will the SAP share go up?", "SAP price next week"]
+    ("message", "page", "expected"),
+    [
+        ("SAP in a month with 9 judges", REPORTS, "SAP share month 1,1,1,1,1,9"),
+        ("will SAP go up in three months", REPORTS, "SAP share quarter 1,1,1,1,1,5"),
+        ("Will SAP go up in 3 months with 9 judges?", REPORTS, "SAP share quarter 1,1,1,1,1,9"),
+        ("research SAP in a week", REPORTS, "SAP share week 1,1,1,1,1,5"),
+        ("9 judges for SAP in a month, no news", REPORTS, "SAP share month 1,0,1,1,1,9"),
+        ("will the SAP share go up?", REPORTS, "SAP share week 1,1,1,1,1,5"),
+        ("Is SAP's share price going up over the next month?", REPORTS, "SAP share month"),
+        ("forecast whether SAP goes up next week", REPORTS, "SAP share week 1,1,1,1,1,5"),
+        ("SAP price next week", REPORTS, "SAP share week 1,1,1,1,1,5"),
+        ("Siemens earnings", SHARES, "SIE 1,1,1,1,1,5"),
+        ("will Siemens beat its estimate?", SHARES, "SIE 1,1,1,1,1,5"),
+        ("research Siemens before it reports", SHARES, "SIE 1,1,1,1,1,5"),
+        # It does not say which question it means, so the one on the page stays.
+        ("SAP", REPORTS, "SAP 1,1,1,1,1,5"),
+        ("SAP", SHARES, "SAP share week 1,1,1,1,1,5"),
+        ("SAP stock with 3 judges", SHARES, "SAP share week 1,1,1,1,1,3"),
+        ("use 7 judges", About(SubjectKind.PRICE, 1, Horizon.MONTH), "SAP share month 1,1,1,1,1,7"),
+        # The company of the page stays as well.
+        ("in three months", About(SubjectKind.PRICE, 1), "SAP share quarter 1,1,1,1,1,5"),
+        ("what about in a month?", About(SubjectKind.PRICE, 1), "SAP share month 1,1,1,1,1,5"),
+        ("will it go up in a month", About(company_id=1), "SAP share month 1,1,1,1,1,5"),
+        ("earnings instead", About(SubjectKind.PRICE, 1), "SAP 1,1,1,1,1,5"),
+        # Words that a share is asked about with do not get in the way of the team.
+        ("add 2 judges this week", REPORTS, "- 1,1,1,1,1,7"),
+        ("add 2 judges this week", SHARES, "- share week 1,1,1,1,1,7"),
+        ("in a month", SHARES, "- share month 1,1,1,1,1,5"),
+    ],
 )
-def test_a_question_about_a_share_never_turns_into_its_report(message: str) -> None:
-    said = say(message)
-    assert said.event is None
-    assert "not of a share price" in said.reply
-    assert '"Will the share go up?"' in said.reply
-    assert UNCHANGED in said.reply
+def test_a_message_says_what_to_forecast(message: str, page: About, expected: str) -> None:
+    listed = [*STARTER, CompanyEntry(99, "Siemens", "SIE", "DE")]
+    assert summary(say(message, companies=listed, page=page)).startswith(expected)
+
+
+def test_a_share_and_a_report_follow_each_other() -> None:
+    assert summary(say("SAP with 3 judges", "in a month")) == "SAP share month 1,1,1,1,1,3"
+    assert summary(say("SAP in a month", "7 judges", "earnings")) == "SAP 1,1,1,1,1,7"
+    assert summary(say("SAP in a month", "BASF")) == "BAS share month 1,1,1,1,1,5"
+
+
+@pytest.mark.parametrize(
+    ("message", "words"),
+    [
+        ("SAP in 2 weeks", "a week, a month or three months ahead"),
+        ("SAP in a year", "a week, a month or three months ahead"),
+        ("SAP tomorrow", "a week, a month or three months ahead"),
+        ("SAP in a week or in a month", "so which one?"),
+        ("SAP earnings in a month", 'Write for example "SAP earnings" or "SAP in a month".'),
+        ("SAP and BASF in a month", "which one?"),
+        ("what will SAP do in a month?", "cannot answer questions"),
+        ("SAP above 200 in a month", "did not get that"),
+        ("SAP not in a month", "did not"),
+        ("let the judges go up to 7", "did not get that"),
+    ],
+)
+def test_an_unclear_question_about_a_share_changes_nothing(message: str, words: str) -> None:
+    for page in (REPORTS, SHARES):
+        said = say(message, page=page)
+        assert words in said.reply
+        assert UNCHANGED in said.reply
+        assert said.event is None
+        assert said.about == page
+
+
+def test_next_quarter_is_a_report_or_three_months() -> None:
+    assert summary(say("SAP next quarter")) == "SAP 1,1,1,1,1,5"
+    assert summary(say("SAP in the next quarter")) == "SAP share quarter 1,1,1,1,1,5"
+    assert 'Is "next quarter" the next report' in say("SAP next quarter", page=SHARES).reply
+
+
+def test_the_reply_says_what_was_understood_about_a_share() -> None:
+    reply = say("SAP in a month with 9 judges").reply
+    assert "I understood: will the share of SAP (SAP, DE) go up in a month?" in reply
+    assert "9 judges instead of 5" in reply
+    assert "report" not in reply
+    assert "The agents stay" not in say("SAP", "in a month").changed
+    assert "Now I need a company" in say("in a month").reply
+    assert "cannot start a run" in say("start SAP in a month").changed
+
+
+def test_a_company_without_prices_gets_a_plain_answer() -> None:
+    said = say("DHL in a month")
+    assert said.about == About(SubjectKind.PRICE, 3, Horizon.MONTH)
+    assert "no current closing price of DHL is known" in said.changed
+    assert "closing price" not in say("SAP in a month").changed
+
+
+def test_a_company_that_is_called_price_is_no_question_about_a_share() -> None:
+    listed = [CompanyEntry(1, "T. Rowe Price", "TROW", "US")]
+    assert say("research T. Rowe Price", companies=listed).event is not None
 
 
 def test_team_is_understood_as_well() -> None:
@@ -444,9 +543,10 @@ def test_a_new_line_starts_something_new() -> None:
 
 def test_the_examples_are_understood() -> None:
     examples = say("hello").reply.split('"')[1::2]
-    assert len(examples) == 6
+    assert len(examples) == 7
     for example in examples:
         assert UNCHANGED not in say("SAP", example).reply
+        assert UNCHANGED not in say(example, page=SHARES).reply
 
 
 def test_judges_take_their_models_in_turn() -> None:

@@ -30,6 +30,7 @@ TIME_LIMIT = 10.0  # Somebody is waiting for the reply.
 
 # How a run usually goes. Rough, until there are real runs to learn from.
 BYTES_PER_TOKEN = 4
+PAGE_BYTES = 3000
 USUAL_OUTPUT_TOKENS = 1500
 USUAL_CLAIMS = 8
 USUAL_CLAIM_BYTES = 200
@@ -62,7 +63,13 @@ class Papers:
 
 def _amount(sizes: Sequence[DocumentSize]) -> str:
     total = sum(size.text_bytes for size in sizes)
-    return f"{count(len(sizes), 'document')} with {total:,} bytes of text"
+    return f"{count(len(sizes), 'document')} with {_pages(total)} of text"
+
+
+def _pages(size: int) -> str:
+    """People know how long a page is, not how long a token is."""
+    pages = round(size / PAGE_BYTES)
+    return f"about {count(pages, 'page')}" if pages else "less than a page"
 
 
 # As much as a run takes of stored documents, so that it cannot be more later.
@@ -282,23 +289,19 @@ def _bytes(text: str) -> int:
 
 
 def _assumptions(papers: Papers, prices: Mapping[str, Prices]) -> list[str]:
-    said = [
-        papers.source,
-        f"Usually {BYTES_PER_TOKEN} bytes make one token, and an agent makes {USUAL_CLAIMS} claims "
-        f"of {USUAL_CLAIM_BYTES} bytes.",
-    ]
+    said = [papers.source]
     if any(price.thinking_output_tokens is None for price in prices.values()):
-        said.append(f"An agent usually writes {USUAL_OUTPUT_TOKENS:,} tokens.")
+        said.append(f"An agent usually writes {_pages(USUAL_OUTPUT_TOKENS * BYTES_PER_TOKEN)}.")
     for tokens in sorted({p.thinking_output_tokens or 0 for p in prices.values()} - {0}):
         said.append(
-            f"An agent on a model that thinks usually writes {tokens:,} tokens. Its thinking "
-            "counts, because it is paid like the answer. This is a cautious guess that nobody "
-            "has measured yet."
+            f"An agent on a model that thinks usually writes {_pages(tokens * BYTES_PER_TOKEN)}. "
+            "Its thinking counts, because it is paid like the answer. This is a cautious guess "
+            "that nobody has measured yet."
         )
     return [
         *said,
-        f"At most every byte makes one token, every agent writes {MAX_OUTPUT_TOKENS:,} tokens "
-        f"of up to {LONGEST_TOKEN_BYTES} bytes, and all prices are the highest listed ones.",
+        "For the most that it can cost, every agent writes as much as it may, and all prices are "
+        "the highest listed ones.",
         "Calls that fail and are repeated cost extra.",
     ]
 

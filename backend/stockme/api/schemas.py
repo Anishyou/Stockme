@@ -120,6 +120,12 @@ class CompanyOut(BaseModel):
     home_index: str
 
 
+class CompanyListed(CompanyOut):
+    can_ask_share: bool = Field(
+        description="Whether a closing price is known that is new enough to ask about its share"
+    )
+
+
 class EventIn(BaseModel):
     model_config = ConfigDict(extra="forbid")
 

@@ -124,6 +124,34 @@ def roles(answer: dict[str, Any]) -> dict[str, int]:
     return found
 
 
+async def test_a_share_is_understood_and_nothing_is_stored(client: AsyncClient) -> None:
+    await add_report(client)
+    [company] = (await client.get("/api/companies")).json()
+    body = {"message": "SAP in a month with 9 judges"}
+    response = await client.post("/api/chat", json=body)
+    assert response.status_code == 200, response.text
+    answer = response.json()
+    asked = {"kind": "price", "company_id": company["id"], "horizon": "month"}
+    assert (answer["about"], answer["chosen"]) == (asked, True)
+    assert (answer["event"], answer["draft"]["event_id"]) == (None, None)
+    assert roles(answer) == {**FULL, "judge": 9}
+    # The chat only knows reports, so it does not say that this could start.
+    assert not answer["can_start"]
+    assert (await client.get("/api/price-questions")).json() == []
+    assert (await client.get("/api/lineups")).json() == []
+
+    judges = {"message": "7 judges", "draft": answer["draft"], "about": answer["about"]}
+    kept = (await client.post("/api/chat", json=judges)).json()
+    assert (kept["about"], kept["chosen"]) == (asked, False)
+
+    # The page sends back what is chosen, and the message only says what is different.
+    more = {"message": "earnings", "draft": answer["draft"], "about": answer["about"]}
+    answer = (await client.post("/api/chat", json=more)).json()
+    assert answer["about"]["kind"] == "earnings"
+    assert answer["event"]["company"]["id"] == company["id"]
+    assert roles(answer) == {**FULL, "judge": 9}
+
+
 async def test_a_message_becomes_a_draft_that_the_other_endpoints_accept(
     client: AsyncClient, app: FastAPI
 ) -> None:
@@ -390,7 +418,7 @@ async def test_without_stored_documents_it_warns_with_the_words_of_the_run(
         "warning": f"{run.json()['detail']}.",
     }
     assert run.json()["detail"] in answer["reply"]
-    assert "5 documents with 300,000 bytes" in answer["estimate"]["assumptions"][0]
+    assert "5 documents with about 100 pages" in answer["estimate"]["assumptions"][0]
     # They can still be sent with the run.
     assert answer["can_start"]
     assert (await start(client, answer, documents=[document()])).status_code == 202
@@ -577,14 +605,14 @@ async def test_the_estimate_names_its_assumptions_and_warns(settings: Settings) 
     async with serving(settings, {"fake": fake}) as client:
         await add_report(client)
         small = (await say(client, "SAP, a single agent"))["estimate"]
-        assert "5 documents with 300,000 bytes" in small["assumptions"][0]
+        assert "5 documents with about 100 pages" in small["assumptions"][0]
         assert [w for w in small["warnings"] if "stored" not in w] == []
         assert Decimal(small["estimated_usd"]) < Decimal(small["at_most_usd"]) < 2
 
         some = (await say(client, "SAP with 20 judges"))["estimate"]
         assert "should be enough, but" in some["warnings"][0]
         assert "Its thinking counts" not in " ".join(some["assumptions"])
-        assert "An agent usually writes 1,500 tokens." in some["assumptions"]
+        assert "An agent usually writes about 2 pages." in some["assumptions"]
         large = await say(client, "SAP with 700 news analysts")
         assert "but one run may spend $2.00 at most" in large["reply"]
         assert (large["can_start"], large["blocked_by"]) == (False, "over_run_budget")

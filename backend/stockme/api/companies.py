@@ -15,7 +15,7 @@ from stockme.api.event_schemas import (
     TimeDecisionOut,
 )
 from stockme.api.runs import database_clock
-from stockme.api.schemas import CompanyIn, CompanyOut, EventIn, EventOut, EventPatch
+from stockme.api.schemas import CompanyIn, CompanyListed, CompanyOut, EventIn, EventOut, EventPatch
 from stockme.db import REPORT_CANNOT_REOPEN, Session, error_code, one_moment
 from stockme.lab.glance import has_fakes
 from stockme.models import (
@@ -28,6 +28,7 @@ from stockme.models import (
     Run,
     RunStatus,
 )
+from stockme.questions.ready import has_current_close
 from stockme.sources.earlier_reports import find_earlier_report
 from stockme.sources.finnhub_earnings import SAME_REPORT, in_use
 from stockme.sources.models import EstimateSnapshot
@@ -91,11 +92,15 @@ async def add_company(body: CompanyIn, session: Session) -> CompanyOut:
 @router.get("/companies")
 async def list_companies(
     session: Session, country: Country | None = None, limit: Limit = 100, offset: Offset = 0
-) -> list[CompanyOut]:
-    query = select(Company).order_by(Company.name, Company.id).limit(limit).offset(offset)
+) -> list[CompanyListed]:
+    ready = has_current_close(await database_clock(session))
+    query = select(Company, ready).order_by(Company.name, Company.id).limit(limit).offset(offset)
     if country is not None:
         query = query.where(Company.country == country)
-    return [CompanyOut.model_validate(c) for c in await session.scalars(query)]
+    return [
+        CompanyListed(**dict(CompanyOut.model_validate(company)), can_ask_share=can_ask)
+        for company, can_ask in await session.execute(query)
+    ]
 
 
 @router.post("/companies/{company_id}/events", status_code=201)

@@ -68,6 +68,31 @@ def test_the_app_that_is_served_reads_the_stored_prices() -> None:
     assert served_app.state.closes is closing_prices
 
 
+async def test_the_list_of_companies_knows_which_share_can_be_asked_about(
+    app: FastAPI, client: AsyncClient
+) -> None:
+    company_id = await add_microsoft(client)
+    path = f"/api/companies/{company_id}/price-questions/preview"
+
+    async def can_ask() -> bool:
+        [company] = (await client.get("/api/companies")).json()
+        listed: bool = company["can_ask_share"]
+        # The same as the answer for this one company, which looks at the prices more closely.
+        response = await client.get(path, params={"horizon": "week"})
+        assert response.status_code == (200 if listed else 409), response.text
+        reply = await client.post("/api/chat", json={"message": "Microsoft in a month"})
+        assert ("closing price" in reply.json()["changed"]) is not listed
+        return listed
+
+    assert not await can_ask()
+    *_, stale, before, newest = NEW_YORK.sessions(LAST_DAY - timedelta(days=9), LAST_DAY)
+    assert newest == LAST_DAY
+    await store(app, company_id, {stale: ("420", "420")})
+    assert not await can_ask()
+    await store(app, company_id, {before: ("420", "420")})
+    assert await can_ask()
+
+
 async def test_from_a_question_to_its_result_and_baseline_across_a_split(
     app: FastAPI, client: AsyncClient
 ) -> None:

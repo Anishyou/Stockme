@@ -128,10 +128,15 @@ def set_terms(
     )
 
 
-def is_fresh(exchange: Exchange, last_close_day: date, now: datetime) -> bool:
-    """Whether "above the last close" still means "goes up from here"."""
+def oldest_fresh(exchange: Exchange, now: datetime) -> date:
+    """The first day whose close may still be the last one. Raises CannotAsk."""
     try:
         *_, oldest = islice(exchange.ended_sessions(now), FRESH_SESSIONS)
     except OutsideCalendar as problem:
         raise CannotAsk(Refusal.OUTSIDE_CALENDAR, str(problem)) from None
-    return oldest <= last_close_day and exchange.closing(last_close_day) <= now
+    return oldest
+
+
+def is_fresh(exchange: Exchange, last_close_day: date, now: datetime) -> bool:
+    """Whether "above the last close" still means "goes up from here"."""
+    return oldest_fresh(exchange, now) <= last_close_day and exchange.closing(last_close_day) <= now

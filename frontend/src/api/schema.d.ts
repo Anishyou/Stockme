@@ -655,6 +655,22 @@ export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
         /**
+         * AboutChat
+         * @description What the draft is about, in the words of a choice. A question about a share needs no
+         *     number, since typing stores nothing.
+         */
+        AboutChat: {
+            /** @default earnings */
+            kind: components["schemas"]["SubjectKind"];
+            /** Company Id */
+            company_id?: number | null;
+            /**
+             * @description Only counts for a share
+             * @default week
+             */
+            horizon: components["schemas"]["Horizon"];
+        };
+        /**
          * AgentState
          * @enum {string}
          */
@@ -937,9 +953,18 @@ export interface components {
              * Message
              * @description If empty, the draft is only priced again
              * @example Research SAP with 5 judges
+             * @example SAP in a month with 9 judges
              */
             message: string;
             draft?: components["schemas"]["Draft"] | null;
+            /**
+             * @description What is chosen now. A message that does not say which kind of question it means keeps this one. The `event_id` of the draft says more, if there is one
+             * @default {
+             *       "kind": "earnings",
+             *       "horizon": "week"
+             *     }
+             */
+            about: components["schemas"]["AboutChat"];
             /**
              * Documents
              * @description For the estimate. Without them, stored ones count
@@ -957,12 +982,22 @@ export interface components {
              */
             changed: string;
             draft: components["schemas"]["Draft"];
+            /** @description What the draft is about after the message */
+            about: components["schemas"]["AboutChat"];
+            /**
+             * Chosen
+             * @description Whether the message itself named the company, the kind of question or how far ahead, and not only agents
+             */
+            chosen: boolean;
             /** @description The one of the draft, to show it */
             event: components["schemas"]["EventOut"] | null;
             estimate: components["schemas"]["stockme__api__chat__EstimateOut"];
             /** @description Null if the request has its own documents, or without a company */
             reading: components["schemas"]["ReadingOut"] | null;
-            /** Can Start */
+            /**
+             * Can Start
+             * @description False for a share: ask its own estimate, since the chat only knows reports
+             */
             can_start: boolean;
             /**
              * Reason
@@ -1002,6 +1037,25 @@ export interface components {
             country: components["schemas"]["Country"];
             /** Isin */
             isin?: string | null;
+        };
+        /** CompanyListed */
+        CompanyListed: {
+            /** Id */
+            id: number;
+            /** Name */
+            name: string;
+            /** Ticker */
+            ticker: string;
+            country: components["schemas"]["Country"];
+            /** Isin */
+            isin: string | null;
+            /** Home Index */
+            home_index: string;
+            /**
+             * Can Ask Share
+             * @description Whether a closing price is known that is new enough to ask about its share
+             */
+            can_ask_share: boolean;
         };
         /** CompanyOut */
         CompanyOut: {
@@ -2861,7 +2915,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["CompanyOut"][];
+                    "application/json": components["schemas"]["CompanyListed"][];
                 };
             };
             /** @description Validation Error */

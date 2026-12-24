@@ -187,7 +187,7 @@ async def test_a_run_on_stored_documents_reads_it_too(
     cost = (await client.post(f"{path}/estimate", json={"agents": agents})).json()
     said = cost["estimate"]["assumptions"][0]
     assert said.endswith(
-        "1 document with 5 bytes of text, and the past share prices of the company."
+        "1 document with less than a page of text, and the past share prices of the company."
     )
     run = (await client.post(f"{path}/runs", json={"lineup_id": lineup_id})).json()
     titles = [document["title"] for document in run["documents"]]
