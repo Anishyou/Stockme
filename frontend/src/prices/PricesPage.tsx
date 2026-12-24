@@ -1,0 +1,39 @@
+import { useEffect, useState } from "react";
+import { Header } from "../ui/Header";
+import { questionLink, readPlace } from "./address";
+import { AskForm } from "./AskForm";
+import { PriceList } from "./PriceList";
+import { PricePage } from "./PricePage";
+
+/** All questions about share prices, the form that asks a new one, or one of them. */
+export function PricesPage() {
+  const [place, setPlace] = useState(readPlace);
+  useEffect(() => {
+    const onBack = () => {
+      setPlace(readPlace());
+    };
+    window.addEventListener("popstate", onBack);
+    return () => {
+      window.removeEventListener("popstate", onBack);
+    };
+  }, []);
+  return (
+    <>
+      <Header current="Reports" />
+      {place.at === "list" ? (
+        <PriceList />
+      ) : place.at === "ask" ? (
+        <AskForm
+          first={place.company}
+          onAsked={(question) => {
+            window.history.pushState(null, "", questionLink(question));
+            window.scrollTo(0, 0);
+            setPlace(readPlace());
+          }}
+        />
+      ) : (
+        <PricePage key={place.question} id={place.question} version={place.version} />
+      )}
+    </>
+  );
+}

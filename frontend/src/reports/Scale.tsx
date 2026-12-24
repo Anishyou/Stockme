@@ -5,6 +5,7 @@ import { chanceText, percent } from "../lib/decimal";
 import { count } from "../lib/words";
 import { layOut } from "../run/judgeLayout";
 import { JudgeTrack } from "../run/JudgeTrack";
+import { ENDS } from "../run/question";
 import { FINISHED, type Reveal } from "../run/useReveal";
 import css from "./Scale.module.css";
 
@@ -29,11 +30,7 @@ export function Scale({ forecast }: { forecast: Forecast }) {
         // More digits than this do not fit into the dot. The sphere has them all.
         shown={chanceText(forecast.median).slice(0, 4).replace("%", "")}
         reveal={LOCKED}
-        ends={
-          forecast.question === "eps_beat"
-            ? ["Sure miss", "Sure beat"]
-            : ["Sure to trail", "Sure to lead"]
-        }
+        ends={ENDS[forecast.question]}
       />
       <p className={css.about}>
         {judges === 1 ? "A single judge" : `${count(judges, "judge")}, the middle answer counts`}.

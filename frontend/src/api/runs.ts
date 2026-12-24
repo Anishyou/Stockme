@@ -10,6 +10,7 @@ import type {
   Lineup,
   NewDocument,
   Run,
+  SubjectKind,
 } from "./types";
 
 type RunAnswer = components["schemas"]["RunOut"];
@@ -32,9 +33,13 @@ export const listEvents = (upcoming: boolean) =>
 
 export const listCompanies = () => request<Company[]>("GET", "/companies?limit=500");
 
+/** Reports and price questions share their numbers, but not their addresses. */
+export const runsOf = (kind: SubjectKind, id: number) =>
+  `/${kind === "price" ? "price-questions" : "events"}/${id}/runs`;
+
 /** Newest first */
-export const listRuns = (event: number) =>
-  request<EventRun[]>("GET", `/events/${event}/runs?limit=100`);
+export const listRuns = (kind: SubjectKind, id: number) =>
+  request<EventRun[]>("GET", `${runsOf(kind, id)}?limit=100`);
 
 export const showRun = async (id: number, signal?: AbortSignal) =>
   withoutStatements(await request<RunAnswer>("GET", `/runs/${id}`, signal ? { signal } : {}));
@@ -50,7 +55,7 @@ const sameAgents = (a: Agent[], b: Agent[]) =>
  * Saves the lineup, or finds it if it was saved before. The Lab compares lineups by their
  * id, so the same agents should not get a new one each time.
  */
-async function saveLineup(name: string, agents: Agent[]): Promise<Lineup> {
+export async function saveLineup(name: string, agents: Agent[]): Promise<Lineup> {
   const saved = await listLineups();
   return (
     saved.find((lineup) => sameAgents(lineup.agents, agents)) ??
@@ -67,7 +72,8 @@ export interface Started {
 }
 
 export async function startRun(
-  eventId: number,
+  kind: SubjectKind,
+  id: number,
   name: string,
   agents: Agent[],
   documents: NewDocument[],
@@ -75,7 +81,7 @@ export async function startRun(
   const lineup = await saveLineup(name, agents);
   const { left_out: leftOut, ...run } = await request<StartAnswer>(
     "POST",
-    `/events/${eventId}/runs`,
+    runsOf(kind, id),
     // An empty list is refused. Without one, the run gets the stored documents.
     { body: { lineup_id: lineup.id, ...(documents.length > 0 && { documents }) } },
   );

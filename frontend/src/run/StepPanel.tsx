@@ -1,9 +1,9 @@
-import type { Agent, Role, Run } from "../api/types";
+import type { Agent, Role, Run, SubjectKind } from "../api/types";
 import { Button } from "../ui/Button";
 import { Field } from "../ui/Field";
 import { Findings } from "./Findings";
 import { groupOf } from "./group";
-import { JOBS, MOST_BY_HAND, NAMES, modelsOf, setCount, setModel, shortModel } from "./lineup";
+import { MOST_BY_HAND, NAMES, jobOf, modelsOf, setCount, setModel, shortModel } from "./lineup";
 import { ModelSelect } from "./ModelSelect";
 import { NumberInput } from "./NumberInput";
 import css from "./StepPanel.module.css";
@@ -12,6 +12,7 @@ import css from "./StepPanel.module.css";
 const ROWS = 25;
 
 interface Props {
+  kind: SubjectKind;
   role: Role;
   draft: Agent[];
   run: Run | null;
@@ -27,7 +28,8 @@ interface Props {
 }
 
 /** The step that was clicked: its models and number of agents, and what it found. */
-export function StepPanel({ role, draft, run, known, revealed, busy, onChange, onTyping }: Props) {
+export function StepPanel(props: Props) {
+  const { kind, role, draft, run, known, revealed, busy, onChange, onTyping } = props;
   const { agents, ran } = groupOf(role, draft, run);
   const locked = run?.status === "running";
   const disabled = locked || busy;
@@ -43,7 +45,7 @@ export function StepPanel({ role, draft, run, known, revealed, busy, onChange, o
       <div className={css.head}>
         <div className={css.about}>
           <h2>{NAMES[role]}</h2>
-          <p>{JOBS[role]}</p>
+          <p>{jobOf(role, kind)}</p>
           {locked && <p>The lineup can change again when this run has ended.</p>}
         </div>
         <Field label="Agents">

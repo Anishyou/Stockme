@@ -11,6 +11,7 @@ import { Button } from "../ui/Button";
 import { reportLink } from "./address";
 import { CollectNow, sourcesFor } from "./Collect";
 import { COUNTRIES, CompanyDialog } from "./CompanyDialog";
+import { Kinds } from "./Kinds";
 import { NewReportDialog } from "./ReportDialog";
 import css from "./ReportList.module.css";
 
@@ -69,6 +70,7 @@ export function ReportList() {
     <main className={css.page}>
       <div className={css.top}>
         <div>
+          <Kinds current="/reports" />
           <h1>Reports</h1>
           <p>What we forecast before each report, and whether we were right.</p>
         </div>

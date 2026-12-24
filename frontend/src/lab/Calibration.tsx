@@ -1,6 +1,6 @@
 import { useEffect, useState, type CSSProperties } from "react";
 import { useInView, useReducedMotion } from "../lib/browser";
-import switchCss from "../run/QuestionSwitch.module.css";
+import switchCss from "../ui/Switch.module.css";
 import { AsTable } from "./AsTable";
 import { Failed } from "./Failed";
 import type { Lab } from "./loadLab";

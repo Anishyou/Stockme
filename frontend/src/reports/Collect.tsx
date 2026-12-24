@@ -15,7 +15,7 @@ const NAMES: Record<string, string> = {
   "eodhd-prices": "closing prices from EODHD (never shown to agents)",
   edgar: "filings from SEC EDGAR",
 };
-const nameOf = (source: string) => NAMES[source] ?? source;
+export const nameOf = (source: string) => NAMES[source] ?? source;
 const FROM: Record<Country, string> = { US: "the United States", DE: "Germany" };
 
 /** What can be collected about a company, or why nothing can. */
@@ -93,12 +93,12 @@ interface Props {
   company: Company;
   /** Null while they are not known */
   sources: Source[] | null;
-  /** The report time has passed */
-  out: boolean;
+  /** Documents can still be added by hand */
+  byHand: boolean;
   onDone: () => void;
 }
 
-export function Collect({ company, sources, out, onDone }: Props) {
+export function Collect({ company, sources, byHand, onDone }: Props) {
   if (!sources) return null;
   const { usable, why } = sourcesFor(sources, company.country);
   return (
@@ -107,7 +107,7 @@ export function Collect({ company, sources, out, onDone }: Props) {
       <p className={css.lead}>
         {why ??
           `The agents read what is stored about ${company.name}. Switched on: ${list(usable.map((s) => nameOf(s.name)))}.`}
-        {why && !out && " You can still add documents by hand when you prepare a run."}
+        {why && byHand && " You can still add documents by hand when you prepare a run."}
         {!why && usable.some((source) => source.daily) && " It is also collected once a day by itself."}
       </p>
       {!why && <CollectNow company={company} onDone={onDone} />}

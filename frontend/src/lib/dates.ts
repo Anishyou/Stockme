@@ -20,3 +20,21 @@ export function showWhen(moment: string, now = new Date()): string {
     ? `at ${time.format(then)}`
     : `on ${day.format(then)}, ${time.format(then)}`;
 }
+
+const plainDay = (options: Intl.DateTimeFormatOptions) => {
+  const format = new Intl.DateTimeFormat("en-GB", { ...options, timeZone: "UTC" });
+  return (day: string) => format.format(new Date(`${day}T00:00:00Z`));
+};
+
+/** For a day without a time, such as a trading day. It is the same day everywhere. */
+export const showDay = plainDay({ day: "numeric", month: "long", year: "numeric" });
+
+export const showWeekday = plainDay({
+  weekday: "long",
+  day: "numeric",
+  month: "long",
+  year: "numeric",
+});
+
+/** "25 January". Only where the year is clear. */
+export const showShortDay = plainDay({ day: "numeric", month: "long" });

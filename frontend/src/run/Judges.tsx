@@ -1,5 +1,5 @@
 import type { RefCallback } from "react";
-import type { Forecast, Question, Role, Run } from "../api/types";
+import type { Forecast, Question, Role, Run, SubjectKind } from "../api/types";
 import { percent } from "../lib/decimal";
 import { count } from "../lib/words";
 import { Button } from "../ui/Button";
@@ -9,6 +9,7 @@ import { JudgeTrack } from "./JudgeTrack";
 import css from "./Judges.module.css";
 import { MOST_BY_HAND, modelsOf } from "./lineup";
 import type { Stage } from "./progress";
+import { ENDS } from "./question";
 import { QuestionSwitch } from "./QuestionSwitch";
 import type { Reveal } from "./useReveal";
 
@@ -17,6 +18,7 @@ const AROUND_TRACK = 78;
 
 export interface JudgesProps {
   viewRef: RefCallback<HTMLElement>;
+  kind: SubjectKind;
   group: Group;
   stage: Stage;
   width: number;
@@ -34,6 +36,7 @@ export interface JudgesProps {
 
 export function Judges({
   viewRef,
+  kind,
   group,
   stage,
   width,
@@ -121,11 +124,7 @@ export function Judges({
         spoken={spoken}
         median={forecast ? percent(forecast.median) : null}
         reveal={reveal}
-        ends={
-          forecast?.question === "beats_index"
-            ? [`Sure to trail`, `Sure to lead`]
-            : ["Sure miss", "Sure beat"]
-        }
+        ends={ENDS[forecast?.question ?? (kind === "price" ? "closes_above" : "eps_beat")]}
       />
     </section>
   );

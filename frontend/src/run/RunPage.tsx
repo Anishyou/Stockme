@@ -3,6 +3,10 @@ import type { Question, Role } from "../api/types";
 import { useHasScrolled, useInView, useReducedMotion } from "../lib/browser";
 import { perShare } from "../lib/decimal";
 import { showMoment, showWhen } from "../lib/dates";
+import { askLink, questionLink } from "../prices/address";
+import { GetData } from "../prices/GetData";
+import { TradingHours } from "../prices/TradingHours";
+import { about, ask } from "../prices/words";
 import { Header } from "../ui/Header";
 import { Chat, type Message } from "./Chat";
 import { DocumentDialog } from "./DocumentDialog";
@@ -34,7 +38,7 @@ const PHASE: Record<Stage, string> = {
 
 export function RunPage() {
   const screen = useRunScreen();
-  const { run, live, event, agents, busy } = screen;
+  const { kind, run, live, event, question: price, agents, busy } = screen;
   const [selected, setSelected] = useState<Role>("filings");
   const [wanted, setWanted] = useState<Question>("eps_beat");
   const [dialog, setDialog] = useState<"document" | "budget" | null>(null);
@@ -87,7 +91,7 @@ export function RunPage() {
       ? `Locked ${showWhen(lockedAt)}`
       : stage !== "ready"
         ? PHASE[stage]
-        : !event || screen.past
+        : !screen.chosen || screen.past
           ? ""
           : screen.hurdles.some((hurdle) => hurdle.kind !== "checking")
             ? "Not ready yet"
@@ -144,6 +148,7 @@ export function RunPage() {
             locked={screen.running}
             waiting={waiting}
             onSend={(text) => void screen.send(text)}
+            {...(price && { tip: 'Try "use 9 judges" or "without news"' })}
           >
             <NextStep {...nextStep} />
           </Chat>
@@ -153,7 +158,10 @@ export function RunPage() {
             <div className={css.title}>
               <h1>{title(screen)}</h1>
               <p className={css.lead}>{lead(screen)}</p>
-              {event && agents.every((agent) => isFake(agent.model)) && (
+              {price && !run && screen.ahead && (
+                <TradingHours country={price.company.country} className={css.lead} />
+              )}
+              {screen.chosen && agents.every((agent) => isFake(agent.model)) && (
                 <p className={css.lead}>Fake agents: every answer here is made up.</p>
               )}
             </div>
@@ -165,9 +173,15 @@ export function RunPage() {
               <EventPicker
                 events={screen.events.data ?? []}
                 event={event}
+                questions={screen.questions}
+                question={price}
                 disabled={busy}
                 onChoose={screen.chooseEvent}
               />
+              <div className={css.links}>
+                {price && <a href={questionLink(price.id)}>The page of this question</a>}
+                <a href={askLink((price ?? event)?.company.id)}>Ask about a share price</a>
+              </div>
             </div>
           </div>
           {screen.offline && (
@@ -179,6 +193,7 @@ export function RunPage() {
           {!screen.loading && (
             <>
               <Flow
+                kind={kind}
                 draft={agents}
                 run={run}
                 still={locked && !playable}
@@ -194,6 +209,7 @@ export function RunPage() {
                 judgesRef={judgesRef}
               />
               <StepPanel
+                kind={kind}
                 role={selected}
                 draft={agents}
                 run={run}
@@ -203,20 +219,26 @@ export function RunPage() {
                 onChange={screen.edit}
                 onTyping={screen.setTyping}
               />
-              {event && (
+              {screen.chosen && (
                 <Documents
                   documents={screen.documents}
                   reading={readingOf(screen.check)}
                   looking={screen.check.state === "checking"}
                   leftOut={screen.leftOut}
                   disabled={busy}
-                  onAdd={nextStep.onAddDocument}
-                  onRemove={run ? undefined : screen.removeDocument}
-                />
+                  onAdd={price ? undefined : nextStep.onAddDocument}
+                  onRemove={run || price ? undefined : screen.removeDocument}
+                  isNext={!run}
+                >
+                  {price && !run && readingOf(screen.check)?.problem === "nothing_stored" && (
+                    <GetData company={price.company} missing="news" onDone={screen.checkAgain} />
+                  )}
+                </Documents>
               )}
             </>
           )}
           <EarlierRuns
+            kind={kind}
             runs={screen.runs}
             shown={run?.id ?? null}
             disabled={busy}
@@ -231,13 +253,23 @@ export function RunPage() {
   );
 }
 
-function title({ event, events }: RunScreen): string {
+function title({ kind, event, question, questionError, events }: RunScreen): string {
   if (event) return `${event.company.name}, before earnings`;
+  if (question) return ask(question);
+  if (kind === "price") {
+    if (questionError?.status === 404) return "There is no such question";
+    return questionError ? "The question cannot be shown" : "Loading the question";
+  }
   return events.data?.length === 0 ? "No report ahead yet" : "Pick a company";
 }
 
 /** The question in one sentence, or why there is none yet. */
-function lead({ run, event, events, past, companies }: RunScreen): string {
+function lead(screen: RunScreen): string {
+  const { kind, run, event, question, questionError, events, past, companies } = screen;
+  if (question) return about(question, past);
+  if (kind === "price") {
+    return questionError && questionError.status !== 404 ? questionError.message : "";
+  }
   if (event) {
     // The estimate and the date can change later. A forecast stands for what was asked.
     const { eps_estimate, currency, report_at } = run?.forecasts[0] ?? event;

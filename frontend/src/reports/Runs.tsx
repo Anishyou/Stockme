@@ -1,7 +1,7 @@
-import type { EarningsEvent, EventRun } from "../api/types";
+import type { EventRun, SubjectKind } from "../api/types";
 import { showMoment } from "../lib/dates";
 import { ButtonLink } from "../ui/ButtonLink";
-import { runLink } from "./address";
+import { runLink } from "../run/address";
 import css from "./Band.module.css";
 import { labelOf } from "./versions";
 
@@ -14,7 +14,7 @@ function worth({ status, version, counts_for: counts }: EventRun): string {
   if (status === "failed") return "Failed, no forecast";
   if (status === "cancelled") return "Cancelled, no forecast";
   if (version === null) return "Locked, but too old to be scored";
-  if (counts.length === 2) return "Locked, the first of its lineup";
+  if (counts.length === 2 || counts[0] === "closes_above") return "Locked, the first of its lineup";
   if (counts.length === 0) return "Locked, but not the first of its lineup";
   return counts[0] === "eps_beat"
     ? "Locked, the first of its lineup for the earnings"
@@ -22,19 +22,23 @@ function worth({ status, version, counts_for: counts }: EventRun): string {
 }
 
 interface Props {
-  event: EarningsEvent;
+  kind: SubjectKind;
+  /** Of the report or the price question */
+  id: number;
   /** Newest first */
   runs: EventRun[];
+  /** It can no longer be forecast */
   out: boolean;
 }
 
-export function Runs({ event, runs, out }: Props) {
+export function Runs({ kind, id, runs, out }: Props) {
+  const what = kind === "price" ? "question" : "report";
   return (
     <section aria-label="Runs" className={css.block}>
       <h2>Runs</h2>
       {runs.length === 0 && (
         <p className={css.lead}>
-          {out ? "No agents worked on this report." : "No agents have worked on this report yet."}
+          {out ? `No agents worked on this ${what}.` : `No agents have worked on this ${what} yet.`}
         </p>
       )}
       <ul className={css.quiet}>
@@ -48,7 +52,7 @@ export function Runs({ event, runs, out }: Props) {
             </div>
             <a
               className={css.tall}
-              href={runLink(event.id, run.id)}
+              href={runLink(kind, id, run.id)}
               aria-label={`Show the run of ${showMoment(run.started_at)}`}
             >
               Show
@@ -58,7 +62,7 @@ export function Runs({ event, runs, out }: Props) {
       </ul>
       {!out && runs.length > 0 && (
         <div>
-          <ButtonLink look="outline" href={runLink(event.id)}>
+          <ButtonLink look="outline" href={runLink(kind, id)}>
             Prepare another run
           </ButtonLink>
         </div>

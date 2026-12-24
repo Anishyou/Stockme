@@ -1,16 +1,18 @@
-import type { Role } from "../api/types";
+import type { Role, SubjectKind } from "../api/types";
 import css from "./DebaterCard.module.css";
 import { modelsText, type Group } from "./group";
-import { JOBS, NAMES } from "./lineup";
+import { NAMES, jobOf } from "./lineup";
 import { claimsOf, groupState } from "./progress";
 
 const SHOWN = 2;
 
 export function DebaterCard({
+  kind,
   group: { role, agents, ran },
   selected,
   onSelect,
 }: {
+  kind: SubjectKind;
   group: Group;
   selected: boolean;
   onSelect: (role: Role) => void;
@@ -41,7 +43,7 @@ export function DebaterCard({
             ? "Not in this lineup"
             : state.done
               ? "Found nothing it could back with a source"
-              : `${JOBS[role]}.`}
+              : `${jobOf(role, kind)}.`}
         </span>
       )}
       {claims.slice(0, SHOWN).map((claim, i) => (

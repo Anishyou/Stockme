@@ -7,7 +7,7 @@
   background: var(--group);
 }
 
-.switch button {
+.switch :is(button, a) {
   min-height: 44px;
   padding: 0 18px;
   border: 0;
@@ -21,7 +21,14 @@
     color 200ms;
 }
 
-.switch button[aria-pressed="true"] {
+/* For choices that are pages of their own */
+.switch a {
+  display: inline-flex;
+  align-items: center;
+  text-decoration: none;
+}
+
+.switch :is([aria-pressed="true"], [aria-current="page"]) {
   background: var(--cream);
   color: var(--ink);
 }

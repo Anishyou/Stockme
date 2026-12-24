@@ -29,6 +29,11 @@
   font-size: 18px;
 }
 
+.kinds {
+  width: fit-content;
+  margin-bottom: 22px;
+}
+
 .buttons {
   display: flex;
   flex-wrap: wrap;
@@ -92,6 +97,13 @@
 .state {
   color: var(--cream);
   font-weight: 500;
+}
+
+.small {
+  display: block;
+  color: var(--text-4);
+  font-weight: 400;
+  font-size: 14px;
 }
 
 .companies {

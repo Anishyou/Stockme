@@ -1,4 +1,4 @@
-import type { Agent, Role } from "../api/types";
+import type { Agent, Role, SubjectKind } from "../api/types";
 import { count, list } from "../lib/words";
 
 export const ANALYSTS = ["filings", "news", "numbers"] as const satisfies Role[];
@@ -18,7 +18,7 @@ export const NAMES: Record<Role, string> = {
   judge: "Judges",
 };
 
-export const JOBS: Record<Role, string> = {
+const JOBS: Record<Role, string> = {
   filings: "Reads the latest company reports",
   news: "Finds what changed since the last quarter",
   numbers: "Compares trends with the estimates",
@@ -26,6 +26,18 @@ export const JOBS: Record<Role, string> = {
   bear: "Builds the strongest case against a beat",
   judge: "Each answers alone, without seeing the others or any market price",
 };
+
+const PRICE_JOBS: Partial<Record<Role, string>> = {
+  filings: "Reads what company reports say that could move the share",
+  news: "Finds events and dates that could move the share",
+  numbers: "Checks which figures bear on what the company is worth",
+  bull: "Builds the strongest case that it closes above",
+  bear: "Builds the strongest case that it does not",
+};
+
+/** What a role does, which depends on what is asked */
+export const jobOf = (role: Role, kind: SubjectKind) =>
+  (kind === "price" && PRICE_JOBS[role]) || JOBS[role];
 
 /** More than this makes the page slow to draw. The chat and the API take any number. */
 export const MOST_BY_HAND = 999;

@@ -105,6 +105,11 @@ h1 + .lead {
   color: var(--text-3);
 }
 
+.state {
+  color: var(--cream);
+  font-weight: 600;
+}
+
 .versions {
   display: flex;
   flex-direction: column;

@@ -9,7 +9,7 @@ export interface Counting {
   forecast: Forecast;
 }
 
-/** What one version, a lineup with its prompts, said about a report. */
+/** What one version, a lineup with its prompts, said about a report or a price question. */
 export interface Version {
   /** As the Lab names it, such as "12:1" */
   key: string;
@@ -58,7 +58,7 @@ async function loadVersion(key: string, counted: EventRun[], runs: EventRun[]): 
       }
     }),
   );
-  const run = (counting.eps_beat ?? counting.beats_index)?.run;
+  const run = (counting.eps_beat ?? counting.beats_index ?? counting.closes_above)?.run;
   const [first] = counted;
   if (!run || !first) return null;
   return {
@@ -71,15 +71,20 @@ async function loadVersion(key: string, counted: EventRun[], runs: EventRun[]): 
   };
 }
 
-/** Everything the page of one report shows. */
-export async function loadReport(id: number): Promise<Loaded> {
-  const [event, runs, results] = await Promise.all([showReport(id), listAllRuns(id), listResults(id)]);
+/** In the order in which they first locked. The runs are all about the same thing. */
+export async function loadVersions(runs: EventRun[]): Promise<Version[]> {
   const counted = runs.filter((run) => run.counts_for.length > 0).sort(byLock);
   const keys = [...new Set(counted.flatMap((run) => run.version ?? []))];
   const versions = await Promise.all(
     keys.map((key) => loadVersion(key, counted.filter((run) => run.version === key), runs)),
   );
-  return { event, runs, results, versions: versions.filter((version) => version !== null) };
+  return versions.filter((version) => version !== null);
+}
+
+/** Everything the page of one report shows. */
+export async function loadReport(id: number): Promise<Loaded> {
+  const [event, runs, results] = await Promise.all([showReport(id), listAllRuns("earnings", id), listResults(id)]);
+  return { event, runs, results, versions: await loadVersions(runs) };
 }
 
 /**

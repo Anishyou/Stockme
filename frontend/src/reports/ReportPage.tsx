@@ -3,10 +3,11 @@ import type { EarningsEvent, Question } from "../api/types";
 import { showMoment } from "../lib/dates";
 import { perShare } from "../lib/decimal";
 import { sentence } from "../lib/words";
-import { isFake, modelsOf, shortModel } from "../run/lineup";
+import { runLink } from "../run/address";
+import { likely } from "../run/question";
 import { Button } from "../ui/Button";
 import { ButtonLink } from "../ui/ButtonLink";
-import { runLink, writeVersion } from "./address";
+import { writeVersion } from "./address";
 import { Arguments } from "./Arguments";
 import band from "./Band.module.css";
 import { Collect } from "./Collect";
@@ -20,6 +21,7 @@ import { Results } from "./Results";
 import { Runs } from "./Runs";
 import { useReport } from "./useReport";
 import { estimateFor } from "./results";
+import { Versions } from "./Versions";
 import type { Version } from "./versions";
 import { deed, expectation, notScored, outcome } from "./words";
 
@@ -85,6 +87,7 @@ export function ReportPage({ id, version: first }: { id: number; version: string
           <Notes main={main} version={version} />
           {data.versions.length > 1 && version && (
             <Versions
+              of="report"
               versions={data.versions}
               shown={version}
               onChoose={(next) => {
@@ -115,7 +118,7 @@ export function ReportPage({ id, version: first }: { id: number; version: string
               // Another lineup arrives as a new number.
               key={version?.key}
               forecast={main.forecast}
-              index={indexName}
+              likely={likely(main.forecast.question, indexName, null)}
               market={main.forecast.question === "eps_beat" ? page.market : null}
               gaveUp={page.gaveUp}
             />
@@ -127,7 +130,7 @@ export function ReportPage({ id, version: first }: { id: number; version: string
       <div className={band.band}>
         <div className={band.column}>
           <Results event={event} results={data.results} out={out} onRecord={setDialog} />
-          <Runs event={event} runs={data.runs} out={out} />
+          <Runs kind="earnings" id={event.id} runs={data.runs} out={out} />
         </div>
         <div className={band.column}>
           <Facts
@@ -137,7 +140,7 @@ export function ReportPage({ id, version: first }: { id: number; version: string
               setDialog("report");
             }}
           />
-          <Collect company={event.company} sources={page.sources} out={out} onDone={page.reload} />
+          <Collect company={event.company} sources={page.sources} byHand={!out} onDone={page.reload} />
         </div>
       </div>
       {dialog === "report" && (
@@ -232,56 +235,6 @@ function Notes({ main, version }: { main: Judged; version: Version | null }) {
   );
 }
 
-/** Several lineups can forecast one report. Each is named by its number and its models. */
-function Versions({
-  versions,
-  shown,
-  onChoose,
-}: {
-  versions: Version[];
-  shown: Version;
-  onChoose: (key: string) => void;
-}) {
-  const prompts = new Set(versions.map((v) => v.run.lineup_id)).size < versions.length;
-  return (
-    <section aria-label="Lineups" className={css.versions}>
-      <p>
-        There are {versions.length} forecasts of this report. Of each lineup, the first to lock
-        counts.{prompts && " New prompts make it a new one."} The page begins with the one that locked
-        first
-        {versions.some((v) => v.fake) && versions.some((v) => !v.fake) ? ", tests aside" : ""}.
-      </p>
-      <div role="group" aria-label="Show the forecast of">
-        {versions.map((version) => (
-          <button
-            key={version.key}
-            type="button"
-            aria-pressed={version === shown}
-            onClick={() => {
-              onChoose(version.key);
-            }}
-          >
-            <strong>
-              {version.label}
-              {version.fake && ", a test"}
-            </strong>
-            <span>
-              <bdi>{version.name}</bdi>, {models(version)}
-            </span>
-          </button>
-        ))}
-      </div>
-    </section>
-  );
-}
-
-function models({ run }: Version): string {
-  const names = modelsOf(run.agents);
-  const [first = ""] = names;
-  if (names.every(isFake)) return "fake models";
-  return names.length === 1 ? `on ${shortModel(first)}` : `on ${names.length} models`;
-}
-
 /** What is still missing, and the button that leads there. Nothing once all is said. */
 function NextStep({
   event,
@@ -307,7 +260,7 @@ function NextStep({
             {forecast ? "Another run is on." : "The agents are at work."} The number stays hidden
             until the lock.
           </p>
-          <ButtonLink href={runLink(event.id, running)}>Watch the run</ButtonLink>
+          <ButtonLink href={runLink("earnings", event.id, running)}>Watch the run</ButtonLink>
         </div>
       );
     }
@@ -318,7 +271,7 @@ function NextStep({
     ) : (
       <div className={css.next}>
         <p>There is no forecast yet. A run has to lock one before the report.</p>
-        <ButtonLink href={runLink(event.id)}>Prepare a run</ButtonLink>
+        <ButtonLink href={runLink("earnings", event.id)}>Prepare a run</ButtonLink>
       </div>
     );
   }

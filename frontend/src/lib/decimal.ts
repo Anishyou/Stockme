@@ -55,6 +55,14 @@ export function minus(a: string, b: string): string | null {
   return `${size < 0n ? "-" : ""}${digits.slice(0, -8)}.${digits.slice(-8)}`;
 }
 
+/** To 4 digits, as the API keeps prices. Splits have up to 10. */
+export function times(price: string, shares: string): string | null {
+  const [a, b] = [scaled(price, 4), scaled(shares, 10)];
+  if (a === null || b === null) return null;
+  const digits = (a * b).toString().padStart(15, "0");
+  return round(`${digits.slice(0, -14)}.${digits.slice(-14)}`, 4);
+}
+
 /** "1.4500" is "1.45": without the zeros that say nothing. */
 export const trimmed = (value: string) =>
   value.includes(".") ? value.replace(/\.?0+$/, "") : value;

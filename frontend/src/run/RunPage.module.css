@@ -58,6 +58,19 @@
   min-width: 0;
 }
 
+.links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 18px;
+}
+
+.links a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  color: var(--text-2);
+}
+
 .phone {
   display: none;
 }

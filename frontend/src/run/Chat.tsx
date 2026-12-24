@@ -13,12 +13,21 @@ interface Props {
   locked: boolean;
   /** Something is on its way, so a message has to wait. What was typed stays. */
   waiting: string | null;
+  /** What to try, while there is nothing else to say */
+  tip?: string;
   onSend: (text: string) => void;
   /** The cost and the button to start, below the last message */
   children: ReactNode;
 }
 
-export function Chat({ messages, locked, waiting, onSend, children }: Props) {
+export function Chat({
+  messages,
+  locked,
+  waiting,
+  tip = 'Try "research SAP with 5 judges" or "use 9 judges"',
+  onSend,
+  children,
+}: Props) {
   const [text, setText] = useState("");
   const chat = useRef<HTMLElement>(null);
   const next = useRef<HTMLDivElement>(null);
@@ -65,7 +74,7 @@ export function Chat({ messages, locked, waiting, onSend, children }: Props) {
         <label htmlFor="ask">
           {locked
             ? "You can change the lineup when this run has ended"
-            : (waiting ?? 'Try "research SAP with 5 judges" or "use 9 judges"')}
+            : (waiting ?? tip)}
         </label>
         <div className={css.line}>
           <input

@@ -22,7 +22,7 @@ export function Dialog({
   useLayoutEffect(() => {
     const dialog = ref.current;
     dialog?.showModal();
-    dialog?.querySelector<HTMLElement>("input, select")?.focus(); // Otherwise the close button has it.
+    dialog?.querySelector<HTMLElement>("input, select, textarea")?.focus(); // Otherwise the close button has it.
     return () => dialog?.close();
   }, []);
 
