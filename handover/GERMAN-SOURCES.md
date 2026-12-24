@@ -6,7 +6,7 @@ Only EODHD has been tried since, with a real key. It has news on all ten.
 
 | Source | What it has | Verdict |
 |---|---|---|
-| SEC, form 6-K | Quarterly reports of SAP and Deutsche Bank, with the exact time. SAP files some days late, which is fine for the report before | Build first |
+| SEC, form 6-K | Quarterly reports of SAP and Deutsche Bank, with the exact time. SAP files some days late, which is fine for the report before | Declined by the owner: it asks for a contact |
 | Unternehmensregister, open data | Published accounts, by a key that the owner applies for with name and postal address. Unclear whether half-year reports and exact times are in it. Seems to forbid processing outside the EU | Ask first |
 | EQS News | Ad hoc releases. Its terms seem to rule out use with AI without written consent | Only with consent |
 | Company websites | Everything, but the terms differ and some rule out automatic reading | By hand |

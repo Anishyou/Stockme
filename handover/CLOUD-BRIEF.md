@@ -25,7 +25,7 @@ What is done and what comes next is in `HANDOVER.md`, which is newer than this l
    estimate stored in the forecast, never the current one. Wire up
    `stockme/evaluation/`: scoreboard, calibration, leaderboard, base rate.
 4. **Data sources** (`006-sources`), one connector per pull request, each with saved
-   sample responses for tests: SEC EDGAR filings; earnings dates and estimates, saved
+   sample responses for tests: SEC EDGAR filings (declined by the owner since); earnings dates and estimates, saved
    daily so that history builds up; news; Polymarket prices, read-only and never shown
    to agents.
 5. **Chat to lineup** (`007-chat`). "Research SAP with 5 judges" becomes a lineup with

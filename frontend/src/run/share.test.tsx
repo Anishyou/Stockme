@@ -51,7 +51,8 @@ const ready = () =>
   }, SLOW);
 const start = async () => {
   await user.click(button("Start the run"));
-  await screen.findByRole("button", { name: "Cancel the run" });
+  // On a slow machine, a run that is short may have ended before anybody looks.
+  await screen.findAllByRole("button", { name: /^(Cancel the run|Prepare another run)$/ }, SLOW);
 };
 const comeBack = () => {
   act(() => {
