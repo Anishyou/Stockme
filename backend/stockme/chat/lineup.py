@@ -17,6 +17,7 @@ from stockme.providers import PROVIDERS
 # A lineup has no limit, its spending has. A draft has one, so that a single sentence
 # cannot make the service build millions of agents.
 MOST_AGENTS = 1000
+MODEL_EXAMPLES = '"anthropic:claude-opus-5-6" or "openrouter:vendor/model"'
 # As in the product brief: ten agents.
 DEFAULT_COUNTS = {role: 1 for role in Role} | {Role.JUDGE: 5}
 NAMES = {
@@ -233,7 +234,7 @@ def check(names: Sequence[str]) -> list[str]:
         providers = listed(sorted(provider.name for provider in PROVIDERS))
         raise Refused(
             f"I cannot use {some([quote(name) for name in names])}. A model is written "
-            f'provider:model, such as "openrouter:vendor/model", and the providers are {providers}.'
+            f"provider:model, such as {MODEL_EXAMPLES}, and the providers are {providers}."
         ) from None
 
 

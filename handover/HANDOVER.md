@@ -25,6 +25,7 @@ been called and no real season has begun.** Each part has a spec with the same n
 | 023 Invest preview | Merged. Play money only, not published |
 | 025 Screens for price questions | Merged. Under Reports, "Share prices" |
 | 027 Facts for the price screens | Merged. Used by 025 |
+| 029 Models straight from Anthropic | Merged |
 | 011 SEC filings | On `factory/011-edgar`, not reviewed and not merged |
 | What changed since last quarter, post-mortem | Not started. In the mockups, not on the screens |
 
@@ -40,8 +41,9 @@ been called and no real season has begun.** Each part has a spec with the same n
    choose a name and an address for `SEC_USER_AGENT`. Then compare the figures of at least
    three real filings, review and merge. It would also cover SAP and Deutsche Bank, which
    file their quarterly reports there as form 6-K. The connector does not read that form yet.
-5. **OpenRouter.** Set the key and a monthly limit, ask the owner, then start one cheap run
-   and compare its cost with the OpenRouter dashboard.
+5. **A real model.** Set `ANTHROPIC_API_KEY` or `OPENROUTER_API_KEY` and a monthly limit, ask the
+   owner, then start one cheap run and compare its cost with the dashboard of that provider.
+   The owner wants to start with Anthropic only, see spec 029.
 6. **Companies.** Look once more for splits, mergers and takeovers, see spec 009.
 7. **Trading days for 022.** `questions/calendar.py` was compared by code, but neither original page
    was opened. New York: all three years (2026 to 2028) equal the calendar of the NYSE of 23
@@ -91,7 +93,8 @@ been called and no real season has begun.** Each part has a spec with the same n
   the landing page and scoreboard may go online, read-only.
 - US and German stocks first (10 and 10, then 100), later every stock on Scalable
   Capital on request.
-- OpenRouter first. Anthropic and OpenAI can be added by setting a key.
+- Anthropic only for now, since OpenRouter is not available to the owner (24 December 2026).
+  OpenRouter works by setting its key. OpenAI has no direct connection yet.
 - Any number of agents. Spending is limited instead, per run.
 - Two modes: Run for forecasting, Lab for testing and improving.
 - Extra features: model leaderboard, what-changed detector, automatic post-mortem.
@@ -124,8 +127,9 @@ been called and no real season has begun.** Each part has a spec with the same n
   `gh api repos/Anishyou/Stockme/pulls`.
 
 ## Known gaps
-- OpenRouter has never been called for real. Start with one cheap run and check that
-  the recorded cost matches the OpenRouter dashboard.
+- Neither Anthropic nor OpenRouter has been called for real. Start with one cheap run and check
+  that the recorded cost matches the dashboard. Prices of Anthropic's models are written into
+  the code (029), so they have to be changed by hand.
 - Long filings on expensive models can be refused although they would fit, because
   the money reserved per call is deliberately high.
 - Nothing publishes digests before a report yet. Until then, a lock proves nothing to
