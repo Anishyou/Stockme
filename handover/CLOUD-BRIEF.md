@@ -10,11 +10,13 @@ Continue building Stockme in this repository. Read `CLAUDE.md`, then
   write the code), fixes, then a pull request with plain words.
 - Run independent work in parallel, each builder in its own git worktree.
 - Backend pull requests: squash-merge yourself once checks are green and every
-  "must fix" is fixed. Frontend pull requests: the owner merges.
+  "must fix" is fixed. Since 24 December 2026 this holds for frontend pull requests too.
 - Never commit `.env` or a key. This repository is public.
 - Never call a paid model in tests, and ask before the first real call to one.
 
 ## Work, in this order
+What is done and what comes next is in `HANDOVER.md`, which is newer than this list.
+
 1. **Prove the stack here.** `cp .env.example .env`, `docker compose up --build --wait`,
    open `/api/health`, then the backend checks from `CLAUDE.md`. If something cannot
    run, say exactly what and stop before building on it.
