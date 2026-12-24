@@ -93,7 +93,8 @@ export function Judges({
               <Button
                 look="round"
                 aria-label="One judge fewer"
-                disabled={busy || size <= 1}
+                disabled={busy}
+                idle={size <= 1}
                 onClick={() => {
                   onCount(size - 1);
                 }}
@@ -103,7 +104,8 @@ export function Judges({
               <Button
                 look="round"
                 aria-label="One judge more"
-                disabled={busy || size >= MOST_BY_HAND}
+                disabled={busy}
+                idle={size >= MOST_BY_HAND}
                 onClick={() => {
                   onCount(size + 1);
                 }}

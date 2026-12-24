@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type { Agent, NewDocument } from "../api/types";
 import { DEFAULT_AGENTS } from "../run/lineup";
@@ -73,5 +73,8 @@ export const draftOf = (agents: Agent[], event: number | null = EVENT.id) => ({
 /** A service whose new drafts use models that cost money */
 export const paidAnswer: typeof chatAnswer = (change) =>
   chatAnswer({ draft: draftOf(PAID), ...change });
+
+/** So long the main button takes no press after its meaning has changed. */
+export const settle = () => act(() => new Promise((done) => setTimeout(done, 1050)));
 
 export const isBlocked = (name: string) => button(name).getAttribute("aria-disabled") === "true";

@@ -42,12 +42,12 @@
 }
 
 .outline:hover:not(:disabled, [aria-disabled="true"]),
-.round:hover:enabled {
+.round:hover:not(:disabled, [aria-disabled="true"]) {
   border-color: var(--cream);
 }
 
 .outline:is(:disabled, [aria-disabled="true"]),
-.round:disabled,
+.round:is(:disabled, [aria-disabled="true"]),
 .quiet:disabled {
   border-color: var(--line-card);
   color: var(--dot-line);

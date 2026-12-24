@@ -10,6 +10,8 @@
   border-radius: var(--radius-card);
   background: var(--card);
   color: var(--text-2);
+  /* The page scrolls here at the lock. The judges above still grow a little after that. */
+  scroll-margin-bottom: 110px;
 }
 
 .locked {

@@ -22,10 +22,12 @@ interface Props {
   /** A start or cancel is on its way */
   busy: boolean;
   onChange: (agents: Agent[]) => void;
+  /** The name of a model is being written, or not any more */
+  onTyping: (open: boolean) => void;
 }
 
 /** The step that was clicked: its models and number of agents, and what it found. */
-export function StepPanel({ role, draft, run, known, revealed, busy, onChange }: Props) {
+export function StepPanel({ role, draft, run, known, revealed, busy, onChange, onTyping }: Props) {
   const { agents, ran } = groupOf(role, draft, run);
   const locked = run?.status === "running";
   const disabled = locked || busy;
@@ -50,7 +52,8 @@ export function StepPanel({ role, draft, run, known, revealed, busy, onChange }:
               <Button
                 look="round"
                 aria-label="One agent fewer"
-                disabled={disabled || size <= fewest}
+                disabled={disabled}
+                idle={size <= fewest}
                 onClick={() => {
                   resize(size - 1);
                 }}
@@ -70,7 +73,8 @@ export function StepPanel({ role, draft, run, known, revealed, busy, onChange }:
               <Button
                 look="round"
                 aria-label="One agent more"
-                disabled={disabled || size >= MOST_BY_HAND}
+                disabled={disabled}
+                idle={size >= MOST_BY_HAND}
                 onClick={() => {
                   resize(size + 1);
                 }}
@@ -88,6 +92,7 @@ export function StepPanel({ role, draft, run, known, revealed, busy, onChange }:
               value={models.length === 1 ? (models[0] ?? "") : null}
               known={known}
               disabled={disabled}
+              onTyping={onTyping}
               onChange={(model) => {
                 onChange(setModel(draft, role, model));
               }}
@@ -106,6 +111,7 @@ export function StepPanel({ role, draft, run, known, revealed, busy, onChange }:
                 value={agent.model}
                 known={known}
                 disabled={disabled}
+                onTyping={onTyping}
                 onChange={(model) => {
                   onChange(setModel(draft, role, model, place));
                 }}

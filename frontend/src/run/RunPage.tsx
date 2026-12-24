@@ -1,6 +1,6 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import type { Question, Role } from "../api/types";
-import { useInView, useReducedMotion } from "../lib/browser";
+import { useHasScrolled, useInView, useReducedMotion } from "../lib/browser";
 import { perShare } from "../lib/decimal";
 import { showMoment, showWhen } from "../lib/dates";
 import { Header } from "../ui/Header";
@@ -11,6 +11,7 @@ import { EarlierRuns } from "./EarlierRuns";
 import { EventPicker } from "./EventPicker";
 import { FirstSteps } from "./FirstSteps";
 import { Flow } from "./Flow";
+import { readingOf } from "./hurdle";
 import { isFake } from "./lineup";
 import { MonthlyBudget } from "./MonthlyBudget";
 import { NextStep } from "./NextStep";
@@ -50,6 +51,21 @@ export function RunPage() {
     judgesInView,
   );
   const reveal = locked && !playable ? FINISHED : played;
+
+  // The result is below the edge of most screens, so the page goes there when the lock scene
+  // starts, and once more when the result has grown to its full size.
+  const seenToEnd = live ? (run?.id ?? null) : null;
+  const scrolledRef = useHasScrolled(seenToEnd);
+  useEffect(() => {
+    if (seenToEnd === null || !locked || scrolledRef.current) return;
+    const result = document.getElementById("result");
+    if (!result) return;
+    // The judges above it play the scene, so they need room as well.
+    const { top, bottom } = result.getBoundingClientRect();
+    if (bottom <= window.innerHeight && top >= window.innerHeight * 0.4) return;
+    result.scrollIntoView({ block: "end", behavior: reduced ? "auto" : "smooth" });
+  }, [seenToEnd, locked, reveal.done, reduced, scrolledRef]);
+
   const question = run?.forecasts.some((f) => f.question === wanted)
     ? wanted
     : (run?.forecasts[0]?.question ?? wanted);
@@ -88,6 +104,8 @@ export function RunPage() {
 
   function select(role: Role) {
     setSelected(role);
+    // Whoever opens a step wants to stay there.
+    scrolledRef.current = true;
     document.getElementById("step")?.scrollIntoView({
       block: "nearest",
       behavior: reduced ? "auto" : "smooth",
@@ -183,11 +201,12 @@ export function RunPage() {
                 revealed={reveal.done}
                 busy={busy}
                 onChange={screen.edit}
+                onTyping={screen.setTyping}
               />
               {event && (
                 <Documents
                   documents={screen.documents}
-                  stored={screen.stored}
+                  reading={readingOf(screen.check)}
                   looking={screen.check.state === "checking"}
                   leftOut={screen.leftOut}
                   disabled={busy}
@@ -218,13 +237,20 @@ function title({ event, events }: RunScreen): string {
 }
 
 /** The question in one sentence, or why there is none yet. */
-function lead({ event, events, past, companies }: RunScreen): string {
+function lead({ run, event, events, past, companies }: RunScreen): string {
   if (event) {
-    const { eps_estimate, currency, report_at, company } = event;
+    // The estimate and the date can change later. A forecast stands for what was asked.
+    const { eps_estimate, currency, report_at } = run?.forecasts[0] ?? event;
+    const { company } = event;
     const ask = eps_estimate
       ? `Will earnings per share beat the estimate of ${perShare(eps_estimate, currency)}?`
       : `Will the stock beat the ${company.home_index} in the first session?`;
-    return `${ask} The report ${past ? "came" : "comes"} on ${showMoment(report_at)}.`;
+    const when = showMoment(report_at);
+    // The source names no hour, so this is the earliest one that is plausible.
+    if (!run && !past && event.report_at_follows_source) {
+      return `${ask} The report is expected on ${when} at the earliest, and the forecast locks before that.`;
+    }
+    return `${ask} The report ${past ? "came" : "comes"} on ${when}.`;
   }
   if (events.error) return events.error.message;
   if (!events.data) return "Loading the reports ahead.";

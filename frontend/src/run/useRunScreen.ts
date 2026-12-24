@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
 import { showBudget } from "../api/budget";
 import { sendChat } from "../api/chat";
 import { ApiError, messageOf } from "../api/request";
@@ -10,11 +10,10 @@ import { useAnswer } from "../lib/useAnswer";
 import { sentence } from "../lib/words";
 import { readAddress, writeAddress, type Place } from "./address";
 import type { Message } from "./Chat";
-import { budgetHurdle, figuresOf, hurdlesOf } from "./hurdle";
+import { hurdlesOf, readingOf } from "./hurdle";
 import { describe, inOrder, setCount } from "./lineup";
 import { findLostRun } from "./lostRun";
 import { narrate } from "./progress";
-import { SET_BUDGET, replyOf, storedOf } from "./serviceWords";
 import { useDefaultAgents, useDraftCheck } from "./useDraftCheck";
 import { useRun } from "./useRun";
 
@@ -38,12 +37,6 @@ const upcomingEvents = () => listEvents(true);
 const allEvents = () => listEvents(false);
 const NO_DOCUMENTS: NewDocument[] = [];
 
-/** What only the page that started a run knows about it */
-interface Sent {
-  documents: NewDocument[];
-  leftOut: LeftOutDocument[];
-}
-
 const text = new TextEncoder();
 const sizeOf = (document: NewDocument) => ({
   text_bytes: text.encode(document.text).length,
@@ -66,12 +59,15 @@ export function useRunScreen() {
   /** Null until it is changed for the first time */
   const [draft, setDraft] = useState<Agent[] | null>(null);
   const [papers, setPapers] = useState<Record<number, NewDocument[]>>({});
-  const [sent, setSent] = useState<Record<number, Sent>>({});
+  /** The service names them only once, in its answer to the start */
+  const [leftOut, setLeftOut] = useState<Record<number, LeftOutDocument[]>>({});
   const [log, setLog] = useState<Message[]>([HELLO]);
   /** A start or cancel is on its way. Until it is through, nothing else can change. */
   const [busy, setBusy] = useState(false);
   /** The chat has not answered yet */
   const [asking, setAsking] = useState(false);
+  /** Fields where the name of a model is half written */
+  const [unfinished, setUnfinished] = useState(0);
   /** Why the last start or cancel did not work */
   const [problem, setProblem] = useState<string | null>(null);
   /** Goes up with every change of event, draft or run, so that a late answer is noticed */
@@ -112,25 +108,31 @@ export function useRunScreen() {
   const version = `${place.run ?? ""} ${run?.status ?? ""} ${visits}`;
   const budget = useAnswer(showBudget, `${version} ${run?.spent_usd ?? ""}`);
   const loadRuns = useCallback(() => listRuns(eventId ?? 0), [eventId]);
-  const runs = useAnswer(eventId === null ? null : loadRuns, version);
 
   // The next start sends these agents and documents, and nothing else. The price is for them.
   const defaults = useDefaultAgents();
   const agents: Agent[] = run ? run.agents.map(plain) : (draft ?? defaults);
-  const readBefore = run ? sent[run.id] : undefined;
-  const documents = run
-    ? (readBefore?.documents ?? NO_DOCUMENTS)
-    : ((eventId !== null && papers[eventId]) || NO_DOCUMENTS);
-  /** The page shows what the next run would get: a draft, or a run whose documents it has */
-  const prepared = !run || (!running && documents.length > 0);
+  const documents = (eventId !== null && papers[eventId]) || NO_DOCUMENTS;
   const sizes = useMemo(() => documents.map(sizeOf), [documents]);
-  const { check, checkAgain } = useDraftCheck(
-    prepared ? draftOf(eventId, agents) : null,
+  const { check, checkAgain, checkNow, isStale, checkedAt } = useDraftCheck(
+    run ? null : draftOf(eventId, agents),
     sizes,
     budget.data?.limit_usd ?? null,
     `${visits} ${budget.data?.left_usd ?? ""}`,
   );
-  const hurdles = hurdlesOf({ agents, documents, budget: budget.data, check });
+  const hurdles = hurdlesOf({
+    agents,
+    documents,
+    budget: budget.data,
+    check,
+    typing: unfinished > 0,
+  });
+
+  // Asked with every new price as well, so that a run started elsewhere does not stay "on".
+  const runs = useAnswer(eventId === null ? null : loadRuns, `${version} ${checkedAt ?? ""}`);
+  const elsewhere = running
+    ? undefined
+    : runs.data?.find((other) => other.status === "running" && other.id !== place.run);
 
   const tell = (...news: Message[]) => {
     setLog((before) => [...before, ...news]);
@@ -157,6 +159,20 @@ export function useRunScreen() {
     setPlace(next);
   }
 
+  // The Back button of the browser
+  const goBack = useEffectEvent(() => {
+    show(readAddress());
+  });
+  useEffect(() => {
+    const back = () => {
+      goBack();
+    };
+    window.addEventListener("popstate", back);
+    return () => {
+      window.removeEventListener("popstate", back);
+    };
+  }, []);
+
   function edit(next: Agent[]) {
     if (!busy && !running) show({ event: eventId, run: null }, next);
   }
@@ -180,7 +196,10 @@ export function useRunScreen() {
     try {
       const answer = await sendChat(text, draftOf(eventId, agents), sizes);
       if (changes.current === before) {
-        tell(message("app", replyOf(answer, answer.event?.id === eventId)));
+        // The rest of the reply is what the page itself keeps on show. Without a company it
+        // shows none of that.
+        const news = answer.event ? answer.changed : answer.reply;
+        if (news) tell(message("app", news));
         show({ event: answer.draft.event_id ?? null, run: null }, answer.draft.lineup.agents);
       } else {
         tell(message("app", TOO_LATE));
@@ -195,26 +214,32 @@ export function useRunScreen() {
     setAsking(false);
   }
 
-  /** The API names an address of its own when there is no monthly budget. This page has a button. */
-  async function explain(error: unknown, lineup: Agent[]): Promise<string> {
-    if (error instanceof ApiError && error.message.includes(SET_BUDGET)) {
-      const month = await showBudget().catch(() => null);
-      const own = month && budgetHurdle(lineup, month);
-      if (own) return own;
-    }
-    return wentWrong(error);
+  /**
+   * What the page knew was out of date. If the draft has a hurdle now, it stands beside the
+   * button, so the chat does not repeat it.
+   */
+  async function refused(error: ApiError) {
+    ahead.reload();
+    budget.reload();
+    const now = await checkNow();
+    const seen =
+      (now.state === "checked" && !now.can_start) ||
+      (documents.length === 0 && readingOf(now)?.problem != null);
+    report(seen ? "The run did not start." : wentWrong(error));
   }
 
   /** The run may be on although the start got no answer, so look before it can be repeated. */
   async function recover(event: number, newest: number | null) {
     const gone = page.current?.signal;
     if (!gone) return;
-    report("The answer got lost. Checking whether the run has started all the same.");
+    report("The answer got lost. Checking for about a minute whether the run has started all the same.");
     const found = await findLostRun(event, newest, gone);
     if (gone.aborted) return;
     runs.reload();
     if (found === "none") {
-      report("The answer got lost, and no new run has shown up. You can start it again.");
+      report(
+        "The answer got lost, and no new run has shown up for a minute. It could still come, so if you start again, there may be two.",
+      );
     } else if (found === "unknown") {
       report("The answer got lost. The run may have started all the same.");
     } else {
@@ -229,28 +254,29 @@ export function useRunScreen() {
   }
 
   async function start() {
-    if (busy || eventId === null || !prepared || hurdles.length > 0) return;
+    if (busy || eventId === null || run || hurdles.length > 0) return;
+    if (isStale()) {
+      checkAgain();
+      return;
+    }
     const lineup = inOrder(agents);
-    const known = [run?.id ?? 0, ...(runs.data ?? []).map((r) => r.id)];
-    const newest = runs.data ? Math.max(...known) : null;
+    const newest = runs.data ? Math.max(0, ...runs.data.map((r) => r.id)) : null;
     changes.current += 1;
     setBusy(true);
     setProblem(null);
-    leaveRun(run);
     try {
       const started = await startRun(eventId, describe(lineup), lineup, documents);
       setDraft(lineup);
-      setSent((all) => ({ ...all, [started.run.id]: { documents, leftOut: started.leftOut } }));
+      setLeftOut((all) => ({ ...all, [started.run.id]: started.leftOut }));
+      // The next run gets a price of its own, and this one may have got a newer estimate.
+      checkAgain();
+      ahead.reload();
       take(started.run);
       setPlace({ event: eventId, run: started.run.id });
     } catch (error) {
       if (error instanceof ApiError && error.lost) await recover(eventId, newest);
-      else report(await explain(error, lineup));
-      // What the page knew was out of date.
-      if (error instanceof ApiError && error.status === 409) {
-        checkAgain();
-        budget.reload();
-      }
+      else if (error instanceof ApiError && error.status === 409) await refused(error);
+      else report(wentWrong(error));
     }
     setBusy(false);
   }
@@ -266,6 +292,11 @@ export function useRunScreen() {
     }
     setBusy(false);
   }
+
+  /** Counts, because several fields can be open. */
+  const setTyping = useCallback((open: boolean) => {
+    setUnfinished((fields) => fields + (open ? 1 : -1));
+  }, []);
 
   const setDocuments = (next: NewDocument[]) => {
     if (eventId !== null && !busy && !run) setPapers((all) => ({ ...all, [eventId]: next }));
@@ -288,18 +319,19 @@ export function useRunScreen() {
     agents,
     /** Those of the draft, or those that the run on the screen has read */
     documents: run ? run.documents : documents,
-    leftOut: readBefore?.leftOut ?? [],
+    leftOut: (run && leftOut[run.id]) ?? [],
+    /** A run of this event that is on, but not on the screen */
+    elsewhere: elsewhere?.id ?? null,
     log,
     busy,
     asking,
     problem,
-    prepared,
     hurdles,
     check,
-    stored: storedOf(figuresOf(check)),
     checkAgain,
     budget,
     edit,
+    setTyping,
     setJudges: (count: number) => {
       edit(setCount(agents, "judge", count));
     },

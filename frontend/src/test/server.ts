@@ -1,5 +1,5 @@
 import { vi } from "vitest";
-import type { ChatAnswer } from "../api/types";
+import type { ChatAnswer, Reading } from "../api/types";
 import { DEFAULT_AGENTS } from "../run/lineup";
 import { EVENT, sampleRun } from "./samples";
 
@@ -12,8 +12,19 @@ export interface Sent {
 
 export const refuse = (status: number, detail: unknown) => Response.json({ detail }, { status });
 
+/** So many stored documents that a run without its own would read */
+export const reads = (documents: number, change: Partial<Reading> = {}): Reading => ({
+  documents,
+  left_out: 0,
+  since: "2026-12-26T07:00:00Z",
+  problem: null,
+  warning: null,
+  ...change,
+});
+
 export const chatAnswer = (change: Partial<ChatAnswer> = {}): ChatAnswer => ({
-  reply: "Drafted.",
+  reply: "Drafted. It costs nothing.",
+  changed: "Drafted.",
   event: EVENT,
   draft: { event_id: EVENT.id, lineup: { name: "Draft", agents: DEFAULT_AGENTS } },
   estimate: {
@@ -23,8 +34,10 @@ export const chatAnswer = (change: Partial<ChatAnswer> = {}): ChatAnswer => ({
     warnings: [],
     assumptions: ["Documents of 200 kB in all"],
   },
+  reading: reads(3),
   can_start: true,
   reason: null,
+  blocked_by: null,
   ...change,
 });
 

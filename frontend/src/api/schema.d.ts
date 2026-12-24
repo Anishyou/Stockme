@@ -86,7 +86,11 @@ export interface paths {
         delete?: never;
         options?: never;
         head?: never;
-        /** Change Event */
+        /**
+         * Change Event
+         * @description Send only what is to change. Data sources then leave that field alone. A value that is
+         *     the same as before changes nothing.
+         */
         patch: operations["change_event_api_events__event_id__patch"];
         trace?: never;
     };
@@ -217,6 +221,26 @@ export interface paths {
          * @description Answers when all sources are done, which can take minutes the first time.
          */
         post: operations["collect_api_companies__company_id__collect_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/companies/{company_id}/estimates": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Estimates
+         * @description What the earnings calendar said day by day, newest first.
+         */
+        get: operations["list_estimates_api_companies__company_id__estimates_get"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -359,6 +383,11 @@ export interface components {
             /** @description The version is the first, the base rate second */
             comparison: components["schemas"]["ComparisonOut"];
         };
+        /**
+         * BlockedBy
+         * @enum {string}
+         */
+        BlockedBy: "no_company" | "report_time_passed" | "reported" | "no_key" | "no_price" | "no_budget" | "budget_too_low";
         /** BudgetIn */
         BudgetIn: {
             /** Limit Usd */
@@ -439,10 +468,17 @@ export interface components {
         ChatOut: {
             /** Reply */
             reply: string;
+            /**
+             * Changed
+             * @description The part of the reply about this message: what it changed, or why it was not understood. Empty if the draft was only priced again
+             */
+            changed: string;
             draft: components["schemas"]["Draft"];
             /** @description The one of the draft, to show it */
             event: components["schemas"]["EventOut"] | null;
-            estimate: components["schemas"]["EstimateOut"];
+            estimate: components["schemas"]["stockme__api__chat__EstimateOut"];
+            /** @description Null if the request has its own documents, or without a company */
+            reading: components["schemas"]["ReadingOut"] | null;
             /** Can Start */
             can_start: boolean;
             /**
@@ -450,6 +486,8 @@ export interface components {
              * @description Why the draft cannot be started
              */
             reason: string | null;
+            /** @description The same as a fixed word */
+            blocked_by: components["schemas"]["BlockedBy"] | null;
         };
         /** ClaimOut */
         ClaimOut: {
@@ -622,25 +660,6 @@ export interface components {
             /** Currency */
             currency: string;
         };
-        /** EstimateOut */
-        EstimateOut: {
-            /**
-             * Estimated Usd
-             * @description The usual cost. Null if a price is not known
-             */
-            estimated_usd: string | null;
-            /**
-             * At Most Usd
-             * @description The most that it can cost without retries
-             */
-            at_most_usd: string | null;
-            /** Budget Usd */
-            budget_usd: string;
-            /** Warnings */
-            warnings: string[];
-            /** Assumptions */
-            assumptions: string[];
-        };
         /** EventIn */
         EventIn: {
             /**
@@ -676,6 +695,16 @@ export interface components {
             eps_basis: components["schemas"]["EpsBasis"];
             /** Currency */
             currency: string;
+            /**
+             * Report At Follows Source
+             * @description False once the owner has set it
+             */
+            report_at_follows_source: boolean;
+            /**
+             * Eps Estimate Follows Source
+             * @description False once the owner has set it
+             */
+            eps_estimate_follows_source: boolean;
         };
         /**
          * EventPatch
@@ -686,6 +715,13 @@ export interface components {
             report_at?: string | null;
             /** Eps Estimate */
             eps_estimate?: number | string | null;
+            /** @description Only before the first run or result */
+            eps_basis?: components["schemas"]["EpsBasis"] | null;
+            /**
+             * Currency
+             * @description Only before the first run or result
+             */
+            currency?: string | null;
         };
         /**
          * EventRunOut
@@ -1009,10 +1045,41 @@ export interface components {
             mean: number;
         };
         /**
+         * NothingToRead
+         * @enum {string}
+         */
+        NothingToRead: "nothing_stored" | "all_too_long";
+        /**
          * Question
          * @enum {string}
          */
         Question: "eps_beat" | "beats_index";
+        /**
+         * ReadingOut
+         * @description The stored documents that a run without its own would read now.
+         */
+        ReadingOut: {
+            /** Documents */
+            documents: number;
+            /**
+             * Left Out
+             * @description Too long for a run beside the others
+             */
+            left_out: number;
+            /**
+             * Since
+             * Format: date-time
+             * @description Only those published after it count
+             */
+            since: string;
+            /** @description Why there is nothing to read. A run then needs documents of its own */
+            problem: components["schemas"]["NothingToRead"] | null;
+            /**
+             * Warning
+             * @description The same as a sentence, as in `estimate.warnings`
+             */
+            warning: string | null;
+        };
         /** ResultOut */
         ResultOut: {
             /** Id */
@@ -1289,6 +1356,69 @@ export interface components {
             no: string;
             /** Probability */
             probability: string;
+        };
+        /** EstimateOut */
+        stockme__api__chat__EstimateOut: {
+            /**
+             * Estimated Usd
+             * @description The usual cost. Null if a price is not known
+             */
+            estimated_usd: string | null;
+            /**
+             * At Most Usd
+             * @description The most that it can cost without retries
+             */
+            at_most_usd: string | null;
+            /** Budget Usd */
+            budget_usd: string;
+            /** Warnings */
+            warnings: string[];
+            /** Assumptions */
+            assumptions: string[];
+        };
+        /** EstimateOut */
+        stockme__api__source_schemas__EstimateOut: {
+            /** Source */
+            source: string;
+            /**
+             * Period
+             * @description The company's own fiscal quarter
+             */
+            period: string;
+            /**
+             * Day
+             * Format: date
+             * @description The day (UTC) on which the source said this
+             */
+            day: string;
+            /**
+             * Number
+             * @description Above 1 if the source changed it within the day
+             */
+            number: number;
+            /**
+             * Taken At
+             * Format: date-time
+             */
+            taken_at: string;
+            /**
+             * Report Date
+             * Format: date
+             */
+            report_date: string;
+            /**
+             * Hour
+             * @description Before the market opens (bmo), after it closes (amc) or in between (dmh)
+             */
+            hour: string | null;
+            /** Eps Estimate */
+            eps_estimate: string | null;
+            /** Eps Actual */
+            eps_actual: string | null;
+            /** Revenue Estimate */
+            revenue_estimate: string | null;
+            /** Revenue Actual */
+            revenue_actual: string | null;
         };
     };
     responses: never;
@@ -1764,6 +1894,40 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["CollectedOut"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_estimates_api_companies__company_id__estimates_get: {
+        parameters: {
+            query?: {
+                limit?: number;
+                offset?: number;
+            };
+            header?: never;
+            path: {
+                company_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["stockme__api__source_schemas__EstimateOut"][];
                 };
             };
             /** @description Validation Error */

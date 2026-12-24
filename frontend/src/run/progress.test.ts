@@ -52,3 +52,10 @@ it("says what a stopped run has cost", () => {
     "You cancelled the run. It cost $0.12.",
   );
 });
+
+it("says in the chat as well why a run failed", () => {
+  const failed = sampleRun({ status: "failed", error: "The budget of $2 is reached" });
+  expect(narrate(failed, false).at(-1)?.text).toBe(
+    "The run failed, so there is no forecast. The budget of $2 is reached. It cost $0.12.",
+  );
+});

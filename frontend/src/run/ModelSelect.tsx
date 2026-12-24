@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Button } from "../ui/Button";
 import { Field } from "../ui/Field";
 import css from "./ModelSelect.module.css";
@@ -15,51 +15,23 @@ interface Props {
   known: string[];
   disabled?: boolean;
   onChange: (model: string) => void;
+  /** The name of another model is being written, or not any more */
+  onTyping: (open: boolean) => void;
 }
 
-export function ModelSelect({ label, value, known, disabled = false, onChange }: Props) {
+export function ModelSelect({ label, value, known, disabled = false, onChange, onTyping }: Props) {
   const [typing, setTyping] = useState(false);
 
   if (typing) {
     return (
-      <form
-        className={css.other}
-        onSubmit={(event) => {
-          event.preventDefault();
-          const model = new FormData(event.currentTarget).get("model");
-          if (typeof model === "string") onChange(model.trim());
+      <OtherModel
+        label={label}
+        onTyping={onTyping}
+        onDone={(model) => {
+          if (model) onChange(model);
           setTyping(false);
         }}
-      >
-        <Field label={label} hint="Provider, colon, name">
-          {(field) => (
-            <input
-              {...field}
-              name="model"
-              autoFocus
-              required
-              maxLength={200}
-              pattern={PATTERN}
-              title="Such as openrouter:vendor/model"
-              placeholder="openrouter:vendor/model"
-              autoCapitalize="off"
-              autoComplete="off"
-              spellCheck={false}
-            />
-          )}
-        </Field>
-        <div className={css.buttons}>
-          <Button type="submit">Use it</Button>
-          <Button
-            look="quiet"
-            onClick={() => {
-              setTyping(false);
-            }}
-          >
-            Back
-          </Button>
-        </div>
-      </form>
+      />
     );
   }
   const options = value !== null && !known.includes(value) ? [value, ...known] : known;
@@ -87,5 +59,79 @@ export function ModelSelect({ label, value, known, disabled = false, onChange }:
         </select>
       )}
     </Field>
+  );
+}
+
+/**
+ * Counts as soon as it is left with a whole name in it. As long as it is open nothing can
+ * start, because the run would not use the model that stands here.
+ */
+function OtherModel({
+  label,
+  onTyping,
+  onDone,
+}: Pick<Props, "label" | "onTyping"> & {
+  /** With the name, or null to keep the old one */
+  onDone: (model: string | null) => void;
+}) {
+  useEffect(() => {
+    onTyping(true);
+    return () => {
+      onTyping(false);
+    };
+  }, [onTyping]);
+
+  const written = (form: HTMLFormElement) => {
+    const model = new FormData(form).get("model");
+    return typeof model === "string" ? model.trim() : "";
+  };
+
+  return (
+    <form
+      className={css.other}
+      onSubmit={(event) => {
+        event.preventDefault();
+        onDone(written(event.currentTarget));
+      }}
+      onBlur={({ currentTarget: form }) => {
+        // Only a moment later it is clear where the focus went. Somebody who looks up a name in
+        // another window keeps it here.
+        queueMicrotask(() => {
+          if (!form.isConnected || form.contains(document.activeElement)) return;
+          const model = written(form);
+          if (model === "") onDone(null);
+          else if (form.checkValidity()) onDone(model);
+        });
+      }}
+    >
+      <Field label={label} hint="Provider, colon, name">
+        {(field) => (
+          <input
+            {...field}
+            name="model"
+            autoFocus
+            required
+            maxLength={200}
+            pattern={PATTERN}
+            title="Such as openrouter:vendor/model"
+            placeholder="openrouter:vendor/model"
+            autoCapitalize="off"
+            autoComplete="off"
+            spellCheck={false}
+          />
+        )}
+      </Field>
+      <div className={css.buttons}>
+        <Button type="submit">Use it</Button>
+        <Button
+          look="quiet"
+          onClick={() => {
+            onDone(null);
+          }}
+        >
+          Back
+        </Button>
+      </div>
+    </form>
   );
 }

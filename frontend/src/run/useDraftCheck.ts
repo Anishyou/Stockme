@@ -2,16 +2,23 @@ import { useCallback, useEffect, useState } from "react";
 import { sendChat } from "../api/chat";
 import { ApiError, messageOf } from "../api/request";
 import type { Agent, ChatAnswer, ChatDraft, DocumentSize } from "../api/types";
+import { afterPause, onReturn } from "../lib/browser";
 import { useAnswer } from "../lib/useAnswer";
 import { DEFAULT_AGENTS } from "./lineup";
-import { COST_UNKNOWN } from "./serviceWords";
 
-/** What the service says about a draft: its cost, and whether it can start. */
+type Facts = Pick<ChatAnswer, "estimate" | "reading" | "can_start" | "reason" | "blocked_by">;
+
+/** What the service says about a draft: its cost, what it would read, and whether it can start. */
 export type DraftCheck =
   | { state: "checking" }
-  | ({ state: "checked" } & Pick<ChatAnswer, "estimate" | "can_start" | "reason">)
+  | ({ state: "checked" } & Facts)
   /** No answer, or one without a cost. It is asked again after a while. */
-  | { state: "failed"; estimate: ChatAnswer["estimate"] | null; reason: string }
+  | {
+      state: "failed";
+      estimate: Facts["estimate"] | null;
+      reading: Facts["reading"];
+      reason: string;
+    }
   /** This server has no chat, so it cannot work out a cost. */
   | { state: "none" };
 
@@ -19,26 +26,46 @@ export type DraftCheck =
 const PAUSE = 300;
 const FIRST_RETRY = 4000;
 const LONGEST_RETRY = 60_000;
-/** Stored documents can become more at any time, and the price follows them. */
+/** Prices and stored documents can change at any time. Nothing starts at an older price. */
 const STAYS_FRESH = 60_000;
+/** Early enough that the new answer is there before the old one runs out */
+const ASK_AGAIN = 45_000;
 
 const NO_COST = "The cost could not be worked out.";
 
-function read(answer: ChatAnswer): DraftCheck {
-  const { estimate, can_start, reason } = answer;
-  return can_start && estimate.estimated_usd === null
-    ? {
-        state: "failed",
-        estimate,
-        reason: estimate.warnings.find((w) => w.startsWith(COST_UNKNOWN)) ?? NO_COST,
-      }
-    : { state: "checked", estimate, can_start, reason };
+function read({ estimate, reading, can_start, reason, blocked_by }: ChatAnswer): DraftCheck {
+  if (can_start && estimate.estimated_usd === null) {
+    const why = estimate.warnings.find((warning) => warning !== reading?.warning);
+    return { state: "failed", estimate, reading, reason: why ?? NO_COST };
+  }
+  return { state: "checked", estimate, reading, can_start, reason, blocked_by };
 }
 
+async function lookUp(asked: string): Promise<DraftCheck> {
+  const { draft, sizes } = JSON.parse(asked) as { draft: ChatDraft; sizes: DocumentSize[] };
+  try {
+    return read(await sendChat("", draft, sizes));
+  } catch (error) {
+    if (error instanceof ApiError && error.unknownAddress) return { state: "none" };
+    const reason = `${NO_COST} ${messageOf(error)}`;
+    return { state: "failed", estimate: null, reading: null, reason };
+  }
+}
+
+interface Found {
+  asked: string;
+  check: DraftCheck;
+  /** When it was asked */
+  at: number;
+}
+
+const isOld = ({ check, at }: Found) =>
+  check.state === "checked" && Date.now() - at >= STAYS_FRESH;
+
 /**
- * Asks what a draft would cost. An empty chat message does just that. Null asks nothing. The
- * last answer holds until the draft or the limit of the month changes. A new version only
- * asks again, behind the scenes.
+ * Asks what a draft would cost. An empty chat message does just that. Null asks nothing. An
+ * answer holds for a minute, and only until the draft or the limit of the month changes. A
+ * new version asks again behind the scenes.
  */
 export function useDraftCheck(
   draft: ChatDraft | null,
@@ -46,60 +73,78 @@ export function useDraftCheck(
   limit: string | null,
   version: string,
 ) {
-  const [found, setFound] = useState<{ asked: string; check: DraftCheck } | null>(null);
-  const [noChat, setNoChat] = useState(false);
+  const [found, setFound] = useState<Found | null>(null);
   const [round, setRound] = useState(0);
   const asked = draft && JSON.stringify({ draft, sizes, limit });
+  const noChat = found?.check.state === "none";
 
   useEffect(() => {
     if (noChat || asked === null) return;
-    const question = JSON.parse(asked) as { draft: ChatDraft; sizes: DocumentSize[] };
+    const question = asked;
     let current = true;
     let failures = 0;
-    let timer: ReturnType<typeof setTimeout> | undefined;
+    let stop = afterPause(PAUSE, look, "also hidden");
 
-    const look = async () => {
-      let check: DraftCheck;
-      try {
-        check = read(await sendChat("", question.draft, question.sizes));
-      } catch (error) {
-        if (error instanceof ApiError && error.unknownAddress) {
-          setNoChat(true);
-          return;
-        }
-        check = { state: "failed", estimate: null, reason: `${NO_COST} ${messageOf(error)}` };
-      }
-      if (!current) return;
-      setFound({ asked, check });
-      if (check.state !== "failed") {
-        failures = 0;
-        if (question.sizes.length > 0) return;
-        timer = setTimeout(() => {
-          if (!document.hidden) void look();
-        }, STAYS_FRESH);
-        return;
-      }
-      timer = setTimeout(() => void look(), Math.min(FIRST_RETRY * 2 ** failures, LONGEST_RETRY));
-      failures += 1;
-    };
+    function look() {
+      const at = Date.now();
+      void lookUp(question).then((check) => {
+        if (!current) return;
+        setFound({ asked: question, check, at });
+        const failed = check.state === "failed";
+        const pause = failed ? Math.min(FIRST_RETRY * 2 ** failures, LONGEST_RETRY) : ASK_AGAIN;
+        failures = failed ? failures + 1 : 0;
+        stop = afterPause(pause, look);
+      });
+    }
 
-    timer = setTimeout(() => void look(), PAUSE);
     return () => {
       current = false;
-      clearTimeout(timer);
+      stop();
     };
   }, [asked, noChat, round, version]);
 
+  // An old answer goes away by itself. A computer that slept runs no timers, so the way back
+  // to this page looks at the clock as well.
+  useEffect(() => {
+    if (!found) return;
+    const drop = () => {
+      if (isOld(found)) setFound((now) => (now === found ? null : now));
+    };
+    const timer = setTimeout(drop, Math.max(0, found.at + STAYS_FRESH - Date.now()));
+    const stop = onReturn(drop);
+    return () => {
+      clearTimeout(timer);
+      stop();
+    };
+  }, [found]);
+
+  /** Forgets the answer and asks for a new one */
   const checkAgain = useCallback(() => {
     setFound(null);
     setRound((n) => n + 1);
   }, []);
-  const check: DraftCheck = noChat
-    ? { state: "none" }
-    : found && found.asked === asked
-      ? found.check
-      : { state: "checking" };
-  return { check, checkAgain };
+
+  /** The same without a pause, for when the answer decides what to say */
+  const checkNow = useCallback(async (): Promise<DraftCheck> => {
+    if (asked === null) return { state: "checking" };
+    setFound(null);
+    const at = Date.now();
+    const check = await lookUp(asked);
+    if (check.state === "checked") setFound({ asked, check, at });
+    else setRound((n) => n + 1);
+    return check;
+  }, [asked]);
+
+  const check: DraftCheck =
+    found && (noChat || found.asked === asked) ? found.check : { state: "checking" };
+  return {
+    check,
+    checkAgain,
+    checkNow,
+    /** For the moment of a click. What is on the screen can be a little behind the clock. */
+    isStale: () => found !== null && isOld(found),
+    checkedAt: found?.at ?? null,
+  };
 }
 
 const newDraft = () => sendChat("", null, []);

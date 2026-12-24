@@ -19,7 +19,9 @@ export type Budget = Schemas["BudgetOut"];
 export type ChatAnswer = Schemas["ChatOut"];
 export type ChatDraft = Schemas["Draft"];
 export type DocumentSize = Schemas["DocumentSizeIn"];
-export type Estimate = Schemas["EstimateOut"];
+/** Which stored documents a run without its own would read now */
+export type Reading = NonNullable<ChatAnswer["reading"]>;
+export type Estimate = ChatAnswer["estimate"];
 export type Question = Schemas["Question"];
 
 /** What an outside market thought of the same question right after the lock */

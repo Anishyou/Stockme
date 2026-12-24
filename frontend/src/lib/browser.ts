@@ -1,4 +1,12 @@
-import { useCallback, useEffect, useState, useSyncExternalStore, type RefCallback } from "react";
+import {
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  useSyncExternalStore,
+  type RefCallback,
+  type RefObject,
+} from "react";
 
 const REDUCED = "(prefers-reduced-motion: reduce)";
 
@@ -50,19 +58,88 @@ export function useInView(share: number) {
   return [ref, inView] as const;
 }
 
+/** Tells when the visitor comes back to this page. */
+export function onReturn(act: () => void): () => void {
+  const back = () => {
+    if (!document.hidden) act();
+  };
+  document.addEventListener("visibilitychange", back);
+  window.addEventListener("focus", back);
+  return () => {
+    document.removeEventListener("visibilitychange", back);
+    window.removeEventListener("focus", back);
+  };
+}
+
 /** Counts how often the visitor came back to this page, for what may have changed meanwhile. */
 export function useVisits(): number {
   const [visits, setVisits] = useState(0);
-  useEffect(() => {
-    const back = () => {
-      if (!document.hidden) setVisits((n) => n + 1);
-    };
-    document.addEventListener("visibilitychange", back);
-    window.addEventListener("focus", back);
-    return () => {
-      document.removeEventListener("visibilitychange", back);
-      window.removeEventListener("focus", back);
-    };
-  }, []);
+  useEffect(
+    () =>
+      onReturn(() => {
+        setVisits((n) => n + 1);
+      }),
+    [],
+  );
   return visits;
+}
+
+/**
+ * Does something after a pause. While nobody sees the page it waits, so that a forgotten tab
+ * does not ask the service for hours. Gives back a way to call it off.
+ */
+export function afterPause(ms: number, act: () => void, also?: "also hidden"): () => void {
+  let stopWaiting = () => {
+    // Not waiting for anybody yet
+  };
+  const timer = setTimeout(() => {
+    if (also || !document.hidden) {
+      act();
+      return;
+    }
+    stopWaiting = onReturn(() => {
+      stopWaiting();
+      act();
+    });
+  }, ms);
+  return () => {
+    clearTimeout(timer);
+    stopWaiting();
+  };
+}
+
+const SCROLL_KEYS = ["PageUp", "PageDown", "Home", "End", "ArrowUp", "ArrowDown", " "];
+const TAKES_KEYS = "input, select, textarea, button, summary";
+
+/**
+ * Whether the visitor has scrolled since the subject changed, so that the page does not pull
+ * them away from what they read. Scrolling done by the page itself does not count.
+ */
+export function useHasScrolled(subject: unknown): RefObject<boolean> {
+  const scrolled = useRef(false);
+  useEffect(() => {
+    scrolled.current = false;
+    const note = () => {
+      scrolled.current = true;
+    };
+    const onKey = ({ key, target }: KeyboardEvent) => {
+      const taken = target instanceof Element && target.matches(TAKES_KEYS);
+      if (SCROLL_KEYS.includes(key) && (!taken || key.startsWith("Page"))) note();
+    };
+    // A press on the page itself, beside all its content, is one on the scroll bar.
+    const onPress = ({ target }: Event) => {
+      if (target === document.documentElement) note();
+    };
+    window.addEventListener("wheel", note, { passive: true });
+    window.addEventListener("touchmove", note, { passive: true });
+    window.addEventListener("keydown", onKey);
+    window.addEventListener("pointerdown", onPress);
+    return () => {
+      window.removeEventListener("wheel", note);
+      window.removeEventListener("touchmove", note);
+      window.removeEventListener("keydown", onKey);
+      window.removeEventListener("pointerdown", onPress);
+    };
+  }, [subject]);
+  return scrolled;
 }

@@ -22,6 +22,7 @@ export function Result({ run, forecast, index, revealed, gaveUp }: Props) {
   const median = forecast ? percent(forecast.median) : 50;
   return (
     <section
+      id="result"
       aria-label="Result"
       className={`${css.result ?? ""} ${locked ? (css.locked ?? "") : ""}`}
       style={{ "--at": `${median}%` } as CSSProperties}

@@ -1,5 +1,5 @@
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import { expect, it } from "vitest";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { expect, it, vi } from "vitest";
 import {
   RUNS,
   START,
@@ -87,7 +87,7 @@ it("takes the draft of the chat over and sends the one on the screen", async () 
   const api = serve({
     "POST /chat": ({ message }: { message: string }) =>
       message === "make it 7 judges"
-        ? chatAnswer({ reply: "Seven <i>judges</i>.", draft: draftWith(paid) })
+        ? chatAnswer({ changed: "Seven <i>judges</i>.", draft: draftWith(paid) })
         : chatAnswer({ draft: draftWith(message === "" ? paid : seven) }),
   });
   const draftWith = (agents: typeof paid) => ({ event_id: 7, lineup: { name: "Draft", agents } });
@@ -296,6 +296,7 @@ it("rounds the highest cost up, and shows the warnings of the service", async ()
   const estimate = {
     ...chatAnswer().estimate,
     at_most_usd: "24.25100000",
+    budget_usd: "25.00",
     warnings: [warning],
   };
   serve({ "POST /chat": paidAnswer({ estimate }) });
@@ -339,4 +340,96 @@ it("says which stored documents were too long for a run", async () => {
   await user.click(button("Start the run"));
   expect(await screen.findByText("1 stored document left out, too long for this run")).toBeVisible();
   expect(screen.getByRole("link", { name: "Annual report" })).toBeInTheDocument();
+});
+
+it("shows a locked run with the estimate that the judges were asked about", async () => {
+  window.history.replaceState(null, "", "/?run=3");
+  const moved = { ...EVENT, eps_estimate: "9.9900", report_at: "2027-04-29T07:00:00+02:00" };
+  serve({ "GET /events": [moved], "GET /runs/3": lockedRun() });
+  render(<RunPage />);
+  expect(await screen.findByText(/beat the estimate of €1.45\? The report comes on 22 Apr 2027/)).toBeVisible();
+  expect(screen.queryByText(/9\.99/)).toBeNull();
+});
+
+it("lets the median fall from the line of the judges, not the mean", async () => {
+  window.history.replaceState(null, "", "/?run=3");
+  serve({ "GET /runs/3": lockedRun() });
+  render(<RunPage />);
+  const line = await screen.findByRole("img", { name: /^Judges range/ });
+  expect(within(line).getByText("69")).toBeInTheDocument();
+  expect(within(line).queryByText("12")).toBeNull();
+});
+
+it("shows the estimate that a run has got if it changed just before the start", async () => {
+  const api = serve({});
+  await openReady();
+  expect(screen.getByText(/estimate of €1.45/)).toBeVisible();
+  api.set("GET /events", [{ ...EVENT, eps_estimate: "1.6000" }]);
+  await user.click(button("Start the run"));
+  expect(await screen.findByText(/estimate of €1.60/)).toBeVisible();
+});
+
+it("says that a date from the source is only expected", async () => {
+  serve({ "GET /events": [{ ...EVENT, report_at_follows_source: true }] });
+  render(<RunPage />);
+  await pickEvent();
+  expect(screen.getByText(/expected on 22 Apr 2027.* the forecast locks before that/)).toBeVisible();
+});
+
+it("goes to the result when it locks, but not if somebody has scrolled away", async () => {
+  const shown: string[] = [];
+  Element.prototype.scrollIntoView = function () {
+    shown.push(this.id);
+  };
+  for (const scrolls of [false, true]) {
+    window.history.replaceState(null, "", "/?run=3");
+    const api = serve({});
+    const { unmount } = render(<RunPage />);
+    await screen.findAllByRole("button", { name: "Cancel the run" });
+    expect(shown).toEqual([]);
+    if (scrolls) fireEvent.wheel(document.body);
+    api.set("GET /runs/3", lockedRun());
+    await screen.findByText("69%", {}, { timeout: 3000 });
+    if (scrolls) expect(shown).toEqual([]);
+    else expect(shown).toContain("result");
+    shown.length = 0;
+    unmount();
+  }
+}, 10_000);
+
+it("does not move the page for a run that was locked long ago", async () => {
+  const scroll = vi.fn();
+  Element.prototype.scrollIntoView = scroll;
+  window.history.replaceState(null, "", "/?run=3");
+  serve({ "GET /runs/3": lockedRun() });
+  render(<RunPage />);
+  await screen.findByText("69%");
+  expect(scroll).not.toHaveBeenCalled();
+});
+
+it("keeps the keyboard on a minus button that has reached its end", async () => {
+  serve({});
+  await openReady();
+  const fewer = step().getByRole("button", { name: "One agent fewer" });
+  fewer.focus();
+  await user.keyboard("{Enter}{Enter}");
+  expect(step().getByLabelText("Agents")).toHaveValue(0);
+  expect(fewer).toHaveFocus();
+  expect(fewer).toHaveAttribute("aria-disabled", "true");
+});
+
+it("asks no more for what does not answer while nobody sees the page", async () => {
+  vi.useFakeTimers();
+  const hide = (hidden: boolean) => {
+    Object.defineProperty(document, "hidden", { configurable: true, value: hidden });
+  };
+  hide(true);
+  const api = serve({ "GET /events": new Response("", { status: 502 }) });
+  render(<RunPage />);
+  await act(() => vi.advanceTimersByTimeAsync(300_000));
+  expect(api.sent("GET /events")).toHaveLength(1);
+  hide(false);
+  document.dispatchEvent(new Event("visibilitychange"));
+  await act(() => vi.advanceTimersByTimeAsync(5000));
+  expect(api.sent("GET /events").length).toBeGreaterThan(1);
 });

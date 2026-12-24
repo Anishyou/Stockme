@@ -1,9 +1,8 @@
-import type { Agent } from "../api/types";
-import { usd, usdUp } from "../lib/decimal";
+import type { Agent, Estimate as Figures } from "../api/types";
+import { isMore, usd, usdUp } from "../lib/decimal";
 import css from "./Estimate.module.css";
-import { figuresOf, isFree, type Hurdle } from "./hurdle";
+import { figuresOf, isFree, warningsOf } from "./hurdle";
 import { isFake } from "./lineup";
-import { warningsBeside } from "./serviceWords";
 import type { DraftCheck } from "./useDraftCheck";
 
 interface Props {
@@ -19,28 +18,32 @@ export function costLine({ agents, check }: Props): string | null {
   return check.state === "checking" ? "Working out the cost" : null;
 }
 
+/** The run stops at its own budget, however much its agents could write. */
+function mostly({ at_most_usd: most, budget_usd: budget }: Figures): string {
+  if (most === null) return "";
+  return isMore(most, budget)
+    ? `, at most ${usd(budget)}, then the run stops`
+    : `, at most ${usdUp(most)}`;
+}
+
 /** What the run will cost, and what that number assumes. */
-export function Estimate({ agents, check, hurdles }: Props & { hurdles: Hurdle[] }) {
+export function Estimate({ agents, check }: Props) {
   const figures = figuresOf(check);
   const line = costLine({ agents, check });
   const fake = agents.filter((agent) => isFake(agent.model)).length;
-  const most = fake < agents.length ? figures?.at_most_usd : null;
-  const warnings = figures
-    ? warningsBeside(figures, hurdles.map((hurdle) => hurdle.text).join(" "))
-    : [];
   return (
     <div className={css.estimate}>
       {line && (
         <p>
           <strong>{line}</strong>
-          {most != null && `, at most ${usdUp(most)}`}
+          {fake < agents.length && figures && mostly(figures)}
         </p>
       )}
       {/* If all of them are fake, the line below the title says so. */}
       {fake > 0 && fake < agents.length && (
         <p>{fake} of them are fake and make their answers up. Good for a test, never a forecast.</p>
       )}
-      {warnings.map((warning) => (
+      {warningsOf(check).map((warning) => (
         <p key={warning} className={css.warning}>
           {warning}
         </p>

@@ -1,6 +1,6 @@
 import type { Role, Run, RunAgent } from "../api/types";
 import { percent, usd } from "../lib/decimal";
-import { count } from "../lib/words";
+import { count, sentence } from "../lib/words";
 import { ANALYSTS, DEBATERS, agentsOf } from "./lineup";
 
 /** Where a run stands. "ready" is a draft that has not started. */
@@ -98,7 +98,10 @@ export function narrate(run: Run, revealed: boolean): Note[] {
     say("lock", `Locked at ${percent(forecast.median)}%. Nothing can change it now.`);
   }
   const cost = `It cost ${usd(run.spent_usd)}.`;
-  if (run.status === "failed") say("end", `The run failed, so there is no forecast. ${cost}`);
+  if (run.status === "failed") {
+    const why = sentence(run.error ?? "No reason was recorded");
+    say("end", `The run failed, so there is no forecast. ${why} ${cost}`);
+  }
   if (run.status === "cancelled") say("end", `You cancelled the run. ${cost}`);
   return notes;
 }

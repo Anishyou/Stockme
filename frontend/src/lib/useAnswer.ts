@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { ApiError } from "../api/request";
+import { afterPause } from "./browser";
 
 const FIRST_PAUSE = 2000;
 const LONGEST_PAUSE = 30_000;
@@ -23,7 +24,7 @@ export function useAnswer<T>(ask: (() => Promise<T>) | null, version = "") {
     if (!ask) return;
     let current = true;
     let failures = 0;
-    let timer: ReturnType<typeof setTimeout> | undefined;
+    let stop: (() => void) | undefined;
 
     async function load(from: () => Promise<T>) {
       try {
@@ -38,9 +39,9 @@ export function useAnswer<T>(ask: (() => Promise<T>) | null, version = "") {
           error,
         }));
         if (!(error instanceof ApiError) || !error.lost) return;
-        timer = setTimeout(
-          () => void load(from),
+        stop = afterPause(
           Math.min(FIRST_PAUSE * 2 ** failures, LONGEST_PAUSE),
+          () => void load(from),
         );
         failures += 1;
       }
@@ -49,7 +50,7 @@ export function useAnswer<T>(ask: (() => Promise<T>) | null, version = "") {
     void load(ask);
     return () => {
       current = false;
-      clearTimeout(timer);
+      stop?.();
     };
   }, [ask, version, round]);
 

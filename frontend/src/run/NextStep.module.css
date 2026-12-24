@@ -8,6 +8,11 @@
   display: none;
 }
 
+/* Its button is a link in a sentence, but as tall as a button for the finger. */
+.elsewhere {
+  color: var(--text-2);
+}
+
 .problem {
   flex-basis: 100%;
   padding: 11px 16px;

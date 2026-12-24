@@ -18,6 +18,8 @@ export const EVENT: EarningsEvent = {
   eps_estimate: "1.4500",
   eps_basis: "ifrs",
   currency: "EUR",
+  report_at_follows_source: false,
+  eps_estimate_follows_source: false,
 };
 
 const NOT_ASKED: Market = {
@@ -106,8 +108,9 @@ const forecast = (
 ): RunAnswer["forecasts"][number] => ({
   question,
   median,
-  geometric_mean: median,
-  mean: median,
+  // Never the same as the median, so that nobody mixes them up
+  geometric_mean: "0.11",
+  mean: "0.12",
   eps_estimate: "1.4500",
   eps_basis: "ifrs",
   currency: "EUR",

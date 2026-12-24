@@ -1,12 +1,10 @@
 import type { Agent, Budget, NewDocument } from "../api/types";
-import { isMore } from "../lib/decimal";
 import { isFake } from "./lineup";
-import { SET_BUDGET, storedOf } from "./serviceWords";
 import type { DraftCheck } from "./useDraftCheck";
 
 /** What keeps a draft from starting. */
 export interface Hurdle {
-  kind: "document" | "budget" | "refused" | "checking" | "unchecked";
+  kind: "document" | "budget" | "refused" | "typing" | "checking" | "unchecked";
   /** In plain words */
   text: string;
 }
@@ -18,56 +16,56 @@ interface Draft {
   /** Null if it is not known */
   budget: Budget | null;
   check: DraftCheck;
+  /** The name of a model is only half written */
+  typing: boolean;
 }
 
 export const isFree = (agents: Agent[]) => agents.every((agent) => isFake(agent.model));
 
-const isZero = (amount: string) => !/[1-9]/.test(amount);
+const NOTHING_TO_READ = {
+  nothing_stored:
+    "Nothing recent is stored about this company, so the agents have nothing to read. Add a document by hand.",
+  all_too_long: "The stored documents are all too long for a run. Add a shorter one by hand.",
+};
 
-const NO_BUDGET =
-  "These models cost money, and there is no monthly budget yet. Until you set one, only free fake agents can run.";
-
-/** The API lets paid models run only with a monthly budget above nothing. */
-export function budgetHurdle(agents: Agent[], budget: Budget): string | null {
-  if (isFree(agents)) return null;
-  if (budget.limit_usd === null) return NO_BUDGET;
-  if (isZero(budget.limit_usd)) {
-    return "These models cost money, and the monthly budget is $0. Raise it, or use free fake agents.";
-  }
-  return null;
-}
+/** The service names an address of its own here. This page has a button for it. */
+const noBudget = (budget: Budget | null) =>
+  budget?.limit_usd != null && !/[1-9]/.test(budget.limit_usd)
+    ? "These models cost money, and the monthly budget is $0. Raise it, or use free fake agents."
+    : "These models cost money, and there is no monthly budget yet. Until you set one, only free fake agents can run.";
 
 export const figuresOf = (check: DraftCheck) =>
   check.state === "checked" || check.state === "failed" ? check.estimate : null;
 
+/** What a run without documents of its own would read now. Null if that is not known. */
+export const readingOf = (check: DraftCheck) =>
+  check.state === "checked" || check.state === "failed" ? check.reading : null;
+
+/** Warnings that no hurdle repeats. If the cost is not known, they only say why. */
+export function warningsOf(check: DraftCheck): string[] {
+  if (check.state !== "checked") return [];
+  const { blocked_by, estimate, reading } = check;
+  if (blocked_by === "no_key" || blocked_by === "no_price") return [];
+  return estimate.warnings.filter((warning) => warning !== reading?.warning);
+}
+
 /** All that is in the way of a start, the first step first. */
-export function hurdlesOf({ agents, documents, budget, check }: Draft): Hurdle[] {
+export function hurdlesOf({ agents, documents, budget, check, typing }: Draft): Hurdle[] {
   const hurdles: Hurdle[] = [];
   const add = (kind: Hurdle["kind"], text: string) => hurdles.push({ kind, text });
   const free = isFree(agents);
-
-  const stored = documents.length === 0 ? storedOf(figuresOf(check)) : null;
-  if (stored === "none") {
-    add(
-      "document",
-      "Nothing recent is stored about this company, so the agents have nothing to read. Add a document by hand.",
-    );
-  } else if (stored === "too long") {
-    add("document", "The stored documents are all too long for a run. Add a shorter one by hand.");
-  }
-
   const refusal = check.state === "checked" && !check.can_start ? check : null;
-  const aboutLimit = refusal?.reason?.includes(SET_BUDGET) ?? false;
-  const noBudget = (budget && budgetHurdle(agents, budget)) ?? (aboutLimit ? NO_BUDGET : null);
-  if (noBudget) add("budget", noBudget);
-  if (refusal && !(noBudget && aboutLimit)) {
-    // Another limit helps if the month has no room left for the budget of a run.
-    const full = !free && budget && isMore(refusal.estimate.budget_usd, budget.left_usd);
-    add(
-      full && !noBudget ? "budget" : "refused",
-      refusal.reason ?? "The service says that this cannot start.",
-    );
-  }
+  const word = refusal?.blocked_by;
+  const why = refusal?.reason ?? "The service says that this cannot start.";
+
+  // Nothing helps against a report that is out, so nothing else is asked for.
+  if (word === "reported" || word === "report_time_passed") return [{ kind: "refused", text: why }];
+
+  const problem = documents.length === 0 ? readingOf(check)?.problem : null;
+  if (problem) add("document", NOTHING_TO_READ[problem]);
+  if (word === "no_budget") add("budget", noBudget(budget));
+  else if (refusal) add(word === "budget_too_low" ? "budget" : "refused", why);
+  if (typing) add("typing", "The model is not finished yet. Use it, or go back to the list.");
 
   // What costs money waits until its price is on the screen, and stored documents until it is
   // clear that there are any. Free agents with documents of their own need not wait.
