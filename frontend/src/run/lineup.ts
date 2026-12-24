@@ -91,9 +91,14 @@ export function setModel(agents: Agent[], role: Role, model: string, place?: num
 
 export const isFake = (model: string) => model.startsWith("fake:");
 
-/** "openrouter:vendor/model" is shown as "model". Fake models stay recognisable. */
+/**
+ * "openrouter:vendor/model" is shown as "model". A fake one is a "Test model", with the rest of
+ * its name only where that tells it from the others: "Test model two".
+ */
 export const shortModel = (model: string) =>
-  isFake(model) ? model : (model.replace(/^[a-z0-9]+:/, "").split("/").at(-1) ?? model);
+  isFake(model)
+    ? `Test model${model === "fake:steady" ? "" : ` ${model.slice("fake:".length)}`}`
+    : (model.replace(/^[a-z0-9]+:/, "").split("/").at(-1) ?? model);
 
 /** "3 analysts, a bull, a bear and 5 judges" */
 export function describe(agents: Agent[]): string {

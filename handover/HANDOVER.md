@@ -27,6 +27,7 @@ been called and no real season has begun.** Each part has a spec with the same n
 | 025 Screens for price questions | Merged. Under Reports, "Share prices" |
 | 027 Facts for the price screens | Merged. Used by 025 |
 | 029 Models straight from Anthropic | Merged |
+| 031 Interface fixes after a design review | Merged |
 | 033 Past share prices for the agents | Merged |
 | 034 Our agents, Polymarket and one model alone | Backend built. Its screens are not |
 | 011 SEC filings | On `factory/011-edgar`, not reviewed and not merged |
@@ -135,8 +136,6 @@ been called and no real season has begun.** Each part has a spec with the same n
   the money reserved per call is deliberately high.
 - Nothing publishes digests before a report yet. Until then, a lock proves nothing to
   outsiders, since the owner of a database can always change it.
-- The list of reports says "Forecast locked" for test runs with fake agents too. The page of
-  the report says that it is a test. The API needs a field for it.
 - Companies cannot be changed or removed, and a report time that the owner has set cannot be
   handed back to the source.
 - The monthly limit covers models only, not fixed fees for data.

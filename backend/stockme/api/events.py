@@ -8,6 +8,7 @@ from sqlalchemy.orm import joinedload
 
 from stockme.api.companies import Limit, Offset
 from stockme.api.event_schemas import EventRunOut, ResultIn, ResultOut
+from stockme.api.schemas import known_currency
 from stockme.db import (
     ESTIMATE_NOT_A_NUMBER,
     NOTHING_TO_CORRECT,
@@ -18,6 +19,7 @@ from stockme.db import (
     one_moment,
 )
 from stockme.lab.counting import first_to_lock
+from stockme.lab.glance import has_fakes
 from stockme.lab.records import load_forecasts, version_key
 from stockme.models import AgentCall, EarningsEvent, Forecast, Lineup, Question, Result, Run
 
@@ -46,6 +48,12 @@ async def add_result(event_id: int, body: ResultIn, session: Session) -> ResultO
     """Results never change. To correct one, record it again with a reason and the number of
     the one that it corrects."""
     event = await find_event(session, event_id)
+    if body.question == Question.EPS_BEAT and body.currency != event.currency:
+        # Whatever the event was stored with stays possible, or it could never get a result.
+        try:
+            known_currency(body.currency)
+        except ValueError as error:
+            raise HTTPException(422, f"currency: {error}") from None
     result = Result(event_id=event.id, **body.model_dump(exclude={"source_url", "corrects"}))
     result.source_url = str(body.source_url)
     if body.question == Question.BEATS_INDEX:
@@ -113,6 +121,7 @@ async def runs_about(
             Run.id,
             Run.lineup_id,
             Lineup.name.label("lineup_name"),
+            has_fakes(Run.lineup_id).label("made_up"),
             Run.prompt_version,
             Run.status,
             Run.error,

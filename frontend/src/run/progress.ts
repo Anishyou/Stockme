@@ -1,7 +1,8 @@
 import type { Role, Run, RunAgent } from "../api/types";
-import { percent, usd } from "../lib/decimal";
+import { chanceText, usd } from "../lib/decimal";
 import { count, sentence } from "../lib/words";
 import { ANALYSTS, DEBATERS, agentsOf } from "./lineup";
+import { chanceOf } from "./question";
 
 /** Where a run stands. "ready" is a draft that has not started. */
 export type Stage = "ready" | "read" | "argue" | "judge" | "locked" | "stopped";
@@ -69,7 +70,7 @@ export interface Note {
 }
 
 /** What the chat says about a run. Worked out from the run, so it is the same after a reload. */
-export function narrate(run: Run, revealed: boolean): Note[] {
+export function narrate(run: Run, revealed: boolean, index: string): Note[] {
   const notes: Note[] = [];
   const say = (what: string, text: string) => notes.push({ id: `run-${run.id}-${what}`, text });
   const analysts = all(run, ANALYSTS);
@@ -95,7 +96,8 @@ export function narrate(run: Run, revealed: boolean): Note[] {
   }
   const [forecast] = run.forecasts;
   if (run.status === "done" && forecast && revealed) {
-    say("lock", `Locked at ${percent(forecast.median)}%. Nothing can change it now.`);
+    const chance = chanceOf(forecast.question, index, run.price_question ?? null);
+    say("lock", `Locked: ${chanceText(forecast.median)} ${chance}. Nothing can change it now.`);
   }
   const cost = `It cost ${usd(run.spent_usd)}.`;
   if (run.status === "failed") {

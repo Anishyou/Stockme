@@ -1,7 +1,12 @@
 import { useEffect, useMemo, useRef, type MouseEvent } from "react";
 import { isSameTopic } from "../api/lab";
+import { listSources } from "../api/reports";
 import { sentence } from "../lib/words";
+import { useAnswer } from "../lib/useAnswer";
+import { arrivalOf, type Arrival } from "../prices/arrival";
 import { Header } from "../ui/Header";
+import { TestBand } from "../ui/TestBand";
+import { Trouble } from "../ui/Trouble";
 import type { Question } from "../api/types";
 import type { Place } from "./address";
 import { Beginning } from "./Beginning";
@@ -17,13 +22,13 @@ import { termsOf } from "./terms";
 import { TopicChoice } from "./TopicChoice";
 import { useLab } from "./useLab";
 import {
-  MADE_UP,
   QUESTIONS,
   forecasts,
   leftOut,
   nameVersions,
   obstacle,
   summarise,
+  type MadeUp,
   type Named,
 } from "./words";
 
@@ -44,21 +49,25 @@ export function LabPage() {
     lab && !waiting
       ? summarise(lab, names)
       : error
-        ? { headline: "The Lab cannot be shown", text: error.message }
+        ? { headline: "The Lab cannot be shown", text: "" }
         : { headline: "Loading the results", text: `Question: ${QUESTIONS[place.question]}` };
   const sameQuestion = lab !== null && isSameTopic(lab.topic, place);
+
+  const prices = useAnswer(place.question === "closes_above" ? listSources : null).data;
+  const shown = lab && sameQuestion ? [lab.first, lab.second].filter((one) => one !== null) : [];
 
   return (
     <div className={css.page}>
       <Header current="Lab" />
+      <TestBand text={testOf(shown.map(({ version }) => names.get(version)?.madeUp ?? "unknown"))} />
       <main className={css.main} aria-busy={waiting && !error}>
         <div className={css.top}>
-          <div className={`${css.title ?? ""} ${waiting ? (css.loading ?? "") : ""}`} aria-live="polite">
+          <div className={`${css.title ?? ""} ${waiting && !error ? (css.loading ?? "") : ""}`} aria-live="polite">
             <h1 ref={title} tabIndex={-1}>
               {headline}
             </h1>
-            <p className={css.lead}>{text}</p>
-            {lab && !waiting && <Doubts lab={lab} place={place} names={names} />}
+            {text && <p className={css.lead}>{text}</p>}
+            {lab && !waiting && <Doubts lab={lab} place={place} />}
           </div>
           <TopicChoice place={place} onChoose={choose} />
         </div>
@@ -72,20 +81,14 @@ export function LabPage() {
             }}
           />
         )}
-        {lab && error && (
-          <p role="status" className={css.notice}>
-            {error.lost
-              ? "Connection lost. These are the last numbers that came, and this page keeps trying."
-              : `These are the last numbers that came. New ones could not be loaded: ${sentence(error.message)}`}
-          </p>
-        )}
+        {error && <Trouble error={error} old={lab !== null} onRetry={reload} />}
         {lab && (
           <div
             className={`${css.parts ?? ""} ${waiting ? (css.waiting ?? "") : ""}`}
             // Their place is kept, so that the page does not jump.
             style={sameQuestion ? undefined : { visibility: "hidden" }}
           >
-            <Parts lab={lab} names={names} place={place} choose={choose} reload={reload} />
+            <Parts arrival={arrivalOf(prices)} lab={lab} names={names} place={place} choose={choose} reload={reload} />
           </div>
         )}
       </main>
@@ -93,25 +96,25 @@ export function LabPage() {
   );
 }
 
+/** For the band, about the versions that the page compares */
+function testOf(shown: MadeUp[]): string | null {
+  if (shown.length > 0 && shown.every((one) => one === "all")) {
+    return "These agents are fake and make up every answer.";
+  }
+  return shown.some((one) => one === "all" || one === "some")
+    ? `Fake agents made up answers of ${shown.length > 1 ? "at least one of these versions" : "this version"}, so this is no track record.`
+    : null;
+}
+
 /** What has to be said right below the headline, because it changes what that is worth. */
-function Doubts({ lab, place, names }: { lab: Lab; place: Place; names: Map<string, Named> }) {
+function Doubts({ lab, place }: { lab: Lab; place: Place }) {
   const { first, second, search, unknown, lineups } = lab;
   const shown = [first, second].filter((version) => version !== null);
-  const fakes = shown.map((version) => names.get(version.version)?.madeUp ?? "unknown");
   return (
     <>
-      {fakes.length > 0 && fakes.every((fake) => fake === "all") && (
-        <p className={css.lead}>{MADE_UP.all}. This is a test, not a track record.</p>
-      )}
-      {fakes.some((fake) => fake === "all" || fake === "some") &&
-        !fakes.every((fake) => fake === "all") && (
-          <p className={css.lead}>
-            Free test models made up answers for at least one of these versions, so this is a test.
-          </p>
-        )}
       {lineups.problem !== null && (
         <p className={css.lead}>
-          Whether free test models made up these answers could not be checked.{" "}
+          Whether fake agents made up these answers could not be checked.{" "}
           {sentence(lineups.problem)}
         </p>
       )}
@@ -195,12 +198,14 @@ function Missing({ lab, onSwitch }: { lab: Lab; onSwitch: (question: Question) =
 }
 
 function Parts({
+  arrival,
   lab,
   names,
   place,
   choose,
   reload,
 }: {
+  arrival: Arrival;
   lab: Lab;
   names: Map<string, Named>;
   place: Place;
@@ -214,8 +219,8 @@ function Parts({
   if (!first || !scored) {
     return (
       <>
-        <Beginning terms={terms} />
-        {versions.length > 0 && <LeftOut versions={versions} names={names} terms={terms} />}
+        <Beginning terms={terms} arrival={arrival} />
+        {versions.length > 0 && <LeftOut versions={versions} names={names} terms={terms} arrival={arrival} />}
       </>
     );
   }
@@ -250,7 +255,7 @@ function Parts({
             choose({ models });
           }}
         />
-        <LeftOut versions={versions} names={names} terms={terms} />
+        <LeftOut versions={versions} names={names} terms={terms} arrival={arrival} />
       </div>
     </>
   );

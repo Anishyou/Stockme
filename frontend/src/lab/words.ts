@@ -147,8 +147,8 @@ export function nameVersions(versions: ScoredVersion[], lineups: Lineup[]): Map<
 }
 
 export const MADE_UP: Record<MadeUp, string> = {
-  all: "Made up by free test models",
-  some: "Partly made up by free test models",
+  all: "Test, made up by fake agents",
+  some: "Test, partly made up by fake agents",
   none: "",
   unknown: "Its models are not known here",
 };

@@ -1,4 +1,5 @@
 import { isFake, modelsOf, shortModel } from "../run/lineup";
+import { TestMark } from "../ui/TestBand";
 import css from "./ReportPage.module.css";
 import type { Version } from "./versions";
 
@@ -37,8 +38,7 @@ export function Versions({
             }}
           >
             <strong>
-              {version.label}
-              {version.fake && ", a test"}
+              {version.label} {version.fake && <TestMark />}
             </strong>
             <span>
               <bdi>{version.name}</bdi>, {models(version)}
@@ -53,6 +53,6 @@ export function Versions({
 function models({ run }: Version): string {
   const names = modelsOf(run.agents);
   const [first = ""] = names;
-  if (names.every(isFake)) return "fake models";
+  if (names.every(isFake)) return names.length === 1 ? "on a test model" : "on test models";
   return names.length === 1 ? `on ${shortModel(first)}` : `on ${names.length} models`;
 }

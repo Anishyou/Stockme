@@ -15,7 +15,7 @@ from pydantic import (
     model_validator,
 )
 
-from stockme.api.schemas import VERSION, Currency, Eps, EventOut, Plain, storable_text
+from stockme.api.schemas import VERSION, CurrencyCode, Eps, EventOut, Plain, storable_text
 from stockme.models import EpsBasis, Question, RunStatus
 
 # A share cannot lose more than all of its value.
@@ -43,6 +43,10 @@ class EventWithState(EventOut):
         description="Before the report: no_forecast, running (a run is on, nothing locked yet) "
         "or locked (at least one forecast). Once it is out: result_missing, result_incomplete "
         "(recorded for one of the two questions) or result_recorded (for both)"
+    )
+    made_up: bool = Field(
+        description="Whether every forecast of it that is locked has a fake agent behind it. "
+        "False without a forecast"
     )
 
 
@@ -74,7 +78,7 @@ class EpsResultIn(_ResultIn):
     question: Literal[Question.EPS_BEAT]
     reported_eps: Eps
     eps_basis: EpsBasis
-    currency: Currency
+    currency: CurrencyCode = Field(description="A known one, or the one of the event")
 
 
 class IndexResultIn(_ResultIn):
@@ -117,6 +121,7 @@ class EventRunOut(BaseModel):
     id: int
     lineup_id: int
     lineup_name: str
+    made_up: bool = Field(description="Whether at least one of its agents is a fake one")
     prompt_version: str | None
     version: str | None = Field(description=VERSION, examples=["12:1"])
     status: RunStatus

@@ -8,3 +8,9 @@
   font: 500 16px var(--body);
   text-overflow: ellipsis;
 }
+
+@media (max-width: 900px) {
+  .picker {
+    width: 100%;
+  }
+}

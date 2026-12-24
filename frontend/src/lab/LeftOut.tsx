@@ -1,5 +1,6 @@
 import type { ScoredVersion } from "../api/types";
 import { AsTable } from "./AsTable";
+import { COMES, type Arrival } from "../prices/arrival";
 import css from "./LeftOut.module.css";
 import type { Terms } from "./terms";
 import { forecasts, leftOut, uncompared, type Named } from "./words";
@@ -8,10 +9,12 @@ interface Props {
   versions: ScoredVersion[];
   names: Map<string, Named>;
   terms: Terms;
+  /** How closing prices get here */
+  arrival: Arrival;
 }
 
 /** Every locked forecast is scored or stands here with its reason, so nothing gets lost. */
-export function LeftOut({ versions, names, terms }: Props) {
+export function LeftOut({ versions, names, terms, arrival }: Props) {
   const scored = versions.reduce((sum, version) => sum + version.events, 0);
   const extra = uncompared(versions);
   return (
@@ -29,14 +32,17 @@ export function LeftOut({ versions, names, terms }: Props) {
         </div>
         {terms.reasons.map(({ key, name, why }) => {
           const n = leftOut(versions, key);
-          // A closing price comes by itself, so nobody has to do anything about it.
+          // Nobody types a closing price in, so there is nothing to do about it here.
           const alarm = !terms.isPrice && key === "result_missing" && n > 0;
           return (
             <div key={key} className={alarm ? css.alarm : ""}>
               <dt>
                 {alarm && <span aria-hidden="true">!</span>}
                 {name}
-                <span className={css.why}>{why}</span>
+                <span className={css.why}>
+                  {why}
+                  {terms.isPrice && key === "result_missing" && ` It ${COMES[arrival]}.`}
+                </span>
               </dt>
               <dd>{n}</dd>
             </div>

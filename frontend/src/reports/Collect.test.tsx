@@ -7,18 +7,23 @@ import { CollectNow, sourcesFor } from "./Collect";
 
 const COLLECT = `POST /companies/${US.id}/collect`;
 
-it("says once how to switch on several sources", () => {
-  const off = [source({ name: "finnhub-earnings" }), source(), source({ name: "edgar", problem: "Set EDGAR_CONTACT" })];
-  expect(sourcesFor(off, "US").why).toBe(
-    "No source is switched on. Earnings dates from Finnhub and news from Finnhub: Set FINNHUB_API_KEY to use this source. Filings from SEC EDGAR: Set EDGAR_CONTACT.",
-  );
-  expect(sourcesFor([], "US").why).toBe("No source is switched on.");
+it("says in one sentence that nothing is connected, and which sources could be", () => {
+  const off = [
+    source({ name: "finnhub-earnings" }),
+    source(),
+    source({ name: "eodhd-news", countries: ["DE", "US"] }),
+    source({ name: "edgar" }),
+  ];
+  const nothing = "No source of news, dates or prices is connected yet.";
+  expect(sourcesFor(off, "US")).toEqual({ usable: [], why: nothing, topics: ["finnhub", "eodhd"] });
+  expect(sourcesFor(off, "DE").topics).toEqual(["eodhd"]);
+  expect(sourcesFor([], "US")).toEqual({ usable: [], why: nothing, topics: [] });
 });
 
 it("knows that a source may not cover a country", () => {
   const on = [source({ usable: true, problem: null })];
-  expect(sourcesFor(on, "US")).toEqual({ usable: on, why: null });
-  expect(sourcesFor(on, "DE").why).toBe("No source that is switched on covers companies from Germany.");
+  expect(sourcesFor(on, "US")).toEqual({ usable: on, why: null, topics: [] });
+  expect(sourcesFor(on, "DE").why).toBe("No connected source covers companies from Germany.");
 });
 
 it("collects once, and says what each source found", async () => {

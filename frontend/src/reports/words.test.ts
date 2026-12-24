@@ -4,7 +4,8 @@ import type { Forecast } from "../api/types";
 import { RIGHT, WRONG, epsResult, indexResult, left, locked, scored } from "../test/reports";
 import { barsOf } from "./bars";
 import { inWords } from "./useSave";
-import { change, deed, expectation, gapText, outcome } from "./words";
+import { callOf } from "../run/question";
+import { change, deed, gapText, outcome } from "./words";
 
 const eps = locked("eps_beat");
 const headline = (reported: string | null, scoring: Forecast["scoring"], median = "0.69") => {
@@ -31,7 +32,7 @@ it("shows why a call close to the middle is one", () => {
 });
 
 it("leaves the middle open", () => {
-  const say = (median: string) => expectation("Example AG", { ...eps, median }, "DAX");
+  const say = (median: string) => callOf("Example AG", { ...eps, median }, "DAX", null);
   expect(say("0.56")).toBe("Example AG will probably beat");
   expect(say("0.55")).toBe("Example AG could go either way");
   expect(say("0.45")).toBe("Example AG could go either way");

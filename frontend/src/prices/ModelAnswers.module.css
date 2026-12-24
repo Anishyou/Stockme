@@ -35,11 +35,6 @@
   overflow-wrap: anywhere;
 }
 
-.test {
-  color: var(--text-4);
-  font-size: 14px;
-}
-
 /* The mark in the middle is 50%, where a model takes no side. */
 .lane {
   position: relative;

@@ -47,7 +47,7 @@ export function Facts({ event, out, onChange }: Props) {
                 ? "Removed by you. No source fills it in."
                 : out
                   ? null
-                  : "A source fills it in, if one is switched on and has it."
+                  : "A source fills it in, if one is connected and has it."
               : epsFollows
                 ? `From a source${out ? "" : ", which may still change it"}`
                 : "Set by you. No source changes it."

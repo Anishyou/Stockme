@@ -460,7 +460,7 @@ async def test_it_is_daily_and_off_without_a_key(enter: Enter) -> None:  # noqa:
             assert source == {
                 "name": "finnhub-news",
                 "usable": usable,
-                "problem": None if usable else "Set FINNHUB_API_KEY to use this source",
+                "problem": None if usable else "This source is not connected yet",
                 "daily": True,
                 "countries": ["US"],
                 "allowance": None,

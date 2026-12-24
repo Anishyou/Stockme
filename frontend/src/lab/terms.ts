@@ -56,7 +56,7 @@ const OF_PRICES: Reason[] = [
   {
     key: "result_missing",
     name: "Closing price missing",
-    why: "The day is over. The closing price comes by itself, unless the exchange did not trade.",
+    why: "The day is over, but its closing price is not stored yet.",
   },
   {
     key: "not_reported_yet",

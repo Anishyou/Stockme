@@ -494,16 +494,20 @@ it("names lineups and models that make their answers up", async () => {
     "GET /lab/leaderboard": leaderboard([entry("fake:one"), entry("openrouter:v/clever")]),
   });
   await headline("Undecided");
-  expect(page()).toHaveTextContent("Made up by free test models. This is a test, not a track record.");
+  expect(screen.getByRole("note")).toHaveTextContent(
+    "Test mode. These agents are fake and make up every answer.",
+  );
   const models = part("Model leaderboard");
-  expect(models.getByRole("row", { name: /^fake:one ?Free test model/ })).toBeVisible();
-  expect(models.getByRole("row", { name: /^clever/ })).not.toHaveTextContent("test model");
+  expect(models.getByRole("row", { name: /^Test model one ?Test/ })).toBeVisible();
+  expect(models.getByRole("row", { name: /^clever/ })).not.toHaveTextContent("Test");
 });
 
 it("says so if only one of the versions is made up", async () => {
   open([NEW, TEAM], { "GET /lineups": [lineup(2, "openrouter:v/a"), lineup(1, "fake:one", "openrouter:v/a")] });
   await headline("Undecided");
-  expect(page()).toHaveTextContent("Free test models made up answers for at least one of these versions");
+  expect(screen.getByRole("note")).toHaveTextContent(
+    "Fake agents made up answers of at least one of these versions, so this is no track record.",
+  );
 });
 
 const UNRANKED = { mean_brier: null, rank: null, standing: "not_enough_data" } as const;
@@ -647,14 +651,14 @@ it("says what went wrong instead of showing old numbers", async () => {
 });
 
 it.each([
-  [503, "this page keeps trying"],
-  [400, "New ones could not be loaded: Something is off."],
+  [503, "This page keeps trying."],
+  [400, "Something is off."],
 ])("keeps the last numbers if new ones fail with %i, and says whether it goes on", async (status, text) => {
   const api = open([NEW, TEAM]);
   await headline("Undecided");
   api.set("GET /lab/scoreboard", refuse(status, "Something is off"));
   comeBack();
-  expect(await screen.findByText(/These are the last numbers that came/)).toHaveTextContent(text);
+  expect(await screen.findByText(/may be out of date/)).toHaveTextContent(text);
   await headline("Undecided");
 });
 
@@ -699,7 +703,7 @@ it("says what could not be checked, and shows the rest", async () => {
     "Whether results are missing for “Beats the index” could not be checked. Something is off.",
   );
   expect(page()).toHaveTextContent("1 forecast without a result, although the report is out.");
-  expect(page()).toHaveTextContent("Whether free test models made up these answers could not be checked.");
+  expect(page()).toHaveTextContent("Whether fake agents made up these answers could not be checked.");
 });
 
 it("loads only the leaderboard again for another choice of models", async () => {

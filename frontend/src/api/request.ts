@@ -20,7 +20,8 @@ export class ApiError extends Error {
   }
 }
 
-const NO_ANSWER = "The service does not answer. Is it running?";
+const NO_ANSWER = "The server cannot be reached. Is it running?";
+const CRASHED = "Something went wrong on the server.";
 const PATIENCE = 15_000;
 
 interface Problem {
@@ -28,16 +29,35 @@ interface Problem {
   msg: string;
 }
 
-/** FastAPI sends either one sentence or a list of fields with their problems. */
+/**
+ * FastAPI sends either one sentence or a list of fields with their problems. What a crash says
+ * helps nobody, so it is never shown. If the server is away, what stands in front of it answers
+ * instead: nginx with one of the three numbers, and Vite with a 500 without a word.
+ */
 function explain(body: unknown, status: number): string {
-  const detail = typeof body === "object" && body && "detail" in body ? body.detail : null;
+  if (status > 501 && status < 505 && !isOurs(body)) return NO_ANSWER;
+  if (status === 500) return body === "" ? NO_ANSWER : CRASHED;
+  const detail = isOurs(body) ? body.detail : null;
   if (typeof detail === "string") return detail;
   if (Array.isArray(detail)) {
     return (detail as Problem[])
       .map(({ loc, msg }) => `${String(loc.at(-1))}: ${msg.replace(/^Value error, /, "")}`)
       .join(". ");
   }
-  return status >= 500 ? NO_ANSWER : `The service refused this (${status}).`;
+  return status >= 500 ? CRASHED : `The server refused this (${status}).`;
+}
+
+const isOurs = (body: unknown): body is { detail: unknown } =>
+  typeof body === "object" && body !== null && "detail" in body;
+
+/** JSON as it is meant, or else the text itself */
+async function read(response: Response): Promise<unknown> {
+  const text = await response.text();
+  try {
+    return JSON.parse(text);
+  } catch {
+    return text;
+  }
 }
 
 export async function request<T>(
@@ -61,7 +81,7 @@ export async function request<T>(
         body: JSON.stringify(body),
       }),
     });
-    answer = await response.json().catch(() => null);
+    answer = await read(response);
   } catch {
     throw new ApiError(NO_ANSWER, 0);
   }
@@ -71,7 +91,7 @@ export async function request<T>(
     const unknown = message === "Not Found" || message === "Method Not Allowed";
     throw new ApiError(message, response.status, unknown, answer);
   }
-  return answer as T;
+  return (typeof answer === "string" ? null : answer) as T;
 }
 
 export const messageOf = (error: unknown) =>

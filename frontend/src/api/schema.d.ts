@@ -95,6 +95,26 @@ export interface paths {
         patch: operations["change_event_api_events__event_id__patch"];
         trace?: never;
     };
+    "/api/providers": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Providers
+         * @description What can stand before the colon of a model. A lineup with any other one is refused.
+         */
+        get: operations["list_providers_api_providers_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/lineups": {
         parameters: {
             query?: never;
@@ -1113,7 +1133,10 @@ export interface components {
             /** Reported Eps */
             reported_eps: number | string;
             eps_basis: components["schemas"]["EpsBasis"];
-            /** Currency */
+            /**
+             * Currency
+             * @description A known one, or the one of the event
+             */
             currency: string;
         };
         /** EventIn */
@@ -1190,6 +1213,11 @@ export interface components {
             lineup_id: number;
             /** Lineup Name */
             lineup_name: string;
+            /**
+             * Made Up
+             * @description Whether at least one of its agents is a fake one
+             */
+            made_up: boolean;
             /** Prompt Version */
             prompt_version: string | null;
             /**
@@ -1258,6 +1286,11 @@ export interface components {
             eps_estimate_follows_source: boolean;
             /** @description Before the report: no_forecast, running (a run is on, nothing locked yet) or locked (at least one forecast). Once it is out: result_missing, result_incomplete (recorded for one of the two questions) or result_recorded (for both) */
             state: components["schemas"]["EventState"];
+            /**
+             * Made Up
+             * @description Whether every forecast of it that is locked has a fake agent behind it. False without a forecast
+             */
+            made_up: boolean;
         };
         /** ForecastOut */
         ForecastOut: {
@@ -2370,7 +2403,6 @@ export interface components {
             /**
              * Problem
              * @description Why it is off
-             * @example Set EXAMPLE_API_KEY
              */
             problem: string | null;
             /**
@@ -2807,6 +2839,26 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_providers_api_providers_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": string[];
                 };
             };
         };

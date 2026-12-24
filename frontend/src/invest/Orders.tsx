@@ -1,4 +1,4 @@
-import { useRef } from "react";
+import { useEffect, useRef, useState, type KeyboardEvent } from "react";
 import { capital, count } from "../lib/words";
 import { Button } from "../ui/Button";
 import card from "./InvestPage.module.css";
@@ -52,6 +52,9 @@ export function Orders({
   );
 }
 
+/** So long after an answer, a press was still meant for it and not for taking it back. */
+const SETTLE = 1000;
+
 function OrderRow({
   order: { kind, name, why },
   size,
@@ -64,6 +67,16 @@ function OrderRow({
   onAnswer: (answer: Answer | undefined) => void;
 }) {
   const first = useRef<HTMLButtonElement>(null);
+  const [settled, setSettled] = useState(answer);
+  useEffect(() => {
+    if (settled === answer) return;
+    const timer = setTimeout(() => {
+      setSettled(answer);
+    }, SETTLE);
+    return () => {
+      clearTimeout(timer);
+    };
+  }, [settled, answer]);
   const what = kind === "sell" ? `sell all of ${name}` : `buy ${name}`;
   return (
     <li>
@@ -73,6 +86,10 @@ function OrderRow({
       <div className={css.buttons}>
         <Button
           ref={first}
+          idle={settled !== answer}
+          onKeyDown={(key: KeyboardEvent) => {
+            if (key.repeat && key.key === "Enter") key.preventDefault();
+          }}
           aria-label={answer ? `Take it back: ${what}` : `Yes, ${what}`}
           onClick={() => {
             onAnswer(answer ? undefined : "yes");
@@ -83,6 +100,7 @@ function OrderRow({
         {!answer && (
           <Button
             aria-label={`No, do not ${what}`}
+            idle={settled !== answer}
             onClick={() => {
               onAnswer("no");
               // This button goes away, and the focus must not go with it.

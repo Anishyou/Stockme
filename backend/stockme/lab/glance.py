@@ -4,8 +4,9 @@ from collections import defaultdict
 from collections.abc import Collection, Sequence
 from dataclasses import dataclass
 
-from sqlalchemy import select
+from sqlalchemy import ColumnElement, select
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import InstrumentedAttribute
 
 from stockme.lab.counting import (
     Call,
@@ -49,6 +50,16 @@ class Glance:
     result: ShownResult | None
 
 
+def has_fakes(lineup_id: InstrumentedAttribute[int]) -> ColumnElement[bool]:
+    """Whether at least one agent of the lineup makes its answers up."""
+    return (
+        select(LineupAgent.id)
+        .where(LineupAgent.lineup_id == lineup_id)
+        .where(LineupAgent.model.startswith(f"{Fake.name}:", autoescape=True))
+        .exists()
+    )
+
+
 async def glance_at(session: AsyncSession, question_ids: Collection[int]) -> dict[int, Glance]:
     """In four queries at most, however many questions there are."""
     about = Forecast.event_id.in_(question_ids)
@@ -56,10 +67,7 @@ async def glance_at(session: AsyncSession, question_ids: Collection[int]) -> dic
     results = await load_price_results(session, PriceQuestion.id.in_(question_ids))
     fakes = select(Run.id).where(
         Run.id.in_({forecast.run_id for forecast in forecasts}),
-        select(LineupAgent.id)
-        .where(LineupAgent.lineup_id == Run.lineup_id)
-        .where(LineupAgent.model.startswith(f"{Fake.name}:", autoescape=True))
-        .exists(),
+        has_fakes(Run.lineup_id),
     )
     made_up = set(await session.scalars(fakes)) if forecasts else set()
 
