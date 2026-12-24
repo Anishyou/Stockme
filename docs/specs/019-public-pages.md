@@ -1,5 +1,8 @@
 # 019 Landing page and Coming next
 
+> Since 24 December 2026 the pages have the light, blue look of 038. The 3D scene is gone, and what this
+> file says about it no longer holds. See "The new first screen" at the end.
+
 **Goal:** a visitor understands within a minute what Stockme does and why its record can be
 trusted. The mockups are `docs/design/m1/Main.dc.html` and `Next.dc.html`.
 
@@ -76,3 +79,25 @@ The other plans now say "will". The dots for the coverage are to scale: each is 
 - On a phone held sideways and at 200% zoom, the ball fills the first view and the headline
   comes below it.
 - If the code of the scene hangs without an error, the place of the ball stays empty.
+
+## The new first screen (038)
+- **The picture.** The price of a share runs through a landscape of other prices to today. From there the
+  bull (orange) and the bear (violet) pull towards a sure beat and a sure miss, with the judges between
+  them. At the lock the judges answer on a scale, the outer ones drop out in pairs, and the line of the
+  share runs on to the middle answer, where a card says "Locked".
+- **Drawn on a plain canvas,** so three.js and its packages are gone. `scene/story.ts` knows what has
+  happened, `scene/picture.ts` turns that into lines and dots, and `scene/paint.ts` or `scene/Still.tsx`
+  shows them. The still picture is therefore the last moment of the moving one.
+- **Kept:** lock, add a judge, late news that bounces off, replay, the loop with two samples, the status
+  line that is read out only after a press, and the still picture where drawing fails or is too slow.
+- **Left out on purpose:** turning the scene with the pointer. The lines have no other side to show.
+- **One pause button** in the header stops everything that moves. A press on the buttons of the picture
+  plays it again.
+- **No line runs through the words.** The picture measures where they end, for any headline. A test
+  checks this at many moments, on a wide window and on a phone.
+- **What it costs:** at most two points of the screen for each pixel, 30 pictures a second while the lines
+  only drift, and none while the picture is out of sight, paused or in a hidden tab.
+- **The picture of the app** is built from HTML with sample data. It says "Prediction market" where the app
+  names Polymarket, because no real name stands beside an invented number.
+- **Colours on the blue panel:** bull and bear have lighter lines there, in `site/look.css`, because the
+  usual ones hardly stand out.
