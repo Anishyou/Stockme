@@ -62,7 +62,7 @@ export const MOVES: [Move, Move] = [
       "Beat in 6 of the last 8",
       "The outlook got vaguer",
     ],
-    judges: [58, 64, 69, 70, 72],
+    judges: [50, 60, 69, 77, 86],
     estimate: "€1.45",
     reported: "€1.52",
     beat: true,

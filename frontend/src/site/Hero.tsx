@@ -13,7 +13,7 @@ import { median } from "./scene/lock";
 import { picture } from "./scene/picture";
 import { Still } from "./scene/Still";
 import { finished, Story } from "./scene/story";
-import { useRoom } from "./scene/useRoom";
+import { both, useRoom } from "./scene/useRoom";
 import { CARD, heightOf, type View } from "./scene/view";
 import site from "./Site.module.css";
 
@@ -92,12 +92,7 @@ function LiveHero({ onFail }: { onFail: () => void }) {
   const { setPaused } = useMotion();
   const [panel, view] = useRoom(true);
   const [seen, running] = useRunning(0.2);
-  const [area] = useState(() => (element: HTMLElement | null) => {
-    const ends = [panel(element), seen(element)];
-    return () => {
-      for (const end of ends) if (typeof end === "function") end();
-    };
-  });
+  const [area] = useState(() => both(panel, seen));
   const [{ phase, turn, judges, news, asked }, setShow] = useState(() => fresh(0));
   const [story] = useState(() => new Story(answersOf(SCENES[0], JUDGES)));
   const sample = SCENES[turn % 2 ? 1 : 0];
@@ -265,7 +260,7 @@ function Beside({
           <span className={css.shield} style={vars(at(scale.x, point))} />
           <span
             className={css.news}
-            style={vars({ ...at(scale.x, point), "--away": narrow ? "60px" : "150px" })}
+            style={vars({ ...at(scale.x, point), "--away": narrow ? "60px" : "-150px" })}
           >
             Late news
           </span>
@@ -315,7 +310,7 @@ function Layout({
       </div>
       <div className={css.gap} />
       <div className={css.bar} data-part="bar">
-        <div>
+        <div className={css.told}>
           <p className={css.status} aria-live={live ? "polite" : "off"}>
             {status}
           </p>

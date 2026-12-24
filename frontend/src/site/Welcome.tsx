@@ -1,3 +1,4 @@
+import { AppPicture } from "./AppPicture";
 import { cx } from "./cx";
 import { SiteFooter, SiteHeader } from "./Frame";
 import { Hero } from "./Hero";
@@ -30,6 +31,7 @@ function Page() {
       <main>
         <Hero />
         <Moves />
+        <AppPicture />
         <TrackRecord />
       </main>
       <SiteFooter links={LINKS}>Research project. Not investment advice.</SiteFooter>

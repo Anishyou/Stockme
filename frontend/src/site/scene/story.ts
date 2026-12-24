@@ -26,6 +26,11 @@ export class Story {
     return this.since >= timing(this.answers.length).done;
   }
 
+  /** Something happens that has to look smooth. Otherwise the lines only drift. */
+  get busy() {
+    return this.rest > 0 || this.joined < 1 || (this.since >= 0 && !this.locked);
+  }
+
   lock() {
     if (this.since < 0) this.since = 0;
   }

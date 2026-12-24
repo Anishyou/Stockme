@@ -38,15 +38,15 @@ export function paint(
   pen.lineJoin = "round";
   pen.lineCap = "round";
 
-  for (const { points, top, foot, haze, alpha, width: thick } of ridges) {
+  for (const { points, top, foot, floor, haze, alpha, width: thick } of ridges) {
     trace(pen, points);
     pen.globalAlpha = alpha;
     pen.strokeStyle = colours.white;
     // Twice as thick, because its ground covers the lower half
     pen.lineWidth = thick * 2;
     pen.stroke();
-    pen.lineTo(points.at(-1)?.x ?? 0, height);
-    pen.lineTo(points[0]?.x ?? 0, height);
+    pen.lineTo(points.at(-1)?.x ?? 0, floor);
+    pen.lineTo(points[0]?.x ?? 0, floor);
     pen.closePath();
     pen.globalAlpha = 1;
     pen.fillStyle = colours.ground;

@@ -54,12 +54,17 @@
   text-underline-offset: 6px;
 }
 
-.menu {
+.menu,
+.nav .only {
   display: none;
 }
 
+.ground {
+  padding: 0 var(--panel-gap) var(--panel-gap);
+  background: var(--page);
+}
+
 .footer {
-  margin: 0 var(--panel-gap) var(--panel-gap);
   padding-bottom: 44px;
   border-radius: var(--radius-panel);
   background: var(--blue-fill);
@@ -146,10 +151,12 @@
     margin: 0;
     padding: 4px var(--frame) 20px;
     background: var(--surface);
-    box-shadow: 0 30px 60px rgb(16 24 40 / 0.2);
+    box-shadow: var(--shadow-picture);
   }
 
-  .nav a {
+  .nav a,
+  .nav .only {
+    display: flex;
     min-height: 58px;
     border-bottom: 1px solid var(--edge-line);
     font-weight: 600;

@@ -55,3 +55,13 @@ export function useRoom(asks: boolean): [RefCallback<HTMLElement>, View | null] 
   );
   return [ref, view];
 }
+
+/** One ref for two hooks that watch the same element */
+export const both =
+  (first: RefCallback<HTMLElement>, second: RefCallback<HTMLElement>): RefCallback<HTMLElement> =>
+  (element) => {
+    const ends = [first(element), second(element)];
+    return () => {
+      for (const end of ends) if (typeof end === "function") end();
+    };
+  };

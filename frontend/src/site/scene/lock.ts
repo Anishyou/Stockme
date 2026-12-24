@@ -21,7 +21,7 @@ const RUN = 0.6;
 
 export function timing(judges: number): Timing {
   const pairs = Math.max(1, Math.floor((judges - 1) / 2));
-  const step = Math.min(0.11, 0.9 / judges);
+  const step = Math.min(0.11, 0.9 / Math.max(1, judges));
   const each = Math.min(0.34, 0.9 / pairs);
   const cuts = FIRST_ANSWER + ANSWERING + step * judges + 0.6;
   const snap = cuts + each * pairs + 0.25;

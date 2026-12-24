@@ -1,4 +1,6 @@
 import type { ReactNode } from "react";
+import { cx } from "../cx";
+import site from "../Site.module.css";
 import css from "./Preview.module.css";
 
 /** One loop in a box. A screen reader hears what it shows instead of its parts. */
@@ -15,7 +17,7 @@ export function Preview({
 }) {
   return (
     <figure ref={area}>
-      <div role="img" aria-label={shows} className={css.stage}>
+      <div role="img" aria-label={shows} className={cx(css.stage, site.rise)}>
         {children}
       </div>
       <figcaption className={css.sample}>{caption}</figcaption>

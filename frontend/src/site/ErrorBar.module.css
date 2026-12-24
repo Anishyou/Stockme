@@ -1,6 +1,6 @@
 .error {
   position: relative;
-  height: 40px;
+  height: 44px;
 }
 
 .axis,
@@ -16,7 +16,7 @@
   left: 0;
   height: 2px;
   margin-top: -1px;
-  background: var(--line-button);
+  background: var(--edge-strong);
   opacity: 0;
   transition: opacity 300ms;
 }
@@ -26,28 +26,29 @@
   width: var(--width);
   height: 8px;
   margin-top: -4px;
-  background: var(--line-field);
+  background: var(--edge-strong);
   transform: scaleX(0);
   transform-origin: var(--origin);
   transition: transform 460ms var(--ease-out) 260ms;
 }
 
 .wrong {
-  background: var(--cream);
+  background: var(--bad-dot);
 }
 
 .dot {
   left: var(--chance);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  width: 42px;
-  height: 42px;
-  margin: -21px 0 0 -21px;
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  margin: -22px 0 0 -22px;
   border-radius: 50%;
-  background: var(--cream);
-  color: var(--ink);
-  font: 600 14px/1 var(--body);
+  background: var(--blue-fill);
+  color: var(--on-blue);
+  font-weight: 650;
+  font-size: 14px;
+  line-height: 1;
   opacity: 0;
   transform: translateY(-26px);
   transition:
@@ -60,9 +61,9 @@
   width: 28px;
   height: 28px;
   margin: -14px 0 0 -14px;
-  border: 3px solid var(--cream);
+  border: 4px solid var(--text);
   border-radius: 50%;
-  background: var(--night);
+  background: var(--surface);
   opacity: 0;
   transform: translateY(-60px);
   transition:
@@ -71,7 +72,7 @@
 }
 
 .said .axis {
-  opacity: 1;
+  opacity: 0.6;
 }
 
 .said .dot,

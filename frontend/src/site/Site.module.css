@@ -98,9 +98,10 @@
 @supports (animation-timeline: view()) {
   @media (prefers-reduced-motion: no-preference) {
     .rise {
-      animation: rise linear both;
+      transform-origin: 50% 100%;
+      animation: rise ease-out both;
       animation-timeline: view();
-      animation-range: entry 0% cover 38%;
+      animation-range: entry 6% cover 34%;
     }
 
     .paused .rise {
@@ -108,9 +109,9 @@
     }
 
     @keyframes rise {
-      from {
-        opacity: 0.35;
-        transform: perspective(1200px) translateY(64px) rotateX(20deg) scale(0.93);
+      0% {
+        opacity: 0.4;
+        transform: perspective(900px) translateY(52px) rotateX(15deg);
       }
     }
   }

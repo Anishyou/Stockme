@@ -37,6 +37,20 @@ it("keeps the last picture for a moment when the next question comes", () => {
   expect(story.rest).toBe(0);
 });
 
+it("asks for every picture only while something happens", () => {
+  const story = new Story(ANSWERS);
+  expect(story.busy).toBe(false);
+  story.lock();
+  expect(story.busy).toBe(true);
+  run(story, 6);
+  expect(story.busy).toBe(false);
+  story.reopen(ANSWERS);
+  expect(story.busy).toBe(true);
+  run(story, 1);
+  story.join([...ANSWERS, 60]);
+  expect(story.busy).toBe(true);
+});
+
 it("does not start the lock again when it is pressed twice", () => {
   const story = new Story(ANSWERS);
   story.lock();

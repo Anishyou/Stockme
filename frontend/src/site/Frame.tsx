@@ -47,6 +47,9 @@ export function SiteHeader({ links }: { links: Place[] }) {
             {name}
           </a>
         ))}
+        <a className={css.only} href={APP}>
+          Open the app
+        </a>
       </nav>
       <PauseButton />
       <a className={cx(buttons.main, buttons.small, css.app)} href={APP}>
@@ -74,27 +77,29 @@ const LINE =
 
 export function SiteFooter({ children, links }: { children: string; links: Place[] }) {
   return (
-    <footer className={css.footer}>
-      <svg className={css.line} viewBox="0 0 1200 100" preserveAspectRatio="xMaxYMid slice" aria-hidden="true">
-        <polyline points={LINE} />
-        <circle cx="1120" cy="36" r="14" opacity="0.3" />
-        <circle cx="1120" cy="36" r="7" />
-      </svg>
-      <div className={css.foot}>
-        <div>
-          <Brand />
-          <p>{children}</p>
-        </div>
-        <ul>
-          {links.map(({ name, href }) => (
-            <li key={name}>
-              <a href={href}>{name}</a>
+    <footer className={css.ground}>
+      <div className={css.footer}>
+        <svg className={css.line} viewBox="0 0 1200 100" preserveAspectRatio="xMaxYMid slice" aria-hidden="true">
+          <polyline points={LINE} />
+          <circle cx="1120" cy="36" r="14" opacity="0.3" />
+          <circle cx="1120" cy="36" r="7" />
+        </svg>
+        <div className={css.foot}>
+          <div>
+            <Brand />
+            <p>{children}</p>
+          </div>
+          <ul>
+            {links.map(({ name, href }) => (
+              <li key={name}>
+                <a href={href}>{name}</a>
+              </li>
+            ))}
+            <li>
+              <ExternalLink address={CODE}>Code on GitHub</ExternalLink>
             </li>
-          ))}
-          <li>
-            <ExternalLink address={CODE}>Code on GitHub</ExternalLink>
-          </li>
-        </ul>
+          </ul>
+        </div>
       </div>
     </footer>
   );

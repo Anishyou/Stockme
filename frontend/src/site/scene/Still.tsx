@@ -11,9 +11,9 @@ export function Still({ picture: { ridges, lines, dots }, view }: { picture: Pic
   const id = useId();
   return (
     <svg className={css.landscape} viewBox={`0 0 ${view.width} ${view.height}`} aria-hidden="true">
-      {ridges.map(({ points, width, alpha, haze, top, foot }, i) => {
+      {ridges.map(({ points, width, alpha, haze, top, foot, floor }, i) => {
         const [first, last] = [points[0], points.at(-1)];
-        const ground = `${trace(points)} ${round(last?.x ?? 0)},${view.height} ${round(first?.x ?? 0)},${view.height}`;
+        const ground = `${trace(points)} ${round(last?.x ?? 0)},${round(floor)} ${round(first?.x ?? 0)},${round(floor)}`;
         return (
           <g key={i} className={css.white}>
             <linearGradient id={`${id}${i}`} gradientUnits="userSpaceOnUse" x1="0" x2="0" y1={top} y2={foot}>

@@ -6,6 +6,9 @@ import { picture } from "./picture";
 import type { Story } from "./story";
 import type { View } from "./view";
 
+/** Seconds between two pictures while the lines only drift. More of them would only cost power. */
+const CALM = 1 / 32;
+
 /** Whether this browser draws on a canvas at all */
 export function canDraw(): boolean {
   try {
@@ -64,18 +67,23 @@ export default function Landscape({ view, story, running, onFrame, onFail }: Pro
     if (!running) return;
     const pace = paceKeeper();
     let last: number | null = null;
+    let waited = 0;
     let frame = requestAnimationFrame(function next(now) {
       const seconds = last === null ? 0 : (now - last) / 1000;
       slow(pace(seconds, last !== null));
       last = now;
       // After a hiccup the picture goes on where it was, and does not jump.
-      step(Math.min(seconds, 0.05));
+      waited += Math.min(seconds, 0.05);
+      if (story.busy || waited >= CALM) {
+        step(waited);
+        waited = 0;
+      }
       frame = requestAnimationFrame(next);
     });
     return () => {
       cancelAnimationFrame(frame);
     };
-  }, [running]);
+  }, [running, story]);
 
   return <canvas ref={canvas} className={css.landscape} aria-hidden="true" />;
 }

@@ -14,6 +14,8 @@ export interface Ridge {
   haze: number;
   top: number;
   foot: number;
+  /** Below this, the next ridge covers it anyway. */
+  floor: number;
 }
 
 export interface Line {
@@ -72,11 +74,14 @@ function prices(right: number, left: number, gap: number, days: number, at: (day
 }
 
 function ridges({ width, height, narrow, horizon }: View, drift: number): Ridge[] {
-  const many = narrow ? 7 : 9;
-  return Array.from({ length: many }, (_, i) => {
-    const near = i / (many - 1);
-    const home = horizon + (height - horizon) * near ** 1.5 * 0.86;
-    const swing = mix(narrow ? 20 : 30, narrow ? 54 : 96, near);
+  const last = narrow ? 6 : 8;
+  const homeOf = (near: number) => horizon + (height - horizon) * near ** 1.5 * 0.86;
+  const swingOf = (near: number) => mix(narrow ? 20 : 30, narrow ? 54 : 96, near);
+  return Array.from({ length: last + 1 }, (_, i) => {
+    const near = i / last;
+    const next = (i + 1) / last;
+    const home = homeOf(near);
+    const swing = swingOf(near);
     const gap = mix(narrow ? 6 : 10, narrow ? 28 : 54, near ** 1.3);
     const days = 300 + i * 40 + (drift * mix(3, 13, near)) / gap;
     return {
@@ -86,6 +91,7 @@ function ridges({ width, height, narrow, horizon }: View, drift: number): Ridge[
       haze: mix(0.2, 0.1, near),
       top: home - swing,
       foot: home + mix(90, 190, near),
+      floor: i === last ? height : Math.min(height, homeOf(next) + swingOf(next) * 1.3),
     };
   });
 }
