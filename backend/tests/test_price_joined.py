@@ -3,6 +3,7 @@
 from collections.abc import AsyncIterator
 from datetime import date, timedelta
 from decimal import Decimal
+from itertools import islice
 from math import log, sqrt
 from statistics import NormalDist
 from typing import Any
@@ -106,6 +107,32 @@ async def test_from_a_question_to_its_result_and_baseline_across_a_split(
     assert row["base_rate"]["mean_brier"] == pytest.approx((1 - chance) ** 2, abs=1e-4)
 
 
+async def test_a_real_fall_before_the_lock_has_a_result_and_a_baseline_a_week_later(
+    app: FastAPI, client: AsyncClient
+) -> None:
+    company_id = await add_microsoft(client)
+    *_, asked = NEW_YORK.sessions(LAST_DAY - timedelta(days=9), LAST_DAY - ONE_DAY)
+    history = every_day_one_percent(asked, 420)
+    await store(app, company_id, {day: (close, close) for day, close in history.items()})
+    question = await ask_price(client, company_id, horizon="week")
+    run = await forecast_price(client, app, question["id"])
+    await let_the_day_end(app, question["id"])
+    await move_lock(app, run["id"], NEW_YORK.closing(LAST_DAY) + timedelta(minutes=1))
+    day = date.fromisoformat(question["day"])
+    await store(app, company_id, {LAST_DAY: ("212", "212"), day: ("213", "213")})
+    assert await app.state.recorder.record_due() == 0
+
+    # The fifth session after the fall comes after the day asked about.
+    *_, fifth = islice(NEW_YORK.sessions_after(LAST_DAY), 5)
+    assert fifth > day
+    await store(app, company_id, {fifth: ("214", "214")})
+    assert await app.state.recorder.record_due() == 1
+    params = {"question": "closes_above", "horizon": "week"}
+    [row] = (await client.get("/api/lab/scoreboard", params=params)).json()["versions"]
+    assert row["without_base_rate"] == {"during_trading": 0, "closes_missing": 0}
+    assert row["base_rate"]["mean_brier"] == pytest.approx(0, abs=1e-3)
+
+
 async def test_a_split_a_year_later_does_not_turn_a_result(
     app: FastAPI, client: AsyncClient
 ) -> None:
@@ -125,7 +152,9 @@ async def test_a_split_a_year_later_does_not_turn_a_result(
         return said
 
     assert await answer() is True
-    await store(app, company_id, {day: ("421", "210.5")})  # Two for one, months after both days.
+    # Two for one, months after both days. Many closes follow, and still nobody can tell.
+    *_, later = islice(NEW_YORK.sessions_after(day), 9)
+    await store(app, company_id, {day: ("421", "210.5"), later: ("211", "211")})
     path = f"/api/price-questions/{question['id']}/recheck"
     checked = (await client.post(path, json={"reason": "Once more"})).json()
     assert (checked["outcome"], checked["result"]["number"]) == ("splits_unknown", 1)

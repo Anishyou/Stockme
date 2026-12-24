@@ -147,6 +147,8 @@ invented, because the articles belong to their publishers and this repository is
 - what a request for news counts, and what refusals count
 - whether the free plan accepts 360 days, and what it answers when nothing is left
 - whether holidays are filled as described, also for an index with a volume
+- how soon do adjusted closes follow a split? Spec 022 waits five sessions after a jump before it
+  takes it for real
 - whether EODHD's terms allow giving its articles to AI models. Its free plan is for
   personal use only
 

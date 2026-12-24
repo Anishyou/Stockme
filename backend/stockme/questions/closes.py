@@ -7,12 +7,13 @@ prompts may lead to it.
 from collections.abc import Iterable, Mapping
 from datetime import date
 from decimal import Decimal
-from itertools import pairwise
+from itertools import islice, pairwise
 from typing import Protocol
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from stockme.models import Company
+from stockme.questions.calendar import Exchange, OutsideCalendar
 
 
 class ClosingPrice(Protocol):
@@ -67,13 +68,16 @@ BESIDE_A_SPLIT = Decimal("1.09")
 DIVIDENDS = Decimal("1.15")
 # A move that a split could explain, although the source has not mentioned one.
 JUMP = Decimal("1.35")
+# How many sessions after such a move the source must have sent a close, still without a split.
+SETTLED_AFTER = 5
 
 
 def shares_since(before: ClosingPrice, after: ClosingPrice) -> Decimal | None:
     """How many shares one share has become by splits between two days: 1 without a split, 2
     after two for one. None if the adjusted closes fit neither a usual split nor dividends."""
     change = (before.close / before.adjusted_close) / (after.close / after.adjusted_close)
-    if ROUNDING <= change <= DIVIDENDS:
+    # Below 1, the earlier day is too old to be renewed and has missed the dividends since.
+    if 1 / DIVIDENDS <= change <= DIVIDENDS:
         return Decimal(1)
     for split in SPLITS:
         if split * ROUNDING <= change <= split * BESIDE_A_SPLIT:
@@ -92,19 +96,31 @@ def jumped(before: ClosingPrice, after: ClosingPrice, shares: Decimal = _ONE) ->
     return not 1 / JUMP < after.close * shares / before.close < JUMP
 
 
-def shares_along(closes: Iterable[ClosingPrice], newest: date) -> Decimal | None:
+def shares_along(
+    exchange: Exchange, closes: Iterable[ClosingPrice], newest: date
+) -> Decimal | None:
     """Like shares_since, but from close to close, so that each split has to fit the price of its
     own day. The closes are in order, and `newest` is the day of the last one that is known.
 
-    A jump without a split is real once there is a later close: by then the source has worked
-    a split in.
+    A jump without a split only counts as real some sessions later. If the source were still to
+    work a split in, a wrong result would be stored, and nobody would notice.
     """
     total = _ONE
     for before, after in pairwise(closes):
         shares = shares_since(before, after)
         if shares is None:
             return None
-        if jumped(before, after, shares) and (shares != 1 or newest <= after.day):
+        if jumped(before, after, shares) and (
+            shares != 1 or not _settled(exchange, after.day, newest)
+        ):
             return None
         total *= shares
     return total
+
+
+def _settled(exchange: Exchange, jump: date, newest: date) -> bool:
+    try:
+        *_, enough = islice(exchange.sessions_after(jump), SETTLED_AFTER)
+    except OutsideCalendar:
+        return False
+    return newest >= enough

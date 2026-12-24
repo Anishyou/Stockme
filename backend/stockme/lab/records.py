@@ -129,6 +129,8 @@ class JudgeAnswer:
 LEVEL_PLACES = Decimal("0.0001")
 # Enough for the sessions whose changes count, see questions/price_only.py.
 DAYS_BEFORE = timedelta(days=100)
+# Later closes only tell that a jump before the lock was no split, see questions/closes.py.
+DAYS_AFTER = timedelta(days=14)
 
 
 def version_key(lineup_id: int, prompt_version: str) -> str:
@@ -187,7 +189,7 @@ async def with_prices(session: AsyncSession, records: Records, closes: Closes | 
     found: Mapping[int, Mapping[date, ClosingPrice]] = {}
     if closes and questions:
         first = min(question.last_close_day for question in questions.values()) - DAYS_BEFORE
-        last = max(question.day for question in questions.values())
+        last = max(question.day for question in questions.values()) + DAYS_AFTER
         found = await closes.closes_between(session, countries, first, last)
     return replace(records, prices=Prices(questions, countries, found))
 

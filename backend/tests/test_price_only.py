@@ -2,6 +2,7 @@
 
 from datetime import date, datetime, timedelta
 from decimal import Decimal
+from itertools import islice
 from math import exp, log, sqrt
 from random import Random
 from statistics import NormalDist
@@ -149,6 +150,17 @@ def test_a_later_split_does_not_move_the_price_of_an_old_day() -> None:
         )
 
 
+def test_a_dividend_later_than_an_old_day_does_not_hide_its_price() -> None:
+    """The renewed days have lost 5% of dividends from their adjusted closes, the old ones not."""
+    question_day, day = sorted(STEADY)[-1], date(2027, 6, 2)
+    paid = {
+        day: Price(day, Decimal("101"), Decimal("95.95")),
+        question_day: STEADY[question_day],
+    }
+    at = EVENING + timedelta(days=1)
+    assert chance({**STEADY, **paid}, at) == pytest.approx(chance(later("101"), at), abs=1e-5)
+
+
 def test_a_split_that_is_not_worked_in_yet_is_no_daily_move() -> None:
     middle = sorted(STEADY)[-30]
     raw = {
@@ -163,15 +175,21 @@ def test_a_split_that_is_not_worked_in_yet_is_no_daily_move() -> None:
 def test_between_question_and_lock_every_split_has_to_fit_the_price() -> None:
     next_evening = EVENING + timedelta(days=1)
     day = date(2027, 6, 2)
-    # It stood still, and only the later day was renewed after another split.
-    assert chance(later("101", adjusted="50.5"), next_evening) is NoChance.CLOSES_MISSING
+    *early, fifth = islice(NEW_YORK.sessions_after(day), 5)
+
+    def and_then(closes: dict[date, Price], days: list[date]) -> dict[date, Price]:
+        return {**closes, **{day: Price(day, Decimal(51), Decimal(51)) for day in days}}
+
+    # It stood still, and only the later day was renewed after another split. That stays so.
+    unmoved = later("101", adjusted="50.5")
+    assert chance(unmoved, next_evening) is NoChance.CLOSES_MISSING
+    assert chance(and_then(unmoved, [*early, fifth]), next_evening) is NoChance.CLOSES_MISSING
     # It halved, and nothing is known after it.
     halved = later("50.5")
     assert chance(halved, next_evening) is NoChance.CLOSES_MISSING
-    # With one more close, the source would have worked a split in. So the fall was real.
-    after = day + timedelta(days=1)
-    known = {**halved, after: Price(after, Decimal(51), Decimal(51))}
-    said = chance(known, next_evening)
+    assert chance(and_then(halved, early), next_evening) is NoChance.CLOSES_MISSING
+    # After five sessions, the source would have worked a split in. So the fall was real.
+    said = chance(and_then(halved, [*early, fifth]), next_evening)
     assert isinstance(said, float)
     assert said < 0.01
 

@@ -20,7 +20,8 @@ from stockme.db import (
     error_code,
     one_moment,
 )
-from stockme.models import PriceQuestion, PriceResult
+from stockme.models import Country, PriceQuestion, PriceResult
+from stockme.questions.calendar import EXCHANGES
 from stockme.questions.closes import Closes, shares_along
 
 log = logging.getLogger(__name__)
@@ -142,7 +143,8 @@ class Recorder:
         latest = await self._closes.latest_close(session, question.company)
         if first not in closes or latest is None:
             return Recorded.SPLITS_UNKNOWN
-        shares = shares_along([closes[day] for day in sorted(closes)], latest.day)
+        exchange = EXCHANGES[Country(question.company.country)]
+        shares = shares_along(exchange, [closes[day] for day in sorted(closes)], latest.day)
         if shares is None:
             return Recorded.SPLITS_UNKNOWN
         return Facts(

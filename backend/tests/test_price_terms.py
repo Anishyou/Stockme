@@ -9,7 +9,7 @@ import pytest
 
 from stockme.models import Country, Horizon
 from stockme.questions.calendar import EXCHANGES, LAST_DAY, ONE_DAY, Exchange, OutsideCalendar
-from stockme.questions.closes import jumped, shares_since
+from stockme.questions.closes import DIVIDENDS, SPLITS, jumped, shares_since
 from stockme.questions.terms import SPANS, CannotAsk, is_fresh, set_terms, usual_day
 from tests.price_helpers import Price
 
@@ -168,6 +168,9 @@ def test_an_old_close_no_longer_says_where_the_share_stands() -> None:
         # Neither a usual split nor dividends, so nobody guesses.
         (("100", "80"), ("85", "85"), None),
         (("100", "8.5"), ("9", "9"), None),
+        # The first day is too old to be renewed, so it has missed dividends of the later one.
+        (("100", "100"), ("101", "87.9"), "1"),
+        (("100", "100"), ("101", "85.8"), None),
     ],
 )
 def test_how_many_shares_one_share_became(
@@ -177,6 +180,7 @@ def test_how_many_shares_one_share_became(
         Price(day, Decimal(close), Decimal(adjusted))
         for day, (close, adjusted) in ((THURSDAY, before), (date(2027, 1, 4), after))
     )
+    assert not [split for split in SPLITS if 1 / DIVIDENDS <= split <= DIVIDENDS]
     assert shares_since(first, second) == (None if shares is None else Decimal(shares))
 
 

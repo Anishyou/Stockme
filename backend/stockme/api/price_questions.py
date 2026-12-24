@@ -62,9 +62,10 @@ NO_PRICES = "No source of daily prices is set up, so there is neither a last clo
 TOO_LATE = "The deadline of this question has passed, so it can no longer be forecast"
 SPLITS_UNKNOWN = (
     "The stored prices do not say for sure whether the shares were split between the last close "
-    "and the day asked about, so nothing was recorded. A result from before stays as it is. This "
-    "happens right after a split, and with days that are about a year old: their prices are no "
-    "longer renewed."
+    "and the day asked about, so nothing was recorded. A result from before stays as it is. After "
+    "a rise or fall by more than about a third, this is ordinary: if it was no split, the result "
+    "is recorded about a week later by itself. It also happens with days that are about a year "
+    "old, because their prices are no longer renewed."
 )
 # A level ten times as high is a slip of the hand, or prices from before a split.
 FURTHEST_LEVEL = 10

@@ -682,13 +682,18 @@ async def test_a_split_that_the_source_has_not_worked_in_waits(
     assert [Decimal(r["shares"]) for r in await results_of(client, question)] == [2]
 
 
-async def test_a_fall_that_was_no_split_counts_with_the_next_close(
+async def test_a_fall_that_was_no_split_counts_after_five_more_sessions(
     client: AsyncClient, app: FastAPI, closes: FakeCloses
 ) -> None:
     question = await ask_price(client, await add_microsoft(client), horizon="week")
     await let_the_day_end(app, question["id"])
     closes.put(NEXT_WEEK, "212")
-    closes.put(NEXT_WEEK + timedelta(days=1), "213")
+    # Until then, the source could still work a split in.
+    *early, fifth = islice(NEW_YORK.sessions_after(NEXT_WEEK), 5)
+    for day in early:
+        closes.put(day, "213")
+        assert await app.state.recorder.record_due() == 0
+    closes.put(fifth, "213")
     assert await app.state.recorder.record_due() == 1
     assert [Decimal(r["shares"]) for r in await results_of(client, question)] == [1]
 

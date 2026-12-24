@@ -56,7 +56,9 @@ day of an IPO, needs its own table with its deadline, one branch in the trigger
   the next. Counted in the same shares, a price that moves by more than about a third in one step
   does not fit (`jumped`), and there are two reasons:
   - **A split is missing.** The price halved, but the source has not worked it in yet. The result
-    waits for the next close. If there still is no split then, the move was real.
+    waits until there is a close five sessions after the jump. If there still is no split then, the
+    move was real, and the result is recorded. One close would be too thin: how soon the source
+    follows a split is not known, and a result that is stored too early would be silently wrong.
   - **A split never happened.** The source only renews the last 360 days. After a split, older days
     keep adjusted closes in the old shares, so between the last old day and the first renewed one
     there seems to be a split, although the price stood still. Nothing is recorded, a `recheck`
@@ -255,16 +257,17 @@ The price itself is fetched after the lock, by the same code and with the same l
   - Two versions without skill, one locking right after the close and one two sessions later: the
     later one was "better" in 100% (week), 76% (month) and 6% (quarter) of the rounds. That is why
     they are no pair.
-- **Two more without news can look "better", with chosen levels.** The independent review of 022
-  simulated both for the week, locking two sessions later:
+- **Two more without news can look "better".** The independent review of 022 simulated them for the
+  week:
 
-| Forecaster | 12 months | 24 months |
-|---|---|---|
-| Gives recent days more weight when it works out how much a share moves | 9% | 21% |
-| Any that is asked about levels some 2 usual moves (standard deviations) away | 7% | 17% |
+| Forecaster | Asked and locked | 12 months | 24 months |
+|---|---|---|---|
+| Gives recent days more weight when it works out how much a share moves | two sessions after the last close | 9% | 21% |
+| Knows that shares rise by 8% a year | about a level 2 standard deviations above, right after the last close | 7% | 17% |
 
-  Both know a little more about how much shares move than the baseline does, and nothing about where
-  they go. The more questions there are, the smaller a difference is enough for a verdict. **So
+  Others at that distance were at 0 to 5%. The first knows a little better how much a share moves, the
+  second in which direction shares drift in the long run. Neither knows anything about the company.
+  The more questions there are, the smaller a difference is enough for a verdict. **So
   read the size of the difference, not only the verdict.** `compare` and the scoreboard give both,
   with an interval.
 
@@ -320,9 +323,12 @@ The price itself is fetched after the lock, by the same code and with the same l
     close is then multiplied by 1.5, and the answer can be wrong.
   - Five for four and four for three are no usual splits here, so such a question never gets a
     result.
-  - A split and a dividend of more than 9% on the same day give no result, nor does a split on a day
-    when the price also moves by more than a third.
-  - A split that the source works in later than with the next close: the fall then counts as real.
+  - A split and a dividend of more than 9% on the same day give no result. Neither does a split on a
+    day when the price also moves by more than about a quarter down or a third up.
+  - A day that is stored, but that the source later sends without volume or in an unusable form, is
+    not renewed any more and keeps its old adjusted close. After a later split or a large dividend it
+    fits neither neighbour, and that can block the result of a question for ever.
+  - A split that the source works in later than five sessions after it: the fall then counts as real.
     Only a `recheck` corrects it.
   - Three for two on a day when the share also rises by more than a tenth, if the source is late with
     it: the price then falls by less than a quarter, so nothing looks odd.

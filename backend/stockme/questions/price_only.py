@@ -54,7 +54,7 @@ class PriceHistory:
 
     def _shares(self, first: date, last: date) -> Decimal | None:
         days = sorted(day for day in self._closes if first <= day <= last)
-        return shares_along([self._closes[day] for day in days], max(self._closes))
+        return shares_along(self._exchange, [self._closes[day] for day in days], max(self._closes))
 
     def chance(self, question: PriceQuestion, locked_at: datetime) -> float | NoChance:
         """Of a yes, for a share that wanders without a direction from its last close on, as
