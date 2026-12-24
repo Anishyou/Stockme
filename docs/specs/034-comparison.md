@@ -174,7 +174,11 @@ they got. With 033 it also reads how the share moved, since that is one more doc
 - The place is taken when an answer locks. Somebody who starts several runs at once cannot know which
   one is first, but gets the first.
 - A run that is started by hand through the API, without `documents_of_run`, can still read something
-  else than the agents and then does not count. The page always sends it.
+  else than the agents and then does not count. The page sends it for every draft of one model alone,
+  unless documents were added by hand, and then it says that the answer will not count.
+- **One model alone can be asked about a report weeks after the agents, and still counts.** Its answer
+  cannot know anything newer, because it reads the same documents. But whether somebody asks at all, and
+  which model, can depend on news that they have seen since. For a share the bell keeps that short.
 - The same documents do not mean the same prompts. After a new prompt version, a model on the new one
   still counts against agents on the old one.
 - The page of a report shows one version for both questions, and the comparison chooses for each

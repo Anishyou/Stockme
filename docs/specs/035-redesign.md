@@ -37,7 +37,8 @@ on 24 December 2026 with "build it like in the pictures". It changes the mockups
 - **Typing.** A message that names no kind of question keeps the one that is chosen on the page. The
   answer says what was understood. The rules are in 007.
 - **Which shares can be asked about.** The list of companies has the groups "Ready" and "No current
-  price yet", each with its number. `can_ask_share` in `GET /api/companies` comes from one query.
+  price yet", each with its number. The same function decides this for `can_ask_share` in
+  `GET /api/companies` as for the preview, with one query for each country.
 - **Names of models.** `lib/models.ts` turns `anthropic:claude-sonnet-5-6` into "Claude Sonnet 5.6", and
   says "via OpenRouter" where that is so. A name that it does not know stays as it is written, so two
   models never look the same. The exact name stands in a title and in the details, and is what one types.
@@ -57,7 +58,12 @@ on 24 December 2026 with "build it like in the pictures". It changes the mockups
   saved teams. It is real if that team is real, whatever the settings say, and the page says so if it
   knows no real one. If none can count, the start page says that before the start.
 - **It reads exactly what the agents have read,** through `documents_of_run` (034). The page lists those
-  documents, and none can be added.
+  documents, and none can be added. This is so for every draft with one judge and nobody else, however
+  it came about: from the link, after a run, by typing or by taking agents away. Nothing starts until
+  it is known whether a team has locked.
+  - If documents were added by hand before, it reads those, and the page says that it will not count.
+  - A real model beside a test reads what is stored now, because a test can have read made-up documents.
+  - If more agents are added, a line says that it is a team now and reads what is stored now.
 - **The draft of one model alone is only for its question.** If another company or span is chosen, the
   usual team is back, and the page says so.
 - **An answer that does not count** has a dashed bar, and a note says why.

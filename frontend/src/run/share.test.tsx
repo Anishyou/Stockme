@@ -1,10 +1,11 @@
 import { act, cleanup, render, screen, waitFor, within } from "@testing-library/react";
 import { expect, it, vi } from "vitest";
-import { ask, asking, button, chat, flowStep, isBlocked, user } from "../test/page";
+import type { ChatDraft } from "../api/types";
+import { addDocument, ask, asking, button, chat, flowStep, isBlocked, settle, user } from "../test/page";
 import { TERMS, priceListed, priceQuestion, priceRun, priceRunning } from "../test/prices";
-import { EVENT } from "../test/samples";
+import { EVENT, lockedRun } from "../test/samples";
 import { chatAnswer, later, listedCompany, refuse, refuseToAsk, serve } from "../test/server";
-import { voices } from "../test/voices";
+import { SILENT, voices } from "../test/voices";
 import { DEFAULT_AGENTS } from "./lineup";
 import { RunPage } from "./RunPage";
 
@@ -97,6 +98,143 @@ it("reads what the agents have read, and nothing else", async () => {
   await start();
   expect(api.sent(START)).toEqual([{ lineup_id: 1, documents_of_run: 3 }]);
 }, 15_000);
+
+/** Run 3 of the agents, with documents, and run 4 of one model alone */
+const ONE = { ...priceRun(), id: 4, agents: priceRun().agents.filter((one) => one.role === "judge").slice(0, 1) };
+const READS = /^Reads the same \d+ documents as the agents did/;
+const single = (changed: string) => ({
+  "POST /chat": ({ message }: { message: string }) =>
+    message === ""
+      ? chatAnswer()
+      : chatAnswer({
+          changed,
+          about: { kind: "price", company_id: 2, horizon: "month" },
+          chosen: false,
+          event: null,
+          draft: { event_id: null, lineup: { name: "1 judge", agents: [{ role: "judge", model: "fake:one" }] } },
+        }),
+});
+const papers = () => within(screen.getByRole("region", { name: "Documents" }));
+
+it("reads the same again for a second model alone, after a run", async () => {
+  const api = open("/?price=12&alone", {
+    [VOICES]: voices({ made_up: true }),
+    [START]: { ...ONE, left_out: [] },
+    "GET /runs/3": priceRun(),
+    "GET /runs/4": ONE,
+  });
+  await line(EXACT);
+  await ready();
+  await user.click(button("Start the run"));
+  await screen.findByRole("button", { name: "Prepare another run" });
+  api.set(VOICES, voices({ made_up: true, one_model: { can_ask: false, answered: ["fake:one"] } }));
+  await settle();
+  await user.click(button("Prepare another run"));
+  // What has happened meanwhile is looked up anew.
+  expect(await line(/already answered this alone.*So this one will not count\.$/)).toBeVisible();
+  await user.click(flowStep(/^1 judge/));
+  await user.selectOptions(screen.getByLabelText("Model"), "fake:two");
+  expect(await line(/the place of one model alone is taken or closed/)).toBeVisible();
+  expect(await papers().findByText(READS)).toBeVisible();
+  await ready();
+  await user.click(button("Start the run"));
+  await waitFor(() => {
+    expect(api.sent(START)).toEqual([
+      { lineup_id: 1, documents_of_run: 3 },
+      { lineup_id: 1, documents_of_run: 3 },
+    ]);
+  });
+  expect(api.sent(COSTS).every((one) => (one as { documents_of_run?: number }).documents_of_run === 3)).toBe(true);
+}, 20_000);
+
+it("treats a single agent that was typed as one model alone, and waits for what it has to read", async () => {
+  const slow = later();
+  const api = open("/?price=12", { [VOICES]: slow.answer, "GET /runs/3": priceRun(), ...single("Changed: a single agent.") });
+  await line(EXACT);
+  await ready();
+  await ask("a single agent");
+  await screen.findByRole("button", { name: /^1 judge/ });
+  await settle();
+  expect(isBlocked("Start the run")).toBe(true);
+  slow.give(voices({ made_up: true }));
+  expect(await papers().findByText(READS)).toBeVisible();
+  await ready();
+  expect(api.sent(COSTS).at(-1)).toMatchObject({ agents: [{ model: "fake:one" }], documents_of_run: 3 });
+  await start();
+  expect(api.sent(START)).toEqual([{ lineup_id: 1, documents_of_run: 3 }]);
+}, 15_000);
+
+it("does the same for a report", async () => {
+  const api = open(`/?event=${EVENT.id}`, {
+    [`GET /events/${EVENT.id}/who-says-what`]: ["eps_beat", "beats_index"].map((question) =>
+      voices({ question: question as "eps_beat", made_up: true }),
+    ),
+    [`GET /events/${EVENT.id}/runs`]: [],
+    "GET /runs/3": lockedRun(),
+    "POST /chat": ({ message, draft }: { message: string; draft: ChatDraft | null }) =>
+      chatAnswer({
+        changed: "Changed: a single agent.",
+        ...(message === "" ? (draft ? { draft } : {}) : { draft: { event_id: EVENT.id, lineup: { name: "1 judge", agents: [{ role: "judge", model: "fake:one" }] } } }),
+      }),
+    [`POST /events/${EVENT.id}/runs`]: { ...lockedRun(), left_out: [] },
+  });
+  await line(/^Will Example AG beat/);
+  await ready();
+  await ask("a single agent");
+  expect(await papers().findByText(READS)).toBeVisible();
+  await waitFor(() => {
+    expect(api.sent("POST /chat").at(-1)).toMatchObject({ message: "", draft: { lineup: { agents: [{ model: "fake:one" }] } }, documents_of_run: 3 });
+  }, SLOW);
+  await ready();
+  await user.click(button("Start the run"));
+  await waitFor(() => {
+    expect(api.sent(`POST /events/${EVENT.id}/runs`)).toEqual([{ lineup_id: 1, documents_of_run: 3 }]);
+  });
+}, 15_000);
+
+it("reads what is stored as long as no team has locked, and beside a test no real model reads its documents", async () => {
+  const api = open("/?price=12", { [VOICES]: SILENT, ...single("Changed: a single agent.") });
+  await line(EXACT);
+  await ask("a single agent");
+  await ready();
+  expect(papers().queryByText(READS)).toBeNull();
+  expect(api.sent(COSTS).at(-1)).toEqual({ agents: [{ role: "judge", model: "fake:one" }], documents: [] });
+  cleanup();
+  const other = open("/?price=12&alone", { [VOICES]: voices({ made_up: true }), "GET /runs/3": priceRun(), "GET /lineups": [REAL] });
+  await line(EXACT);
+  await user.click(flowStep(/^1 judge/));
+  await user.selectOptions(screen.getByLabelText("Model"), HAIKU);
+  expect(await line(/a real model does not stand beside them\. It reads what is stored now\./)).toBeVisible();
+  await waitFor(() => {
+    expect(other.sent(COSTS).at(-1)).toEqual({ agents: [{ role: "judge", model: HAIKU }], documents: [] });
+  }, SLOW);
+}, 20_000);
+
+it("says that one model alone with documents of its own will not count", async () => {
+  const api = open("/?price=12", { [VOICES]: voices({ made_up: true }), "GET /runs/3": priceRun(), ...single("Changed: a single agent.") });
+  await line(EXACT);
+  await addDocument();
+  await ask("a single agent");
+  expect(await line(/^This reads the documents that were added by hand.*will not count/)).toBeVisible();
+  await waitFor(() => {
+    expect(api.sent(COSTS).at(-1)).toMatchObject({ agents: [{ model: "fake:one" }], documents: [{}] });
+  }, SLOW);
+  expect(api.sent(COSTS).at(-1)).not.toHaveProperty("documents_of_run");
+  await user.click(papers().getByRole("button", { name: /^Remove/ }));
+  expect(await papers().findByText(READS)).toBeVisible();
+  expect(asking().queryByText(/added by hand/)).toBeNull();
+}, 15_000);
+
+it("says that a second judge makes it a team that reads what is stored now", async () => {
+  const api = open("/?price=12&alone", { [VOICES]: voices({ made_up: true }), "GET /runs/3": priceRun() });
+  await line(EXACT);
+  await papers().findByText(READS);
+  await user.click(button("One judge more"));
+  expect(await line(/^This is a team now and no longer one model alone\. So it reads what is stored now/)).toBeVisible();
+  await waitFor(() => {
+    expect(api.sent(COSTS).at(-1)).toEqual({ agents: [{}, {}].map(() => expect.objectContaining({ role: "judge" }) as unknown), documents: [] });
+  }, SLOW);
+});
 
 it("says before the start that an answer would come too late to count", async () => {
   open("/?price=12&alone", { [VOICES]: voices({ made_up: true, one_model: { would_count: false } }) });
