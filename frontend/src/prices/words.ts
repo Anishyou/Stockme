@@ -50,15 +50,22 @@ export const counted = ({ close, shares }: Pick<PriceResult, "close" | "shares">
 
 export const wasSplit = ({ shares }: Pick<PriceResult, "shares">) => minus(shares, "1") !== NONE;
 
+/** Amounts in two currencies say nothing about each other. */
+const isElsewhere = (question: PriceQuestion, result: PriceResult) => result.currency !== question.currency;
+
 /** What the share did, never what we did. Exactly the level is not above it. */
 export function deed(question: PriceQuestion, result: PriceResult): string {
+  if (isElsewhere(question, result)) {
+    return `closed at ${perShare(result.close, result.currency)}, which is in another currency than the question`;
+  }
   const gap = minus(counted(result), question.level) ?? NONE;
   if (gap === NONE) return `closed at exactly ${levelOf(question)}, which is not above it`;
   return `closed ${gap.startsWith("-") ? "below" : "above"} ${levelOf(question)}`;
 }
 
-/** "$11.20", how far the close was from the level. Empty if there is no gap. */
+/** "$11.20", how far the close was from the level. Empty if there is no gap, or none to tell. */
 export function gapText(question: PriceQuestion, result: PriceResult): string {
+  if (isElsewhere(question, result)) return "";
   const gap = minus(counted(result), question.level);
   return gap === null || gap === NONE ? "" : perShare(gap.replace("-", ""), question.currency);
 }

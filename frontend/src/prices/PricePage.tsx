@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { messageOf, type ApiError } from "../api/request";
 import type { PriceQuestion, PriceState } from "../api/types";
 import { showDay, showMoment, showWeekday } from "../lib/dates";
 import { perShare } from "../lib/decimal";
@@ -38,8 +39,7 @@ export function PricePage({
   const [wanted, setWanted] = useState(first);
   const [looking, setLooking] = useState(false);
   const page = usePrice(id, wanted);
-  const { data, error, state, late, over, version, forecast, result, market } = page;
-  const question = data?.question;
+  const { question, error, state, work, results, late, over, version, forecast, result, market } = page;
   const name = question ? `${question.company.name}, ${showDay(question.day)}` : "Share price";
   useEffect(() => {
     document.title = `${name} · Stockme`;
@@ -47,12 +47,12 @@ export function PricePage({
 
   // The form that asked the question is gone, and the place of the keyboard with it.
   const headline = useRef<HTMLHeadingElement>(null);
-  const arrived = question !== undefined;
+  const arrived = question !== null;
   useEffect(() => {
     if (arrived && isNew) headline.current?.focus();
   }, [arrived, isNew]);
 
-  if (!data || !question || !state) {
+  if (!question || !state) {
     const missing = error?.status === 404;
     return (
       <main className={css.alone}>
@@ -69,7 +69,8 @@ export function PricePage({
     );
   }
 
-  const { work, results } = data;
+  // What is on the page already stays there, but it can be out of date.
+  const old = error ?? (work.data && work.error) ?? (results.data && results.error);
   const title =
     forecast && result
       ? outcome(question, forecast, result)
@@ -78,9 +79,9 @@ export function PricePage({
         : ask(question);
   return (
     <main className={css.page}>
-      {error && (
+      {old && (
         <p role="status" className={css.offline}>
-          {sentence(error.message)} What stands here may be out of date.
+          {sentence(messageOf(old))} What stands here may be out of date.
         </p>
       )}
       <section aria-label="Forecast" className={css.top}>
@@ -121,7 +122,7 @@ export function PricePage({
               onNews={page.reload}
             />
           ) : (
-            <Missing what="The runs and forecasts" problem={work.problem} onRetry={page.reload} />
+            <Missing what="The runs and forecasts" error={work.error} onRetry={work.reload} />
           )}
           {version && forecast && <ModelAnswers key={version.key} run={version.run} forecast={forecast} />}
         </div>
@@ -141,7 +142,12 @@ export function PricePage({
         )}
       </section>
       {result && (
-        <PriceOutcome question={question} result={result} forecast={forecast} market={market} />
+        <PriceOutcome
+          question={question}
+          result={result}
+          forecast={work.data ? forecast : "unknown"}
+          market={market}
+        />
       )}
       {version && <Arguments key={version.run.id} run={version.run} />}
       <div className={band.band}>
@@ -156,7 +162,7 @@ export function PricePage({
               }}
             />
           ) : (
-            <Missing what="The result" problem={results.problem} onRetry={page.reload} />
+            <Missing what="The result" error={results.error} onRetry={results.reload} />
           )}
           {work.data && <Runs kind="price" id={id} runs={work.data.runs} out={late} />}
         </div>
@@ -243,23 +249,27 @@ function NextStep({
   );
 }
 
-/** One part that did not come, while the rest of the page is there */
+/** One part that is not there, or not yet, while the rest of the page is */
 const Missing = ({
   what,
-  problem,
+  error,
   onRetry,
 }: {
+  /** "The result" */
   what: string;
-  problem: string;
+  error: ApiError | null;
   onRetry: () => void;
-}) => (
-  <div role="alert" className={css.next}>
-    <p>
-      {what} could not be loaded. {sentence(problem)}
-    </p>
-    <Button onClick={onRetry}>Try again</Button>
-  </div>
-);
+}) =>
+  error ? (
+    <div role="alert" className={css.next}>
+      <p>
+        {what} could not be loaded. {sentence(messageOf(error))}
+      </p>
+      <Button onClick={onRetry}>Try again</Button>
+    </div>
+  ) : (
+    <p role="status">Loading {what.toLowerCase()}.</p>
+  );
 
 /** What was asked, word for word. None of it can change. */
 function Facts({ question }: { question: PriceQuestion }) {

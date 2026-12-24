@@ -1,4 +1,4 @@
-import { act, cleanup, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { expect, it, vi } from "vitest";
 import {
@@ -14,7 +14,7 @@ import {
   priceRun,
   priceRunning,
 } from "../test/prices";
-import { US, scored } from "../test/reports";
+import { US, left, scored } from "../test/reports";
 import { EVENT } from "../test/samples";
 import { later, refuse, serve } from "../test/server";
 import { PricesPage } from "./PricesPage";
@@ -117,6 +117,46 @@ it("asks about another price, and reads it the German way as well", async () => 
   expect(screen.getByRole("radio", { name: /Only for US shares/ })).toBeDisabled();
   await user.click(screen.getByRole("radio", { name: /About a month/ }));
   expect(screen.queryByRole("alert")).toBeNull();
+});
+
+it.each([
+  ["12.34567", "This price cannot be used. At most 4 digits after the point."],
+  ["12345678901", "This price cannot be used. At most 10 digits before the point."],
+  ["0,00", "The price to beat has to be above zero."],
+  [",", "Write down the price to beat first."],
+])("says why %s is no price to beat", async (typed, why) => {
+  open(`/prices?ask=${US.id}`);
+  await user.click(await screen.findByRole("radio", { name: /above another price/ }));
+  await user.type(screen.getByRole("textbox"), typed);
+  expect(screen.getByText(why)).toBeVisible();
+  expect(screen.getByRole("button", { name: "Ask this question" })).toHaveAttribute("aria-disabled", "true");
+});
+
+it("asks only once, however often the form is sent", async () => {
+  const slow = later();
+  const api = open(`/prices?ask=${US.id}`, { [ASK]: slow.answer });
+  const form = (await screen.findByRole("button", { name: "Ask this question" })).closest("form");
+  if (!form) throw new Error("No form");
+  fireEvent.submit(form);
+  await screen.findByRole("button", { name: "Asking" });
+  fireEvent.submit(form);
+  expect(api.sent(ASK)).toHaveLength(1);
+});
+
+it("lets go of a question of Polymarket when the company changes", async () => {
+  const other = { ...US, id: 9, name: "Zeta Inc", ticker: "ZTA" };
+  const api = open(`/prices?ask=${US.id}`, {
+    "GET /companies": [US, other],
+    [THEIRS]: { held_back: "", questions: [marketQuestion()] },
+    "GET /companies/9/market-questions": { held_back: "", questions: [] },
+  });
+  await user.click(await screen.findByRole("radio", { name: /The same as Polymarket asks/ }));
+  await user.click(await screen.findByRole("radio", { name: "Above $420.00" }));
+  await user.selectOptions(screen.getByLabelText("Company"), "9");
+  expect(await screen.findByText(/has no open question/)).toBeVisible();
+  expect(screen.getByText("Pick one of Polymarket’s questions first.")).toBeVisible();
+  await user.click(screen.getByRole("button", { name: "Ask this question" }));
+  expect(api.sent("POST /companies/9/price-questions")).toEqual([]);
 });
 
 it("takes over a question of Polymarket, without any price of it", async () => {
@@ -234,6 +274,78 @@ it("shows how close the forecast was once the result is there", async () => {
   expect(happened).toHaveTextContent("We were 31 points away from what happened, Polymarket 43 points.");
   expect(screen.getByRole("region", { name: "Result" })).toHaveTextContent("$430.00");
   expect(screen.queryByText(/Waits for/)).toBeNull();
+});
+
+it.each([
+  ["failed to load", refuse(500, "Broken"), "The runs and forecasts could not be loaded"],
+  ["are still on their way", () => new Promise(() => undefined), "Loading the runs and forecasts."],
+])("says nothing about our forecast when the runs %s", async (_, runs, text) => {
+  openQuestion(OVER, {
+    "GET /price-questions/12/runs": runs,
+    "GET /price-questions/12/results": [priceResult()],
+  });
+  const happened = await screen.findByRole("region", { name: "What happened" });
+  expect(happened).toHaveTextContent("It closed above $418.63");
+  expect(main()).toHaveTextContent(text);
+  expect(main()).not.toHaveTextContent(/no forecast|Nobody|judge/i);
+  await headline("Will Sample Inc close above $418.63?");
+});
+
+it("says that there was no forecast if that is known", async () => {
+  openQuestion(OVER, {
+    "GET /price-questions/12/runs": [],
+    "GET /price-questions/12/results": [priceResult()],
+  });
+  expect(await screen.findByText(/Nobody forecast this/)).toBeVisible();
+});
+
+it("shows the page although the result never comes", async () => {
+  openQuestion(QUESTION, { "GET /price-questions/12/results": () => new Promise(() => undefined) });
+  await headline("Sample Inc will probably close above $418.63");
+  expect(main()).toHaveTextContent("Loading the result.");
+});
+
+it("does not compare a close in another currency", async () => {
+  openQuestion(OVER, {
+    "GET /runs/3": priceRun({ question: OVER, market: MARKET, scoring: left("does_not_match") }),
+    "GET /price-questions/12/results": [priceResult({ currency: "EUR" })],
+  });
+  await headline("We said 69%. Sample Inc closed at €430.00, which is in another currency than the question.");
+  const happened = screen.getByRole("region", { name: "What happened" });
+  expect(happened).toHaveTextContent("The closing price is in another currency than the forecast.");
+  expect(happened).not.toHaveTextContent(/above|below|, by/);
+});
+
+it("puts only a price that Polymarket really had on the line", async () => {
+  openQuestion(OVER, {
+    "GET /runs/3": priceRun({ question: OVER, market: { ...MARKET, status: "other_question" }, scoring: scored("right") }),
+    "GET /price-questions/12/results": [priceResult()],
+  });
+  const happened = await screen.findByRole("region", { name: "What happened" });
+  await waitFor(() => {
+    expect(happened).toHaveTextContent("We were 31 points away from what happened.");
+  });
+  expect(happened).not.toHaveTextContent("Polymarket");
+});
+
+it("does not send anybody to watch a run that is too late to lock", async () => {
+  openQuestion(priceQuestion({ state: "running", lock_before: "2020-01-01T00:00:00Z" }), {
+    "GET /price-questions/12/runs": [priceListed({ status: "running", version: null, counts_for: [], locked_at: null })],
+    "GET /runs/3": priceRunning(),
+  });
+  expect(await screen.findByText(/Too late for a forecast/)).toBeVisible();
+  expect(await screen.findByRole("region", { name: "Runs" })).toBeVisible();
+  expect(screen.queryByRole("link", { name: "Watch the run" })).toBeNull();
+});
+
+it("goes on at the first new row after the whole list is shown", async () => {
+  open("/prices", {
+    "GET /price-questions": Array.from({ length: 23 }, (_, i) => priceQuestion({ id: i + 1 })),
+  });
+  await user.click(await screen.findByRole("button", { name: "Show all 23" }));
+  const rows = part("Open").getAllByRole("link");
+  expect(rows).toHaveLength(23);
+  expect(rows[20]).toHaveFocus();
 });
 
 it("explains a split, and keeps what was corrected", async () => {

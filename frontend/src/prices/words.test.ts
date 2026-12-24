@@ -14,6 +14,12 @@ it.each([
   expect(gapText(question, priceResult({ close }))).toBe(gap);
 });
 
+it("compares nothing if the close is in another currency", () => {
+  const elsewhere = priceResult({ close: "430.0000", currency: "EUR" });
+  expect(deed(question, elsewhere)).toBe("closed at €430.00, which is in another currency than the question");
+  expect(gapText(question, elsewhere)).toBe("");
+});
+
 it("counts a close after a split in the shares of the question", () => {
   const split = priceResult({ close: "215.2500", shares: "2.0000000000" });
   expect(counted(split)).toBe("430.5000");

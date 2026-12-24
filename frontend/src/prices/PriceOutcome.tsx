@@ -11,7 +11,8 @@ import { counted, deed, gapText, wasSplit } from "./words";
 interface Props {
   question: PriceQuestion;
   result: PriceResult;
-  forecast: Forecast | null;
+  /** What counts of ours, if anything. Unknown as long as the runs are not there. */
+  forecast: Forecast | null | "unknown";
   market: Market | null;
 }
 
@@ -50,14 +51,14 @@ export function PriceOutcome({ question, result, forecast, market }: Props) {
             </p>
           )}
         </div>
-        <Close forecast={forecast} market={market} />
+        {forecast !== "unknown" && <Close forecast={forecast} market={market} />}
       </div>
     </section>
   );
 }
 
 /** Our chance on a line from no to yes, Polymarket's below it, and the end that came true. */
-function Close({ forecast, market }: Pick<Props, "forecast" | "market">) {
+function Close({ forecast, market }: { forecast: Forecast | null; market: Market | null }) {
   const answer = forecast?.scoring?.answer;
   if (!forecast) {
     return (

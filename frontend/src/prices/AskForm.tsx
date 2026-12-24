@@ -4,7 +4,7 @@ import { listAllCompanies, listSources } from "../api/reports";
 import type { Company, Horizon, MarketQuestion, NewPriceQuestion } from "../api/types";
 import { useVisits } from "../lib/browser";
 import { perShare } from "../lib/decimal";
-import { readNumber, type Limits } from "../lib/typedNumber";
+import { isUnfinished, readNumber, type Limits } from "../lib/typedNumber";
 import { useAnswer } from "../lib/useAnswer";
 import { sentence } from "../lib/words";
 import list from "../reports/ReportList.module.css";
@@ -26,6 +26,15 @@ const AHEAD: [Horizon, string][] = [
   ["month", "Takes a month to know"],
   ["quarter", "Takes three months to know. Polymarket has nothing like it"],
 ];
+
+/** Why there is no price to beat yet. The field itself says how to write one. */
+function wrongPrice(typed: string): string {
+  if (isUnfinished(typed) && !/\d/.test(typed)) return "Write down the price to beat first.";
+  const read = readNumber(typed, PRICE);
+  return read && "problem" in read
+    ? `This price cannot be used. ${read.problem}`
+    : "The price to beat has to be above zero.";
+}
 
 /** What to compare the closing price with */
 type Way = "last_close" | "chosen" | "market";
@@ -76,7 +85,7 @@ export function AskForm({
     : body
       ? null
       : way === "chosen"
-        ? "Write down the price to beat first."
+        ? wrongPrice(typed)
         : "Pick one of Polymarket’s questions first.";
 
   /** What was wrong is being changed, so it need not stand there any longer. */
