@@ -201,6 +201,23 @@ it("does not call different estimates a lack of events", async () => {
 });
 
 it.each([
+  [0, "Both have a score for the same 5 events, but each time", "They share 5 events, but each time"],
+  [40, "So far New version has the lower error", "5 events left out here, because"],
+])("says that a team and one model read different documents: %i shared", async (shared, summary, finding) => {
+  const none = { ...TOO_LITTLE, shared_events: 0, mean_difference: null };
+  open([NEW, { ...TEAM, one_model: "openrouter:v/a" }], {
+    "GET /lab/compare": duel(NEW, TEAM, {
+      comparison: comparison(shared === 0 ? none : { shared_events: shared }),
+      different_documents: 5,
+    }),
+  });
+  const why = "the two did not read the same documents, so one of them could know more.";
+  expect(await screen.findByText(new RegExp(`${finding} ${why}`))).toBeVisible();
+  expect(page()).toHaveTextContent(summary);
+  expect(page()).not.toHaveTextContent("in common");
+});
+
+it.each([
   [BETTER, "New version has the lower error, by 0.024 against Current team", "0.024 lower than", "First is better", 26],
   [WORSE, "Current team has the lower error, by 0.024 against New version", "0.024 higher than", "Second is better", 74],
 ] as const)("names the better version if it is decided", async (change, text, than, finding, at) => {
