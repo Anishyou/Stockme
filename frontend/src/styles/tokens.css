@@ -1,7 +1,92 @@
 /*
- * The look of every screen. Values come from docs/design/m1, except for the lines of
- * fields and the judges' dots. Those are lighter, so that they stand out by 3 to 1.
+ * The look of every screen, see docs/specs/038-look.md. Light at first, dark by the switch.
  */
+:root {
+  color-scheme: light;
+
+  /* Surfaces */
+  --page: #f5f7fb;
+  --surface: #ffffff;
+  /* Grounds inside a card: tracks, quiet pills, fields */
+  --surface-2: #eef2f8;
+
+  /* Text */
+  --text: #101828;
+  --text-quiet: #5b6579;
+
+  /* Lines. Fields and marks need the strong one, which stands out by 3 to 1. */
+  --edge-line: #e1e7f1;
+  --edge-strong: #7f8ba1;
+
+  /* The one blue: text and lines, then the ground of buttons and panels with white on it */
+  --blue: #2563eb;
+  --blue-fill: #2563eb;
+  --blue-press: #1d4fd8;
+  --on-blue: #ffffff;
+  --on-blue-quiet: #eaf1ff;
+  /* What is chosen */
+  --tint: #eaf1ff;
+  --on-tint: #1d4fd8;
+
+  /* States: text, dot, ground */
+  --good: #0b7a3b;
+  --good-dot: #12a150;
+  --good-tint: #e4f5eb;
+  --warn: #8f5600;
+  --warn-dot: #c97c00;
+  --warn-tint: #fbf0dc;
+  --bad: #c4281c;
+  --bad-dot: #d92d20;
+  --bad-tint: #fce9e7;
+
+  /* The two sides of the argument: text, line, ground */
+  --bull-text: #a04a00;
+  --bull-line: #d26e12;
+  --bull-tint: #fff3e6;
+  --bear-text: #6428d4;
+  --bear-line: #7c3aed;
+  --bear-tint: #f3edff;
+
+  --shadow-card: 0 1px 2px rgb(16 24 40 / 0.05);
+  --shadow-high: 0 10px 30px rgb(16 24 40 / 0.14);
+  --scrim: rgb(10 15 28 / 0.4);
+}
+
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --page: #0a0f1c;
+  --surface: #111a2c;
+  --surface-2: #16203a;
+  --text: #eef2fa;
+  --text-quiet: #9aa4b8;
+  --edge-line: #222e4c;
+  --edge-strong: #66738f;
+  --blue: #7ba3ff;
+  --blue-fill: #2b62e6;
+  --blue-press: #4a7cf2;
+  --tint: #16244a;
+  --on-tint: #a9c1ff;
+  --good: #3ccf7e;
+  --good-dot: #3ccf7e;
+  --good-tint: #123129;
+  --warn: #ffb340;
+  --warn-dot: #ffb340;
+  --warn-tint: #33291d;
+  --bad: #ff8a7f;
+  --bad-dot: #ff6b5e;
+  --bad-tint: #371f2b;
+  --bull-text: #ffb26b;
+  --bull-line: #f08c33;
+  --bull-tint: #2c2220;
+  --bear-text: #c3a6ff;
+  --bear-line: #9d6bff;
+  --bear-tint: #211d41;
+  --shadow-card: none;
+  --shadow-high: 0 10px 30px rgb(0 0 0 / 0.45);
+  --scrim: rgb(2 5 12 / 0.65);
+}
+
+/* The former look. Goes with the last screen that uses it. */
 :root {
   /* Surfaces, from back to front */
   --night: #07080c;
@@ -80,7 +165,7 @@
   /* From the edge of the window to the name in the header, the same on every page, so that nothing
      jumps from one to the next. On phones the content begins there too. */
   --frame: clamp(16px, 3vw, 24px);
-  --radius-field: 12px;
+  --radius-field: 10px;
   --radius-card: 18px;
 
   /* Motion */
