@@ -165,28 +165,51 @@ async def relevant_since(session: AsyncSession, company_id: int, now: datetime) 
 
 
 @dataclass(frozen=True)
-class LeftOut:
+class Stored:
+    """A stored document without its text, which can be long."""
+
+    id: int
     title: str
     url: str
     published_at: datetime
+    title_bytes: int
+    url_bytes: int
+    text_bytes: int
 
 
 @dataclass(frozen=True)
 class Choice:
+    company_id: int
     since: datetime
-    taken: Sequence[SourceDocument]
-    left_out: Sequence[LeftOut]  # For lack of room.
+    taken: Sequence[Stored]
+    left_out: Sequence[Stored]  # For lack of room.
+
+    @property
+    def refusal(self) -> str | None:
+        """Why a run cannot start with these, or None if there is something to read."""
+        if self.taken:
+            return None
+        since = f"{self.since.astimezone(UTC):%Y-%m-%d %H:%M} UTC"
+        if self.left_out:
+            return (
+                f"All documents stored since {since} are too long for a run. "
+                "Send shorter ones with the request"
+            )
+        return (
+            f"No stored document of this company was published since {since}. Collect some "
+            f"with POST /api/companies/{self.company_id}/collect or send them with the request"
+        )
 
 
 async def choose_documents(session: AsyncSession, company_id: int, now: datetime) -> Choice:
     """What a run that starts now may read, newest first and up to the share of each kind."""
     since = await relevant_since(session, company_id, now)
     d = SourceDocument
-    size = func.octet_length(d.title) + func.octet_length(d.url) + func.octet_length(d.text)
+    sizes = [func.octet_length(c).label(f"{c.key}_bytes") for c in (d.title, d.url, d.text)]
     # The newest version decides, not the newest date: a first version can carry the
     # end of its day and so be dated later than an edit from the same day.
     current = (
-        select(d.id, d.kind, d.title, d.url, d.published_at, size.label("size"))
+        select(d.id, d.kind, d.title, d.url, d.published_at, *sizes)
         .ext(distinct_on(d.source, d.source_id))
         .where(d.company_id == company_id, d.published_at <= now)
         .order_by(d.source, d.source_id, d.version.desc())
@@ -199,20 +222,28 @@ async def choose_documents(session: AsyncSession, company_id: int, now: datetime
         .order_by(current.c.published_at.desc(), current.c.id)
     )
     room = dict(SHARES)
-    taken: list[int] = []
-    left_out: list[LeftOut] = []
+    taken: list[Stored] = []
+    left_out: list[Stored] = []
     for row in found:
-        kind = Kind(row.kind)
+        fields = dict(row._mapping)
+        kind, item = Kind(fields.pop("kind")), Stored(**fields)
+        size = item.title_bytes + item.url_bytes + item.text_bytes
         # One that is too long does not keep out the shorter ones after it.
-        if row.size <= room[kind]:
-            room[kind] -= row.size
-            taken.append(row.id)
+        if size <= room[kind]:
+            room[kind] -= size
+            taken.append(item)
         else:
-            left_out.append(LeftOut(row.title, row.url, row.published_at))
+            left_out.append(item)
+    return Choice(company_id, since, taken, left_out)
+
+
+async def load_documents(session: AsyncSession, choice: Choice) -> Sequence[SourceDocument]:
+    """The taken ones in full, in the same order."""
+    taken = [item.id for item in choice.taken]
     documents = {
         document.id: document
         for document in await session.scalars(
             select(SourceDocument).where(SourceDocument.id.in_(taken))
         )
     }
-    return Choice(since, [documents[number] for number in taken], left_out)
+    return [documents[number] for number in taken]

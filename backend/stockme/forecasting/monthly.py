@@ -84,6 +84,10 @@ async def read_month(session: AsyncSession, providers: Providers) -> Month:
     return Month(starts_at, ends_at, limit, spent=row[0], open_runs=row[1])
 
 
+def only_free(models: Collection[str], providers: Providers) -> bool:
+    return all(providers[split_model(model)[0]].free for model in models)
+
+
 async def refuse_run(
     session: AsyncSession, models: Collection[str], budget: Decimal, providers: Providers
 ) -> str | None:
@@ -92,9 +96,19 @@ async def refuse_run(
     The run has to be written in the same transaction. The next start then sees it, and
     two cannot both take the last dollar.
     """
-    if all(providers[split_model(model)[0]].free for model in models):
+    if only_free(models, providers):
         return None
     await wait_for_turn(session)
+    return await foresee_refusal(session, models, budget, providers)
+
+
+async def foresee_refusal(
+    session: AsyncSession, models: Collection[str], budget: Decimal, providers: Providers
+) -> str | None:
+    """What refuse_run would say at this moment. It only looks, so another start can still
+    take the money."""
+    if only_free(models, providers):
+        return None
     month = await read_month(session, providers)
     if not month.limit:
         return (

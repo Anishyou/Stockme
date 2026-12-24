@@ -11,7 +11,7 @@ from sqlalchemy.exc import DataError
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
-from stockme.api import budget, companies, events, health, lab, lineups, runs, sources
+from stockme.api import budget, chat, companies, events, health, lab, lineups, runs, sources
 from stockme.config import Settings, get_settings
 from stockme.forecasting.calls import Tools
 from stockme.forecasting.runner import Runner
@@ -76,6 +76,7 @@ def create_app(
     app.state.settings = settings
     app.state.sessions = sessions
     app.state.runner = runner
+    app.state.desk = chat.open_desk(settings, sessions, providers)
     app.state.prices = prices
     app.state.collector = collector
     app.state.source_kinds = source_kinds
@@ -95,6 +96,7 @@ def create_app(
     api.include_router(companies.router)
     api.include_router(lineups.router)
     api.include_router(runs.router)
+    api.include_router(chat.router)
     api.include_router(sources.router)
     api.include_router(budget.router)
     api.include_router(events.router)
