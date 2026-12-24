@@ -124,7 +124,8 @@ export function useHasScrolled(subject: unknown): RefObject<boolean> {
     };
     const onKey = ({ key, target }: KeyboardEvent) => {
       const taken = target instanceof Element && target.matches(TAKES_KEYS);
-      if (SCROLL_KEYS.includes(key) && (!taken || key.startsWith("Page"))) note();
+      // The Tab key moves the page along with the focus.
+      if (key === "Tab" || (SCROLL_KEYS.includes(key) && (!taken || key.startsWith("Page")))) note();
     };
     // A press on the page itself, beside all its content, is one on the scroll bar.
     const onPress = ({ target }: Event) => {

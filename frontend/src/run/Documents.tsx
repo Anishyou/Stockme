@@ -31,6 +31,9 @@ function nextRunReads({ documents, reading, looking }: Pick<Props, "documents" |
   }
   if (looking) return "Looking up what is stored about this company.";
   if (reading === null) return "The agents read what is stored about this company.";
+  if (reading.problem === "all_too_long") {
+    return "What is stored about this company is too long for a run. The agents cannot search the web.";
+  }
   if (reading.problem) return "None yet. The agents cannot search the web.";
   const { documents: stored, left_out: tooMany } = reading;
   const without = tooMany > 0 ? `${tooMany} more would not fit. ` : "";

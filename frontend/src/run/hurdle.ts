@@ -28,7 +28,9 @@ const NOTHING_TO_READ = {
   all_too_long: "The stored documents are all too long for a run. Add a shorter one by hand.",
 };
 
-/** The service names an address of its own here. This page has a button for it. */
+/** The service names addresses of its own API in these cases, which help nobody here. */
+const REPORTED =
+  "The source of the earnings dates says that this report is already out, so it can no longer be forecast. If that was another report, the report time here is wrong.";
 const noBudget = (budget: Budget | null) =>
   budget?.limit_usd != null && !/[1-9]/.test(budget.limit_usd)
     ? "These models cost money, and the monthly budget is $0. Raise it, or use free fake agents."
@@ -59,7 +61,8 @@ export function hurdlesOf({ agents, documents, budget, check, typing }: Draft): 
   const why = refusal?.reason ?? "The service says that this cannot start.";
 
   // Nothing helps against a report that is out, so nothing else is asked for.
-  if (word === "reported" || word === "report_time_passed") return [{ kind: "refused", text: why }];
+  if (word === "reported") return [{ kind: "refused", text: REPORTED }];
+  if (word === "report_time_passed") return [{ kind: "refused", text: why }];
 
   const problem = documents.length === 0 ? readingOf(check)?.problem : null;
   if (problem) add("document", NOTHING_TO_READ[problem]);

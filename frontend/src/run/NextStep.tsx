@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef, type KeyboardEvent, type RefObject } from "react";
+import { useEffect, useRef, useState, type KeyboardEvent, type RefObject } from "react";
 import { Button } from "../ui/Button";
 import { costLine, Estimate } from "./Estimate";
 import css from "./NextStep.module.css";
@@ -118,20 +118,24 @@ function MainButton({
         ? { text: "Add a document", act: onAddDocument, harmless: true }
         : { text: "Start the run", act: () => void screen.start(), blocked: hurdles.length > 0 };
 
-  const meaning = useRef({ text: step.text, since: 0 });
-  useLayoutEffect(() => {
-    if (meaning.current.text !== step.text) meaning.current = { text: step.text, since: Date.now() };
-  }, [step.text]);
+  const [settled, setSettled] = useState(step.text);
+  useEffect(() => {
+    if (settled === step.text) return;
+    const timer = setTimeout(() => {
+      setSettled(step.text);
+    }, SETTLE);
+    return () => {
+      clearTimeout(timer);
+    };
+  }, [settled, step.text]);
+  const tooEarly = settled !== step.text && !step.harmless;
 
   return (
     <Button
       ref={button}
       look={short || running ? "outline" : "main"}
-      idle={busy || step.blocked === true}
-      onClick={() => {
-        const settled = Date.now() - meaning.current.since >= SETTLE;
-        if (settled || step.harmless) step.act();
-      }}
+      idle={busy || step.blocked === true || tooEarly}
+      onClick={step.act}
       onKeyDown={(key: KeyboardEvent) => {
         if (key.repeat && key.key === "Enter") key.preventDefault();
       }}

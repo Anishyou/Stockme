@@ -76,6 +76,7 @@ it("changes a step by hand, and shows it in the flow", async () => {
   await user.selectOptions(step.getByLabelText("Model"), "Another model…");
   await user.type(step.getByLabelText("Model"), "openrouter:vendor/clever");
   await user.click(step.getByRole("button", { name: "Use it" }));
+  expect(step.getByLabelText("Model")).toHaveFocus();
   expect(flowStep(/^News/)).toHaveTextContent("2 × clever");
   await user.click(screen.getByRole("button", { name: "One judge more" }));
   expect(flowStep(/^6 judges/)).toBeVisible();
@@ -381,13 +382,13 @@ it("goes to the result when it locks, but not if somebody has scrolled away", as
   Element.prototype.scrollIntoView = function () {
     shown.push(this.id);
   };
-  for (const scrolls of [false, true]) {
+  for (const scrolls of [null, () => fireEvent.wheel(document.body), () => user.tab()]) {
     window.history.replaceState(null, "", "/?run=3");
     const api = serve({});
     const { unmount } = render(<RunPage />);
     await screen.findAllByRole("button", { name: "Cancel the run" });
     expect(shown).toEqual([]);
-    if (scrolls) fireEvent.wheel(document.body);
+    await scrolls?.();
     api.set("GET /runs/3", lockedRun());
     await screen.findByText("69%", {}, { timeout: 3000 });
     if (scrolls) expect(shown).toEqual([]);

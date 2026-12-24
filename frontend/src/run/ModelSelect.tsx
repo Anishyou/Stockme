@@ -21,14 +21,17 @@ interface Props {
 
 export function ModelSelect({ label, value, known, disabled = false, onChange, onTyping }: Props) {
   const [typing, setTyping] = useState(false);
+  /** The field was left by its own buttons, so the focus goes to the list in its place. */
+  const [takeFocus, setTakeFocus] = useState(false);
 
   if (typing) {
     return (
       <OtherModel
         label={label}
         onTyping={onTyping}
-        onDone={(model) => {
+        onDone={(model, leftBy) => {
           if (model) onChange(model);
+          setTakeFocus(leftBy === "button");
           setTyping(false);
         }}
       />
@@ -40,6 +43,7 @@ export function ModelSelect({ label, value, known, disabled = false, onChange, o
       {(field) => (
         <select
           {...field}
+          autoFocus={takeFocus}
           value={value ?? MIXED}
           disabled={disabled}
           onChange={(event) => {
@@ -72,7 +76,7 @@ function OtherModel({
   onDone,
 }: Pick<Props, "label" | "onTyping"> & {
   /** With the name, or null to keep the old one */
-  onDone: (model: string | null) => void;
+  onDone: (model: string | null, leftBy: "button" | "going on") => void;
 }) {
   useEffect(() => {
     onTyping(true);
@@ -91,7 +95,7 @@ function OtherModel({
       className={css.other}
       onSubmit={(event) => {
         event.preventDefault();
-        onDone(written(event.currentTarget));
+        onDone(written(event.currentTarget), "button");
       }}
       onBlur={({ currentTarget: form }) => {
         // Only a moment later it is clear where the focus went. Somebody who looks up a name in
@@ -99,8 +103,8 @@ function OtherModel({
         queueMicrotask(() => {
           if (!form.isConnected || form.contains(document.activeElement)) return;
           const model = written(form);
-          if (model === "") onDone(null);
-          else if (form.checkValidity()) onDone(model);
+          if (model === "") onDone(null, "going on");
+          else if (form.checkValidity()) onDone(model, "going on");
         });
       }}
     >
@@ -126,7 +130,7 @@ function OtherModel({
         <Button
           look="quiet"
           onClick={() => {
-            onDone(null);
+            onDone(null, "button");
           }}
         >
           Back

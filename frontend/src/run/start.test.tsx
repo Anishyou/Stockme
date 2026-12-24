@@ -420,11 +420,14 @@ it("says once what is in the way when it learns of it only from a refused start"
 
 it("shows a refusal as it is if the chat sees nothing in the way", async () => {
   const words = "The report date has just moved. Look at it again";
-  serve({ "POST /chat": paidAnswer(), "GET /budget": MONTH, [START]: refuse(409, words) });
+  const api = serve({ "POST /chat": paidAnswer(), "GET /budget": MONTH, [START]: refuse(409, words) });
   await openReady();
   await screen.findAllByText("Estimated cost $0.42");
+  const looks = api.sent("GET /budget").length;
   await user.click(button("Start the run"));
   expect(await screen.findByRole("alert")).toHaveTextContent(`That did not work. ${words}.`);
+  // It may have been lowered in another window.
+  expect(api.sent("GET /budget").length).toBeGreaterThan(looks);
 });
 
 it("asks for nothing more once the report is out", async () => {
@@ -434,12 +437,13 @@ it("asks for nothing more once the report is out", async () => {
       reading: nothing,
       can_start: false,
       blocked_by: "reported",
-      reason: "This cannot start. The report is already out.",
+      reason: "This cannot start. finnhub says so. Correct it with PATCH /api/events/7.",
     }),
   });
   render(<RunPage />);
   await pickEvent();
-  expect((await screen.findAllByText(/The report is already out/))[0]).toBeVisible();
+  expect((await screen.findAllByText(/this report is already out/))[0]).toBeVisible();
+  expect(screen.queryByText(/PATCH/)).toBeNull();
   expect(isBlocked("Start the run")).toBe(true);
   expect(screen.queryByText(/Add a document by hand/)).toBeNull();
 });
@@ -559,4 +563,30 @@ it("does not ask the chat to change a run that has not arrived yet", async () =>
   expect(said(api)).toEqual([]);
   slow.give(sampleRun());
   expect(await screen.findAllByRole("button", { name: "Cancel the run" })).not.toHaveLength(0);
+});
+
+it("does not take an older run that is still on for the one whose answer got lost", async () => {
+  const older = listed({ id: 2 });
+  const api = serve({ [RUNS]: [older], [START]: lose });
+  await openReady();
+  await screen.findAllByText(/A run of this report is already on/);
+  const looks = api.sent(RUNS).length;
+  await user.click(button("Start the run"));
+  await waitFor(() => {
+    expect(api.sent(RUNS).length).toBeGreaterThan(looks);
+  });
+  expect(chat().queryByText(/this run is there/)).toBeNull();
+  api.set(RUNS, [listed(), older]);
+  expect(await chat().findByText(/this run is there/, {}, { timeout: 4000 })).toBeVisible();
+  expect(window.location.search).toBe("?event=7&run=3");
+}, 10_000);
+
+it("shows that a button is not ready yet as long as it takes no press", async () => {
+  serve({ "GET /runs/3": sampleRun() });
+  await openReady();
+  await user.click(button("Start the run"));
+  await screen.findAllByRole("button", { name: "Cancel the run" });
+  expect(isBlocked("Cancel the run")).toBe(true);
+  await settle();
+  expect(isBlocked("Cancel the run")).toBe(false);
 });

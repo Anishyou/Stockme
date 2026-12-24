@@ -11,7 +11,8 @@ const pause = (ms: number) => new Promise((done) => setTimeout(done, ms));
 
 /**
  * Looks for the run that a start may have made although its answer got lost. It takes one
- * newer than all that were known at the click, or else one that is on. It asks until the
+ * newer than all that were known at the click. Only if none were known it takes one that is on,
+ * because an older run must not pass for the new one. It asks until the
  * service answers and then for about a minute, because a second click could pay for the same
  * thing twice.
  */
@@ -26,9 +27,9 @@ export async function findLostRun(
   while (!gone.aborted) {
     try {
       const runs = await listRuns(event);
-      const found =
-        runs.find((run) => newest !== null && run.id > newest) ??
-        runs.find((run) => run.status === "running");
+      const found = runs.find((run) =>
+        newest === null ? run.status === "running" : run.id > newest,
+      );
       if (found) return found;
       firstLook ??= Date.now();
       if (Date.now() - firstLook >= LOOK_FOR) return "none";

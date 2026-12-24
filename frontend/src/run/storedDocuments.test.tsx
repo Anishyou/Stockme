@@ -179,3 +179,12 @@ it("shows a run that read stored documents with their sources", async () => {
   render(<RunPage />);
   expect(await screen.findByRole("link", { name: "Quarterly statement" })).toBeVisible();
 });
+
+it("says that all stored documents are too long, not that there are none", async () => {
+  serve({ "POST /chat": chatAnswer({ reading: reads(0, { problem: "all_too_long", left_out: 2 }) }) });
+  render(<RunPage />);
+  await pickEvent();
+  expect((await screen.findAllByText(/are all too long for a run/))[0]).toBeVisible();
+  expect(papers().getByText(/is too long for a run/)).toBeVisible();
+  expect(papers().queryByText(/None yet/)).toBeNull();
+});
