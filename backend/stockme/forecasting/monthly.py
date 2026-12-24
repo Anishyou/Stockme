@@ -8,6 +8,7 @@ from decimal import ROUND_DOWN, Decimal
 from sqlalchemy import func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from stockme.forecasting.obstacles import BlockedBy, Obstacle
 from stockme.models import AgentCall, BudgetLimit, LineupAgent, Run, RunStatus
 from stockme.providers import Providers, split_model
 
@@ -99,26 +100,29 @@ async def refuse_run(
     if only_free(models, providers):
         return None
     await wait_for_turn(session)
-    return await foresee_refusal(session, models, budget, providers)
+    obstacle = await foresee_refusal(session, models, budget, providers)
+    return obstacle.text if obstacle else None
 
 
 async def foresee_refusal(
     session: AsyncSession, models: Collection[str], budget: Decimal, providers: Providers
-) -> str | None:
+) -> Obstacle | None:
     """What refuse_run would say at this moment. It only looks, so another start can still
     take the money."""
     if only_free(models, providers):
         return None
     month = await read_month(session, providers)
     if not month.limit:
-        return (
+        return Obstacle(
+            BlockedBy.NO_BUDGET,
             "There is no monthly budget, so only lineups of free models can run. "
-            "Set one with PUT /api/budget"
+            "Set one with PUT /api/budget",
         )
     if budget > month.left:
         left = month.left.quantize(Decimal("0.0001"), ROUND_DOWN)
-        return (
+        return Obstacle(
+            BlockedBy.BUDGET_TOO_LOW,
             f"This run may cost up to ${budget:.4f}, but only ${left} of the monthly budget "
-            f"of ${month.limit} is left. Open runs count with all that they may still spend"
+            f"of ${month.limit} is left. Open runs count with all that they may still spend",
         )
     return None

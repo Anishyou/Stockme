@@ -3,7 +3,7 @@
 import re
 from collections import Counter
 from collections.abc import Awaitable, Callable, Collection, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from decimal import Decimal
 
 from stockme.api.schemas import LineupIn
@@ -14,6 +14,7 @@ from stockme.chat.estimate import (
     AskPrices,
     DocumentSize,
     Estimate,
+    Papers,
     estimate,
     named_papers,
     stored_papers,
@@ -22,12 +23,13 @@ from stockme.chat.lineup import Defaults, describe, differences, edit, rename
 from stockme.chat.phrases import count, dollars, listed, quote, some
 from stockme.chat.understand import Refused, UnknownWords, Wishes, understand
 from stockme.chat.words import Token, tokenize
+from stockme.forecasting.obstacles import BlockedBy, Obstacle
 from stockme.models import EarningsEvent
 from stockme.providers import Fake, split_model
 
 # Why a run of these models on this event could not start now: the report is already out, or
 # the monthly budget does not allow it.
-ForeseeRefusal = Callable[[EarningsEvent, Collection[str]], Awaitable[str | None]]
+ForeseeRefusal = Callable[[EarningsEvent, Collection[str]], Awaitable[Obstacle | None]]
 
 EXAMPLES = (
     'You can write "research SAP with 5 judges", "without news", "a single agent", '
@@ -42,10 +44,12 @@ BARE_MODEL = re.compile(r"(?<![\w:/.])[A-Za-z][\w.-]*/[\w.]*[-\d]")
 @dataclass(frozen=True)
 class Answer:
     reply: str
+    changed: str  # The part of the reply that is about this message.
     lineup: LineupIn
     event: EarningsEvent | None
+    papers: Papers
     estimate: Estimate
-    obstacle: str | None  # Why this draft cannot be started.
+    obstacle: Obstacle | None  # Why this draft cannot be started.
 
 
 class Desk:
@@ -113,18 +117,22 @@ class Desk:
         obstacle = await self._obstacle(event, ahead, after, price)
         if refusal:
             # What is in the way, and not once more what the draft still is.
-            said = [f"{refusal} So nothing has changed.", EXAMPLES, *said]
-            return Answer(" ".join(said), after, event, price, obstacle)
+            reply = " ".join([f"{refusal} So nothing has changed.", EXAMPLES, *said])
+            return Answer(reply, reply, after, event, papers, price, obstacle)
+        state: list[str] = []  # What the draft is now, whatever the message was.
         if event:
-            said.append(f"This draft is about {_describe_report(event)}.")
-        said += [_describe_agents(after), *_describe_cost(price)]
+            about = f"This draft is about {_describe_report(event)}."
+            (state if event.id == event_id else said).append(about)
+        state += [_describe_agents(after), *_describe_cost(price)]
+        end = ["I only draft and cannot start a run."] if wishes.wants_start else []
         if obstacle:
-            said.append(obstacle)
-        elif wishes.wants_start:
-            said.append("I only draft and cannot start a run. Confirm the draft to start it.")
+            state.append(obstacle.text)
+        elif end:
+            end.append("Confirm the draft to start it.")
         else:
-            said.append("Nothing starts until you confirm the draft.")
-        return Answer(" ".join(said), after, event, price, obstacle)
+            state.append("Nothing starts until you confirm the draft.")
+        reply, changed = " ".join([*said, *state, *end]), " ".join([*said, *end])
+        return Answer(reply, changed, after, event, papers, price, obstacle)
 
     async def _read_current(
         self, event_id: int | None
@@ -163,18 +171,28 @@ class Desk:
 
     async def _obstacle(
         self, event: EarningsEvent | None, ahead: bool, lineup: LineupIn, price: Estimate
-    ) -> str | None:
+    ) -> Obstacle | None:
         if event is None:
-            return "This cannot start yet, because it needs a company with a report ahead."
+            return Obstacle(
+                BlockedBy.NO_COMPANY,
+                "This cannot start yet, because it needs a company with a report ahead.",
+            )
         if not ahead:
-            return "This cannot start, because the report time has passed."
+            return Obstacle(
+                BlockedBy.REPORT_TIME_PASSED,
+                "This cannot start, because the report time has passed.",
+            )
         needed = {split_model(agent.model)[0] for agent in lineup.agents}
         if missing := sorted(needed - set(self.usable)):
-            return f"This cannot start, because no API key is set for {listed(missing)}."
-        if price.refused:
-            return f"This cannot start: {price.refused}."
+            return Obstacle(
+                BlockedBy.NO_KEY,
+                f"This cannot start, because no API key is set for {listed(missing)}.",
+            )
         if refusal := await self.foresee_refusal(event, {a.model for a in lineup.agents}):
-            return f"This cannot start. {refusal}."
+            return replace(refusal, text=f"This cannot start. {refusal.text}.")
+        # Last, because another model would not help against the others.
+        if price.refused:
+            return Obstacle(BlockedBy.NO_PRICE, f"This cannot start: {price.refused}.")
         return None
 
 

@@ -218,7 +218,9 @@ def _choose_models(models: Models, wishes: Wishes) -> None:
         if twice:
             raise Refused("You name more than one model for the same agents.")
         chosen |= roles
-        for role in roles:
+        for role in Role:  # In this order, so that a refusal always names the same one.
+            if role not in roles:
+                continue
             if 0 < len(models[role]) < len(valid):
                 raise _too_few(role, len(models[role]), valid)
             models[role] = _in_turn(valid, len(models[role]))

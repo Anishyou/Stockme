@@ -1,4 +1,5 @@
 from collections.abc import Collection
+from datetime import datetime
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, Request
@@ -8,13 +9,15 @@ from sqlalchemy import func, select
 from stockme.api.schemas import EventOut, LineupIn, Plain
 from stockme.chat.catalogue import Catalogue
 from stockme.chat.desk import Desk
-from stockme.chat.estimate import DocumentSize
+from stockme.chat.estimate import DocumentSize, Papers
 from stockme.chat.lineup import MOST_AGENTS, Defaults
 from stockme.config import Settings
 from stockme.db import SessionFactory
 from stockme.forecasting.monthly import foresee_refusal
+from stockme.forecasting.obstacles import BlockedBy, Obstacle
 from stockme.models import EarningsEvent
 from stockme.providers import Prices, ProviderError, Providers, split_model
+from stockme.sources.documents import NothingToRead
 from stockme.sources.finnhub_earnings import reported_already
 
 router = APIRouter(tags=["chat"])
@@ -72,13 +75,45 @@ class EstimateOut(BaseModel):
     assumptions: list[str]
 
 
+class ReadingOut(BaseModel):
+    """The stored documents that a run without its own would read now."""
+
+    documents: int
+    left_out: int = Field(description="Too long for a run beside the others")
+    since: datetime = Field(description="Only those published after it count")
+    problem: NothingToRead | None = Field(
+        description="Why there is nothing to read. A run then needs documents of its own"
+    )
+    warning: str | None = Field(description="The same as a sentence, as in `estimate.warnings`")
+
+
 class ChatOut(BaseModel):
     reply: str
+    changed: str = Field(
+        description="The part of the reply about this message: what it changed, or why it was "
+        "not understood. Empty if the draft was only priced again"
+    )
     draft: Draft
     event: EventOut | None = Field(description="The one of the draft, to show it")
     estimate: EstimateOut
+    reading: ReadingOut | None = Field(
+        description="Null if the request has its own documents, or without a company"
+    )
     can_start: bool
     reason: str | None = Field(description="Why the draft cannot be started")
+    blocked_by: BlockedBy | None = Field(description="The same as a fixed word")
+
+
+def show_reading(papers: Papers) -> ReadingOut | None:
+    if papers.stored is None:
+        return None
+    return ReadingOut(
+        documents=len(papers.stored.taken),
+        left_out=len(papers.stored.left_out),
+        since=papers.stored.since,
+        problem=papers.stored.problem,
+        warning=papers.warning,
+    )
 
 
 def open_desk(settings: Settings, sessions: SessionFactory, providers: Providers) -> Desk:
@@ -92,11 +127,11 @@ def open_desk(settings: Settings, sessions: SessionFactory, providers: Providers
 
     catalogue = Catalogue(sessions)
 
-    async def foresee(event: EarningsEvent, models: Collection[str]) -> str | None:
+    async def foresee(event: EarningsEvent, models: Collection[str]) -> Obstacle | None:
         async with catalogue.reading() as session:
             now = (await session.scalars(select(func.clock_timestamp()))).one()
             if refusal := await reported_already(session, event, now):
-                return refusal
+                return Obstacle(BlockedBy.REPORTED, refusal)
             return await foresee_refusal(session, models, settings.run_budget_usd, providers)
 
     return Desk(
@@ -126,6 +161,7 @@ async def chat(body: ChatIn, desk: Annotated[Desk, Depends(get_desk)]) -> ChatOu
     price = answer.estimate
     return ChatOut(
         reply=answer.reply,
+        changed=answer.changed,
         draft=Draft(event_id=answer.event.id if answer.event else None, lineup=answer.lineup),
         event=EventOut.model_validate(answer.event) if answer.event else None,
         estimate=EstimateOut(
@@ -135,6 +171,8 @@ async def chat(body: ChatIn, desk: Annotated[Desk, Depends(get_desk)]) -> ChatOu
             warnings=price.warnings,
             assumptions=price.assumptions,
         ),
+        reading=show_reading(answer.papers),
         can_start=answer.obstacle is None,
-        reason=answer.obstacle,
+        reason=answer.obstacle.text if answer.obstacle else None,
+        blocked_by=answer.obstacle.word if answer.obstacle else None,
     )
