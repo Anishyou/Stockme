@@ -3,9 +3,10 @@
 Everything a new session needs to continue. Update this file when a milestone ends.
 
 ## State
-Version 1 runs from start to end with free fake agents: add a report, prepare a run, watch it
-lock, record the result, compare versions. **No real model has been called and no real season
-has begun.** Each part has a spec with the same number in `docs/specs/`.
+Version 1 runs from start to end with free fake agents, for earnings reports and for share
+prices: ask, prepare a run, watch it lock, get the result, compare versions. **No real model has
+been called and no real season has begun.** Each part has a spec with the same number in
+`docs/specs/`.
 
 | Part | State |
 |---|---|
@@ -55,7 +56,35 @@ has begun.** Each part has a spec with the same number in `docs/specs/`.
 ## Open questions for the owner
 - **May judges see past share prices?** Rule 2 below says that they never see any market price. A
   change was tried and taken out again before the merge: it told the agents the last close on
-  the day when the question was asked, with its date. Today they only read the level.
+  the day when the question was asked, with its date. Today they only read the level. The builder
+  recommends it, with rule 2 reworded so that it means prices of prediction markets. The commit is
+  `6066edd` on `factory/022-price-questions`, and it still applies to `main` without a conflict.
+  Decide before the first run with a real model, so that all results are made alike.
+- **May a question about a share price be deleted?** Today never. The builder suggests: only as
+  long as no run has started for it.
+- **For the real Invest feature, much later:** at the loss limit, should the agents ask for a sale
+  or sell by themselves? Does the limit count from the money put in or from the highest value? What
+  does "long term" mean? The preview (023) asks, counts from the money put in, and has no forecast
+  beyond three months.
+
+## What comes next
+1. **With an EODHD key:** see how much news and which prices really arrive for the German
+   companies, then decide whether a paid plan (about $20 a month) is worth it.
+2. **SEC filings** (011), as soon as there is a contact. After that form 6-K for SAP and Deutsche
+   Bank, and the filings of companies that go public (S-1).
+3. **Kalshi as a second market to compare with.** Prepared, but without open markets on 24 December
+   2026: Microsoft, Texas Instruments, Pfizer, Verizon and JPMorgan. Look again in January. They ask
+   about GAAP diluted EPS, so the basis has to match ours. No key is needed.
+4. **Not started:** what changed since the last quarter, and the post-mortem after a result.
+
+## The owner's direction of 24 December 2026
+- Ask whether a share will go up, let several models predict, compare with Polymarket and other
+  predictors, save the forecast, wait, and see how close it was.
+- **No data typed in by hand.** Everything comes from APIs, official sources or parsing.
+- Investing with agents, short and long term, is a preview with play money for now and is not
+  published.
+- The best way to combine the answers was left to the builder: the median stays, because studies
+  found median and mean almost equal, and the app logs two other methods to compare later.
 
 ## Decided by the owner
 - One user, no login. The part that starts runs stays on the owner's machine; only
