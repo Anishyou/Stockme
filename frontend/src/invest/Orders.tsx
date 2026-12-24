@@ -7,7 +7,10 @@ import css from "./Orders.module.css";
 import { SAMPLES, type Order } from "./samples";
 import { SampleTag } from "./SampleTag";
 
-/** The step that will always be there: nothing is ordered without a yes. */
+/**
+ * The step that will always be there: nothing is ordered without a yes. Both answers look the
+ * same, so that the page leans towards neither.
+ */
 export function Orders({
   setup,
   answers,
@@ -67,17 +70,9 @@ function OrderRow({
       <h3>{capital(what)}</h3>
       <p className={css.size}>For about {euro(size)}{answer ? "" : ", waits for your yes"}</p>
       <p className={css.why}>{why}</p>
-      <p role="status" className={css.status}>
-        {answer === "yes"
-          ? "You said yes. The positions have changed. Nothing was ordered."
-          : answer === "no"
-            ? "You said no. Nothing changes."
-            : ""}
-      </p>
       <div className={css.buttons}>
         <Button
           ref={first}
-          look={answer ? "outline" : "main"}
           aria-label={answer ? `Take it back: ${what}` : `Yes, ${what}`}
           onClick={() => {
             onAnswer(answer ? undefined : "yes");
@@ -98,6 +93,13 @@ function OrderRow({
           </Button>
         )}
       </div>
+      <p role="status" className={css.status}>
+        {answer === "yes"
+          ? "You said yes. The positions have changed. Nothing was ordered."
+          : answer === "no"
+            ? "You said no. Nothing changes."
+            : ""}
+      </p>
     </li>
   );
 }

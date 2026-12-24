@@ -6,6 +6,7 @@ import {
   euro,
   historyOf,
   holdingsOf,
+  mayLose,
   worstStretch,
   type Answer,
   type Answers,
@@ -27,7 +28,7 @@ export function HowItWent({
   answers: Answers;
   onAnswer: (id: string, answer: Answer | undefined) => void;
 }) {
-  const { amount, limit, style } = setup;
+  const { amount, style } = setup;
   const { later, unit } = SAMPLES[style];
   const { agents, index } = historyOf(setup);
   const gain = (agents.at(-1) ?? amount) - amount;
@@ -35,7 +36,7 @@ export function HowItWent({
   const worst = worstStretch(agents);
   const worstIndex = worstStretch(index);
   const lowest = Math.min(...agents);
-  const room = lowest - (amount - Math.floor((amount * limit) / 100));
+  const room = lowest - (amount - mayLose(setup));
 
   return (
     <div className={css.parts}>
@@ -48,8 +49,8 @@ export function HowItWent({
             <SampleTag />
           </div>
           <p className={card.about}>
-            As if you had said yes to every purchase. Invented prices, no fees or tax. Reality could go
-            far worse.
+            As if you had said yes to every purchase and sale so far. Invented prices, no fees or
+            tax. Reality could go far worse.
           </p>
         </div>
         <ValueChart setup={setup} agents={agents} index={index} worst={worst} />

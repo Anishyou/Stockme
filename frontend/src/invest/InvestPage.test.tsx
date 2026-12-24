@@ -123,6 +123,45 @@ it("shows the forecast behind each company, and that the middle answer counts", 
   expect(plan.getByText("69%")).toBeVisible();
 });
 
+it("tells the same result in its words and in its tables, good or bad", async () => {
+  const went = part(/later/);
+  const text = () => screen.getByRole("region", { name: /later/ }).textContent;
+  const last = () => {
+    const table = screen.getByRole("table", { name: /value of the play money/, hidden: true });
+    return within(table).getAllByRole("row", { hidden: true }).at(-1)?.textContent;
+  };
+  expect(went.getByRole("heading")).toHaveTextContent(
+    "One year later: €302 up, €338 behind an index fund",
+  );
+  expect(text()).toContain("yes to every purchase and sale so far");
+  expect(text()).toContain("−€998, −9.6%Week 11 to 22");
+  expect(text()).toContain("Index fund at worst: −7.8%");
+  expect(text()).toContain("€9,370€370 above your limit");
+  expect(text()).toContain("−€338Not good enough");
+  expect(last()).toBe("Week 52€10,302+3.0%€10,640+6.4%−€338");
+  expect(rows()).toContainEqual(expect.stringMatching(/^Sample Motors.*€900€738−€162−18\.0%$/));
+  expect(rows()).toContainEqual(expect.stringMatching(/^Sample Software.*€2,200€2,574\+€374\+17\.0%$/));
+  expect(rows()).toContainEqual(expect.stringMatching(/^Together.*€10,302\+€302\+3\.0%$/));
+
+  await user.click(screen.getByLabelText(/Short term/));
+  expect(went.getByRole("heading")).toHaveTextContent("€192 up, €72 ahead of an index fund");
+  expect(text()).toContain("+€72One good sample proves nothing");
+});
+
+it("draws the lines, the limit and the losses where they belong", () => {
+  const slider = screen.getByRole("slider");
+  const paths = [...slider.querySelectorAll("path")].slice(-3).map((p) => p.getAttribute("d") ?? "");
+  const end = (d?: string) => Number(d?.split(" ").at(-1));
+  const [limit, index, agents] = paths;
+  // Higher on the page is a smaller number. The index fund ends above the agents.
+  expect(end(index)).toBeLessThan(end(agents));
+  expect(Number(/ ([\d.]+)H/.exec(limit ?? "")?.[1])).toBeGreaterThan(end(agents));
+  const bar = (name: string) =>
+    screen.getByRole("row", { name: new RegExp(`^${name}`) }).querySelector<HTMLElement>("[style]");
+  expect(bar("Sample Motors")?.style.right).toBe("50%");
+  expect(bar("Sample Software")?.style.left).toBe("50%");
+});
+
 it("changes only the sample on a yes, and can take it back", async () => {
   const before = rows();
   expect(before.some((row) => row.includes("Sample Energy"))).toBe(false);
@@ -179,7 +218,7 @@ it("shows the four conditions before real money", () => {
   expect(gate.getAllByRole("listitem")).toHaveLength(4);
   expect(gate.getByText(/At least 200 scored events, all forecast live/)).toBeVisible();
   expect(gate.getByText(/95% interval that excludes zero improvement/)).toBeVisible();
-  expect(gate.getByText(/after fees, spreads and tax/)).toBeVisible();
+  expect(gate.getByText(/is ahead of a matching mix .* after fees, spreads and tax/)).toBeVisible();
   expect(gate.getByText(/every order approved by you/)).toBeVisible();
 });
 

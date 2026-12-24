@@ -33,7 +33,7 @@ the agents invest it, short term or long term. For now it is a mock and is not p
 ## Decided while building
 - **All parts at once.** Set up, plan and how it went stand on one page and follow each other at
   once, without a button and without pretending to calculate. How it went assumes that every
-  purchase got a yes, and says so.
+  purchase and sale so far got a yes, and says so.
 - **The yes is shown on two later orders,** one sale and one purchase, each with its own answer.
   The plan only says that each purchase would wait. A yes moves money between positions and cash,
   so the total stays. It can be taken back. Another set up asks again.
@@ -55,6 +55,8 @@ the agents invest it, short term or long term. For now it is a mock and is not p
   in percent of the money put in. Gains and losses have the same colour, size and place.
 - **The header.** Five screens do not fit beside the name on phones. Up to 440 px the sign of the
   app stands in for the name, and up to 800 px "preview" stands below its link. On the Run screen,
-  the monthly budget goes to a second line below about 700 px, as before.
+  the monthly budget goes to a second line below about 700 px, as before. While a run is on and
+  its spending stands there too, that happens below about 1,220 px instead of 1,070.
+- **Yes and no look the same,** so that the page leans towards neither.
 - **Orders one at a time and an amount of the owner's choice** need the broker, which is not
   touched here. The public pages do not mention this screen.
