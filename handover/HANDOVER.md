@@ -117,7 +117,8 @@ been called and no real season has begun.** Each part has a spec with the same n
 - The Finnhub connectors were built before there is a key.
 - The models may see past share prices, never those of prediction markets (24 December 2026).
 - Reviews: Claude Fable 5.2 at high effort for code, Fable 5.2 for the interface, and Sonnet 5.6
-  for tests in the browser.
+  for tests in the browser. Small changes need only one code review and the automatic tests
+  (24 December 2026). Big changes, and all that touches money or locked forecasts, get all three.
 - The builder may merge frontend pull requests as well, once review and checks are clean.
 
 ## Rules that must hold
