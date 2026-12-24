@@ -1140,6 +1140,16 @@ export interface components {
              * @description Only for closes_above: questions left out because one forecast locked after a further session had opened or closed, and so could know more
              */
             different_sessions?: number | null;
+            /**
+             * Answered Before
+             * @description Only between a team and one model alone: events left out because the same model had answered them alone before, in another lineup. Only its first answer can count
+             */
+            answered_before?: number | null;
+            /**
+             * Different Documents
+             * @description Only between a team and one model alone: events left out because the two did not read the same documents, and so one could know more
+             */
+            different_documents?: number | null;
             comparison: components["schemas"]["ComparisonOut"];
             /** @description Empty once it is decided */
             further_results: components["schemas"]["FurtherResultsOut"] | null;
@@ -1898,7 +1908,7 @@ export interface components {
          * @description Why one model alone has no answer to an event that the version was scored on.
          * @enum {string}
          */
-        NoAnswer: "no_forecast" | "different_estimates" | "different_sessions" | "different_documents";
+        NoAnswer: "no_forecast" | "different_estimates" | "answered_before" | "different_sessions" | "different_documents";
         /**
          * NoChance
          * @enum {string}
@@ -1949,7 +1959,7 @@ export interface components {
              * @description Once the answer is known: how many points of 100 it was away from it, by the percent that a page shows. It is whole, but for a chance that a page shows with more digits, such as 49.6%
              */
             off_by: number | null;
-            /** @description locked: it has answered. running: it is at work. other_question: it was asked about another estimate or index than the agents. none: nobody has asked it */
+            /** @description locked: it has answered. running: it is at work, and its answer will take this place. other_question: it was asked about another estimate or index than the agents. none: nobody has asked it */
             status: components["schemas"]["ModelStatus"];
             /**
              * Model
@@ -1969,9 +1979,22 @@ export interface components {
             locked_at: string | null;
             /**
              * Can Ask
-             * @description Whether a run with a single judge and nobody else could still add this answer. It costs money, so it never starts by itself
+             * @description Whether the answer of a further model alone would take this place. Also true if one has answered before the agents and cannot be compared. Such a run has a single judge and nobody else. It costs money, so it never starts by itself
              */
             can_ask: boolean;
+            /**
+             * Others
+             * @description How many other models alone have locked for this question. The Lab shows each
+             */
+            others: number;
+            /**
+             * Answered
+             * @description The models that have answered this question alone, in whatever lineup. A further answer of one of them would take the place after the agents, but could not count
+             * @example [
+             *       "openrouter:vendor/model"
+             *     ]
+             */
+            answered: string[];
         };
         /** PolymarketSaysOut */
         PolymarketSaysOut: {
@@ -2672,9 +2695,9 @@ export interface components {
         Who: "base_rate" | "polymarket" | "one_model";
         /**
          * WhoSaysWhatOut
-         * @description The first team that locked, and beside it the first model alone that was asked and read the
-         *     same. If there is none, the first model that locked is shown, and does not count. Neither what
-         *     they say nor the result can change which ones that are.
+         * @description The first team that locked, and beside it the first model alone. If that one was before the
+         *     team and cannot be compared, the first one after the team takes its place for good. Neither
+         *     what they say nor the result can change which ones that are.
          */
         WhoSaysWhatOut: {
             question: components["schemas"]["Question"];

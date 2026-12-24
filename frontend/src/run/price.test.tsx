@@ -4,6 +4,7 @@ import { PAID, ask, asking, button, chat, flowStep, isBlocked, step, user } from
 import { MARKET, OVER, PRICES_OFF, TERMS, priceListed, priceQuestion, priceRun, priceRunning } from "../test/prices";
 import { EVENT, lockedRun } from "../test/samples";
 import { chatAnswer, later, reads, refuse, refuseToAsk, serve } from "../test/server";
+import { voices } from "../test/voices";
 import { DEFAULT_AGENTS } from "./lineup";
 import { RunPage } from "./RunPage";
 
@@ -237,6 +238,44 @@ it("starts from one model alone if the address asks for it, and only on a press"
   await user.click(button("Start the run"));
   await screen.findByRole("button", { name: "Cancel the run" });
   expect(api.sent("POST /lineups").at(-1)).toMatchObject({ agents: [{ role: "judge" }] });
+});
+
+const answeredBy = (...answered: string[]) => ({
+  "GET /price-questions/12/who-says-what": voices({ one_model: { answered, status: "locked" } }),
+});
+
+it("asks a model that has not answered this alone yet, and says why", async () => {
+  const api = open("/?price=12&alone", answeredBy("fake:one", "fake:two"));
+  await line(EXACT);
+  expect(asking().getByText(/^Test model one and Test model two have already answered.*this asks Test model three\.$/)).toBeVisible();
+  await ready();
+  await user.click(button("Start the run"));
+  await screen.findByRole("button", { name: "Cancel the run" });
+  expect(api.sent("POST /lineups").at(-1)).toMatchObject({ agents: [{ role: "judge", model: "fake:three" }] });
+});
+
+it("says before the start that a model alone will not count if all have answered", async () => {
+  open("/?price=12&alone", {
+    ...answeredBy(...DEFAULT_AGENTS.map(({ model }) => model)),
+    "GET /lineups": [{ id: 1, name: "Real", agents: [{ position: 1, role: "judge", model: "openrouter:vendor/a" }], created_at: OPEN.lock_before }],
+  });
+  await line(EXACT);
+  // A real model costs money and is no stand-in for a fake one.
+  expect(asking().getByText(/So this one will not count\. For one that can, choose another model below/)).toBeVisible();
+});
+
+it("offers a model of a saved team when the usual one has answered alone", async () => {
+  const saved = "openrouter:vendor/b";
+  const api = open("/?price=12&alone", {
+    ...answeredBy("openrouter:vendor/a"),
+    "POST /chat": chatAnswer({ draft: { event_id: null, lineup: { name: "Draft", agents: PAID } } }),
+    "GET /lineups": [{ id: 1, name: "B", agents: [{ position: 1, role: "judge", model: saved }], created_at: OPEN.lock_before }],
+  });
+  await line(EXACT);
+  expect(asking().getByText(/So this asks b\.$/)).toBeVisible();
+  await waitFor(() => {
+    expect(api.sent("POST /price-questions/12/estimate").at(-1)).toEqual({ agents: [{ role: "judge", model: saved }] });
+  }, { timeout: 4000 });
 });
 
 it("reads only what is stored, and says how to get something to read", async () => {

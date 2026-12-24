@@ -13,9 +13,10 @@ import { readAddress, writeAddress, type Place } from "./address";
 import type { Message } from "./Chat";
 import { hurdlesOf, readingOf, repeatOf } from "./hurdle";
 import { problemOf } from "../prices/words";
-import { agentsOf, describe, inOrder, setCount } from "./lineup";
+import { describe, inOrder, setCount } from "./lineup";
 import { findLostRun } from "./lostRun";
 import { narrate } from "./progress";
+import { useAlone } from "./useAlone";
 import { useDefaultAgents, useDraftCheck } from "./useDraftCheck";
 import { useRun } from "./useRun";
 import { useSubject } from "./useSubject";
@@ -134,10 +135,10 @@ export function useRunScreen() {
 
   // The next start sends these agents and documents, and nothing else. The price is for them.
   const defaults = useDefaultAgents();
-  const usual = place.alone ? agentsOf(defaults.agents, "judge").slice(0, 1) : defaults.agents;
+  const alone = useAlone(place, defaults.agents);
   /** Until then nothing says whether the agents are real, and nothing can be done with them. */
-  const knowsTeam = run !== null || draft !== null || defaults.known;
-  const agents: Agent[] = run ? run.agents.map(plain) : (draft ?? usual);
+  const knowsTeam = run !== null || draft !== null || (defaults.known && alone.known);
+  const agents: Agent[] = run ? run.agents.map(plain) : (draft ?? alone.agents);
   const documents = (eventId !== null && papers[eventId]) || NO_DOCUMENTS;
   const sizes = useMemo(() => documents.map(sizeOf), [documents]);
   const { check, checkAgain, checkNow, isStale, checkedAt } = useDraftCheck(
@@ -446,6 +447,8 @@ export function useRunScreen() {
     runs: runs.data ?? [],
     agents,
     knowsTeam,
+    /** Why a draft of one model alone has this one */
+    aloneNote: run || draft ? null : alone.note,
     /** Those of the draft, or those that the run on the screen has read */
     documents: run ? run.documents : documents,
     leftOut: (run && leftOut[run.id]) ?? [],

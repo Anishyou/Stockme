@@ -223,19 +223,33 @@ export function summarise(
 /** Both were asked the same, but the later one could know a newer price. */
 export const LATER = "the exchange opened or closed between the two locks, so the later one could know more";
 
+/** The same rule as on the page of a question, for a team and one model alone. */
+export const OTHERWISE_READ = "the two did not read the same documents, so one of them could know more";
+
+/** A new lineup is no new model. Only for a team and one model alone, too. */
+export const ANSWERED_BEFORE = "the same model had answered alone before, and only its first answer can count";
+
 /** What stands in the way of comparing the newest two versions */
 export function obstacle(duel: Duel, terms: Terms): string {
   const { shared_events: shared, no_interval_because: why } = duel.comparison;
   const { different_estimates: different, different_sessions } = duel;
   const later = different_sessions ?? 0;
+  const read = duel.different_documents ?? 0;
+  const again = duel.answered_before ?? 0;
   if (shared === 0 && different > 0) return "The newest two were asked about different estimates.";
   if (shared === 0 && later > 0) return `The newest two cannot be compared: each time, ${LATER}.`;
+  if (shared === 0 && read > 0) return `The newest two cannot be compared: each time, ${OTHERWISE_READ}.`;
+  if (shared === 0 && again > 0) return `The newest two cannot be compared: each time, ${ANSWERED_BEFORE}.`;
   const more =
     different > 0
       ? ` For ${things(different, terms)} more, they were asked about different estimates.`
       : later > 0
         ? ` For ${things(later, terms)} more, ${LATER}.`
-        : "";
+        : read > 0
+          ? ` For ${things(read, terms)} more, ${OTHERWISE_READ}.`
+          : again > 0
+            ? ` For ${things(again, terms)} more, ${ANSWERED_BEFORE}.`
+            : "";
   return `About the newest two: ${sentence(because(why ?? "There is no range yet", terms))}${more}`;
 }
 
@@ -266,6 +280,8 @@ export function needed(more: number, { block }: Terms): string {
 function ofTwo(duel: Duel, first: Who, second: Who, terms: Terms): Summary {
   const { comparison, further_results: further, different_estimates: different } = duel;
   const later = duel.different_sessions ?? 0;
+  const read = duel.different_documents ?? 0;
+  const again = duel.answered_before ?? 0;
   const { verdict, mean_difference: mean, interval, shared_events: shared } = comparison;
   const more = further?.more;
   if (shared === 0 && different > 0) {
@@ -278,6 +294,18 @@ function ofTwo(duel: Duel, first: Who, second: Who, terms: Terms): Summary {
     return {
       headline: APART,
       text: `Both have a score for the same ${things(later, terms)}, but each time ${LATER}. So a comparison would not be fair.`,
+    };
+  }
+  if (shared === 0 && read > 0) {
+    return {
+      headline: APART,
+      text: `Both have a score for the same ${things(read, terms)}, but each time ${OTHERWISE_READ}. So a comparison would not be fair.`,
+    };
+  }
+  if (shared === 0 && again > 0) {
+    return {
+      headline: APART,
+      text: `Both have a score for the same ${things(again, terms)}, but each time ${ANSWERED_BEFORE}.`,
     };
   }
   if (verdict === "not_enough_data" || mean === null) {

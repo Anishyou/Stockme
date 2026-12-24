@@ -18,7 +18,8 @@ from stockme.api.runs import CurrentRunner, database_clock
 from stockme.api.schemas import VERSION, Plain
 from stockme.db import Session, one_moment
 from stockme.lab.market import load_market_prices
-from stockme.lab.records import LINEUPS, Asked, LockedForecast, load_event
+from stockme.lab.reading import with_readings
+from stockme.lab.records import LINEUPS, Asked, LockedForecast, Records, load_event
 from stockme.lab.who import (
     Chance,
     Chosen,
@@ -73,23 +74,33 @@ class PolymarketSaysOut(SayingOut):
 
 class OneModelSaysOut(SayingOut):
     status: ModelStatus = Field(
-        description="locked: it has answered. running: it is at work. other_question: it was "
-        "asked about another estimate or index than the agents. none: nobody has asked it"
+        description="locked: it has answered. running: it is at work, and its answer will take "
+        "this place. other_question: it was asked about another estimate or index than the agents. "
+        "none: nobody has asked it"
     )
     model: str | None = Field(description="Who answered", examples=["openrouter:vendor/model"])
     run_id: int | None
     version: str | None = Field(description=VERSION, examples=["14:p1"])
     locked_at: datetime | None
     can_ask: bool = Field(
-        description="Whether a run with a single judge and nobody else could still add this "
-        "answer. It costs money, so it never starts by itself"
+        description="Whether the answer of a further model alone would take this place. Also true "
+        "if one has answered before the agents and cannot be compared. Such a run has a single "
+        "judge and nobody else. It costs money, so it never starts by itself"
+    )
+    others: int = Field(
+        description="How many other models alone have locked for this question. The Lab shows each"
+    )
+    answered: list[str] = Field(
+        description="The models that have answered this question alone, in whatever lineup. A "
+        "further answer of one of them would take the place after the agents, but could not count",
+        examples=[["openrouter:vendor/model"]],
     )
 
 
 class WhoSaysWhatOut(BaseModel):
-    """The first team that locked, and beside it the first model alone that was asked and read the
-    same. If there is none, the first model that locked is shown, and does not count. Neither what
-    they say nor the result can change which ones that are."""
+    """The first team that locked, and beside it the first model alone. If that one was before the
+    team and cannot be compared, the first one after the team takes its place for good. Neither
+    what they say nor the result can change which ones that are."""
 
     question: Question
     made_up: bool = Field(description="Whether only fake agents have answered so far")
@@ -168,7 +179,7 @@ async def _show(
 ) -> list[WhoSaysWhatOut]:
     prices = await load_market_prices(session, Forecast.event_id == subject_id)
     at_work = await _models_at_work(session, subject_id)
-    records_of_all = await load_event(session, subject_id, what_was_read=True)
+    records_of_all = await _load(session, subject_id)
     shown = []
     for about, records in zip(abouts, records_of_all, strict=False):
         if about.asked is None and not records.forecasts:
@@ -190,6 +201,16 @@ async def _show(
         )
         shown.append(_as_answer(about.question, said, market, looking))
     return shown
+
+
+async def _load(session: AsyncSession, subject_id: int) -> list[Records]:
+    """Everything about it, and if a team and one model alone have locked, what they read."""
+    found = await load_event(session, subject_id)
+    forecasts = [forecast for records in found for forecast in records.forecasts]
+    if len({forecast.one_model is None for forecast in forecasts}) < 2:
+        return found
+    runs = {forecast.run_id for forecast in forecasts}
+    return await with_readings(session, found, runs)
 
 
 async def _models_at_work(session: AsyncSession, subject_id: int) -> Sequence[bool]:
@@ -217,6 +238,7 @@ def _as_answer(
     question: Question, said: WhoSaysWhat, market: MarketPrice | None, looking: bool
 ) -> WhoSaysWhatOut:
     chosen = said.chosen
+    alone = chosen.one_model if said.model_status is ModelStatus.LOCKED else None
     has_market = chosen.beside_market and question is not Question.BEATS_INDEX
     return WhoSaysWhatOut(
         question=question,
@@ -232,10 +254,12 @@ def _as_answer(
         ),
         one_model=OneModelSaysOut(
             **asdict(said.sayings[Voice.ONE_MODEL]),
-            **_which(chosen.one_model),
+            **_which(alone),
             status=said.model_status,
-            model=chosen.one_model.one_model if chosen.one_model else None,
+            model=alone.one_model if alone else None,
             can_ask=said.can_ask,
+            others=said.others,
+            answered=list(chosen.answered),
         ),
         answer=said.answer,
         closest=list(said.closest),

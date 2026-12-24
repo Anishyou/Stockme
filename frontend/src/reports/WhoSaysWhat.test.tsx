@@ -23,8 +23,8 @@ function open(said: object, answers: Parameters<typeof serve>[0] = {}) {
     [PATH]: said,
     ...answers,
   });
-  render(<PricesPage />);
-  return api;
+  const { container } = render(<PricesPage />);
+  return { ...api, container };
 }
 const section = async () => within(await screen.findByRole("region", { name: "Who says what" }));
 const rows = async () => (await section()).getAllByRole("listitem").map((row) => row.textContent);
@@ -53,6 +53,33 @@ it("shows an answer that does not count, and says so", async () => {
   const note = "It has read other documents than the agents. It does not count.";
   open(voices({ one_model: { ...THREE.one_model, counts: false, note } }));
   expect((await rows())[2]).toBe(`One model aloneclever61%${note}`);
+});
+
+it("offers another model where the place is taken by an answer that cannot count", async () => {
+  open(voices({ one_model: { ...THREE.one_model, counts: false, note: "Another model can still be asked.", can_ask: true, others: 2 } }));
+  const said = await section();
+  expect(said.getByRole("link", { name: "Ask another model alone" })).toHaveAttribute("href", "/?price=12&alone");
+  expect(said.getByText(/^2 other models answered alone\./)).toBeVisible();
+  expect(said.getByRole("link", { name: "The Lab shows each." })).toHaveAttribute("href", "/lab?question=closes_above");
+});
+
+it("shows our own answer as one that does not count, with the reason", async () => {
+  const note = "It locked after an earlier report time that the source now names, so it does not count until you decide.";
+  const { container } = open(voices({ agents: { counts: false, note } }));
+  expect((await rows())[0]).toBe(`Our agents69%${note}`);
+  expect(container.querySelector("[class*=agents] [class*=aside]")).not.toBeNull();
+});
+
+it("looks again while a model is at work for the place of an early one", async () => {
+  vi.useFakeTimers({ shouldAdvanceTime: true });
+  const api = open(voices({ one_model: { status: "running", note: "The model is still at work.", can_ask: false, answered: ["a:b"], others: 1 } }));
+  await section();
+  expect((await rows())[2]).toBe("One model aloneThe model is still at work.1 other model answered alone. The Lab shows each.");
+  api.set(PATH, THREE);
+  await act(() => vi.advanceTimersByTimeAsync(4100));
+  await waitFor(async () => {
+    expect((await rows())[2]).toBe("One model aloneclever61%");
+  });
 });
 
 it("says after the result how far away each was and who was closest, near 50% to the digit", async () => {

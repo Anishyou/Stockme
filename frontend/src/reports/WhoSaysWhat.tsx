@@ -1,6 +1,7 @@
 import type { ApiError } from "../api/request";
 import type { SubjectKind, Voice, WhoSaysWhat as Said } from "../api/types";
 import { chanceText } from "../lib/decimal";
+import { count } from "../lib/words";
 import { aloneLink } from "../run/address";
 import { shortModel } from "../run/lineup";
 import { ButtonLink } from "../ui/ButtonLink";
@@ -115,6 +116,12 @@ function Row({ said, voice, ask }: { said: Said; voice: Voice; ask: string | nul
           </p>
         )}
         {note && <p>{note}</p>}
+        {voice === "one_model" && said.one_model.others > 0 && (
+          <p>
+            {count(said.one_model.others, "other model")} answered alone.{" "}
+            <a href={said.question === "closes_above" ? "/lab?question=closes_above" : "/lab"}>The Lab shows each.</a>
+          </p>
+        )}
         {market?.url && (
           <p>
             <ExternalLink address={market.url}>{market.question ?? "Look at the market"}</ExternalLink>
@@ -123,7 +130,7 @@ function Row({ said, voice, ask }: { said: Said; voice: Voice; ask: string | nul
         {ask && (
           <div className={css.ask}>
             <ButtonLink look="outline" href={ask}>
-              Ask one model alone
+              Ask {said.one_model.answered.length > 0 ? "another" : "one"} model alone
             </ButtonLink>
             <span>First you see what it costs. Nothing starts by itself.</span>
           </div>

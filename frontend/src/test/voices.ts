@@ -43,6 +43,8 @@ export function voices({ agents, polymarket, one_model, ...change }: Change = {}
       version: null,
       locked_at: null,
       can_ask: true,
+      others: 0,
+      answered: [],
       ...one_model,
     },
   };
@@ -67,5 +69,6 @@ export const THREE = voices({
     version: "9:p1",
     run_id: 9,
     can_ask: false,
+    answered: ["openrouter:vendor/clever"],
   },
 });

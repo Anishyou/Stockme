@@ -59,6 +59,7 @@ export function NextStep({ screen, phase, onAddDocument, onBudget }: Props) {
           {offered && hurdles.map(({ kind, text }) => kind !== "checking" && <p key={text}>{text}</p>)}
           {offered && warningsOf(check).map((warning) => <p key={warning}>{warning}</p>)}
           {counting && <p>{counting}</p>}
+          {offered && screen.knowsTeam && screen.aloneNote && <p>{screen.aloneNote}</p>}
         </div>
       )}
       {elsewhere !== null && (

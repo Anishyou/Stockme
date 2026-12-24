@@ -140,6 +140,18 @@ class DuelOut(_About):
         description="Only for closes_above: questions left out because one forecast locked after "
         "a further session had opened or closed, and so could know more",
     )
+    answered_before: int | None = Field(
+        default=None,
+        exclude_if=is_missing,
+        description="Only between a team and one model alone: events left out because the same "
+        "model had answered them alone before, in another lineup. Only its first answer can count",
+    )
+    different_documents: int | None = Field(
+        default=None,
+        exclude_if=is_missing,
+        description="Only between a team and one model alone: events left out because the two did "
+        "not read the same documents, and so one could know more",
+    )
     comparison: ComparisonOut
     further_results: FurtherResultsOut | None = Field(description="Empty once it is decided")
 

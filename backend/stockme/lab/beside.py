@@ -5,14 +5,15 @@ docs/specs/034-comparison.md. Pure calculation that takes a while, so run it in 
 """
 
 from collections import Counter
-from collections.abc import Iterator, Mapping, Sequence
+from collections.abc import Collection, Iterator, Mapping, Sequence
 from dataclasses import dataclass, field
 from enum import StrEnum
 
 from stockme.evaluation import Comparison, Forecast, version_score
 from stockme.evaluation.events import ForecastsByEvent
-from stockme.lab.counting import Counted, count_forecasts
+from stockme.lab.counting import Counted, answered_before, count_forecasts
 from stockme.lab.market import NoPrice, price_that_counts, why_no_price
+from stockme.lab.reading import read_the_same
 from stockme.lab.records import LockedForecast, Records, Version
 from stockme.lab.summaries import (
     FurtherResults,
@@ -37,6 +38,7 @@ class NoAnswer(StrEnum):
 
     NO_FORECAST = "no_forecast"
     DIFFERENT_ESTIMATES = "different_estimates"
+    ANSWERED_BEFORE = "answered_before"
     DIFFERENT_SESSIONS = "different_sessions"
     DIFFERENT_DOCUMENTS = "different_documents"
 
@@ -49,6 +51,8 @@ WHY: Mapping[NoChance | NoAnswer, str] = {
     NoChance.CLOSES_MISSING: "The last close before the lock is not known, or too few before it",
     NoAnswer.NO_FORECAST: "This model alone has no forecast of it that is scored",
     NoAnswer.DIFFERENT_ESTIMATES: "The two were asked about different estimates",
+    NoAnswer.ANSWERED_BEFORE: "The same model had answered this alone before, and only its first "
+    "answer can count",
     NoAnswer.DIFFERENT_SESSIONS: "The exchange opened or closed between the two locks, so one of "
     "them could know more",
     NoAnswer.DIFFERENT_DOCUMENTS: "The two did not read the same documents, so one of them could "
@@ -61,15 +65,16 @@ def why(question: Question, reason: Reason) -> str:
     return why_no_price(question, reason) if isinstance(reason, NoPrice) else WHY[reason]
 
 
-def unequal(ours: LockedForecast, alone: LockedForecast) -> NoAnswer | None:
+def unequal(ours: LockedForecast, alone: LockedForecast, again: Collection[int]) -> NoAnswer | None:
     """Why one model alone cannot be compared with the agents, although both have answered. It
-    does not matter who was first, nor what they said."""
+    does not matter who was first, nor what they said. `again` has the ids of repeated answers."""
     if ours.asked != alone.asked:
         return NoAnswer.DIFFERENT_ESTIMATES
+    if alone.id in again or ours.id in again:
+        return NoAnswer.ANSWERED_BEFORE
     if ours.bells != alone.bells:
         return NoAnswer.DIFFERENT_SESSIONS
-    # Not known is not the same.
-    if ours.read is None or ours.read != alone.read:
+    if not read_the_same(ours, alone):
         return NoAnswer.DIFFERENT_DOCUMENTS
     return None
 
@@ -96,13 +101,24 @@ class Beside:
     left_out: Counter[Reason] = field(default_factory=Counter)
 
 
+def models_beside(records: Records, version: Version) -> list[Version]:
+    """Each other version that is one model alone. Answers that a fake model made up are no measure
+    for a real one."""
+    return [
+        other
+        for other in records.versions
+        if other.one_model and other.key != version.key and other.made_up <= version.made_up
+    ]
+
+
 def set_beside(
     records: Records,
     question: Question,
     version: Version,
     markets: Mapping[int, MarketPrice],
 ) -> tuple[VersionSummary, Sequence[Beside]]:
-    """`markets` has the saved prices of the forecasts of this version, by forecast."""
+    """`markets` has the saved prices of the forecasts of this version, by forecast. The records
+    need to say what was read."""
     counted = count_forecasts(records)
     own = counted.get(version.key, Counted())
     summary = VersionSummary(version, len(own.scored), own.left_out)
@@ -123,12 +139,11 @@ def _everybody(
     priced, unpriced = _market(question, own, markets)
     yield _pair(Who.POLYMARKET, None, own, priced, unpriced)
 
-    for other in records.versions:
-        # Answers that a fake model made up are no measure for a real one.
-        if other.one_model and other.key != version.key and other.made_up <= version.made_up:
-            theirs = counted.get(other.key, Counted())
-            summary = VersionSummary(other, len(theirs.scored), theirs.left_out)
-            yield _pair(Who.ONE_MODEL, summary, own, *_one_model(own, theirs))
+    again = answered_before(records.forecasts)
+    for other in models_beside(records, version):
+        theirs = counted.get(other.key, Counted())
+        summary = VersionSummary(other, len(theirs.scored), theirs.left_out)
+        yield _pair(Who.ONE_MODEL, summary, own, *_one_model(own, theirs, again))
 
 
 def _market(
@@ -144,13 +159,15 @@ def _market(
     return found, left_out
 
 
-def _one_model(own: Counted, other: Counted) -> tuple[ForecastsByEvent, Counter[Reason]]:
+def _one_model(
+    own: Counted, other: Counted, again: Collection[int]
+) -> tuple[ForecastsByEvent, Counter[Reason]]:
     found, left_out = {}, Counter[Reason]()
     for event_id, scored in own.scored.items():
         theirs = other.scored.get(event_id)
         if theirs is None:
             left_out[NoAnswer.NO_FORECAST] += 1
-        elif reason := unequal(scored.forecast, theirs.forecast):
+        elif reason := unequal(scored.forecast, theirs.forecast, again):
             left_out[reason] += 1
         else:
             found[event_id] = theirs.median

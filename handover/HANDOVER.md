@@ -30,7 +30,7 @@ been called and no real season has begun.** Each part has a spec with the same n
 | 031 Interface fixes after a design review | Merged |
 | 032 Before the first paid runs | Merged |
 | 033 Past share prices for the agents | Merged |
-| 034 Our agents, Polymarket and one model alone | Backend built. Its screens are 035 |
+| 034 Our agents, Polymarket and one model alone | Merged. Its screens are 035 |
 | 035 Redesign: ask in one row, see who says what | On `factory/035-redesign`, not reviewed and not merged |
 | 011 SEC filings | On `factory/011-edgar`, not reviewed and not merged |
 | What changed since last quarter, post-mortem | Not started. In the mockups, not on the screens |

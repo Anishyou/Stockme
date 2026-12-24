@@ -11,7 +11,9 @@ import pytest
 from stockme.evaluation import Verdict
 from stockme.lab.beside import Beside, NoAnswer, Reason, Who, set_beside, why
 from stockme.lab.market import NoPrice
+from stockme.lab.reading import compared_runs
 from stockme.lab.records import Asked, KnownResult, LockedForecast, Records, Version
+from stockme.lab.summaries import compare_versions
 from stockme.markets import MarketPrice, MarketStatus
 from stockme.models import Question
 from stockme.questions.price_only import NoChance
@@ -145,6 +147,59 @@ def test_one_model_that_could_know_more_or_less_is_left_out() -> None:
         assert alone.mean_errors is not None
         errors = [alone.mean_errors.version, alone.mean_errors.other]
         assert sorted(errors) == pytest.approx([0.01, 0.04])
+
+
+def test_only_what_is_compared_is_read_again() -> None:
+    """The documents of a run can have hundreds of thousands of letters."""
+    asked = Asked(("gaap", "USD"), Decimal("1.1"))
+    forecasts = [
+        *(locked(TEAM, n, 0.8) for n in range(1, 7)),
+        locked(ALONE, 1, 0.9),
+        replace(locked(ALONE, 1, 0.9), id=1, run_id=1),  # Repeated.
+        replace(locked(ALONE, 2, 0.9), asked=asked),
+        replace(locked(ALONE, 3, 0.9), bells=1),
+        replace(locked(ALONE, 4, 0.9), locked_in_time=False),
+        locked(ALONE, 6, 0.9),  # Without a result.
+        locked(OTHER, 5, 0.9),
+    ]
+    records = Records([OTHER, ALONE, TEAM], forecasts, results(dict.fromkeys(range(1, 6), True)))
+    assert compared_runs(records, TEAM.key, [ALONE.key]) == {1001, 2001}
+    assert compared_runs(records, TEAM.key, [ALONE.key, OTHER.key]) == {1001, 2001, 1005, 3005}
+    assert compared_runs(records, ALONE.key, [OTHER.key]) == set()
+
+
+def test_the_older_comparison_leaves_out_what_only_a_team_or_a_model_read() -> None:
+    forecasts = [locked(version, n, 0.8) for version in (TEAM, ALONE, OTHER) for n in (1, 2, 3)]
+    forecasts = [
+        replace(f, read="more") if f.version != TEAM.key and f.event_id == 2 else f
+        for f in forecasts
+    ]
+    known = results(dict.fromkeys((1, 2, 3), True))
+    records = Records([OTHER, ALONE, TEAM], forecasts, known)
+    for pair in ((TEAM, ALONE), (OTHER, TEAM)):
+        duel = compare_versions(records, *pair)
+        assert (duel.comparison.shared_events, duel.different_documents) == (2, 1)
+        assert (duel.first.events, duel.second.events) == (3, 3)
+    # A new lineup is no new model, on the events that it has answered before.
+    twin = replace(OTHER, lineup_id=5)
+    earlier = [replace(locked(twin, n, 0.1), one_model="a:c") for n in (1, 2)]
+    alone = [replace(f, one_model="a:c") if f.version == OTHER.key else f for f in forecasts]
+    records = Records([twin, OTHER, ALONE, TEAM], [*earlier, *alone], known)
+    duel = compare_versions(records, TEAM, OTHER)
+    assert (duel.comparison.shared_events, duel.answered_before, duel.different_documents) == (
+        *(1, 2, 0),
+    )
+    [line] = [
+        line for line in beside(records, {}) if line.other and line.other.version.key == OTHER.key
+    ]
+    assert line.left_out == {NoAnswer.ANSWERED_BEFORE: 2}
+    assert compared_runs(records, TEAM.key, [OTHER.key]) == {1003, 3003}
+    records = Records([OTHER, ALONE, TEAM], forecasts, known)
+    # Two teams or two models alone are compared as before.
+    twice = replace(OTHER, one_model=None)
+    for pair in ((TEAM, twice), (ALONE, OTHER)):
+        duel = compare_versions(records, *pair)
+        assert (duel.comparison.shared_events, duel.different_documents) == (3, None)
 
 
 def test_who_stands_beside_whom() -> None:

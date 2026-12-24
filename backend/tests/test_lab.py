@@ -479,7 +479,7 @@ async def test_beside_the_others_says_what_the_other_pages_say(
     duel = await ask(client, "compare", first=good["version"], second=plain["version"])
     queries.clear()
     lab = await ask(client, "beside", version=good["version"])
-    assert len(queries) == 4
+    assert len(queries) == 5  # One of them for what was read.
     assert lab["version"] == {name: good[name] for name in lab["version"]}
 
     base, polymarket, alone = lab["beside"]

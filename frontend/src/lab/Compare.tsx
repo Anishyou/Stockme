@@ -9,7 +9,7 @@ import { Mark } from "./Mark";
 import { limitFor } from "./scale";
 import { things, type Terms } from "./terms";
 import { Scale, Track } from "./Track";
-import { LATER, against, caution, isDecided, isSame, range, signed, type Named } from "./words";
+import { ANSWERED_BEFORE, LATER, OTHERWISE_READ, against, caution, isDecided, isSame, range, signed, type Named } from "./words";
 
 interface Props {
   versions: ScoredVersion[];
@@ -133,6 +133,8 @@ function Finding({
 }) {
   const { comparison, further_results: further, different_estimates: different } = duel;
   const later = duel.different_sessions ?? 0;
+  const read = duel.different_documents ?? 0;
+  const again = duel.answered_before ?? 0;
   const { mean_difference: mean, interval, shared_events: shared, clusters, verdict } = comparison;
   const limit = limitFor(mean === null ? [] : [{ mean, interval }]);
   return (
@@ -179,6 +181,10 @@ function Finding({
             `They share ${things(different, terms)}, but were asked about different estimates there. Only answers to the same question can be compared.`
           ) : later > 0 ? (
             `They share ${things(later, terms)}, but each time ${LATER}. Only what was forecast from the same knowledge can be compared.`
+          ) : read > 0 ? (
+            `They share ${things(read, terms)}, but each time ${OTHERWISE_READ}. Only what was forecast from the same knowledge can be compared.`
+          ) : again > 0 ? (
+            `They share ${things(again, terms)}, but each time ${ANSWERED_BEFORE}.`
           ) : (
             `The two have no scored ${terms.thing} in common, so nothing can be compared.`
           )
@@ -207,6 +213,16 @@ function Finding({
       {later > 0 && shared > 0 && (
         <p className={css.note}>
           {things(later, terms)} left out here, because {LATER}.
+        </p>
+      )}
+      {read > 0 && shared > 0 && (
+        <p className={css.note}>
+          {things(read, terms)} left out here, because {OTHERWISE_READ}.
+        </p>
+      )}
+      {again > 0 && shared > 0 && (
+        <p className={css.note}>
+          {things(again, terms)} left out here, because {ANSWERED_BEFORE}.
         </p>
       )}
       <AsTable

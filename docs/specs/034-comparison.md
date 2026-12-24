@@ -14,7 +14,11 @@ the approved pictures are built on it.
   not is left out and counted, with the reason. An event that only the other one has answered plays no
   part in that line, and is not counted there.
 - **Always the same documents for both.** Our agents and one model alone count against each other only
-  if both runs read the same.
+  if both runs read the same, on a page and in both comparisons of the Lab.
+- **Nobody can pick an opponent whose answer they have seen.** Once the number of the agents is
+  known, there is one try only for the place of one model alone, and only a model that has not answered
+  the question alone before can count there. What somebody expects of a model is another matter, see
+  the known gaps.
 - The maths is that of 003: Brier score, clusters, intervals, and no interval with too few results.
   The error of a market price is the Brier score of the price as a chance.
 - No agent sees any of it, and nothing that is locked or saved changes. No migration.
@@ -26,12 +30,24 @@ decide. What a forecast says, and how it turned out, cannot.
 2. If any real one has locked in time, those with a fake agent are ignored. A real one that locked late
    does not hide them.
 3. **Our agents:** the first to lock of all lineups with more than one agent.
-4. **One model alone:** it has to be asked exactly the same as the agents, meaning the same estimate,
-   basis and currency, or the same index. Of those, the first to lock that can be compared with the
-   agents (see below), or else the first to lock, which is then shown and does not count. So one that
-   was asked too early does not block a later one that read the same as the agents. Once one counts,
-   no further one changes anything on the page. In the Lab each of them has its own line, so nobody
-   has to choose.
+4. **One model alone** has one place on the page:
+   - It goes to the first model alone that locked, if that one can be compared with the agents (see
+     below), whether it was before or after them.
+   - If it locked before the agents and cannot be compared, the place goes to the first model alone that
+     locks after them, whether that one can be compared or not. Until then the early one is shown and
+     does not count.
+   - Whoever has the place after the agents keeps it for good, also without counting. Otherwise one
+     could ask several with other documents, look at their numbers, and then ask the one again that
+     looks worst beside the agents.
+   - A model that has answered this alone before, in whatever lineup and with whatever prompts, and
+     answers again after the agents takes the place too, but does not count. Only its first answer
+     can. Otherwise one could ask several before the agents and then ask the worst one again. If it were
+     passed over, one could look at any number of repeated answers first. `answered` names these models,
+     so that a page can offer another one or warn.
+   - The Lab follows with the reason `answered_before`: a further answer of the same model alone is not
+     compared with a team there either, in `/api/lab/beside` and in `/api/lab/compare`.
+   - `others` says how many other models alone have locked, so that a page can say so. In the Lab each
+     of them has its own line.
 
 The list of price questions (027) and the pages of a question and of a report follow the same rule:
 one model alone is only their forecast if no team has locked. Otherwise the large number and the line
@@ -52,9 +68,16 @@ It is shown, but takes no part in who was closer, and is not scored beside the a
   decision in PRODUCT.md rests on this number.
   - Compared is what a prompt shows of each document: title, address, day and the whole text. The
     past share prices of 033 are one of the documents. Their order does not matter.
-  - It comes from `run_documents`, which are kept with each run and never change.
+  - It comes from `run_documents`, which are kept with each run and never change. The texts are long,
+    so only the runs of pairs for which nothing else has decided are looked at.
   - The Lab counts these as `different_documents`. If the exchange has also opened or closed in
     between, only `different_sessions` is named, as on the page.
+
+- **A forecast that locked after an earlier report time that the source names** (032), of the agents or
+  of one model alone. It may have known the result, so it waits for the owner. It keeps its place all the
+  same, because the owner may have seen the numbers by then, and a decision must not choose who is
+  compared. If it is that of the agents, nothing beside it counts either, and nobody is called closer.
+  The Lab does not score it at all, so beside a version it reads as `no_forecast`.
 
 **When one model gets the same documents.** A run does not collect anything, so a model that is asked
 right after the agents gets the same stored documents, and a test holds that. It gets others if, since
@@ -81,11 +104,15 @@ they got. With 033 it also reads how the share moved, since that is one more doc
     or why it does not count) and, after the result, `off_by`: the points of 100 between it and the
     answer.
   - `polymarket.market` is the saved price as in the answer for a run, with `thin`.
-  - `one_model.status` is `locked`, `running`, `other_question` or `none`, with `model` and `can_ask`.
+  - `one_model.status` is `locked`, `running`, `other_question` or `none`, with `model`, `others`,
+    `answered` and `can_ask`: whether the answer of a further model would take the place. That can be so with every
+    status but `running`.
   - `answer`, `closest` (several if equally close) and `text`, the sentence for the page.
 - `GET /api/lab/beside?question=&horizon=&level=&version=`: this version beside the base rate,
   Polymarket and each version that is one model alone. For each: `mean_errors` of both,
   `comparison`, `further_results` and `left_out` with the number and the reason.
+- `GET /api/lab/compare` has `different_documents` and `answered_before` between a team and one model
+  alone: the events left out for these reasons.
 - `one_model` names the model in every version of the Lab, and in the forecast of the list of price
   questions. It is null for a team.
 
@@ -120,13 +147,20 @@ they got. With 033 it also reads how the share moved, since that is one more doc
 - **Polymarket will be missing most of the time.** It has no German companies, and of our US companies
   only Microsoft has had questions about closes (022). Its markets about earnings open 6 to 13 days
   before the report (014). So its line in the Lab is about few and special events.
-- **The older comparison of two versions in the Lab (`/api/lab/compare`) has the same weakness.** It
-  leaves out events with different estimates or with a bell in between, but not those for which the two
-  read different documents. So of two teams, the one that was asked later can look better only for
-  that reason. This is not changed here.
-- Once one model alone has locked, `can_ask` is false, also if its answer does not count. Another one
-  can still be asked by hand, but it has to be another lineup: of each version only its first forecast
-  counts.
+- **Two teams, or two models alone, are still compared in the Lab (`/api/lab/compare`) if they read
+  different documents.** Only events with different estimates or with a bell in between are left out
+  there. So of two teams, the one that was asked later can look better only for that reason. A team
+  against one model alone follows the rule above.
+- One try after the agents also means that a mistake costs the place: a model that is asked too late,
+  or one that has answered this alone before, is shown there for good and does not count. The Lab still
+  counts every other one that read the same.
+- **A model is known by its name.** A nearly identical one under another name counts as a new one: a
+  newer edition, a free variant, or the same one from another provider. Its answer can be guessed
+  from the one that was seen before the agents.
+- If the estimate or the index has changed since the agents locked, `can_ask` is false. One that is
+  asked by hand all the same takes the place, with the status `other_question`.
+- The place is taken when an answer locks. Somebody who starts several runs at once cannot know which
+  one is first, but gets the first.
 - Whether an answer would count is only known once the model has locked. `can_ask` does not look
   whether something new was stored since the agents ran.
 - The same documents do not mean the same prompts. After a new prompt version, a model on the new one

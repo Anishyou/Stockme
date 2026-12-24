@@ -31,6 +31,9 @@ on 24 December 2026 with "build it like in the pictures". It changes the mockups
 - **"Who says what" is always about the team that counts,** the first real one that locked. If the
   owner picks another version, the large number is called by its team, and a line in the section says
   that it speaks about the first one. The saved price of the other version is not shown.
+- **One model alone is asked only once.** "Ask one model alone" offers a model that has not answered
+  the question alone yet: a judge of the usual team, then its other models, then those of saved
+  teams. If none is left, the start page says before the start that this one will not count.
 - **An answer that does not count** has a dashed bar, and a note says why.
 - **The Lab begins with a team.** One model alone comes first only if the owner picks it.
 - **Near the middle there is no right or wrong.** Between 45% and 55% a forecast "could go either
