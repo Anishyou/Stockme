@@ -10,7 +10,7 @@ from sqlalchemy import Date, func, literal, select
 from sqlalchemy.dialects.postgresql import aggregate_order_by
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from stockme.lab.counting import first_to_lock
+from stockme.lab.counting import answered_before, first_to_lock
 from stockme.lab.records import LockedForecast, Records
 from stockme.models import RunDocument
 
@@ -38,6 +38,7 @@ def read_the_same(one: LockedForecast, two: LockedForecast) -> bool:
 def compared_runs(records: Records, version: str, others: Collection[str]) -> set[int]:
     """The runs behind each pair of scored forecasts for which the documents still decide."""
     first = first_to_lock(records.forecasts)
+    again = answered_before(records.forecasts)
     by_version: dict[str, dict[int, LockedForecast]] = {}
     for forecast in records.forecasts:
         if (
@@ -52,7 +53,8 @@ def compared_runs(records: Records, version: str, others: Collection[str]) -> se
     for theirs in by_version.values():
         for event_id in own.keys() & theirs.keys():
             one, two = own[event_id], theirs[event_id]
-            if one.asked == two.asked and one.bells == two.bells:
+            alike = one.asked == two.asked and one.bells == two.bells
+            if alike and not again & {one.id, two.id}:
                 runs |= {one.run_id, two.run_id}
     return runs
 

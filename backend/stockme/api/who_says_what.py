@@ -90,6 +90,11 @@ class OneModelSaysOut(SayingOut):
     others: int = Field(
         description="How many other models alone have locked for this question. The Lab shows each"
     )
+    answered: list[str] = Field(
+        description="The models that have answered this question alone, in whatever lineup. A "
+        "further answer of one of them would take the place after the agents, but could not count",
+        examples=[["openrouter:vendor/model"]],
+    )
 
 
 class WhoSaysWhatOut(BaseModel):
@@ -254,6 +259,7 @@ def _as_answer(
             model=alone.one_model if alone else None,
             can_ask=said.can_ask,
             others=said.others,
+            answered=list(chosen.answered),
         ),
         answer=said.answer,
         closest=list(said.closest),

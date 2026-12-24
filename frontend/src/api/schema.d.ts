@@ -1094,6 +1094,11 @@ export interface components {
              */
             different_sessions?: number | null;
             /**
+             * Answered Before
+             * @description Only between a team and one model alone: events left out because the same model had answered them alone before, in another lineup. Only its first answer can count
+             */
+            answered_before?: number | null;
+            /**
              * Different Documents
              * @description Only between a team and one model alone: events left out because the two did not read the same documents, and so one could know more
              */
@@ -1777,7 +1782,7 @@ export interface components {
          * @description Why one model alone has no answer to an event that the version was scored on.
          * @enum {string}
          */
-        NoAnswer: "no_forecast" | "different_estimates" | "different_sessions" | "different_documents";
+        NoAnswer: "no_forecast" | "different_estimates" | "answered_before" | "different_sessions" | "different_documents";
         /**
          * NoChance
          * @enum {string}
@@ -1856,6 +1861,14 @@ export interface components {
              * @description How many other models alone have locked for this question. The Lab shows each
              */
             others: number;
+            /**
+             * Answered
+             * @description The models that have answered this question alone, in whatever lineup. A further answer of one of them would take the place after the agents, but could not count
+             * @example [
+             *       "openrouter:vendor/model"
+             *     ]
+             */
+            answered: string[];
         };
         /** PolymarketSaysOut */
         PolymarketSaysOut: {

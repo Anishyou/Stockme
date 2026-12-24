@@ -180,6 +180,21 @@ def test_the_older_comparison_leaves_out_what_only_a_team_or_a_model_read() -> N
         duel = compare_versions(records, *pair)
         assert (duel.comparison.shared_events, duel.different_documents) == (2, 1)
         assert (duel.first.events, duel.second.events) == (3, 3)
+    # A new lineup is no new model, on the events that it has answered before.
+    twin = replace(OTHER, lineup_id=5)
+    earlier = [replace(locked(twin, n, 0.1), one_model="a:c") for n in (1, 2)]
+    alone = [replace(f, one_model="a:c") if f.version == OTHER.key else f for f in forecasts]
+    records = Records([twin, OTHER, ALONE, TEAM], [*earlier, *alone], known)
+    duel = compare_versions(records, TEAM, OTHER)
+    assert (duel.comparison.shared_events, duel.answered_before, duel.different_documents) == (
+        *(1, 2, 0),
+    )
+    [line] = [
+        line for line in beside(records, {}) if line.other and line.other.version.key == OTHER.key
+    ]
+    assert line.left_out == {NoAnswer.ANSWERED_BEFORE: 2}
+    assert compared_runs(records, TEAM.key, [OTHER.key]) == {1003, 3003}
+    records = Records([OTHER, ALONE, TEAM], forecasts, known)
     # Two teams or two models alone are compared as before.
     twice = replace(OTHER, one_model=None)
     for pair in ((TEAM, twice), (ALONE, OTHER)):

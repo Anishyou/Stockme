@@ -29,7 +29,14 @@ from stockme.evaluation.comparison import (
     too_little_data,
 )
 from stockme.evaluation.events import ForecastsByEvent, shared_events
-from stockme.lab.counting import Counted, LeftOut, Scored, count_forecasts, reported_event
+from stockme.lab.counting import (
+    Counted,
+    LeftOut,
+    Scored,
+    answered_before,
+    count_forecasts,
+    reported_event,
+)
 from stockme.lab.reading import read_the_same
 from stockme.lab.records import JudgeAnswer, KnownResult, Prices, Records, Version
 from stockme.questions.calendar import EXCHANGES
@@ -90,6 +97,7 @@ class Duel:
     different_estimates: int
     different_sessions: int
     # Only between a team and one model alone, see docs/specs/034-comparison.md.
+    answered_before: int | None
     different_documents: int | None
     comparison: Comparison
     further_results: FurtherResults | None
@@ -215,15 +223,23 @@ def compare_versions(records: Records, first: Version, second: Version) -> Duel:
         for event_id in one.scored.keys() & two.scored.keys()
         if one.scored[event_id].forecast.asked != two.scored[event_id].forecast.asked
     }
+    repeated = set()
+    if fair := is_team_against_model(first, second):
+        again = answered_before(records.forecasts)
+        repeated = {
+            event_id
+            for event_id in (one.scored.keys() & two.scored.keys()) - different
+            if again & {one.scored[event_id].forecast.id, two.scored[event_id].forecast.id}
+        }
     # Whoever locked later knew more, and that is no skill.
     later = {
         event_id
-        for event_id in (one.scored.keys() & two.scored.keys()) - different
+        for event_id in (one.scored.keys() & two.scored.keys()) - different - repeated
         if one.scored[event_id].forecast.bells != two.scored[event_id].forecast.bells
     }
-    unequal = different | later
-    otherwise_read = None
-    if is_team_against_model(first, second):
+    unequal = different | repeated | later
+    otherwise_read = set()
+    if fair:
         otherwise_read = {
             event_id
             for event_id in (one.scored.keys() & two.scored.keys()) - unequal
@@ -236,7 +252,8 @@ def compare_versions(records: Records, first: Version, second: Version) -> Duel:
         second=VersionSummary(second, len(two.scored), two.left_out),
         different_estimates=len(different),
         different_sessions=len(later),
-        different_documents=None if otherwise_read is None else len(otherwise_read),
+        answered_before=len(repeated) if fair else None,
+        different_documents=len(otherwise_read) if fair else None,
         comparison=comparison,
         further_results=further_results_for(comparison),
     )

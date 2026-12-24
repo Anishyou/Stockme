@@ -106,6 +106,7 @@ async def compare_two_versions(
             "second": version_fields(duel.second),
             "different_estimates": duel.different_estimates,
             "different_sessions": only_for_prices(topic, duel.different_sessions),
+            "answered_before": duel.answered_before,
             "different_documents": duel.different_documents,
             "comparison": duel.comparison,
             "further_results": duel.further_results,

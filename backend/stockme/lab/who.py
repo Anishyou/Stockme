@@ -10,7 +10,7 @@ from decimal import ROUND_HALF_UP, Decimal
 from enum import StrEnum
 
 from stockme.lab.beside import WHY, unequal
-from stockme.lab.counting import LeftOut, Scored, first_to_lock, judge_forecasts
+from stockme.lab.counting import LeftOut, Scored, answered_before, first_to_lock, judge_forecasts
 from stockme.lab.market import NoPrice, price_that_counts, why_no_price
 from stockme.lab.records import LockedForecast, Records
 from stockme.markets import MarketPrice
@@ -47,9 +47,10 @@ class Chosen:
     one_model: LockedForecast | None
     # The model that has the place was asked something else than the agents.
     asked_otherwise: bool
-    again: bool  # It is no first answer of its version, so it cannot count.
+    again: bool  # It is not the first answer of this model alone, so it cannot count.
     place_open: bool  # Another model alone could still take the place.
     models: int  # How many versions of one model alone have locked.
+    answered: Sequence[str]  # Which models those were, in the order of their first answers.
     made_up: bool
 
     @property
@@ -81,9 +82,10 @@ def choose(forecasts: Sequence[LockedForecast]) -> Chosen:
         agent_versions=len(teams),
         one_model=None if otherwise else placed,
         asked_otherwise=otherwise,
-        again=placed is not None and placed.id not in first,
+        again=placed is not None and placed.id in answered_before(forecasts),
         place_open=place_open,
         models=len(alone),
+        answered=list(dict.fromkeys(f.one_model for f in ever if f.one_model)),
         made_up=made_up,
     )
 
@@ -98,7 +100,7 @@ def _place(
     """
     if not alone:
         return None, True
-    if agents is None or unequal(agents, alone[0]) is None:
+    if agents is None or unequal(agents, alone[0], ()) is None:
         return alone[0], False
     locked = (agents.locked_at, agents.id)
     after = next((f for f in alone if (f.locked_at, f.id) > locked), None)
@@ -148,8 +150,7 @@ class Chance(StrEnum):
     TOO_LATE = "too_late"
 
 
-AGAIN = "Only the first answer of a lineup can count, and this is a later one. It does not count."
-NOT_AGAIN = "A lineup that has answered this before cannot count any more."
+NOT_AGAIN = "A model that has answered this alone before cannot count any more."
 CHANCE_NOTES = {
     Chance.FAIR: "{who} can still be asked. The first answer after the agents keeps this place. It "
     "only counts if it reads the same documents as the agents, so it is best asked right after "
@@ -191,8 +192,8 @@ def who_says_what(
     elif can_ask:
         offer = f"{CHANCE_NOTES[chance].format(who='Another model')} {NOT_AGAIN}"
     if alone and status is ModelStatus.LOCKED:
-        why = unequal(ours, alone) if ours else None
-        note = AGAIN if chosen.again else f"{WHY[why]}. It does not count." if why else ""
+        why = unequal(ours, alone, {alone.id} if chosen.again else ()) if ours else None
+        note = f"{WHY[why]}. It does not count." if why else ""
         says[Voice.ONE_MODEL] = Saying(_chance(alone), not note, _joined(note, offer))
     else:
         says[Voice.ONE_MODEL] = Saying(note=_joined(MODEL_NOTES[status], offer))

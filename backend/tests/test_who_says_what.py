@@ -328,17 +328,25 @@ def test_after_the_agents_there_is_one_try_only(
             assert shown.others == max(0, len(alone) - 1)
 
 
-def test_a_repeated_answer_after_the_agents_takes_the_place_and_does_not_count() -> None:
-    """Only the first forecast of a version counts, as in the Lab. If the repeated one were passed
+@pytest.mark.parametrize("version", ["1:p1", "1:p2", "3:p1"])
+def test_a_repeated_answer_after_the_agents_takes_the_place_and_does_not_count(
+    version: str,
+) -> None:
+    """Of the same model, whatever the lineup and the prompts are. If the repeated one were passed
     over, somebody could look at as many as they like and then take another lineup."""
     first = locked(1, 0.9, one_model="a:b", read="less")
-    again = locked(3, 0.2, version=first.version, one_model="a:b")
-    said = compared(first, locked(2, 0.6), again, locked(4, 0.1, one_model="a:c"))
-    assert (said.chosen.one_model, said.can_ask, said.others) == (again, False, 1)
+    other = locked(2, 0.9, one_model="a:d", read="less")
+    again = locked(4, 0.2, version=version, one_model="a:b")
+    before = compared(first, other, locked(3, 0.6))
+    assert (before.can_ask, before.chosen.answered) == (True, ["a:b", "a:d"])
+    said = compared(first, other, locked(3, 0.6), again, locked(5, 0.1, one_model="a:c"))
+    assert (said.chosen.one_model, said.can_ask) == (again, False)
+    assert said.chosen.answered == ["a:b", "a:d", "a:c"]
     saying = said.sayings[Voice.ONE_MODEL]
     assert (saying.chance, saying.counts) == (Decimal("0.2"), False)
     assert saying.note == (
-        "Only the first answer of a lineup can count, and this is a later one. It does not count."
+        "The same model had answered this alone before, and only its first answer can count. "
+        "It does not count."
     )
 
 
@@ -457,6 +465,7 @@ async def test_from_the_first_lock_to_who_was_closer(
         "locked_at": None,
         "can_ask": True,
         "others": 0,
+        "answered": [],
     }
     day = date.fromisoformat(question["day"])
     assert shown["text"] == (
@@ -709,9 +718,11 @@ type Runs = Callable[..., Awaitable[dict[str, Any]]]
 def run(client: AsyncClient, app: FastAPI, paid: PaidFake) -> Runs:
     """A run about a report on these documents, whose judges say this."""
 
-    async def start(event_id: int, papers: list[dict[str, Any]], *roles: str, said: float) -> Any:
+    async def start(
+        event_id: int, papers: list[dict[str, Any]], *roles: str, said: float, model: str = PAID
+    ) -> Any:
         says(paid, *[said] * roles.count("judge"))
-        body = {"lineup_id": await add_lineup(client, *roles, model=PAID), "documents": papers}
+        body = {"lineup_id": await add_lineup(client, *roles, model=model), "documents": papers}
         started = await client.post(f"/api/events/{event_id}/runs", json=body)
         assert started.status_code == 202, started.text
         await app.state.runner.wait(started.json()["id"])
@@ -802,6 +813,51 @@ async def test_nobody_picks_the_opponent_of_the_agents(
     assert (index["agents"]["run_id"], index["closest"]) == (team["id"], [])
 
 
+async def test_nobody_picks_the_opponent_by_a_preview_either(
+    client: AsyncClient, app: FastAPI, run: Runs
+) -> None:
+    """Three models were asked before the agents, with one document more. The one that looks worst
+    beside them is asked again, as a new lineup and with the right documents."""
+    await client.put("/api/budget", json={"limit_usd": "100"})
+    event_id = await add_event(client)
+    models = [f"openrouter:vendor/{name}" for name in "abc"]
+    previews = [
+        await run(event_id, [A, B], "judge", said=said, model=model)
+        for said, model in zip((0.9, 0.5, 0.2), models, strict=True)
+    ]
+    team = await run(event_id, [A], *TEAM, said=0.6)
+    _, index = await get(client, f"events/{event_id}/who-says-what")
+    assert (index["one_model"]["can_ask"], index["one_model"]["answered"]) == (True, models)
+
+    again = await run(event_id, [A], "judge", said=0.2, model=models[-1])
+    fresh = await run(event_id, [A], "judge", said=0.3, model="openrouter:vendor/d")
+    await report_is_out(app, event_id)
+    await add_result(client, event_id, INDEX_RESULT)
+    _, index = await get(client, f"events/{event_id}/who-says-what")
+    said = index["one_model"]
+    assert (said["run_id"], said["counts"], said["can_ask"]) == (again["id"], False, False)
+    assert said["note"].startswith("The same model had answered this alone before")
+    assert (index["closest"], said["others"]) == ([], 4)
+
+    # The Lab says the same about each of them. Only the page has one place.
+    topic = {"question": "beats_index"}
+    lines = (await get(client, "lab/beside", **topic, version=team["version"]))["beside"]
+    beside = {line["other"]["version"]: line for line in lines if line["other"]}
+    reasons = [
+        *((preview, "different_documents") for preview in previews),
+        *((again, "answered_before"), (fresh, None)),
+    ]
+    assert len(beside) == len(reasons)
+    for alone, reason in reasons:
+        left_out = beside[alone["version"]]["left_out"]
+        assert [one["reason"] for one in left_out] == ([reason] if reason else [])
+        pair = {"first": team["version"], "second": alone["version"]}
+        duel = await get(client, "lab/compare", **topic, **pair)
+        assert duel["comparison"]["shared_events"] == int(reason is None)
+        for name in ("answered_before", "different_documents"):
+            assert duel[name] == int(reason == name)
+
+
 async def test_a_model_that_was_too_early_leaves_one_try_after_the_agents(
     client: AsyncClient, app: FastAPI, paid: PaidFake, run: Runs
 ) -> None:
@@ -822,7 +878,8 @@ async def test_a_model_that_was_too_early_leaves_one_try_after_the_agents(
     assert alone["note"].endswith(
         "It does not count. Another model can still be asked. The first answer after the agents "
         "keeps this place. It only counts if it reads the same documents as the agents, so it is "
-        "best asked right after them. A lineup that has answered this before cannot count any more."
+        "best asked right after them. A model that has answered this alone before cannot count "
+        "any more."
     )
 
     # As soon as somebody asks one, the place is as good as taken.
@@ -833,7 +890,7 @@ async def test_a_model_that_was_too_early_leaves_one_try_after_the_agents(
         return json.dumps({"reason": "."} | {key: {"yes": 0.7, "no": 0.3} for key in QUESTIONS})
 
     paid.answer = lambda _, __: look()
-    lineup_id = await add_lineup(client, "judge", model=PAID)
+    lineup_id = await add_lineup(client, "judge", model="openrouter:vendor/other")
     body = {"lineup_id": lineup_id, "documents": [A, B]}
     started = (await client.post(f"/api/events/{event_id}/runs", json=body)).json()
     await app.state.runner.wait(started["id"])

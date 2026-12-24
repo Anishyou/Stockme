@@ -106,6 +106,21 @@ def first_to_lock(forecasts: Iterable[LockedForecast]) -> set[int]:
     return set(first.values())
 
 
+def answered_before(forecasts: Iterable[LockedForecast]) -> set[int]:
+    """The ids of those of one model alone whose model had already answered the same event alone,
+    in whatever lineup. A new lineup is no new model, and its answer can be guessed by then. The
+    order is that of `first_to_lock`."""
+    seen: set[tuple[str, int]] = set()
+    again = set()
+    for forecast in forecasts:
+        if forecast.one_model:
+            answer = (forecast.one_model, forecast.event_id)
+            if answer in seen:
+                again.add(forecast.id)
+            seen.add(answer)
+    return again
+
+
 def _judge(
     forecast: LockedForecast, results: Mapping[int, KnownResult], first: set[int]
 ) -> ReportedEvent | LeftOut:
