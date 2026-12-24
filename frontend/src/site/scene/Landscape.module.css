@@ -24,3 +24,12 @@
 .ground {
   fill: var(--blue-fill);
 }
+
+/* The ground around a word keeps the lines away from it. */
+.label {
+  fill: var(--on-blue);
+  stroke: var(--blue-fill);
+  stroke-width: 9px;
+  paint-order: stroke;
+  font: 600 13px var(--body);
+}

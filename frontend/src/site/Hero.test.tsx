@@ -2,13 +2,17 @@ import { act, fireEvent, render, screen } from "@testing-library/react";
 import { beforeEach, expect, it, vi } from "vitest";
 import page from "../../welcome.html?raw";
 import { preferReducedMotion } from "../test/setup";
-import { ARGUE, HEADLINE, Hero, REST } from "./Hero";
+import { ARGUE, Hero, REST } from "./Hero";
+import css from "./Hero.module.css";
 import { MotionSwitch, PauseButton } from "./motion";
 import type Landscape from "./scene/Landscape";
 import { timing } from "./scene/lock";
+import { WORDS } from "./words";
 
 /** Stands in for the canvas, which the tests cannot see */
-const scene = vi.hoisted(() => ({ props: undefined as Parameters<typeof Landscape>[0] | undefined }));
+const scene = vi.hoisted(() => ({
+  props: undefined as Parameters<typeof Landscape>[0] | undefined,
+}));
 vi.mock("./scene/Landscape", async (original) => ({
   ...(await original<typeof import("./scene/Landscape")>()),
   default: (props: Parameters<typeof Landscape>[0]) => {
@@ -43,7 +47,12 @@ const drawLock = (judges = 5) => {
     }
   });
 };
+/** A press on a button whose words have been there for a while */
 const press = (name: string) => {
+  pass(500);
+  click(name);
+};
+const click = (name: string) => {
   fireEvent.click(screen.getByRole("button", { name }));
 };
 
@@ -56,8 +65,9 @@ beforeEach(() => {
 
 it("has one headline, and the name of the page says the same", () => {
   show();
-  expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent(HEADLINE);
-  expect(page.toLowerCase()).toContain(`<title>stockme: ${HEADLINE.toLowerCase()}</title>`);
+  expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent(WORDS.headline);
+  expect(page.toLowerCase()).toContain(`<title>stockme: ${WORDS.headline.toLowerCase()}</title>`);
+  expect(page).toContain(`<h1>${WORDS.headline}</h1>`);
 });
 
 it("locks, rests and goes on with the other sample", () => {
@@ -92,7 +102,10 @@ it("takes another judge before the lock, and no news after it", () => {
 it("takes no press while the judges answer", () => {
   show();
   press("Lock the forecast");
-  expect(screen.getByRole("button", { name: "Lock the forecast" })).toHaveAttribute("aria-disabled", "true");
+  expect(screen.getByRole("button", { name: "Lock the forecast" })).toHaveAttribute(
+    "aria-disabled",
+    "true",
+  );
   press("Add a judge");
   expect(scene.props?.story.answers).toHaveLength(5);
   expect(screen.getByText("The judges are answering.")).toBeVisible();
@@ -124,13 +137,75 @@ it("shows the finished picture where a canvas does not work", () => {
   expect(screen.queryByRole("button", { name: "Lock the forecast" })).toBeNull();
 });
 
-it("shows it as well if drawing turns out to be too slow", () => {
+it("ignores the second click of a double click, which would press the next button", () => {
   show();
+  press("Lock the forecast");
+  drawLock();
+  press("Replay");
+  click("Lock the forecast");
+  expect(screen.getByText("10 agents are arguing about Sample Software.")).toBeVisible();
+  // Nobody has to wait between two judges, because that button keeps its words.
+  press("Add a judge");
+  click("Add a judge");
+  click("Add a judge");
+  expect(scene.props?.story.answers).toHaveLength(8);
+  press("Lock the forecast");
+  expect(screen.getByText("The judges are answering.")).toBeVisible();
+});
+
+const tooSlow = () => {
   act(() => {
     scene.props?.onFail();
   });
-  expect(screen.getByText(/Sample Software is locked at 69%/)).toBeVisible();
+};
+
+it("shows the finished picture as well if drawing turns out to be too slow", () => {
+  show();
+  tooSlow();
+  expect(
+    screen.getByText("Sample Software is locked at 69%. The middle answer counts."),
+  ).toHaveAttribute("aria-live", "off");
   expect(vi.getTimerCount()).toBe(0);
+});
+
+it("keeps what the visitor chose if drawing gets too slow, and the focus with it", () => {
+  show();
+  pass(ARGUE);
+  drawLock();
+  pass(REST);
+  screen.getByRole("button", { name: "Add a judge" }).focus();
+  press("Add a judge");
+  press("Add a judge");
+  tooSlow();
+  const status = screen.getByText(/^Too slow to move here. Sample Chemicals is locked/);
+  expect(status).toHaveFocus();
+  // The focus reads it out, so it is not said a second time.
+  expect(status).toHaveAttribute("aria-live", "off");
+  expect(screen.queryByRole("button", { name: "Add a judge" })).toBeNull();
+});
+
+it("says once that it stands still if the visitor has moved on", () => {
+  show();
+  press("Add a judge");
+  const status = screen.getByText("11 agents are arguing about Sample Software.");
+  screen.getByRole("button", { name: "Pause motion" }).focus();
+  tooSlow();
+  // The same element, because a new one would not be read out.
+  expect(screen.getByText(/^Too slow to move here/)).toBe(status);
+  expect(status).toHaveAttribute("aria-live", "polite");
+  expect(screen.getByRole("button", { name: "Pause motion" })).toHaveFocus();
+});
+
+it.each([
+  [899, true],
+  [900, false],
+])("puts the words where the lines leave room, in a panel of %i pixels", (width, narrow) => {
+  vi.spyOn(HTMLElement.prototype, "offsetWidth", "get").mockReturnValue(width);
+  vi.spyOn(HTMLElement.prototype, "offsetHeight", "get").mockReturnValue(600);
+  Range.prototype.getBoundingClientRect = () => ({ right: 0 }) as DOMRect;
+  show();
+  expect(scene.props?.view.narrow).toBe(narrow);
+  expect(screen.getByText(WORDS.card).closest(`.${css.narrow}`) !== null).toBe(narrow);
 });
 
 it("shows it to visitors who prefer no motion", () => {

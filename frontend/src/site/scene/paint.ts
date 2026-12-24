@@ -4,6 +4,9 @@ import type { Spot, View } from "./view";
 /** At most two points of the screen for each pixel. More costs time and nobody sees it. */
 export const MOST_DENSE = 2;
 
+/** A dash and a gap, in pixels */
+export const DASHES = [7, 9];
+
 type Colours = Record<Tone | "ground" | "ink", string>;
 
 /** The colours stand in the style sheets. A canvas has to ask for them. */
@@ -27,7 +30,7 @@ function trace(pen: CanvasRenderingContext2D, points: Spot[]) {
 /** Draws one picture over the last one. */
 export function paint(
   pen: CanvasRenderingContext2D,
-  { ridges, lines, dots }: Picture,
+  { ridges, lines, dots, labels }: Picture,
   { width, height }: View,
   colours: Colours,
   density: number,
@@ -59,13 +62,15 @@ export function paint(
     pen.fill();
   }
 
-  for (const { points, width: thick, alpha, tone } of lines) {
+  for (const { points, width: thick, alpha, tone, dashed } of lines) {
     trace(pen, points);
     pen.globalAlpha = alpha;
     pen.strokeStyle = colours[tone];
     pen.lineWidth = thick;
+    pen.setLineDash(dashed ? DASHES : []);
     pen.stroke();
   }
+  pen.setLineDash([]);
 
   pen.textAlign = "center";
   pen.textBaseline = "middle";
@@ -80,5 +85,17 @@ export function paint(
     pen.fillStyle = colours.ink;
     pen.font = `700 ${r > 13 ? 14 : 12}px "Inter Variable", system-ui, sans-serif`;
     pen.fillText(text, x, y + 0.5);
+  }
+
+  // The ground around a word keeps the lines away from it.
+  pen.globalAlpha = 1;
+  pen.font = `600 13px "Inter Variable", system-ui, sans-serif`;
+  pen.lineWidth = 9;
+  pen.strokeStyle = colours.ground;
+  pen.fillStyle = colours.white;
+  for (const { x, y, text, side } of labels) {
+    pen.textAlign = side;
+    pen.strokeText(text, x, y);
+    pen.fillText(text, x, y);
   }
 }

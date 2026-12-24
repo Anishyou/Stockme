@@ -1,4 +1,4 @@
-import { useEffect, useEffectEvent, useState, type ReactNode } from "react";
+import { useEffect, useEffectEvent, useRef, useState, type ReactNode } from "react";
 import { count } from "../lib/words";
 import buttons from "./Buttons.module.css";
 import { cx } from "./cx";
@@ -14,17 +14,15 @@ import { picture } from "./scene/picture";
 import { Still } from "./scene/Still";
 import { finished, Story } from "./scene/story";
 import { both, useRoom } from "./scene/useRoom";
-import { CARD, heightOf, type View } from "./scene/view";
+import { heightOf, type View } from "./scene/view";
 import site from "./Site.module.css";
-
-/** The main headline. The name of the page in welcome.html says the same, and a test compares them. */
-export const HEADLINE = "Watch AI argue about earnings";
+import { WORDS } from "./words";
 
 /** Two analysts of documents, one of numbers, the bull and the bear */
 const TEAM = 5;
 const JUDGES = 5;
 export const ARGUE = 6200;
-export const REST = 6500;
+export const REST = 4500;
 
 type Phase = "arguing" | "locking" | "locked";
 
@@ -32,41 +30,6 @@ const locked = (sample: Scene, judges: number) =>
   `${sample.name} is locked at ${median(answersOf(sample, judges))}%. ${
     judges % 2 ? "The middle answer counts." : "That is halfway between the two middle answers."
   }`;
-
-/** The first screen: what Stockme does, and a picture that does it */
-export function Hero() {
-  const { still } = useMotion();
-  // Nobody needs to try it for a visitor who gets the still picture anyway.
-  const [works, setWorks] = useState(() => still || canDraw());
-  return works && !still ? (
-    <LiveHero
-      onFail={() => {
-        setWorks(false);
-      }}
-    />
-  ) : (
-    <StillHero />
-  );
-}
-
-function StillHero() {
-  const [ref, view] = useRoom(true);
-  const sample = SCENES[0];
-  return (
-    <Layout
-      area={ref}
-      picture={
-        view && (
-          <>
-            <Still picture={picture(finished(answersOf(sample, JUDGES)), view)} view={view} />
-            <Beside view={view} sample={sample} judges={JUDGES} phase="locked" />
-          </>
-        )
-      }
-      status={locked(sample, JUDGES)}
-    />
-  );
-}
 
 interface Show {
   phase: Phase;
@@ -87,14 +50,25 @@ const fresh = (turn: number): Show => ({
   asked: false,
 });
 
-/** The argument, the lock and a rest, over and over with two samples in turn */
-function LiveHero({ onFail }: { onFail: () => void }) {
-  const { setPaused } = useMotion();
+/** How the status is read out: not at all, when it changes, or because it takes the focus */
+type Voice = "off" | "polite" | "focus";
+
+/**
+ * The first screen: what Stockme does, and a picture that does it. The argument, the lock and a
+ * rest come over and over, with two samples in turn. Where nothing can move, the picture shows
+ * the locked answer, and nobody is offered a button that would do nothing.
+ */
+export function Hero() {
+  const { still, setPaused } = useMotion();
+  const [works] = useState(() => still || canDraw());
+  const [failed, setFailed] = useState<Voice | null>(null);
   const [panel, view] = useRoom(true);
-  const [seen, running] = useRunning(0.2);
+  const [seen, inSight] = useRunning(0.2);
   const [area] = useState(() => both(panel, seen));
   const [{ phase, turn, judges, news, asked }, setShow] = useState(() => fresh(0));
   const [story] = useState(() => new Story(answersOf(SCENES[0], JUDGES)));
+  const stands = still || !works || failed !== null;
+  const running = inSight && !stands;
   const sample = SCENES[turn % 2 ? 1 : 0];
   const open = phase === "arguing";
 
@@ -126,6 +100,32 @@ function LiveHero({ onFail }: { onFail: () => void }) {
     setShow((show) => ({ ...show, asked: true }));
   };
 
+  /** The picture stops, but keeps the company and the judges. Whoever has used it is told once. */
+  const fail = () => {
+    const pressed = document.activeElement?.closest("[data-part=bar] button");
+    setFailed(pressed ? "focus" : asked ? "polite" : "off");
+  };
+
+  if (stands) {
+    const end = locked(sample, judges);
+    return (
+      <Layout
+        area={area}
+        view={view}
+        picture={
+          view && (
+            <>
+              <Still picture={picture(finished(answersOf(sample, judges)), view)} view={view} />
+              <Beside view={view} sample={sample} judges={judges} phase="locked" />
+            </>
+          )
+        }
+        status={failed && failed !== "off" ? `Too slow to move here. ${end}` : end}
+        voice={failed ?? "off"}
+      />
+    );
+  }
+
   const status = open
     ? `${count(TEAM + judges, "agent")} are arguing about ${sample.name}.`
     : phase === "locking"
@@ -139,6 +139,7 @@ function LiveHero({ onFail }: { onFail: () => void }) {
   return (
     <Layout
       area={area}
+      view={view}
       picture={
         view && (
           <div className={cx(!running && css.held)}>
@@ -147,16 +148,24 @@ function LiveHero({ onFail }: { onFail: () => void }) {
               story={story}
               running={running}
               onFrame={() => {
-                if (phase === "locking" && story.locked) setShow((show) => ({ ...show, phase: "locked" }));
+                if (phase === "locking" && story.locked)
+                  setShow((show) => ({ ...show, phase: "locked" }));
               }}
-              onFail={onFail}
+              onFail={fail}
             />
-            <Beside key={turn} view={view} sample={sample} judges={judges} phase={phase} news={news} />
+            <Beside
+              key={turn}
+              view={view}
+              sample={sample}
+              judges={judges}
+              phase={phase}
+              news={news}
+            />
           </div>
         )
       }
       status={status}
-      live={asked}
+      voice={asked ? "polite" : "off"}
     >
       <Act
         idle={phase === "locking"}
@@ -184,14 +193,37 @@ function LiveHero({ onFail }: { onFail: () => void }) {
   );
 }
 
-/** A button that can become useless under the finger. It keeps the focus then, but does nothing. */
-function Act({ idle, onClick, children }: { idle: boolean; onClick: () => void; children: string }) {
+/** Milliseconds in which a second click still belongs to the first one */
+const DOUBLE = 500;
+
+/**
+ * A button that can become useless under the finger. It keeps the focus then, but does nothing.
+ * It does nothing either right after its words have changed, because the press meant the old ones.
+ */
+function Act({
+  idle,
+  onClick,
+  children,
+}: {
+  idle: boolean;
+  onClick: () => void;
+  children: string;
+}) {
+  const said = useRef(children);
+  const changed = useRef(-Infinity);
+  useEffect(() => {
+    if (said.current === children) return;
+    said.current = children;
+    changed.current = performance.now();
+  }, [children]);
   return (
     <button
       type="button"
       className={cx(buttons.clear, buttons.small)}
       aria-disabled={idle}
-      onClick={idle ? undefined : onClick}
+      onClick={() => {
+        if (!idle && performance.now() - changed.current >= DOUBLE) onClick();
+      }}
     >
       {children}
     </button>
@@ -215,30 +247,48 @@ function Beside({
   phase: Phase;
   news?: number;
 }) {
-  const { scale, narrow, width } = view;
+  const { scale, narrow, bar, rim, tip } = view;
   if (!scale) return null;
-  const at = (x: number, y: number) => ({ "--x": `${Math.round(x)}px`, "--y": `${Math.round(y)}px` });
+  const at = (x: number, y: number) => ({
+    "--x": `${Math.round(x)}px`,
+    "--y": `${Math.round(y)}px`,
+  });
   const answer = median(answersOf(sample, judges));
   const point = heightOf(view, answer);
-  // On phones there is no room beside the scale, so the words stand on it.
-  const beside = narrow ? width - 16 - 158 : scale.x + 26;
-  const card = narrow
-    ? at(width - 16 - 150, point + (answer > 50 ? 94 : -94))
-    : at(scale.x + CARD - 184, point);
+  const right = scale.x + 26;
+  // On phones the words stand left of the scale, where no line runs at that moment: over the way to
+  // today, under the way to a miss, and with the answer on the side that its line leaves free.
+  const bull = narrow ? at(rim, scale.top - 8) : at(right, heightOf(view, 86));
+  const bear = narrow
+    ? at(Math.min(tip.x - 34, scale.x - 46 - 140), bar - 8)
+    : at(right, heightOf(view, 14));
+  const falls = answer < 50;
+  const card = narrow ? at(scale.x - 46, falls ? scale.top - 10 : bar - 8) : at(right, point);
   return (
     <>
-      <span className={css.end} style={vars(at(scale.x, scale.top - 16))}>
-        Sure beat
+      <span
+        className={cx(css.end, css.title)}
+        style={vars(at(scale.x, scale.top - (narrow ? 18 : 44)))}
+      >
+        {WORDS.scale}
       </span>
-      <span className={css.end} style={vars(at(scale.x, scale.bottom + 16))}>
-        Sure miss
+      <span className={css.end} style={vars(at(scale.x, scale.top - 18))}>
+        {WORDS.yes}
+      </span>
+      <span className={css.end} style={vars(at(scale.x, scale.bottom + 17))}>
+        {WORDS.no}
       </span>
       {sample.talk.map((line, i) => (
         <p
           key={line}
-          className={cx(css.say, i % 2 ? css.bear : css.bull, i < 2 && css.first, phase !== "arguing" && css.hushed)}
+          className={cx(
+            css.say,
+            i % 2 ? css.bear : css.bull,
+            i < 2 && css.first,
+            phase !== "arguing" && css.hushed,
+          )}
           style={vars({
-            ...at(beside, heightOf(view, i % 2 ? 14 : 86)),
+            ...(i % 2 ? bear : bull),
             "--from": `${SAID[i] ?? 0}s`,
             "--until": `${(SAID[i + 2] ?? 0) - 0.15}s`,
           })}
@@ -247,13 +297,16 @@ function Beside({
           {line}
         </p>
       ))}
-      <div className={cx(css.card, phase === "locked" && css.shown)} style={vars(card)}>
+      <div
+        className={cx(css.card, falls && css.falls, phase === "locked" && css.shown)}
+        style={vars(card)}
+      >
         <span className={css.locked}>
           <Icon name="lock" size={15} />
           Locked
         </span>
         <strong className={css.number}>{answer}%</strong>
-        <span className={css.what}>chance of a beat</span>
+        <span className={css.what}>{WORDS.card}</span>
       </div>
       {news > 0 && (
         <div key={news}>
@@ -273,32 +326,35 @@ function Beside({
 /** The text is there from the start. The picture comes behind it and moves nothing. */
 function Layout({
   area,
+  view,
   picture,
   status,
-  live,
+  voice,
   children,
 }: {
   area: (element: HTMLElement | null) => void;
+  view: View | null;
   picture: ReactNode;
   status: string;
-  live?: boolean;
+  voice: Voice;
   children?: ReactNode;
 }) {
+  const told = useRef<HTMLParagraphElement>(null);
+  useEffect(() => {
+    if (voice === "focus") told.current?.focus();
+  }, [voice]);
   return (
-    <section ref={area} className={cx(site.panel, css.hero)}>
+    <section ref={area} className={cx(site.panel, css.hero, view?.narrow && css.narrow)}>
       <div
         role="img"
-        aria-label="The price of a share runs to today. From there, orange and violet lines pull towards a sure beat and a sure miss, with the judges between them. At the lock, the judges place their answers on a scale. The outer ones drop out in pairs, and the line runs on to the middle one."
+        aria-label={`The price of a share runs to today. From there, an orange line pulls towards "${WORDS.yes}" and a violet one towards "${WORDS.no}", with the judges between them. At the lock, the judges place their answers on this scale. The outer ones drop out in pairs, and a line of dashes runs to the middle one.`}
       >
         {picture}
       </div>
       <div className={site.words} data-part="words">
         <p className={site.pill}>Research project</p>
-        <h1>{HEADLINE}</h1>
-        <p>
-          Will this company beat expectations? AI agents argue both sides. Their answer is locked
-          before the report. Then we keep score.
-        </p>
+        <h1>{WORDS.headline}</h1>
+        <p>{WORDS.lead}</p>
         <div className={site.buttons}>
           <a className={buttons.white} href={APP}>
             Open the app
@@ -311,7 +367,13 @@ function Layout({
       <div className={css.gap} />
       <div className={css.bar} data-part="bar">
         <div className={css.told}>
-          <p className={css.status} aria-live={live ? "polite" : "off"}>
+          <p
+            ref={told}
+            className={css.status}
+            // With the focus on it, it is read out anyway.
+            aria-live={voice === "polite" ? "polite" : "off"}
+            tabIndex={voice === "focus" ? -1 : undefined}
+          >
             {status}
           </p>
           <p className={css.sample}>Sample data, no real company.</p>
