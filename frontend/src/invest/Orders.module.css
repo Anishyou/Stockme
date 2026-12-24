@@ -1,9 +1,3 @@
-/* The one place where somebody has to act */
-.waiting {
-  outline: 1px solid var(--edge-strong);
-  outline-offset: -1px;
-}
-
 .orders > li {
   padding: 18px 0;
   border-top: 1px solid var(--edge-line);

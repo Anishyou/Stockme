@@ -46,7 +46,7 @@
   display: block;
   height: 10px;
   border-radius: 0 4px 4px 0;
-  background: var(--blue);
+  background: var(--edge-strong);
   transition: width 400ms var(--ease-out);
 }
 

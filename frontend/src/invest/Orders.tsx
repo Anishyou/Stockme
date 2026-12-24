@@ -23,7 +23,7 @@ export function Orders({
   const { orders } = SAMPLES[setup.style];
   const open = orders.filter(({ id }) => !answers[id]).length;
   return (
-    <section aria-labelledby="waiting" className={`${card.card ?? ""} ${css.waiting ?? ""}`}>
+    <section aria-labelledby="waiting" className={card.card}>
       <div>
         <div className={card.head}>
           <h2 id="waiting">

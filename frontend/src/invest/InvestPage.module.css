@@ -104,11 +104,7 @@
 }
 
 @media (max-width: 900px) {
-  .strip strong {
-  color: var(--warn);
-}
-
-.main {
+  .main {
     padding-top: 26px;
   }
 }

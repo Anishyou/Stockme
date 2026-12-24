@@ -84,7 +84,7 @@
   position: relative;
 }
 
-/* Losses go left and gains go right, in the same colour and to the same scale. */
+/* Losses go left and gains go right, to the same scale. */
 .track {
   position: absolute;
   inset: 0 0 0 48px;
@@ -105,6 +105,10 @@
   top: 18px;
   height: 10px;
   background: var(--blue);
+}
+
+.track .loss {
+  background: var(--edge-strong);
 }
 
 .gain {
