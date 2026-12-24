@@ -701,6 +701,14 @@ async def test_the_estimate_uses_the_price_list_of_openrouter(settings: Settings
         assert unlisted["estimate"]["estimated_usd"] is None
         assert unlisted["blocked_by"] == "no_price"
 
+        # The budget comes first, since another model would not help against it.
+        await set_limit(client, "0")
+        assert (await say(client, "", draft=unlisted["draft"]))["blocked_by"] == "no_budget"
+        # A wish that the chat cannot fulfil gets its answer in any case.
+        start = await say(client, "start", draft=unlisted["draft"])
+        assert start["changed"].endswith("I only draft and cannot start a run.")
+        assert start["reply"].endswith("I only draft and cannot start a run.")
+
 
 async def test_a_price_list_that_is_away_is_not_a_price_of_zero(settings: Settings) -> None:
     async with serving(settings, {"openrouter": openrouter(500)}) as client:

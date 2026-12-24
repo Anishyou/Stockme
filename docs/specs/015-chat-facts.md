@@ -10,19 +10,19 @@ message has changed, without searching for it in sentences.
   - `reading`: how many stored documents a run would read now, how many would be left out,
     and since when they count. Null if the request has its own documents or there is no
     company yet.
-  - `blocked_by`: a fixed word for the reason in `reason`, such as `budget` or `reported`.
+  - `blocked_by`: a fixed word for the reason in `reason`, such as `no_budget` or `reported`.
     Null if the draft can start.
-- `reply` and all other fields stay as they are.
-- Dropped, see below: `GET /api/runs/{id}` also names the stored documents that were left out, so that they are
-  not lost when the page is loaded again, if that needs no new table. If it does, leave it
-  and say so here.
+- All other fields stay as they are.
+- Dropped, see below: `GET /api/runs/{id}` also names the stored documents that were left
+  out, so that they are not lost when the page is loaded again.
 - One source for each fact: the sentences are written from the data, never the other way.
 
 ## Decided while building
 - **`blocked_by`** is one of `no_company`, `report_time_passed`, `reported`, `no_key`,
   `no_price`, `no_budget` and `budget_too_low`. Each word is made together with its sentence,
   in the one place that decides it. The budget rule is still shared with `POST /runs`, whose
-  409 stays a plain text. After one, asking the chat again with an empty message gives the word.
+  409 stays a plain text. If several apply, a report that is out and the budget come before
+  an unknown price, since another model would not help against them. After a 409, asking the chat again with an empty message gives the word.
 - **`reading`** is `{documents, left_out, since, problem, warning}`. `problem` is
   `nothing_stored` or `all_too_long`, else null. `warning` is the same as a sentence and stands
   word for word in `estimate.warnings`, so that a page which says it itself can leave it out.

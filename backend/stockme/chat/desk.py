@@ -124,11 +124,11 @@ class Desk:
             about = f"This draft is about {_describe_report(event)}."
             (state if event.id == event_id else said).append(about)
         state += [_describe_agents(after), *_describe_cost(price)]
-        end = []
+        end = ["I only draft and cannot start a run."] if wishes.wants_start else []
         if obstacle:
             state.append(obstacle.text)
-        elif wishes.wants_start:
-            end = ["I only draft and cannot start a run. Confirm the draft to start it."]
+        elif end:
+            end.append("Confirm the draft to start it.")
         else:
             state.append("Nothing starts until you confirm the draft.")
         reply, changed = " ".join([*said, *state, *end]), " ".join([*said, *end])
@@ -188,10 +188,11 @@ class Desk:
                 BlockedBy.NO_KEY,
                 f"This cannot start, because no API key is set for {listed(missing)}.",
             )
-        if price.refused:
-            return Obstacle(BlockedBy.NO_PRICE, f"This cannot start: {price.refused}.")
         if refusal := await self.foresee_refusal(event, {a.model for a in lineup.agents}):
             return replace(refusal, text=f"This cannot start. {refusal.text}.")
+        # Last, because another model would not help against the others.
+        if price.refused:
+            return Obstacle(BlockedBy.NO_PRICE, f"This cannot start: {price.refused}.")
         return None
 
 
