@@ -1,16 +1,19 @@
 import type { ScoredVersion } from "../api/types";
 import { AsTable } from "./AsTable";
 import css from "./LeftOut.module.css";
-import { REASONS, leftOut, type Named } from "./words";
+import type { Terms } from "./terms";
+import { forecasts, leftOut, uncompared, type Named } from "./words";
 
 interface Props {
   versions: ScoredVersion[];
   names: Map<string, Named>;
+  terms: Terms;
 }
 
 /** Every locked forecast is scored or stands here with its reason, so nothing gets lost. */
-export function LeftOut({ versions, names }: Props) {
+export function LeftOut({ versions, names, terms }: Props) {
   const scored = versions.reduce((sum, version) => sum + version.events, 0);
+  const extra = uncompared(versions);
   return (
     <section id="left-out" tabIndex={-1} aria-labelledby="left-out-title" className={css.section}>
       <div>
@@ -24,9 +27,10 @@ export function LeftOut({ versions, names }: Props) {
           <dt>Scored</dt>
           <dd>{scored}</dd>
         </div>
-        {REASONS.map(({ key, name, why }) => {
+        {terms.reasons.map(({ key, name, why }) => {
           const n = leftOut(versions, key);
-          const alarm = key === "result_missing" && n > 0;
+          // A closing price comes by itself, so nobody has to do anything about it.
+          const alarm = !terms.isPrice && key === "result_missing" && n > 0;
           return (
             <div key={key} className={alarm ? css.alarm : ""}>
               <dt>
@@ -39,16 +43,32 @@ export function LeftOut({ versions, names }: Props) {
           );
         })}
       </dl>
+      {extra.length > 0 && (
+        <div className={css.extra}>
+          <h3>Scored, but not compared with price only</h3>
+          <ul>
+            {extra.map(({ n, why }) => (
+              <li key={why}>
+                <strong>{forecasts(n)}</strong> {why}.
+              </li>
+            ))}
+          </ul>
+          <p>
+            Such a forecast keeps its score, and it can be compared with other versions that locked
+            under the same conditions.
+          </p>
+        </div>
+      )}
       <AsTable
         caption="Scored and left out forecasts of each version"
         summary="Read it for each version"
-        head={["Version", "Scored", ...REASONS.map((reason) => reason.name)]}
+        head={["Version", "Scored", ...terms.reasons.map((reason) => reason.name)]}
         rows={versions.map((version) => ({
           key: version.version,
           cells: [
             <bdi key="name">{names.get(version.version)?.full}</bdi>,
             version.events,
-            ...REASONS.map(({ key }) => version.left_out[key]),
+            ...terms.reasons.map(({ key }) => version.left_out[key]),
           ],
         }))}
       />

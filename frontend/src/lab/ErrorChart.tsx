@@ -1,20 +1,22 @@
 import { useState } from "react";
 import type { ScoredVersion } from "../api/types";
 import { usd } from "../lib/decimal";
-import { count } from "../lib/words";
+import { capital, count } from "../lib/words";
 import { Button } from "../ui/Button";
 import { AsTable } from "./AsTable";
 import css from "./ErrorChart.module.css";
 import { Mark, type Look } from "./Mark";
 import { limitFor, place } from "./scale";
 import { Scale, Track } from "./Track";
+import { things, type Terms } from "./terms";
 import { usePoints } from "./usePoints";
 import {
   MADE_UP,
   against,
+  because,
   caution,
+  compared,
   didAgainst,
-  events,
   isDecided,
   isSame,
   leftOutOf,
@@ -31,7 +33,11 @@ interface Props {
   names: Map<string, Named>;
   first: ScoredVersion;
   second: ScoredVersion | null;
+  terms: Terms;
 }
+
+const NO_NEWS =
+  "Against price only, a plain calculation. It knows the last close before the lock, how much the share usually moves in a day and how many days are left. It reads no news and takes no side. Further left is better.";
 
 /** So many versions fit beside the calibration. The rest is one press away. */
 const AT_ONCE = 6;
@@ -54,7 +60,7 @@ const cost = ({ cost_usd, runs }: ScoredVersion) =>
  * Each version beside the base rate on its own events. Its error alone would not do: versions
  * are scored on different events, and some events are harder than others.
  */
-export function ErrorChart({ versions, names, first, second }: Props) {
+export function ErrorChart({ versions, names, first, second, terms }: Props) {
   const [all, setAll] = useState(false);
   const look = (version: string): Look =>
     version === first.version ? "first" : version === second?.version ? "second" : "other";
@@ -64,18 +70,20 @@ export function ErrorChart({ versions, names, first, second }: Props) {
   const hidden = new Set(all ? [] : others.slice(AT_ONCE - (scored.length - others.length)));
   const rows = scored.filter((row) => !hidden.has(row));
   const decided = scored.filter(({ base }) => isDecided(base.comparison.verdict));
-  const fewest = Math.min(...decided.map(({ version: v }) => v.events));
+  const fewest = Math.min(...decided.map(({ version: v }) => compared(v)));
   // The scale covers all versions, so that it stays when more of them appear.
   const limit = limitFor(scored);
   const point = usePoints(rows.length);
+  const incomparable = versions.filter((v) => v.mean_brier && !v.base_rate).length;
 
   return (
     <section aria-labelledby="error" className={css.card}>
       <div>
         <h2 id="error">Average error, and how sure we are of it</h2>
         <p className={css.lead}>
-          Against the base rate, which knows only how often the answer was yes in that country. It
-          starts at 50% and learns from each result. Further left is better.
+          {terms.isPrice
+            ? NO_NEWS
+            : "Against the base rate, which knows only how often the answer was yes in that country. It starts at 50% and learns from each result. Further left is better."}
         </p>
       </div>
       <div>
@@ -86,12 +94,12 @@ export function ErrorChart({ versions, names, first, second }: Props) {
           {rows.map(({ version, own, base, mean, interval }, i) => {
             const named = names.get(version.version);
             const at = place(mean, limit);
-            const gap = `${against(mean)} the base rate`;
+            const gap = `${against(mean)} ${terms.base}`;
             const detail = interval
               ? isSame(interval)
-                ? `${gap} on every event`
+                ? `${gap} on every ${terms.thing}`
                 : `${gap}, 95% range: ${range(interval)}`
-              : `${gap}. ${base.comparison.no_interval_because ?? "No range yet"}`;
+              : `${gap}. ${because(base.comparison.no_interval_because ?? "No range yet", terms)}`;
             return (
               <li key={version.version} className={css.row}>
                 <div className={css.name}>
@@ -117,7 +125,9 @@ export function ErrorChart({ versions, names, first, second }: Props) {
                   {score(own.median)}
                 </span>
                 <p className={css.about}>
-                  {didAgainst(base.comparison)}, {events(version.events).replace(" ", "\u00a0")}
+                  {didAgainst(base.comparison, terms)},{" "}
+                  {things(version.events, terms).replace(" ", "\u00a0")}
+                  {compared(version) < version.events && `, ${compared(version)} of them compared`}
                   {named && named.madeUp !== "none" && <>. {MADE_UP[named.madeUp]}</>}
                 </p>
               </li>
@@ -125,7 +135,7 @@ export function ErrorChart({ versions, names, first, second }: Props) {
           })}
         </ul>
         <div className={css.scale}>
-          <Scale left={`${limit} better`} middle="Base rate" right={`${limit} worse`} />
+          <Scale left={`${limit} better`} middle={terms.baseName} right={`${limit} worse`} />
         </div>
       </div>
       {scored.length > AT_ONCE && (
@@ -148,33 +158,39 @@ export function ErrorChart({ versions, names, first, second }: Props) {
           </p>
         )}
         <p>
-          Lines show where the true difference to the base rate probably is.{" "}
+          Lines show where the true difference to {terms.base} probably is.{" "}
           {versions.length > 1
-            ? "Each version has its own events, so this is no ranking: to compare two of them, choose them above."
-            : "A second version on the same reports would show whether a change helps."}
+            ? `Each version has its own ${terms.thing}s, so this is no ranking: to compare two of them, choose them above.`
+            : `A second version on the same ${terms.subject}s would show whether a change helps.`}
         </p>
+        {incomparable > 0 && (
+          <p>
+            {count(incomparable, "version has", "versions have")} scores, but none that can be
+            compared with {terms.base}. The reasons stand below.
+          </p>
+        )}
         {/* A single version has this right below the title of the page. */}
-        {second && decided.length > 0 && caution(fewest) && <p>{caution(fewest)}</p>}
+        {second && decided.length > 0 && caution(fewest, terms) && <p>{caution(fewest, terms)}</p>}
         {decided.length > 0 && scored.filter((row) => row.interval).length >= MANY && (
           <p>
-            Of 20 versions that are no better or worse than the base rate, about one still looks so by
+            Of 20 versions that are no better or worse than {terms.base}, about one still looks so by
             luck alone. With this many versions, expect some of that here.
           </p>
         )}
         <AsTable
-          caption="Error of each version and of the base rate on the same events"
+          caption={`Error of each version and of ${terms.base} on the same ${terms.thing}s`}
           head={[
             "Version",
             "Finding",
-            "Events",
+            capital(`${terms.thing}s`),
             "Error",
-            "Base rate",
+            terms.baseName,
             "Difference",
             "95% range",
             "Geometric mean",
             "Simple mean",
             "Left out",
-            "Cost, both questions",
+            terms.isPrice ? "Cost" : "Cost, both questions",
           ]}
           rows={versions.map((version) => {
             const { mean_brier: own, base_rate: base } = version;
@@ -184,7 +200,7 @@ export function ErrorChart({ versions, names, first, second }: Props) {
               key: version.version,
               cells: [
                 <bdi key="name">{names.get(version.version)?.full}</bdi>,
-                against ? didAgainst(against) : "Nothing scored",
+                against ? didAgainst(against, terms) : own ? "Not compared" : "Nothing scored",
                 version.events,
                 own ? score(own.median) : "–",
                 base ? score(base.mean_brier) : "–",

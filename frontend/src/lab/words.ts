@@ -7,11 +7,13 @@ import type {
   Lineup,
   Question,
   ScoredVersion,
+  WithoutBaseRate,
 } from "../api/types";
 import { percent } from "../lib/decimal";
-import { count, sentence } from "../lib/words";
+import { capital, count, sentence } from "../lib/words";
 import { isFake } from "../run/lineup";
 import type { Lab } from "./loadLab";
+import { termsOf, things, type Terms } from "./terms";
 
 /** "0.181". Nobody can use more digits, and fewer would hide most differences. */
 export const score = (value: number) => value.toFixed(3);
@@ -61,7 +63,6 @@ export function meaning(value: number): string {
 export const share = (value: number) => `${percent(value.toFixed(6))}%`;
 
 export const forecasts = (n: number) => count(n, "forecast");
-export const events = (n: number) => count(n, "event");
 export const results = (n: number) => count(n, "result");
 
 const LONGEST = 44;
@@ -93,7 +94,7 @@ function say(words: TemplateStringsArray, ...parts: (string | { name: string })[
 export const QUESTIONS: Record<Question, string> = {
   eps_beat: "Beats the estimate",
   beats_index: "Beats the index",
-  closes_above: "Closes above the level",
+  closes_above: "Closes above a price",
 };
 
 export type MadeUp = "all" | "some" | "none" | "unknown";
@@ -155,20 +156,24 @@ export const MADE_UP: Record<MadeUp, string> = {
 /** The service gives no range for fewer events than this. */
 export const ENOUGH = 30;
 
-const AGAINST_BASE_RATE: Record<Comparison["verdict"], string> = {
-  first_better: "Better than the base rate",
-  second_better: "Worse than the base rate",
-  no_clear_difference: "Undecided",
-  not_enough_data: "Cannot be told yet",
-};
+const verdictOn = (verdict: Comparison["verdict"], base: string) =>
+  ({
+    first_better: `Better than ${base}`,
+    second_better: `Worse than ${base}`,
+    no_clear_difference: "Undecided",
+    not_enough_data: "Cannot be told yet",
+  })[verdict];
 
 /** Many results from too few seasons are not too few results. */
 const isShort = ({ verdict, shared_events: shared }: Comparison) =>
   verdict === "not_enough_data" && shared < ENOUGH;
 
-/** How a version did against the base rate, in a few words */
-export const didAgainst = (comparison: Comparison) =>
-  isShort(comparison) ? "Too few results" : AGAINST_BASE_RATE[comparison.verdict];
+/** How a version did against the forecaster to beat, in a few words */
+export const didAgainst = (comparison: Comparison, { base }: Terms) =>
+  isShort(comparison) ? "Too few results" : verdictOn(comparison.verdict, base);
+
+/** Why there is no range. The service calls all that is forecast events. */
+export const because = (why: string, { thing }: Terms) => why.replace(/^Shared events/, `Shared ${thing}s`);
 
 const TOO_FEW = "Too few results to say anything";
 
@@ -179,9 +184,9 @@ export const isDecided = (verdict: Comparison["verdict"]) =>
 const SOLID = 150;
 
 /** What to add to a finding, which can look surer than it is. Nothing once there is enough. */
-export const caution = (shared: number) =>
+export const caution = (shared: number, { thing }: Terms) =>
   shared < SOLID
-    ? `With fewer than ${SOLID} events a range can be too narrow if nearly all answers are the same, so take a finding with some care.`
+    ? `With fewer than ${SOLID} ${thing}s a range can be too narrow if nearly all answers are the same, so take a finding with some care.`
     : "";
 
 /** For every reason there is: too few results, too few seasons, or different questions */
@@ -204,7 +209,11 @@ function soFar(mean: number, first: Who, second: Who): ReactNode {
 }
 
 /** What the page has to say first: which version is better, or that nobody can tell yet. */
-export function summarise({ scoreboard, first, second, duel }: Lab, names: Map<string, Named>): Summary {
+export function summarise(
+  { topic, scoreboard, first, second, duel }: Lab,
+  names: Map<string, Named>,
+): Summary {
+  const terms = termsOf(topic);
   const { versions } = scoreboard;
   const who = (version: ScoredVersion) => names.get(version.version) ?? { name: version.version };
   if (!first || !versions.some((v) => v.events > 0)) {
@@ -215,19 +224,29 @@ export function summarise({ scoreboard, first, second, duel }: Lab, names: Map<s
         }
       : { headline: "Nothing is scored yet", text: unscored(versions) };
   }
-  if (!second || !duel) return ofOne(first, who(first));
+  if (!second || !duel) return ofOne(first, who(first), terms);
   return duel.data
-    ? ofTwo(duel.data, who(first), who(second))
+    ? ofTwo(duel.data, who(first), who(second), terms)
     : { headline: "The comparison is missing", text: `It could not be loaded. ${sentence(duel.problem)}` };
 }
 
+/** Both were asked the same, but one could know more: a session of the exchange lay between. */
+export const LATER = "one of the two locked after a further session and could know more";
+
 /** What stands in the way of comparing the newest two versions */
-export function obstacle({ comparison, different_estimates: different }: Duel): string {
-  const { shared_events: shared, no_interval_because: why } = comparison;
+export function obstacle(duel: Duel, terms: Terms): string {
+  const { shared_events: shared, no_interval_because: why } = duel.comparison;
+  const { different_estimates: different, different_sessions } = duel;
+  const later = different_sessions ?? 0;
   if (shared === 0 && different > 0) return "The newest two were asked about different estimates.";
+  if (shared === 0 && later > 0) return `The newest two cannot be compared: each time, ${LATER}.`;
   const more =
-    different > 0 ? ` For ${events(different)} more, they were asked about different estimates.` : "";
-  return `About the newest two: ${sentence(why ?? "There is no range yet")}${more}`;
+    different > 0
+      ? ` For ${things(different, terms)} more, they were asked about different estimates.`
+      : later > 0
+        ? ` For ${things(later, terms)} more, ${LATER}.`
+        : "";
+  return `About the newest two: ${sentence(because(why ?? "There is no range yet", terms))}${more}`;
 }
 
 /** Why there are versions but no score. Only the service knows, and it counts the reasons. */
@@ -243,38 +262,42 @@ function unscored(versions: ScoredVersion[]): string {
 const MANY = 10_000;
 
 /** An estimate, so it is rounded up to two digits that mean something: 2083 is about 2,100. */
-export function needed(more: number): string {
+export function needed(more: number, { block }: Terms): string {
   const figure = (n: number) => n.toLocaleString("en-US");
-  // The maths counts on new seasons. Any number from a single one would not decide it.
-  const spread = "spread over new seasons and not all from one";
+  // The maths counts on new seasons or months. Any number from a single one would not decide it.
+  const spread = `spread over new ${block}s and not all from one`;
   if (more > MANY) return `More than ${figure(MANY)} further results are needed to tell, ${spread}.`;
-  if (more === 1) return "About 1 more result is needed to tell, from a new season.";
+  if (more === 1) return `About 1 more result is needed to tell, from a new ${block}.`;
   const step = 10 ** Math.max(0, String(more).length - 2);
   const about = figure(Math.ceil(more / step) * step);
   return `About ${about} more results are needed to tell, ${spread}.`;
 }
 
-function ofTwo(
-  { comparison, further_results: further, different_estimates: different }: Duel,
-  first: Who,
-  second: Who,
-): Summary {
+function ofTwo(duel: Duel, first: Who, second: Who, terms: Terms): Summary {
+  const { comparison, further_results: further, different_estimates: different } = duel;
+  const later = duel.different_sessions ?? 0;
   const { verdict, mean_difference: mean, interval, shared_events: shared } = comparison;
   const more = further?.more;
   if (shared === 0 && different > 0) {
     return {
       headline: APART,
-      text: `Both have a score for the same ${events(different)}, but they were asked about different estimates there. So they did not answer the same question.`,
+      text: `Both have a score for the same ${things(different, terms)}, but they were asked about different estimates there. So they did not answer the same question.`,
+    };
+  }
+  if (shared === 0 && later > 0) {
+    return {
+      headline: APART,
+      text: `Both have a score for the same ${things(later, terms)}, but each time ${LATER}. So a comparison would not be fair.`,
     };
   }
   if (verdict === "not_enough_data" || mean === null) {
     // Reasons can name something else than the number of results, so both are said.
     const least = more ? ` It takes at least ${more} more.` : "";
-    return { headline: APART, text: `${sentence(comparison.no_interval_because ?? "There is no range yet")}${least}` };
+    return { headline: APART, text: `${sentence(because(comparison.no_interval_because ?? "There is no range yet", terms))}${least}` };
   }
   if (verdict === "no_clear_difference") {
     const headline = "Undecided: either could be better";
-    const on = `the ${events(shared)} that both forecast`;
+    const on = `the ${things(shared, terms)} that both forecast`;
     if (!more) {
       return {
         headline: "Undecided: both score the same so far",
@@ -287,14 +310,14 @@ function ofTwo(
         Fragment,
         null,
         soFar(mean, first, second),
-        ` On ${on}, chance can explain that. ${needed(more)}`,
+        ` On ${on}, chance can explain that. ${needed(more, terms)}`,
       ),
     };
   }
   const [better, worse] = verdict === "first_better" ? [first, second] : [second, first];
   return {
     headline: "One version forecasts better",
-    text: say`${better} has the lower error, by ${size(mean)} against ${worse}, on ${events(shared)} that both forecast. Chance alone would hardly explain that${interval ? `: the 95% range is ${range(sideOf(interval, verdict))}` : ""}.`,
+    text: say`${better} has the lower error, by ${size(mean)} against ${worse}, on ${things(shared, terms)} that both forecast. Chance alone would hardly explain that${interval ? `: the 95% range is ${range(sideOf(interval, verdict))}` : ""}.`,
   };
 }
 
@@ -302,54 +325,59 @@ function ofTwo(
 const sideOf = ({ low, high }: Interval, verdict: Comparison["verdict"]): Interval =>
   verdict === "first_better" ? { low, high } : { low: -high, high: -low };
 
-const ALONE: Record<Comparison["verdict"], string> = {
-  first_better: "Better than the base rate",
-  second_better: "Worse than the base rate",
-  no_clear_difference: "Undecided: not proven better than the base rate",
-  not_enough_data: "It cannot be told yet how good it is",
+/** How many of its scores the forecaster to beat has an answer to as well */
+export const compared = (version: ScoredVersion) => {
+  const { during_trading = 0, closes_missing = 0 } = version.without_base_rate ?? {};
+  return version.events - during_trading - closes_missing;
 };
 
-function ofOne(version: ScoredVersion, who: Who): Summary {
-  const { mean_brier: own, base_rate: base } = version;
-  if (!own || !base) {
-    return { headline: TOO_FEW, text: say`${who} has no scored forecast yet.` };
-  }
-  const { verdict, no_interval_because: why } = base.comparison;
-  const but = why ? ` ${sentence(why)}` : isDecided(verdict) ? ` ${caution(version.events)}` : "";
-  return {
-    headline: isShort(base.comparison) ? TOO_FEW : ALONE[verdict],
-    text: say`${who} has an error of ${score(own.median)} after ${results(version.events)}. The base rate scores ${score(base.mean_brier)} on the same events.${but}`,
-  };
+const EXTRA = [
+  ["during_trading", "locked during trading hours, when a newer price than the last close could be known"],
+  ["closes_missing", "had too few closing prices stored from before the lock"],
+] as const satisfies [keyof WithoutBaseRate, string][];
+
+/** Why some scores of share prices stand beside nothing. "2 forecasts locked during trading hours, ..." */
+export function uncompared(versions: ScoredVersion[]): { n: number; why: string }[] {
+  return EXTRA.map(([key, why]) => ({
+    n: versions.reduce((sum, version) => sum + (version.without_base_rate?.[key] ?? 0), 0),
+    why,
+  })).filter(({ n }) => n > 0);
 }
 
-/** From the one that needs a hand to the ones that are as they should be */
-export const REASONS: { key: keyof LeftOut; name: string; why: string }[] = [
-  {
-    key: "result_missing",
-    name: "Result missing",
-    why: "The report is out, but nobody has recorded its result.",
-  },
-  {
-    key: "not_reported_yet",
-    name: "Not reported yet",
-    why: "These wait for the report.",
-  },
-  {
-    key: "locked_late",
-    name: "Locked too late",
-    why: "The report turned out to be earlier than the lock.",
-  },
-  {
-    key: "not_first_run",
-    name: "Not the first run",
-    why: "Of several forecasts of a version for one report, the first counts.",
-  },
-  {
-    key: "does_not_match",
-    name: "Does not match",
-    why: "The result is on another basis, in another currency or about another index.",
-  },
-];
+function ofOne(version: ScoredVersion, who: Who, terms: Terms): Summary {
+  const { mean_brier: own, base_rate: base } = version;
+  if (!own) {
+    return { headline: TOO_FEW, text: say`${who} has no scored forecast yet.` };
+  }
+  const error = `${score(own.median)} after ${results(version.events)}`;
+  if (!base) {
+    return {
+      headline: "It cannot be told yet how good it is",
+      text: say`${who} has an error of ${error}. There is nothing to compare it with: all its forecasts locked during trading hours, or closing prices from before the lock are missing.`,
+    };
+  }
+  const { verdict, no_interval_because: why, mean_difference: mean } = base.comparison;
+  const but = why
+    ? ` ${sentence(because(why, terms))}`
+    : isDecided(verdict)
+      ? ` ${caution(compared(version), terms)}`
+      : "";
+  const [n, all] = [compared(version), version.events];
+  const beside =
+    n < all && mean !== null
+      ? `Only ${n} of them can be compared with ${terms.base}. There its error is ${against(mean)} that.`
+      : `${capital(terms.base)} scores ${score(base.mean_brier)} on the same ${terms.thing}s.`;
+  return {
+    headline: isShort(base.comparison)
+      ? TOO_FEW
+      : verdict === "no_clear_difference"
+        ? `Undecided: not proven better than ${terms.base}`
+        : verdict === "not_enough_data"
+          ? "It cannot be told yet how good it is"
+          : verdictOn(verdict, terms.base),
+    text: say`${who} has an error of ${error}. ${beside}${but}`,
+  };
+}
 
 /** How many forecasts of all these versions were left out for one reason */
 export const leftOut = (versions: ScoredVersion[], reason: keyof LeftOut) =>
@@ -357,4 +385,4 @@ export const leftOut = (versions: ScoredVersion[], reason: keyof LeftOut) =>
 
 /** How many forecasts of one version were left out, for any reason */
 export const leftOutOf = ({ left_out: own }: ScoredVersion) =>
-  REASONS.reduce((sum, { key }) => sum + own[key], 0);
+  Object.values(own).reduce((sum, n) => sum + n, 0);

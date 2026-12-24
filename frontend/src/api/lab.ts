@@ -1,28 +1,59 @@
 import { request } from "./request";
-import type { Calibration, Duel, Leaderboard, Lineup, Question, Scoreboard } from "./types";
+import type {
+  Calibration,
+  Duel,
+  Horizon,
+  Leaderboard,
+  LevelKind,
+  Lineup,
+  Question,
+  Scoreboard,
+} from "./types";
 
-function ask<T>(page: string, question: Question, more: [string, string][] = []) {
-  const query = new URLSearchParams([["question", question], ...more]);
+/** What scores are about. Forecasts are never put together across two of these. */
+export interface Topic {
+  question: Question;
+  /** These two matter only for share prices. The choice stays while another question is on. */
+  horizon: Horizon;
+  level: LevelKind;
+}
+
+function ask<T>(page: string, topic: Topic, more: [string, string][] = []) {
+  const query = new URLSearchParams([...partsOf(topic), ...more]);
   return request<T>("GET", `/lab/${page}?${query.toString()}`);
 }
 
-export const showScoreboard = (question: Question) => ask<Scoreboard>("scoreboard", question);
+/** The API refuses a horizon where there is none. */
+export const partsOf = ({ question, horizon, level }: Topic): [string, string][] => [
+  ["question", question],
+  ...(question === "closes_above"
+    ? ([
+        ["horizon", horizon],
+        ["level", level],
+      ] satisfies [string, string][])
+    : []),
+];
+
+export const isSameTopic = (a: Topic, b: Topic) =>
+  JSON.stringify(partsOf(a)) === JSON.stringify(partsOf(b));
+
+export const showScoreboard = (topic: Topic) => ask<Scoreboard>("scoreboard", topic);
 
 /** Versions are named as on the scoreboard, such as 12:1. */
-export const compareVersions = (question: Question, first: string, second: string) =>
-  ask<Duel>("compare", question, [
+export const compareVersions = (topic: Topic, first: string, second: string) =>
+  ask<Duel>("compare", topic, [
     ["first", first],
     ["second", second],
   ]);
 
-export const showCalibration = (question: Question, version: string) =>
-  ask<Calibration>("calibration", question, [["version", version]]);
+export const showCalibration = (topic: Topic, version: string) =>
+  ask<Calibration>("calibration", topic, [["version", version]]);
 
 /** Without names, all models that judged. */
-export const showLeaderboard = (question: Question, models: string[] = []) =>
+export const showLeaderboard = (topic: Topic, models: string[] = []) =>
   ask<Leaderboard>(
     "leaderboard",
-    question,
+    topic,
     models.map((model): [string, string] => ["model", model]),
   );
 

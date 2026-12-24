@@ -1,19 +1,20 @@
 import { useCallback, useState } from "react";
-import { showLeaderboard } from "../api/lab";
-import type { Leaderboard, LeaderboardEntry, Question } from "../api/types";
+import { isSameTopic, showLeaderboard, type Topic } from "../api/lab";
+import type { Leaderboard, LeaderboardEntry } from "../api/types";
 import { useVisits } from "../lib/browser";
 import { usd } from "../lib/decimal";
 import type { Part } from "../lib/part";
 import { useAnswer } from "../lib/useAnswer";
-import { count, sentence } from "../lib/words";
+import { capital, count, sentence } from "../lib/words";
 import { isFake, shortModel } from "../run/lineup";
 import { Failed } from "./Failed";
 import css from "./Models.module.css";
 import { Names } from "./Names";
-import { caution, events, plain, score, size } from "./words";
+import { termsOf, things, type Terms } from "./terms";
+import { because, caution, plain, score, size } from "./words";
 
 interface Props {
-  question: Question;
+  topic: Topic;
   /** All models that judged, whether they are on the board or not */
   everyone: Part<Leaderboard>;
   /** The models that the address names. An empty list stands for all of them. */
@@ -23,12 +24,12 @@ interface Props {
 }
 
 /** The models as judges. Only a difference that the data supports separates them. */
-export function Models({ question, everyone, wanted, onChoose, onRetry }: Props) {
+export function Models({ topic, everyone, wanted, onChoose, onRetry }: Props) {
   return (
     <section aria-labelledby="models" className={css.models}>
       <h2 id="models">Model leaderboard</h2>
       {everyone.data ? (
-        <Board question={question} everyone={everyone.data} wanted={wanted} onChoose={onChoose} />
+        <Board topic={topic} everyone={everyone.data} wanted={wanted} onChoose={onChoose} />
       ) : (
         <Failed what="The leaderboard" problem={everyone.problem} onRetry={onRetry} />
       )}
@@ -40,33 +41,35 @@ export function Models({ question, everyone, wanted, onChoose, onRetry }: Props)
  * The board of the chosen models. It asks for itself, because nothing else on the page
  * depends on that choice.
  */
-function useBoard(question: Question, everyone: Leaderboard, chosen: string[]) {
-  const key = JSON.stringify(chosen);
+function useBoard(topic: Topic, everyone: Leaderboard, chosen: string[]) {
+  // Each answer of the Lab brings a new topic, which mostly says the same as the one before.
+  const key = JSON.stringify([topic, chosen]);
   const ask = useCallback(
-    () => showLeaderboard(question, JSON.parse(key) as string[]),
-    [question, key],
+    () => showLeaderboard(...(JSON.parse(key) as [Topic, string[]])),
+    [key],
   );
   const some = chosen.length > 0;
   const { data, error, reload } = useAnswer(some ? ask : null, String(useVisits()));
   const board = some ? data : everyone;
   // Until the new one is there the old one stays, but faint and without its words.
-  const [kept, setKept] = useState(everyone);
-  if (board !== null && board !== kept) setKept(board);
-  const old = kept.question === question ? kept : everyone;
+  const [kept, setKept] = useState({ topic, board: everyone });
+  if (board !== null && board !== kept.board) setKept({ topic, board });
+  const old = isSameTopic(kept.topic, topic) ? kept.board : everyone;
   return { board: board ?? old, loading: board === null, error: some ? error : null, reload };
 }
 
 function Board({
-  question,
+  topic,
   everyone,
   wanted,
   onChoose,
-}: Pick<Props, "question" | "wanted" | "onChoose"> & { everyone: Leaderboard }) {
+}: Pick<Props, "topic" | "wanted" | "onChoose"> & { everyone: Leaderboard }) {
+  const terms = termsOf(topic);
   const [choosing, setChoosing] = useState(false);
   const all = everyone.entries.map((entry) => entry.model).sort();
   const known = all.filter((model) => wanted.includes(model));
   const unknown = wanted.filter((model) => !all.includes(model));
-  const { board, loading, error, reload } = useBoard(question, everyone, known);
+  const { board, loading, error, reload } = useBoard(topic, everyone, known);
   const chosen = new Set(known.length > 0 ? known : all);
   const alone = chosen.size === 1;
   const left = all.length - chosen.size;
@@ -81,7 +84,7 @@ function Board({
       <p className={css.lead}>
         {alone
           ? "How well the judges of each model forecast."
-          : "Models as judges, only on events that all of them judged. What they read can differ between lineups."}
+          : `Models as judges, only on ${terms.thing}s that all of them judged. What they read can differ between lineups.`}
       </p>
       {unknown.length > 0 && (
         <p className={css.lead}>
@@ -95,13 +98,13 @@ function Board({
         <p className={css.lead}>No judge has a scored answer yet.</p>
       ) : (
         <>
-          <Ranks board={board} loading={loading} />
+          <Ranks board={board} loading={loading} terms={terms} />
           {loading ? (
             <p role="status" className={css.lead}>
               Loading the leaderboard of these models.
             </p>
           ) : (
-            <Remarks board={board} some={left > 0} />
+            <Remarks board={board} some={left > 0} terms={terms} />
           )}
         </>
       )}
@@ -140,7 +143,7 @@ function Board({
             ))}
           </div>
           <p className={css.lead}>
-            Fewer models can share more events. Leaving some out because of their scores makes the rest
+            Fewer models can share more {terms.thing}s. Leaving some out because of their scores makes the rest
             look surer than they are.
           </p>
         </details>
@@ -149,7 +152,7 @@ function Board({
   );
 }
 
-function Ranks({ board, loading }: { board: Leaderboard; loading: boolean }) {
+function Ranks({ board, loading, terms }: { board: Leaderboard; loading: boolean; terms: Terms }) {
   const { entries, shared_events: shared } = board;
   return (
     <table aria-labelledby="models" aria-busy={loading} className={loading ? css.loading : undefined}>
@@ -159,10 +162,10 @@ function Ranks({ board, loading }: { board: Leaderboard; loading: boolean }) {
           <th scope="col">
             {entries.length === 1 || shared === 0
               ? "Error"
-              : `Error on the ${count(shared, "shared event")}`}
+              : `Error on the ${count(shared, `shared ${terms.thing}`)}`}
           </th>
-          <th scope="col">Events judged</th>
-          <th scope="col">Cost per report</th>
+          <th scope="col">{capital(terms.thing)}s judged</th>
+          <th scope="col">Cost per {terms.subject}</th>
         </tr>
       </thead>
       {groupsOf(board).map(({ title, entries: own }) => (
@@ -184,24 +187,31 @@ function Ranks({ board, loading }: { board: Leaderboard; loading: boolean }) {
 }
 
 /** What the board is worth, below it */
-function Remarks({ board, some }: { board: Leaderboard; some: boolean }) {
+function Remarks({ board, some, terms }: { board: Leaderboard; some: boolean; terms: Terms }) {
   const { entries, shared_events: shared, not_ranked_because: why, different_estimates: different } = board;
+  const apart = board.different_sessions ?? 0;
   const alone = entries.length === 1;
   const behind = entries.some((entry) => entry.standing === "behind_leader");
   const unclear = entries.reduce((sum, entry) => sum + entry.cost_unclear, 0);
   return (
     <>
-      {!alone && <p className={css.lead}>{conclusion(board, some)}</p>}
-      {!alone && why && shared > 0 && <p className={css.lead}>{sentence(why)}</p>}
-      {behind && caution(shared) && <p className={css.lead}>{caution(shared)}</p>}
+      {!alone && <p className={css.lead}>{conclusion(board, some, terms)}</p>}
+      {!alone && why && shared > 0 && <p className={css.lead}>{sentence(because(why, terms))}</p>}
+      {behind && caution(shared, terms) && <p className={css.lead}>{caution(shared, terms)}</p>}
       {different > 0 && shared > 0 && (
         <p className={css.lead}>
-          {events(different)} left out here, because the models were asked about different estimates.
+          {things(different, terms)} left out here, because the models were asked about different estimates.
+        </p>
+      )}
+      {apart > 0 && shared > 0 && (
+        <p className={css.lead}>
+          {things(apart, terms)} left out here, because a session of the exchange lay between the locks.
+          Whoever locks later can know more.
         </p>
       )}
       {entries.some((entry) => !isFake(entry.model)) && (
         <p className={css.lead}>
-          The cost is that of one judge for one report. It covers both questions.
+          The cost is that of one judge for one {terms.subject}.{!terms.isPrice && " It covers both questions."}
           {unclear > 0 &&
             " It leaves out answers of unknown cost: a call broke off, and they may have cost more."}
         </p>
@@ -262,27 +272,31 @@ function groupsOf(board: Leaderboard): { title: string; entries: LeaderboardEntr
 }
 
 /** `some` if models were left out, since then nothing is said about all of them. */
-function conclusion(board: Leaderboard, some: boolean): string {
+function conclusion(board: Leaderboard, some: boolean, terms: Terms): string {
   const { entries, shared_events: shared, not_ranked_because: why, different_estimates: different } = board;
   if (entries.length === 0) return "";
   if (shared === 0) {
+    const apart = board.different_sessions ?? 0;
+    if (apart > 0) {
+      return `All of these models judged the same ${things(apart, terms)}, but a session of the exchange lay between their locks. Whoever locks later can know more, so they cannot be compared.`;
+    }
     return different > 0
-      ? `All of these models judged the same ${events(different)}, but they were asked about different estimates there, so they cannot be compared.`
-      : "No event was judged by all of these models, so they cannot be compared.";
+      ? `All of these models judged the same ${things(different, terms)}, but they were asked about different estimates there, so they cannot be compared.`
+      : `No ${terms.thing} was judged by all of these models, so they cannot be compared.`;
   }
   if (why !== null) return "It cannot be told yet which one is better.";
   const of = (standing: LeaderboardEntry["standing"]) =>
     entries.filter((entry) => entry.standing === standing).length;
   const [behind, unknown] = [of("behind_leader"), of("not_enough_data")];
-  const on = `Compared on ${events(shared)}. ${some ? "Of the models chosen here, " : ""}`;
+  const on = `Compared on ${things(shared, terms)}. ${some ? "Of the models chosen here, " : ""}`;
   const say = (text: string) => on + (some ? text : text.charAt(0).toUpperCase() + text.slice(1));
   if (behind === entries.length - 1) return say("one is ahead of all others.");
   if (behind + unknown === 0) return say("none is shown to be better, so they stand by name.");
   const best = behind > 0 ? "any that is not behind could be the best one." : "none is shown to be better.";
-  // With enough events and seasons this is the only reason that is left.
+  // With enough of everything this is the only reason that is left.
   const but =
     unknown > 0
-      ? ` For ${count(unknown, "model")} it cannot be told yet, because the difference was exactly the same in every season.`
+      ? ` For ${count(unknown, "model")} it cannot be told yet, because the difference was exactly the same in every ${terms.block}.`
       : "";
   return `${say(best)}${but} Within a group they stand by name.`;
 }

@@ -1,4 +1,5 @@
 import type { Duel, ScoredVersion } from "../api/types";
+import { capital } from "../lib/words";
 import { Field } from "../ui/Field";
 import { AsTable } from "./AsTable";
 import { Failed } from "./Failed";
@@ -6,8 +7,9 @@ import type { Lab } from "./loadLab";
 import css from "./Compare.module.css";
 import { Mark } from "./Mark";
 import { limitFor } from "./scale";
+import { things, type Terms } from "./terms";
 import { Scale, Track } from "./Track";
-import { against, caution, events, isDecided, isSame, range, signed, type Named } from "./words";
+import { LATER, against, caution, isDecided, isSame, range, signed, type Named } from "./words";
 
 interface Props {
   versions: ScoredVersion[];
@@ -15,6 +17,7 @@ interface Props {
   first: ScoredVersion;
   second: ScoredVersion | null;
   duel: Lab["duel"];
+  terms: Terms;
   /** What was just chosen, while its answer is on the way */
   wanted: { first: string | null; second: string | null };
   onChoose: (first: string, second: string | null) => void;
@@ -22,9 +25,9 @@ interface Props {
 }
 
 /** Two versions on the events that both forecast, and what the difference is worth. */
-export function Compare({ versions, names, first, second, duel, wanted, onChoose, onRetry }: Props) {
+export function Compare({ versions, names, first, second, duel, terms, wanted, onChoose, onRetry }: Props) {
   const name = (version: ScoredVersion) => names.get(version.version)?.name ?? version.version;
-  const choice = { versions, names };
+  const choice = { versions, names, terms };
   const pick = (key: string | null, now: ScoredVersion | null) =>
     versions.find((version) => version.version === key)?.version ?? now?.version ?? null;
   const [one, two] = [pick(wanted.first, first), pick(wanted.second, second)];
@@ -55,14 +58,14 @@ export function Compare({ versions, names, first, second, duel, wanted, onChoose
       </div>
       {second && duel ? (
         duel.data ? (
-          <Finding duel={duel.data} first={name(first)} second={name(second)} />
+          <Finding duel={duel.data} first={name(first)} second={name(second)} terms={terms} />
         ) : (
           <Failed what="The comparison" problem={duel.problem} onRetry={onRetry} />
         )
       ) : (
         <p className={css.none}>
           Only one version has a score so far. The comparison needs a second one that forecast the
-          same reports.
+          same {terms.subject}s.
         </p>
       )}
     </section>
@@ -76,6 +79,7 @@ function Choice({
   other,
   versions,
   names,
+  terms,
   onChange,
 }: {
   label: string;
@@ -84,6 +88,7 @@ function Choice({
   other: string | null;
   versions: ScoredVersion[];
   names: Map<string, Named>;
+  terms: Terms;
   onChange: (version: string) => void;
 }) {
   return (
@@ -105,7 +110,7 @@ function Choice({
             )}
             {versions.map(({ version, events: scored }) => (
               <option key={version} value={version} disabled={version === other}>
-                {names.get(version)?.option ?? version}, {events(scored)}
+                {names.get(version)?.option ?? version}, {things(scored, terms)}
               </option>
             ))}
           </select>
@@ -115,8 +120,19 @@ function Choice({
   );
 }
 
-function Finding({ duel, first, second }: { duel: Duel; first: string; second: string }) {
+function Finding({
+  duel,
+  first,
+  second,
+  terms,
+}: {
+  duel: Duel;
+  first: string;
+  second: string;
+  terms: Terms;
+}) {
   const { comparison, further_results: further, different_estimates: different } = duel;
+  const later = duel.different_sessions ?? 0;
   const { mean_difference: mean, interval, shared_events: shared, clusters, verdict } = comparison;
   const limit = limitFor(mean === null ? [] : [{ mean, interval }]);
   return (
@@ -150,7 +166,7 @@ function Finding({ duel, first, second }: { duel: Duel; first: string; second: s
       <p>
         {interval && mean !== null ? (
           isSame(interval) ? (
-            "Both have the same error on every single event, so there is no difference to measure."
+            `Both have the same error on every single ${terms.thing}, so there is no difference to measure.`
           ) : (
             <>
               On average, the error of the first is <strong>{against(mean)}</strong> that of the
@@ -160,9 +176,11 @@ function Finding({ duel, first, second }: { duel: Duel; first: string; second: s
           )
         ) : shared === 0 ? (
           different > 0 ? (
-            `They share ${events(different)}, but were asked about different estimates there. Only answers to the same question can be compared.`
+            `They share ${things(different, terms)}, but were asked about different estimates there. Only answers to the same question can be compared.`
+          ) : later > 0 ? (
+            `They share ${things(later, terms)}, but each time ${LATER}. Only what was forecast from the same knowledge can be compared.`
           ) : (
-            "The two have no scored event in common, so nothing can be compared."
+            `The two have no scored ${terms.thing} in common, so nothing can be compared.`
           )
         ) : (
           "The mark shows the results so far. There is no range for it yet, so it can still end up on either side."
@@ -172,15 +190,20 @@ function Finding({ duel, first, second }: { duel: Duel; first: string; second: s
       {interval && further?.more != null && (
         <p className={css.note}>
           The number of further results assumes that the difference so far is the true one, and that
-          new seasons bring results like those so far. Then it gives an 80% chance of showing the
-          difference. If the true one is smaller, it takes more. A single season would not do, however
+          new {terms.block}s bring results like those so far. Then it gives an 80% chance of showing the
+          difference. If the true one is smaller, it takes more. A single {terms.block} would not do, however
           many results it has.
         </p>
       )}
-      {isDecided(verdict) && caution(shared) && <p className={css.note}>{caution(shared)}</p>}
+      {isDecided(verdict) && caution(shared, terms) && <p className={css.note}>{caution(shared, terms)}</p>}
       {different > 0 && shared > 0 && (
         <p className={css.note}>
-          {events(different)} left out here, because the two were asked about different estimates.
+          {things(different, terms)} left out here, because the two were asked about different estimates.
+        </p>
+      )}
+      {later > 0 && shared > 0 && (
+        <p className={css.note}>
+          {things(later, terms)} left out here, because {LATER}.
         </p>
       )}
       <AsTable
@@ -193,8 +216,8 @@ function Finding({ duel, first, second }: { duel: Duel; first: string; second: s
             key: "range",
             cells: ["95% range", interval ? `${signed(interval.low)} to ${signed(interval.high)}` : "None yet"],
           },
-          { key: "events", cells: ["Events that both forecast", shared] },
-          { key: "seasons", cells: ["Seasons, counted per country", clusters] },
+          { key: "events", cells: [`${capital(terms.thing)}s that both forecast`, shared] },
+          { key: "seasons", cells: [terms.isPrice ? `${capital(terms.block)}s` : "Seasons, counted per country", clusters] },
         ]}
       />
     </div>

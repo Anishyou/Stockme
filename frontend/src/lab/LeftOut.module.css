@@ -63,3 +63,25 @@
   font-weight: 700;
   font-size: 13px;
 }
+
+.extra {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  color: var(--text-2);
+}
+
+.extra h3 {
+  color: var(--cream);
+  font-weight: 600;
+  font-size: 16px;
+}
+
+.extra li + li {
+  margin-top: 6px;
+}
+
+.extra p {
+  color: var(--text-3);
+  font-size: 14px;
+}
