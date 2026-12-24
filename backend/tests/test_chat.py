@@ -209,7 +209,7 @@ async def test_the_next_report_ahead_is_used(client: AsyncClient) -> None:
 
     company = (await client.get("/api/companies")).json()[0]["id"]
     await add_period(client, company, 100)
-    sooner = await add_period(client, company, 10)
+    sooner = await add_period(client, company, 18)
     await add_period(client, company, 203)
     assert (await say(client, "SAP"))["draft"]["event_id"] == sooner
 

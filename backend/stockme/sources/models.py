@@ -1,7 +1,18 @@
 from datetime import date, datetime
+from decimal import Decimal
 from enum import StrEnum
 
-from sqlalchemy import CheckConstraint, DateTime, ForeignKey, Identity, String, Text, func
+from sqlalchemy import (
+    CheckConstraint,
+    DateTime,
+    FetchedValue,
+    ForeignKey,
+    Identity,
+    Numeric,
+    String,
+    Text,
+    func,
+)
 from sqlalchemy import UniqueConstraint as Unique
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -51,3 +62,47 @@ class CollectedDay(Base):
     source: Mapped[str] = mapped_column(String(40), primary_key=True)
     company_id: Mapped[int] = mapped_column(ForeignKey("companies.id"), primary_key=True)
     day: Mapped[date] = mapped_column(primary_key=True)
+
+
+class EstimateSnapshot(Base):
+    """What an earnings calendar said about one report. Triggers refuse any change.
+
+    One row for each company, period and day (UTC), and another one only if the calendar
+    changed within the day. The values are as the source gave them.
+    """
+
+    __tablename__ = "estimate_snapshots"
+    __table_args__ = (
+        Unique(
+            "company_id", "source", "period", "day", "number", name="uq_estimate_snapshots_number"
+        ),
+        CheckConstraint("hour IN ('bmo', 'amc', 'dmh')", name="hour"),
+        *(
+            CheckConstraint(
+                f"'{value}' NOT IN (eps_estimate, eps_actual, revenue_estimate, revenue_actual)",
+                name=name,
+            )
+            for name, value in (
+                ("nan", "NaN"),
+                ("infinity", "Infinity"),
+                ("minus_infinity", "-Infinity"),
+            )
+        ),
+    )
+
+    id: Mapped[int] = mapped_column(Identity(), primary_key=True)
+    company_id: Mapped[int] = mapped_column(ForeignKey("companies.id"))
+    source: Mapped[str] = mapped_column(String(40))
+    period: Mapped[str] = mapped_column(String(7))
+    # These three are set by a trigger, whatever the insert says.
+    day: Mapped[date] = mapped_column(server_default=FetchedValue())
+    number: Mapped[int] = mapped_column(server_default=FetchedValue())
+    taken_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.clock_timestamp()
+    )
+    report_date: Mapped[date]
+    hour: Mapped[str | None] = mapped_column(String(3))
+    eps_estimate: Mapped[Decimal | None] = mapped_column(Numeric)
+    eps_actual: Mapped[Decimal | None] = mapped_column(Numeric)
+    revenue_estimate: Mapped[Decimal | None] = mapped_column(Numeric)
+    revenue_actual: Mapped[Decimal | None] = mapped_column(Numeric)

@@ -9,6 +9,7 @@ from sqlalchemy.orm import joinedload
 from stockme.api.schemas import CompanyIn, CompanyOut, EventIn, EventOut, EventPatch
 from stockme.db import REPORT_CANNOT_REOPEN, Session, error_code
 from stockme.models import Company, Country, EarningsEvent
+from stockme.sources.finnhub_earnings import SAME_REPORT, in_use
 
 router = APIRouter(tags=["companies"])
 
@@ -42,7 +43,29 @@ async def add_event(company_id: int, body: EventIn, session: Session) -> EventOu
     company = await session.get(Company, company_id)
     if company is None:
         raise HTTPException(404, "No company with this id")
-    event = EarningsEvent(company=company, **body.model_dump())
+    other = await session.scalar(
+        select(EarningsEvent)
+        .where(
+            EarningsEvent.company_id == company_id,
+            EarningsEvent.period != body.period,
+            EarningsEvent.report_at.between(
+                body.report_at - SAME_REPORT, body.report_at + SAME_REPORT
+            ),
+        )
+        .order_by(EarningsEvent.id)
+        .limit(1)
+    )
+    if other is not None:
+        raise HTTPException(
+            409,
+            f"This company already has an event for {other.period} within "
+            f"{SAME_REPORT.days} days of this one, so both would mean the same report",
+        )
+    event = EarningsEvent(
+        company=company,
+        **body.model_dump(),
+        eps_estimate_follows_source=body.eps_estimate is None,  # Not entered, so left to it.
+    )
     session.add(event)
     try:
         await session.commit()
@@ -69,11 +92,31 @@ async def list_events(
 
 @router.patch("/events/{event_id}")
 async def change_event(event_id: int, body: EventPatch, session: Session) -> EventOut:
-    event = await session.get(EarningsEvent, event_id, options=[joinedload(EarningsEvent.company)])
+    """Send only what is to change. Data sources then leave that field alone. A value that is
+    the same as before changes nothing."""
+    event = await session.get(
+        EarningsEvent,
+        event_id,
+        options=[joinedload(EarningsEvent.company)],
+        with_for_update={"of": EarningsEvent},  # A data source may be changing it.
+    )
     if event is None:
         raise HTTPException(404, "No event with this id")
-    for field, value in body.model_dump(exclude_unset=True).items():
+    sent = body.model_dump(exclude_unset=True)
+    changed = {field: value for field, value in sent.items() if value != getattr(event, field)}
+    if changed.keys() & {"eps_basis", "currency"}:
+        if await in_use(session, event):
+            raise HTTPException(
+                409, "This event has runs or results, so its basis and currency stay"
+            )
+        if "eps_estimate" in sent:
+            changed["eps_estimate"] = sent["eps_estimate"]  # Now for the new basis.
+        elif event.eps_estimate_follows_source:
+            event.eps_estimate = None  # The source gave it for the basis from before.
+    for field, value in changed.items():
         setattr(event, field, value)
+        if field in ("report_at", "eps_estimate"):
+            setattr(event, f"{field}_follows_source", False)
     try:
         await session.commit()
     except DBAPIError as error:

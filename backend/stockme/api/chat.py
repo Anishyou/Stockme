@@ -3,6 +3,7 @@ from typing import Annotated
 
 from fastapi import APIRouter, Depends, Request
 from pydantic import BaseModel, ConfigDict, Field, field_validator
+from sqlalchemy import func, select
 
 from stockme.api.schemas import EventOut, LineupIn, Plain
 from stockme.chat.catalogue import Catalogue
@@ -12,7 +13,9 @@ from stockme.chat.lineup import MOST_AGENTS, Defaults
 from stockme.config import Settings
 from stockme.db import SessionFactory
 from stockme.forecasting.monthly import foresee_refusal
+from stockme.models import EarningsEvent
 from stockme.providers import Prices, ProviderError, Providers, split_model
+from stockme.sources.finnhub_earnings import reported_already
 
 router = APIRouter(tags=["chat"])
 
@@ -89,8 +92,11 @@ def open_desk(settings: Settings, sessions: SessionFactory, providers: Providers
 
     catalogue = Catalogue(sessions)
 
-    async def foresee(models: Collection[str]) -> str | None:
+    async def foresee(event: EarningsEvent, models: Collection[str]) -> str | None:
         async with catalogue.reading() as session:
+            now = (await session.scalars(select(func.clock_timestamp()))).one()
+            if refusal := await reported_already(session, event, now):
+                return refusal
             return await foresee_refusal(session, models, settings.run_budget_usd, providers)
 
     return Desk(
