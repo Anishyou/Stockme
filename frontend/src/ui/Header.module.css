@@ -56,3 +56,18 @@
     padding: 10px 16px;
   }
 }
+
+/* On phones the name and all screens stay in one line. */
+@media (max-width: 480px) {
+  .left {
+    gap: 4px 12px;
+  }
+
+  .nav {
+    gap: 0;
+  }
+
+  .nav a {
+    padding: 0 10px;
+  }
+}

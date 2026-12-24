@@ -36,11 +36,14 @@ trusted. The mockups are `docs/design/m1/Main.dc.html` and `Next.dc.html`.
   with the app. A test follows every import and fails if they reach the app or the API, or if
   the app reaches three.js.
 - **The link to the app** is `/`. It is the only thing on the pages that knows of the app, in
-  `site/links.ts`. Before they go online without it, this link has to lead somewhere else.
+  `site/links.ts`. Before they go online without it, this link has to lead somewhere else. The
+  host then has to give the two files their addresses at the root of a domain and send the
+  security headers of `nginx.conf`, and `index.html` with its own files stays out.
 - **The app's files.** The app loads the same code as before, plus one link, "About". What both
   use, such as React, is now a file of its own.
 - **When there is no 3D:** reduced motion, no WebGL, code that does not arrive, a lost graphics
-  context, or fewer than 18 frames a second, even with a coarser picture. Then the finished
+  context, or fewer than 18 frames a second for a second, and with a coarser picture for
+  another one. Only frames that follow each other count. Then the finished
   scene is a drawing. This also happens on computers without a graphics card.
 - **What the scene costs:** seven draw calls, at most 1.5 pixels per point, and noise that is
   looked up instead of worked out for every pixel. It draws nothing while it is paused, out of
@@ -67,3 +70,9 @@ trusted. The mockups are `docs/design/m1/Main.dc.html` and `Next.dc.html`.
 | Everything stays on paper | Today there is no connection to a broker | There is no paper portfolio yet either |
 
 The other plans now say "will". The dots for the coverage are to scale: each is 20 stocks.
+
+## Known gaps
+- Never seen on a real graphics card, in Firefox, in Safari or on a real phone.
+- On a phone held sideways and at 200% zoom, the ball fills the first view and the headline
+  comes below it.
+- If the code of the scene hangs without an error, the place of the ball stays empty.

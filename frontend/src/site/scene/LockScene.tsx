@@ -245,6 +245,8 @@ function aim(camera: PerspectiveCamera, { frame, turn }: Stage) {
 
 function Scene({ stage, page, onSlow }: { stage: Stage; page: Page; onSlow: () => void }) {
   const [pace] = useState(paceKeeper);
+  /** The last frame asked for this one. Otherwise nothing was drawn in between. */
+  const follows = useRef(false);
 
   // Comes first (-1), so that all parts draw the same moment.
   useFrame((three, seconds) => {
@@ -254,14 +256,14 @@ function Scene({ stage, page, onSlow }: { stage: Stage; page: Page; onSlow: () =
     aim(three.camera as PerspectiveCamera, stage);
     placeLabels(stage, three.camera as PerspectiveCamera, page.current.labels);
     if (phase === "locking" && stage.locked) onLocked();
-    if (running && stage.moving) {
+    const goesOn = running && stage.moving;
+    if (goesOn) {
       three.invalidate();
-      if (pace(seconds) === "too slow") {
-        // A weak device first gets a coarser picture, and if that does not help, a still one.
-        if (three.viewport.dpr > 1) three.setDpr(1);
-        else onSlow();
-      }
+      const verdict = pace(seconds, follows.current);
+      if (verdict === "coarser" && three.viewport.dpr > 1) three.setDpr(1);
+      if (verdict === "too slow") onSlow();
     }
+    follows.current = goesOn;
   }, -1);
   return <World stage={stage} />;
 }

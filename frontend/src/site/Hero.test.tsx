@@ -8,9 +8,11 @@ import type LockScene from "./scene/LockScene";
 /** Stands in for the 3D scene, which needs a graphics card */
 const scene = vi.hoisted(() => ({
   props: undefined as Parameters<typeof LockScene>[0] | undefined,
+  broken: false,
 }));
 vi.mock("./scene/LockScene", () => ({
   default: (props: Parameters<typeof LockScene>[0]) => {
+    if (scene.broken) throw new Error("The code of the scene did not arrive");
     scene.props = props;
     return null;
   },
@@ -50,6 +52,7 @@ const press = (name: string) => {
 beforeEach(() => {
   vi.useFakeTimers();
   scene.props = undefined;
+  scene.broken = false;
   preferReducedMotion(false);
   withGraphics(true);
 });
@@ -87,6 +90,8 @@ it("takes another judge before the lock, and no news after it", async () => {
   expect(scene.props?.answers).toHaveLength(6);
   press("Lock the forecast");
   tell("onLocked");
+  // Six judges have no middle one, so nobody gave this answer.
+  expect(screen.getByText(/halfway between the two middle answers/)).toBeVisible();
   press("Throw in late news");
   expect(screen.getByText("Too late. A locked forecast stays as it is.")).toBeVisible();
   press("Replay");
@@ -125,6 +130,14 @@ it("shows it as well if the scene breaks later", async () => {
   tell("onFail");
   expect(screen.getByText(/Sample Software is locked at 69%/)).toBeVisible();
   expect(vi.getTimerCount()).toBe(0);
+});
+
+it("shows it as well if the code of the scene does not arrive", async () => {
+  vi.spyOn(console, "error").mockImplementation(() => undefined);
+  scene.broken = true;
+  await show();
+  expect(screen.getByRole("heading", { level: 1 })).toBeVisible();
+  expect(screen.getByText(/Sample Software is locked at 69%/)).toBeVisible();
 });
 
 it("does not load the scene for visitors who prefer no motion", async () => {

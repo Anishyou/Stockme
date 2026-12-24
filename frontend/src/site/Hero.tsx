@@ -21,7 +21,9 @@ const ARGUE = 4200;
 const REST = 6500;
 
 const locked = (sample: Scene, judges: number) =>
-  `${sample.name} is locked at ${median(answersOf(sample, judges))}%. The middle answer counts.`;
+  `${sample.name} is locked at ${median(answersOf(sample, judges))}%. ${
+    judges % 2 ? "The middle answer counts." : "That is halfway between the two middle answers."
+  }`;
 
 /** Whether 3D runs here on a graphics card. Without one it would be drawn far too slowly. */
 function canDraw(): boolean {

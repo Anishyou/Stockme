@@ -30,7 +30,7 @@ const there = (t: number, from: number) => t >= from && t < BEATS - 1;
 
 /** One sample run in four pictures, again and again */
 export function Moves() {
-  const [ref, beat] = useBeats(850, 15, 0.15);
+  const [ref, beat] = useBeats(850, 15, 0.08);
   const t = beat % BEATS;
   const run = MOVES[Math.floor(beat / BEATS) % 2 ? 1 : 0];
   const on = (from: number) => there(t, from) && css.on;
