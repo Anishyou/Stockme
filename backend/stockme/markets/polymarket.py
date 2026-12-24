@@ -36,11 +36,16 @@ PAUSE = 0.2  # Seconds between two requests.
 NEAR = timedelta(days=14)
 CENT = Decimal("0.01")
 
+# The figure has at most 9 characters before the point. A longer one is no EPS, and it
+# would be too much for the table.
 RULE = re.compile(
     r'will resolve to ["“]Yes["”] if [^\n]{1,200}? reports (GAAP|non-GAAP) EPS greater than '
-    r"\$(-?[0-9][0-9,]*(?:\.[0-9]+)?) for the relevant quarter in its next quarterly "
+    r"\$(-?[0-9][0-9,]{0,8}(?:\.[0-9]{1,4})?) for the relevant quarter in its next quarterly "
     r"earnings release"
 )
+# Any wording that could be one more rule, such as in an update added below the first.
+RULE_LIKE = re.compile(r'greater than|resolves? to ["“]?yes', re.IGNORECASE)
+IN_BRACKETS = re.compile(r"\(([^()]*)\)")
 BASES = {"GAAP": EpsBasis.GAAP, "non-GAAP": EpsBasis.ADJUSTED}
 # Without "FY", which counts in the company's own years. Ours do not say which they are.
 NAMED_QUARTER = re.compile(r"\bQ([1-4]) (20[0-9]{2})\b")
@@ -187,7 +192,9 @@ def _read(raw: dict[str, Any], asked: Asked) -> list[Found]:
 def _judge(event: _Event, market: _Market, asked: Asked, *, due: bool) -> Found:
     url = f"https://polymarket.com/event/{event.slug}"
     rule = RULE.search(market.description)
-    if rule is None:
+    # A wrong price could never be corrected, so there must be one rule and no second one,
+    # which counts twice here: "resolve to Yes" and "greater than".
+    if rule is None or len(RULE_LIKE.findall(market.description)) != 2:
         return Found(MarketStatus.OTHER_QUESTION, url=url, question=market.question)
     eps, basis = Decimal(rule[2].replace(",", "")), BASES[rule[1]]
 
@@ -196,7 +203,8 @@ def _judge(event: _Event, market: _Market, asked: Asked, *, due: bool) -> Found:
 
     quarter = NAMED_QUARTER.search(event.title)
     if (
-        basis != asked.eps_basis
+        IN_BRACKETS.findall(event.title) != [asked.ticker]  # Two companies, or a remark.
+        or basis != asked.eps_basis
         or not same_figure(eps, asked.eps_estimate)
         or (quarter and f"{quarter[2]}-Q{quarter[1]}" != asked.period)
     ):
@@ -205,7 +213,10 @@ def _judge(event: _Event, market: _Market, asked: Asked, *, due: bool) -> Found:
     # expects one, its price may already know the result.
     if market.closed or not market.active or not market.trading or due:
         return none(MarketStatus.CLOSED)
-    if not market.volume:
+    if market.volume is None:
+        log.warning("Polymarket sent an open market without its volume")
+        return none(MarketStatus.FAILED)
+    if market.volume == 0:
         return none(MarketStatus.NO_TRADES)
     return Found(
         MarketStatus.SAVED,

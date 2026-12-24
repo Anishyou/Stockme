@@ -162,11 +162,15 @@ def test_a_market_that_no_longer_counts(event: Any, market: Any) -> None:
     assert (found.status, found.price) == (MarketStatus.CLOSED, None)
 
 
-@pytest.mark.parametrize("volume", [None, "0"])
-def test_without_a_trade_there_is_no_price(volume: str | None) -> None:
+@pytest.mark.parametrize(("volume", "status"), [("0", "no_trades"), (None, "failed")])
+def test_without_a_trade_there_is_no_price(volume: str | None, status: str) -> None:
     untouched = {"volume": volume, "outcomePrices": '["0.5", "0.5"]', "bestBid": None}
     found = choose(changed(market=untouched), NVIDIA)
-    assert (found.status, found.price) == (MarketStatus.NO_TRADES, None)
+    assert (found.status, found.price) == (status, None)
+
+    events = changed(market=untouched)
+    del events[0]["markets"][0]["volume"]
+    assert choose(events, NVIDIA).status == MarketStatus.FAILED
 
 
 def test_the_price_is_the_one_of_yes() -> None:
@@ -183,6 +187,11 @@ def rule(text: str) -> dict[str, str]:
 def test_only_a_rule_that_we_know_counts() -> None:
     at_least = choose(changed(market=rule("EPS of at least $2.94 for")), NVIDIA)
     assert (at_least.status, at_least.eps) == (MarketStatus.OTHER_QUESTION, None)
+    less = choose(changed(market=rule("EPS less than $2.94 for")), NVIDIA)
+    assert (less.status, less.eps) == (MarketStatus.OTHER_QUESTION, None)
+    # Also when the count of rules comes out right by accident.
+    remark = rule("EPS less than $2.94 for")["description"] + "\nNothing greater than that."
+    assert choose(changed(market={"description": remark}), NVIDIA).eps is None
     euros = choose(changed(market=rule("EPS greater than €2.94 for")), NVIDIA)
     assert euros.status == MarketStatus.OTHER_QUESTION
 
@@ -191,6 +200,47 @@ def test_only_a_rule_that_we_know_counts() -> None:
     large = changed(market=rule("EPS greater than $1,234.50 for"))
     berkshire = replace(NVIDIA, eps_estimate=Decimal("1234.50"))
     assert choose(large, berkshire).status == MarketStatus.SAVED
+
+
+@pytest.mark.parametrize(
+    "update",
+    [
+        'This market will resolve to "Yes" if Nvidia reports non-GAAP EPS greater than $3.10 '
+        "for the relevant quarter in its next quarterly earnings release.",
+        # The same with a figure that the known form does not allow.
+        'This market will resolve to "Yes" if Nvidia reports non-GAAP EPS greater than '
+        f"${'9' * 40} for the relevant quarter in its next quarterly earnings release.",
+        "The figure to beat is now greater than $3.10.",
+        "This market resolves to Yes from $3.10 on.",
+    ],
+)
+@pytest.mark.parametrize("first", [False, True])
+def test_a_second_rule_leaves_a_doubt(update: str, first: bool) -> None:
+    text = saved_answer("open")["events"][0]["markets"][0]["description"]
+    both = f"Update: {update}\n\n{text}" if first else f"{text}\nUpdate: {update}"
+    found = choose(changed(market={"description": both}), NVIDIA)
+    assert (found.status, found.price) == (MarketStatus.OTHER_QUESTION, None)
+
+
+@pytest.mark.parametrize(
+    "title",
+    [
+        "Will Intel (INTC) beat Nvidia (NVDA)?",
+        "Will Nvidia (NVDA) beat Intel (INTC)?",
+        "Will Nvidia (NVDA) beat quarterly earnings? (GAAP)",
+        "Will Nvidia (NVDA) (NVDA) beat quarterly earnings?",
+    ],
+)
+def test_a_title_names_one_company(title: str) -> None:
+    found = choose(changed(event={"title": title}), NVIDIA)
+    assert (found.status, found.price) == (MarketStatus.OTHER_QUESTION, None)
+
+
+@pytest.mark.parametrize("figure", ["9" * 40, "9" * 14, "9" * 10, "2." + "9" * 40, "-" + "9" * 14])
+def test_a_figure_beyond_reason_does_not_hide_a_good_market(figure: str) -> None:
+    odd = changed(market=rule(f"EPS greater than ${figure} for"))
+    assert choose(odd, NVIDIA).status == MarketStatus.OTHER_QUESTION
+    assert choose([*odd, *changed()], NVIDIA).status == MarketStatus.SAVED
 
 
 @pytest.mark.parametrize(

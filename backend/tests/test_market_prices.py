@@ -21,6 +21,7 @@ from sqlalchemy import URL, text
 from sqlalchemy.exc import DBAPIError
 
 from stockme import forecasting
+from stockme.api import runs
 from stockme.config import Settings
 from stockme.db import (
     LOCK_TOO_LONG_AGO,
@@ -29,7 +30,9 @@ from stockme.db import (
     SessionFactory,
     error_code,
 )
+from stockme.forecasting.plan import Plan
 from stockme.main import create_app
+from stockme.markets import prices
 from stockme.sources import Http
 from tests.helpers import ALL_ROLES, PaidFake, ScriptedFake, document
 from tests.test_market_matching import changed
@@ -101,10 +104,17 @@ async def add_nvidia(client: AsyncClient, **changes: Any) -> int:
 
 
 async def start(
-    client: AsyncClient, event_id: int, *roles: str, model: str = PAID, **changes: Any
+    client: AsyncClient,
+    event_id: int,
+    *roles: str,
+    model: str = PAID,
+    first: str | None = None,
+    **changes: Any,
 ) -> int:
+    """`first` is the model of the first agent, if it is another one."""
     assert (await client.put("/api/budget", json={"limit_usd": "100"})).status_code == 200
     agents = [{"role": role, "model": model} for role in roles or ("judge",)]
+    agents[0]["model"] = first or model
     lineup = await client.post("/api/lineups", json={"name": "Test", "agents": agents})
     body = {"lineup_id": lineup.json()["id"], "documents": [document()], **changes}
     response = await client.post(f"/api/events/{event_id}/runs", json=body)
@@ -267,6 +277,104 @@ async def test_the_reason_for_a_gap_is_kept(
     assert shown["fetched_at"]
     assert (shown["url"] is not None) is (status == "other_question")
     assert len(market.requests) == requests
+
+
+async def test_a_figure_too_large_for_the_table_is_still_a_reason(
+    client: AsyncClient, app: FastAPI, market: Market
+) -> None:
+    entry = market.events[0]["markets"][0]
+    entry["description"] = entry["description"].replace("$2.94", f"${'9' * 14}")
+    run = await finished(client, app, await start(client, await add_nvidia(client)))
+    assert run["forecasts"][0]["market"]["status"] == "other_question"
+
+
+async def test_a_market_that_expected_the_report_before_the_lock_does_not_count(
+    client: AsyncClient, app: FastAPI, market: Market
+) -> None:
+    """It may know the result. The time of the lock has to reach the comparison for this."""
+    now = datetime.now(UTC)
+    market.events[0]["endDate"] = f"{now - timedelta(hours=1):%Y-%m-%dT%H:%M:%SZ}"
+    event_id = await add_nvidia(client, report_at=(now + timedelta(days=5)).isoformat())
+    run = await finished(client, app, await start(client, event_id))
+    shown = run["forecasts"][0]["market"]
+    assert (shown["status"], shown["price"]) == ("closed", None)
+
+
+async def test_the_report_time_is_the_one_at_the_lock(
+    client: AsyncClient, app: FastAPI, paid: PaidFake, market: Market
+) -> None:
+    event_id = await add_nvidia(client)
+    later = REPORT_AT + timedelta(days=40)
+
+    async def move() -> None:
+        moved = {"report_at": later.isoformat()}
+        assert (await client.patch(f"/api/events/{event_id}", json=moved)).status_code == 200
+
+    paid.answer = lambda _, __: move()
+    market.events[0]["endDate"] = f"{later:%Y-%m-%dT%H:%M:%SZ}"
+    run = await finished(client, app, await start(client, event_id))
+    assert run["forecasts"][0]["market"]["status"] == "saved"
+    earliest = market.requests[0].url.params["end_date_min"]
+    assert datetime.fromisoformat(earliest) == later - timedelta(days=14)
+
+
+@pytest.mark.parametrize(("first", "others"), [("fake:steady", PAID), (PAID, "fake:steady")])
+async def test_one_paid_model_is_enough(
+    client: AsyncClient, app: FastAPI, first: str, others: str
+) -> None:
+    event_id = await add_nvidia(client)
+    run_id = await start(client, event_id, "news", "judge", first=first, model=others)
+    run = await finished(client, app, run_id)
+    assert run["forecasts"][0]["market"]["status"] == "saved"
+
+
+async def test_whether_a_run_still_works_is_asked_before_reading(
+    client: AsyncClient, app: FastAPI, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    run = await finished(client, app, await start(client, await add_nvidia(client)))
+    order: list[str] = []
+    read, is_working = runs.read_run, app.state.runner.is_working
+
+    async def note_read(*given: Any, **named: Any) -> Any:
+        order.append("read")
+        return await read(*given, **named)
+
+    def note_asked(run_id: int) -> bool:
+        order.append("asked")
+        return bool(is_working(run_id))
+
+    monkeypatch.setattr(runs, "read_run", note_read)
+    monkeypatch.setattr(app.state.runner, "is_working", note_asked)
+    assert await show(client, run["id"]) == run
+    # The other way round, a price saved in between would look as if nobody had asked.
+    assert order == ["asked", "read"]
+
+
+@pytest.mark.parametrize("table", ["forecasts", "market_prices"])  # The reading, the writing.
+async def test_a_database_that_does_not_answer_is_given_up(
+    client: AsyncClient,
+    app: FastAPI,
+    sessions: SessionFactory,
+    monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
+    table: str,
+) -> None:
+    assert prices.DATABASE_LIMIT <= 5
+    monkeypatch.setattr(prices, "DATABASE_LIMIT", 0.2)
+    kept: list[Plan] = []
+
+    async def keep(plan: Plan) -> None:
+        kept.append(plan)
+
+    monkeypatch.setattr(app.state.runner, "_after_lock", keep)
+    run = await finished(client, app, await start(client, await add_nvidia(client)))
+    async with sessions.begin() as session:
+        await session.execute(text(f"LOCK TABLE {table} IN ACCESS EXCLUSIVE MODE"))
+        async with asyncio.timeout(3):
+            await app.state.prices.save(kept[0])
+    assert "may not be stored" in caplog.text
+    assert await rows(sessions) == 0
+    assert await show(client, run["id"]) == run
 
 
 async def test_nobody_is_asked_without_a_forecast_that_counts(

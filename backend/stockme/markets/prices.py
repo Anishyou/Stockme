@@ -53,7 +53,8 @@ class PriceSaver:
         """For a run whose forecasts are locked and committed.
 
         Never fails, because the forecast must not depend on it. If the database is
-        away, nothing is stored, and the forecast shows that nobody has asked.
+        away, nothing is stored, and the forecast shows that nobody has asked. If the
+        connection freezes, this can last as long as that does.
         """
         # Runs of free models are only tests. Nobody compares them with anything.
         if all(self._providers[split_model(agent.model)[0]].free for agent in plan.agents):
@@ -67,9 +68,12 @@ class PriceSaver:
             found = await self._ask(forecast, plan)
             async with asyncio.timeout(DATABASE_LIMIT), self._sessions.begin() as session:
                 session.add(MarketPrice(forecast_id=forecast.id, **asdict(found)))
+                # Written here, because the time limit cannot interrupt a commit.
+                await session.flush()
         except (SQLAlchemyError, OSError) as problem:  # A timeout is an OSError as well.
             name = type(problem).__name__
-            log.warning("No market price is stored for run %s (%s)", plan.run_id, name)
+            # The commit may have come through before its confirmation was lost.
+            log.warning("The market price for run %s may not be stored (%s)", plan.run_id, name)
         except Exception as fault:
             _log_without_message(plan.run_id, fault)
 
