@@ -1,0 +1,189 @@
+# 022 Questions about the share price
+
+**Goal:** ask the agents "Will <company> close above <level> on <trading day>?", lock the
+answer, compare it with Polymarket, and let the service check by itself what happened.
+
+## Rules
+- The default level is the latest known close, so "above" means "goes up". The default days are
+  5, 21 and 63 trading days after that close: about a week, a month and three months.
+- The rules of 002, 003, 005 and 014 hold here as well: locked before a deadline that the
+  database enforces, never changed or deleted, a digest over a statement that names the exact
+  question, one counting run per version, late ones never scored.
+- Rows, digests, prompts and API answers for earnings stay as they are.
+- Judges never see a price of a prediction market, and never each other.
+- No figure is typed in. The level is the latest close or one that the owner picks; the result
+  comes from the stored daily prices (spec 021).
+
+## How it is stored, and why
+Until now runs, forecasts and results all pointed at `earnings_events`. Three ways were weighed:
+
+1. **Price questions as rows of `earnings_events`.** Refused. Period, basis and report time would
+   be empty or lies, and every query about reports would have to filter them out.
+2. **A second, empty-able column beside `event_id`** in runs, forecasts and everything after them.
+   Works, but each further kind adds a column to each table and a case to each query.
+3. **One small table above both (chosen).** `subjects` holds only a number and a kind,
+   `earnings` or `price`. `earnings_events` and `price_questions` both take their number from it,
+   so a number means one thing only. `runs.event_id` and `forecasts.event_id` keep their name
+   and their values and now point at `subjects`.
+
+So no existing row, statement or digest changes, and whatever counts "per event" (first run of a
+version, scoring, cost) works for both without knowing the difference. A third kind, such as the
+day of an IPO, needs its own table with its deadline, one branch in the trigger
+`lock_forecast`, its prompts and its result. It does not touch the two that exist.
+
+- `price_questions`: company, day, level, whether the level is the last close or was chosen, the
+  last close with its day, currency, horizon, `lock_before`, `closes_at`. Triggers refuse every
+  change, so the level cannot move once agents have seen it. The same company, day and level
+  exist once.
+- `price_results`: the close of that day, how many shares one share has become since the level
+  was set, the currency and the source. Facts, never a yes or no. Numbered, with a reason for
+  each correction, as in 005.
+- In `forecasts`, `report_at` holds the deadline of either kind. Its name stays, because
+  statements and API answers use it.
+
+## What exactly is asked
+- **The close** is the official closing price on the home exchange, as published that day: New
+  York (NYSE or Nasdaq) in US dollars, Xetra in euros.
+- **Exactly the level is a no.**
+- **Splits.** The level counts in the shares of the day of the last close. If one share has become
+  two by the day asked about, the close is doubled before it is compared. If nobody can say
+  whether there was a split, no result is recorded.
+- **Dividends are not added back.** On its ex-day a share falls by about the dividend, and that
+  counts against "above". It is the price that everybody sees, and what Polymarket compares.
+- **A day without a close**, such as a halt or an exchange that stays shut unexpectedly: no
+  result, for good. Never the close of another day, since that would be another question. The
+  forecast is then counted under "result missing".
+
+## Trading days
+`questions/calendar.py` has the holidays of both exchanges for 2026 to 2028. **They were written
+from memory** and by the rules of the exchanges, because their websites could not be reached.
+Somebody has to compare them once with nyse.com and xetra.com. A question can only name a trading
+day in this table. After 2028 the table refuses instead of guessing. A wrong holiday cannot
+produce a wrong score: the question about it finds no close and stays without a result.
+
+## Deadline and horizon
+A forecast made an hour before the close is worth nothing beside one made three weeks earlier. So
+the horizon says how many sessions still have to open **when the forecast locks**, and the
+deadline keeps that true:
+
+| Horizon | Sessions still to open | Default day | Deadline: the opening of the |
+|---|---|---|---|
+| `week` | 3 to 9 | 5th after the last close | third-last session |
+| `month` | 10 to 30 | 21st | 10th-last |
+| `quarter` | 31 to 70 | 63rd | 31st-last |
+
+- The last session is the day asked about. A weekly question for a Friday has to lock before the
+  opening on Wednesday.
+- Horizon, deadline and closing time are worked out when the question is created, and stored. A
+  day that is nearer than three sessions or further than 70 is refused.
+- The horizon is fixed when the question is asked. Scores are never mixed across horizons.
+- The last close has to be from one of the last two sessions that have ended. Older prices mean
+  that the collection is broken, and "goes up" would mean something else.
+
+## What agents are told
+- The roles stay. The wording is new and lives in `forecasting/price_prompts.py`, with a version
+  of its own, `p1`. Earnings keep version `1`. `tests/test_earnings_unchanged.py` compares every
+  earnings prompt and statement with a copy from before this change.
+- They get the company, the day, the level, that it is the last close if it is, and the rules
+  above. **No other price.**
+- **Argued, but not built:** for a chosen level, agents do not know where the share stands now.
+  "Above $420?" is hard to answer without knowing whether it trades at 330 or 430. One more
+  number, the last close, would fix that. It is stored with the question, so it would be one
+  line and a new prompt version. The owner should decide before the first real run on a chosen
+  level. For the default level nothing is missing.
+- They are not told that a level comes from Polymarket.
+
+## Results
+- Every hour, plain code looks for questions whose day has ended and that have no result, reads
+  the close and records it. No model and no network are involved. The database refuses a result
+  before the closing time.
+- `POST /api/price-questions/{id}/recheck` with a reason reads the stored close again. If the
+  source has corrected it, the new figure becomes a correction. No figure can be sent.
+
+## Polymarket
+Seen on 24 December 2026, with 7 requests, in 223 events. There are two families for shares:
+
+- **"Above ___"**, one yes-or-no market for each level:
+  - "Will Apple (AAPL) close above ___ end of December?": the last trading day of the month, about
+    13 levels, opens on the last Friday of the month before.
+  - "Will Apple (AAPL) finish week of December 21 above___?": the last trading day of that week,
+    opens on the Friday before.
+  - "Microsoft (MSFT) closes above ___ on December 24?": one named day, opens the day before.
+- **"Closes week of Dec 21 at ___?"**: ranges such as $315-$320. Adding them up would give a chance
+  for a level, but nobody traded that question. They are not used.
+- Nothing asks about three months. "What will Apple hit" is about touching a price on the way, and
+  "NVIDIA above ... by" about any day until then. Both are other questions.
+- Open ones exist for 12 shares. Of our 10 US companies only **Microsoft** is among them, and no
+  German one.
+- Most levels have little or no trading: the middle market had about $110 (weekly) and $290
+  (monthly). Many will be flagged as thin or have no price.
+
+**The same question** means all of this, else there is no price:
+- a US company and US dollars, and the title has one ticker in brackets, which is ours
+- the title has one of the three forms above, and the rules start with the matching sentence,
+  word for word, followed by "If the two specified prices are exactly equal ... No"
+- there is one rule and no second one, as in 014
+- the day that the rule means is ours. It is worked out with our calendar, not read from
+  `endDate`, which is wrong in some weeks with a holiday
+- the level is equal to the last digit
+
+**One difference is accepted.** Until July 2026 they resolved by the official close, since then
+by the last one-minute price of Pyth, a price service. The two differ by cents, which matters only
+if the share closes within cents of the level. If the share does not trade at all that day, they
+pay 50-50 and we record nothing. Splits, dividends and equal prices are treated alike.
+
+**Picking one of their questions.** `GET /api/companies/{id}/market-questions` lists the open ones
+that can still be asked here: day, level, horizon and whether anybody has traded yet. It never
+returns a price, volume or link, says that prices are held back, and nothing of it is stored. Such
+a day and level then make an ordinary question.
+
+The price itself is fetched after the lock, by the same code and with the same limits as in 014.
+
+## Scores and the Lab
+- `question=closes_above` also needs `horizon`. `level` is `last_close` unless said otherwise. The
+  two kinds of level are never mixed: "above a level far below the price" is easy and says nothing
+  about "goes up".
+- **The base rate.** For "goes up" it is the share of yes among earlier questions of the same
+  horizon and country, starting from 52% for a week, 54% for a month and 57% for three months,
+  worth 100 questions. Shares rise more often than they fall, so 50% would be too easy to beat.
+  The numbers are rough ones for single large shares, without dividends, **from memory. The owner
+  has not confirmed them.** They weigh more than the 10 events for earnings, because 20 shares in
+  the same bad month are closer to one observation than to 20.
+- It only learns from questions that had their result when the scored one was asked. Windows
+  overlap, so counting everything that ended earlier would let it look ahead.
+- **A chosen level has no base rate.** How often a yes comes up depends on how far away the level
+  is. The market's price is the measure there.
+- **What counts as a cluster.** Two questions about the same share, a day apart, share most of
+  their days, and all shares move with the market, in both countries. So neither the question
+  nor the share is independent. Questions are put together by when their day falls, in blocks
+  several times longer than the horizon: a calendar month for a week, a quarter for a month, a
+  year for three months. US and German shares share a block, unlike in 003, where it is about
+  earnings.
+- **What follows:** at least three blocks are needed for any verdict. That is three months for the
+  week, three quarters for the month and **three calendar years for three months**. More questions
+  within a block do not shorten this. The weekly question is the one that teaches quickly.
+
+## API
+- `POST /api/companies/{id}/price-questions` with `horizon`, or with `day`, and `level` if it is not
+  the last close
+- `GET /api/price-questions` (`company_id`, `open_only`), `GET /api/price-questions/{id}`
+- `POST` and `GET /api/price-questions/{id}/runs`, as for events
+- `GET /api/price-questions/{id}/estimate?lineup_id=`: the cost, and whether a run could start
+- `GET /api/price-questions/{id}/results`, `POST /api/price-questions/{id}/recheck`
+- `GET /api/companies/{id}/market-questions`
+- `GET /api/runs/{id}` names the `kind` and, for a price run, the `price_question`. `event_id` is the
+  number of the report or of the price question
+- `GET /api/lab/...` with `horizon` and `level`
+- Runs count towards the monthly budget as all others do.
+
+## Joining it with daily prices (021)
+This part needs three answers, described in `questions/closes.py`: the latest close, the close of
+a day, and how many shares one share has become between two days. `create_app` takes them as
+`closes`. Without them, questions cannot be created and the API says so.
+
+## Done when
+- A test goes from a question to a locked forecast, a close and a score, without a hand on it
+- Tests prove: the deadline and the question hold against raw SQL, earnings prompts and
+  statements are unchanged, no market price is visible before the lock or reaches an agent, the
+  base rate does not look ahead
+- Lint, strict types and all tests pass
