@@ -1,7 +1,8 @@
 # Stockme
 
-AI agents argue about whether a company will beat its earnings estimate. Their
-forecast is locked before the report, then scored against the real result.
+AI agents argue about whether a share goes up, or whether a company beats its earnings
+estimate. Their forecast is locked before the outcome is known, compared with Polymarket
+and with one model alone, then scored against what really happened.
 
 The point is an honest track record, not stock tips. Version 1 trades on paper
 only and has a single user.
@@ -22,8 +23,9 @@ and make their answers up, so you can try everything. `.env.example` explains ea
 
 | Screen | What it is for |
 |---|---|
-| Run | Prepare agents, watch them argue, see the forecast lock |
-| Reports | Add companies and reports, read forecasts, record results |
-| Lab | Compare versions, and see how sure a difference is |
+| Ask | Choose a question and a team, watch them argue, see the forecast lock |
+| Forecasts | See who says what, and who was closest. Add companies and reports |
+| Lab | Compare the agents with the others and with other versions, and see how sure a difference is |
+| Invest | A preview with play money and invented companies |
 
 It has one user and no login. Keep it on your own machine.
