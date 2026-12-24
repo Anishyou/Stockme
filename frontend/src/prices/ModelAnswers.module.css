@@ -4,7 +4,7 @@
 
 .answers ul {
   display: grid;
-  grid-template-columns: minmax(0, auto) minmax(60px, 1fr) auto;
+  grid-template-columns: minmax(0, 1fr) minmax(96px, 40%) auto;
   gap: 10px 16px;
 }
 
@@ -22,7 +22,7 @@
 }
 
 .name {
-  overflow-wrap: anywhere;
+  overflow-wrap: break-word;
 }
 
 /* The mark in the middle is 50%, where a model takes no side. */
@@ -48,4 +48,31 @@
   width: 1px;
   background: var(--text-quiet);
   content: "";
+}
+
+/* The name on a line of its own, then the bar over the whole width, then its percent */
+@media (max-width: 600px) {
+  .answers ul {
+    display: flex;
+    flex-direction: column;
+    gap: 18px;
+  }
+
+  .answers li {
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 6px;
+  }
+
+  .name {
+    display: -webkit-box;
+    overflow: hidden;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+  }
+
+  .answers strong {
+    text-align: left;
+  }
 }
