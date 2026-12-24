@@ -5,21 +5,27 @@ from typing import Annotated, Any
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
 
 from stockme.api.lab_schemas import (
+    BesideAllOut,
+    BesideOut,
     CalibrationGroupOut,
     CalibrationOut,
     DuelOut,
     LeaderboardEntryOut,
     LeaderboardOut,
+    NotSharedOut,
     ScoreboardOut,
     ScoreboardRowOut,
     VersionOut,
 )
 from stockme.db import Session, one_moment
 from stockme.lab import summaries
+from stockme.lab.beside import Beside, models_beside, set_beside, why
 from stockme.lab.counting import LeftOut
+from stockme.lab.market import load_market_prices
+from stockme.lab.reading import compared_runs, with_readings
 from stockme.lab.records import Records, Version, load_answers, load_records, with_prices
 from stockme.lab.topics import Topic
-from stockme.models import Horizon, LevelKind, Question, SubjectKind
+from stockme.models import Forecast, Horizon, LevelKind, Question, Run, SubjectKind
 from stockme.questions.price_only import NoChance
 
 router = APIRouter(prefix="/lab", tags=["lab"])
@@ -85,13 +91,14 @@ async def compare_two_versions(
 ) -> DuelOut:
     if first == second:
         raise HTTPException(422, "Choose two different versions")
-    records = await read_records(session, topic)
-    duel = await asyncio.to_thread(
-        summaries.compare_versions,
-        records,
-        find_version(records, first),
-        find_version(records, second),
-    )
+    await one_moment(session)
+    records = await load_records(session, topic)
+    one, two = find_version(records, first), find_version(records, second)
+    if summaries.is_team_against_model(one, two):
+        runs = compared_runs(records, first, [second])
+        [records] = await with_readings(session, [records], runs)
+    await session.close()
+    duel = await asyncio.to_thread(summaries.compare_versions, records, one, two)
     return DuelOut.model_validate(
         {
             **shown_topic(topic),
@@ -99,8 +106,55 @@ async def compare_two_versions(
             "second": version_fields(duel.second),
             "different_estimates": duel.different_estimates,
             "different_sessions": only_for_prices(topic, duel.different_sessions),
+            "answered_before": duel.answered_before,
+            "different_documents": duel.different_documents,
             "comparison": duel.comparison,
             "further_results": duel.further_results,
+        }
+    )
+
+
+@router.get("/beside")
+async def set_beside_others(
+    topic: ChosenTopic, version: VersionKey, session: Session, request: Request
+) -> BesideAllOut:
+    """Is it better than the base rate, Polymarket and one model alone? Each on the events that
+    both answered."""
+    await one_moment(session)
+    records = await load_records(session, topic)
+    chosen = find_version(records, version)
+    others = [other.key for other in models_beside(records, chosen)]
+    runs = compared_runs(records, version, others)
+    [records] = await with_readings(session, [records], runs)
+    if topic.kind is SubjectKind.PRICE:
+        records = await with_prices(session, records, request.app.state.closes)
+    markets = await load_market_prices(
+        session,
+        (Forecast.question == topic.question)
+        & (Run.lineup_id == chosen.lineup_id)
+        & (Run.prompt_version == chosen.prompt_version),
+    )
+    await session.close()
+    summary, beside = await asyncio.to_thread(set_beside, records, topic.question, chosen, markets)
+    return BesideAllOut(
+        **shown_topic(topic),
+        version=VersionOut(**version_fields(summary)),
+        beside=[show_beside(topic.question, one) for one in beside],
+    )
+
+
+def show_beside(question: Question, one: Beside) -> BesideOut:
+    return BesideOut.model_validate(
+        {
+            "who": one.who,
+            "other": version_fields(one.other) if one.other else None,
+            "mean_errors": one.mean_errors,
+            "comparison": one.comparison,
+            "further_results": one.further_results,
+            "left_out": [
+                NotSharedOut(reason=reason, events=events, text=why(question, reason))
+                for reason, events in one.left_out.most_common()
+            ],
         }
     )
 
@@ -189,6 +243,7 @@ def version_fields(summary: summaries.VersionSummary) -> dict[str, Any]:
         "lineup_id": version.lineup_id,
         "lineup_name": version.lineup_name,
         "prompt_version": version.prompt_version,
+        "one_model": version.one_model,
         "events": summary.events,
         "left_out": {reason.value: summary.left_out[reason] for reason in LeftOut},
     }

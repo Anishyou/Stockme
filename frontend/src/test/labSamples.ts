@@ -47,6 +47,7 @@ export function version(
     lineup_id: lineup,
     lineup_name: name,
     prompt_version: "1",
+    one_model: null,
     events: 42,
     left_out: { ...NOTHING, result_missing: missing },
     runs: 45,

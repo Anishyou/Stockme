@@ -404,6 +404,8 @@ YEARS = """
         currency, started_at)
     SELECT e.id, l.id, '1', 'done', 1, 'gaap', 'USD', e.report_at - interval '1 day'
     FROM earnings_events e, lineups l;
+    INSERT INTO run_documents (run_id, name, title, url, published_at, text)
+    SELECT id, 'D1', 'Report', 'https://example.com', started_at, 'About ' || event_id FROM runs;
     INSERT INTO run_agents (run_id, agent_id, state)
     SELECT r.id, a.id, 'done' FROM runs r JOIN lineup_agents a USING (lineup_id);
     INSERT INTO agent_calls (run_id, agent_id, prompt_version, reserved_usd, cost_usd, cost_known)
@@ -467,3 +469,28 @@ async def test_years_of_results_are_enough_for_a_verdict(
 
     groups = (await ask(client, "calibration", version=good["version"]))["groups"]
     assert sum(g["forecasts"] for g in groups) == 90
+
+
+async def test_beside_the_others_says_what_the_other_pages_say(
+    client: AsyncClient, years: None, queries: list[str]
+) -> None:
+    plain, good = (await ask(client, "scoreboard"))["versions"]
+    assert (plain["one_model"], good["one_model"]) == ("fake:plain", "fake:good")
+    duel = await ask(client, "compare", first=good["version"], second=plain["version"])
+    queries.clear()
+    lab = await ask(client, "beside", version=good["version"])
+    assert len(queries) == 5  # One of them for what was read.
+    assert lab["version"] == {name: good[name] for name in lab["version"]}
+
+    base, polymarket, alone = lab["beside"]
+    assert base["comparison"] == good["base_rate"]["comparison"]
+    assert base["mean_errors"] == {
+        "version": pytest.approx(good["mean_brier"]["median"]),
+        "other": pytest.approx(good["base_rate"]["mean_brier"]),
+    }
+    assert alone["comparison"] == duel["comparison"]
+    assert (alone["other"], alone["further_results"]) == (duel["second"], None)
+    # Nobody has looked up a price for any of these forecasts.
+    assert (polymarket["mean_errors"], polymarket["comparison"]["shared_events"]) == (None, 0)
+    [missing] = polymarket["left_out"]
+    assert (missing["reason"], missing["events"]) == ("not_asked", 90)

@@ -29,7 +29,15 @@ from stockme.evaluation.comparison import (
     too_little_data,
 )
 from stockme.evaluation.events import ForecastsByEvent, shared_events
-from stockme.lab.counting import Counted, LeftOut, Scored, count_forecasts, reported_event
+from stockme.lab.counting import (
+    Counted,
+    LeftOut,
+    Scored,
+    answered_before,
+    count_forecasts,
+    reported_event,
+)
+from stockme.lab.reading import read_the_same
 from stockme.lab.records import JudgeAnswer, KnownResult, Prices, Records, Version
 from stockme.questions.calendar import EXCHANGES
 from stockme.questions.price_only import NoChance, PriceHistory
@@ -88,6 +96,9 @@ class Duel:
     second: VersionSummary
     different_estimates: int
     different_sessions: int
+    # Only between a team and one model alone, see docs/specs/034-comparison.md.
+    answered_before: int | None
+    different_documents: int | None
     comparison: Comparison
     further_results: FurtherResults | None
 
@@ -120,7 +131,7 @@ class ModelRanking:
 
 def scoreboard(records: Records) -> list[ScoreboardRow]:
     counted = count_forecasts(records)
-    against: Opponent = _BaseRate(records) if records.prices is None else _PriceOnly(records.prices)
+    against = to_beat(records)
     return [
         _row(version, counted.get(version.key, Counted()), against) for version in records.versions
     ]
@@ -129,6 +140,11 @@ def scoreboard(records: Records) -> list[ScoreboardRow]:
 class Opponent(Protocol):
     def forecasts(self, own: Counted) -> tuple[ForecastsByEvent, Counter[NoChance]]:
         """Its answers to what this version was asked, and for how many it has none."""
+
+
+def to_beat(records: Records) -> Opponent:
+    """The base rate. For closes_above, the price-only forecast, if its prices were loaded."""
+    return _BaseRate(records) if records.prices is None else _PriceOnly(records.prices)
 
 
 class _BaseRate:
@@ -184,7 +200,7 @@ def _row(version: Version, own: Counted, against: Opponent) -> ScoreboardRow:
         ),
         AgainstBaseRate(
             mean_brier=version_score(opponent.values()).mean_brier,
-            comparison=_compare(medians, opponent),
+            comparison=compare_shared(medians, opponent),
         )
         if opponent
         else None,
@@ -192,7 +208,12 @@ def _row(version: Version, own: Counted, against: Opponent) -> ScoreboardRow:
     )
 
 
+def is_team_against_model(first: Version, second: Version) -> bool:
+    return (first.one_model is None) != (second.one_model is None)
+
+
 def compare_versions(records: Records, first: Version, second: Version) -> Duel:
+    """Of a team and one model alone, the records need to say what was read."""
     counted = count_forecasts(records)
     one = counted.get(first.key, Counted())
     two = counted.get(second.key, Counted())
@@ -202,21 +223,39 @@ def compare_versions(records: Records, first: Version, second: Version) -> Duel:
         for event_id in one.scored.keys() & two.scored.keys()
         if one.scored[event_id].forecast.asked != two.scored[event_id].forecast.asked
     }
+    repeated = set()
+    if fair := is_team_against_model(first, second):
+        again = answered_before(records.forecasts)
+        repeated = {
+            event_id
+            for event_id in (one.scored.keys() & two.scored.keys()) - different
+            if again & {one.scored[event_id].forecast.id, two.scored[event_id].forecast.id}
+        }
     # Whoever locked later knew more, and that is no skill.
     later = {
         event_id
-        for event_id in (one.scored.keys() & two.scored.keys()) - different
+        for event_id in (one.scored.keys() & two.scored.keys()) - different - repeated
         if one.scored[event_id].forecast.bells != two.scored[event_id].forecast.bells
     }
-    unequal = different | later
-    comparison = _compare(_without(one.medians, unequal), _without(two.medians, unequal))
+    unequal = different | repeated | later
+    otherwise_read = set()
+    if fair:
+        otherwise_read = {
+            event_id
+            for event_id in (one.scored.keys() & two.scored.keys()) - unequal
+            if not read_the_same(one.scored[event_id].forecast, two.scored[event_id].forecast)
+        }
+        unequal |= otherwise_read
+    comparison = compare_shared(_without(one.medians, unequal), _without(two.medians, unequal))
     return Duel(
         first=VersionSummary(first, len(one.scored), one.left_out),
         second=VersionSummary(second, len(two.scored), two.left_out),
         different_estimates=len(different),
         different_sessions=len(later),
+        answered_before=len(repeated) if fair else None,
+        different_documents=len(otherwise_read) if fair else None,
         comparison=comparison,
-        further_results=_further_results(comparison),
+        further_results=further_results_for(comparison),
     )
 
 
@@ -328,12 +367,12 @@ def _without(forecasts: ForecastsByEvent, events: Collection[int]) -> ForecastsB
     return {event_id: f for event_id, f in forecasts.items() if event_id not in events}
 
 
-def _compare(first: ForecastsByEvent, second: ForecastsByEvent) -> Comparison:
+def compare_shared(first: ForecastsByEvent, second: ForecastsByEvent) -> Comparison:
     """Like `compare`, but no shared event is an answer here and not an error."""
     return compare_on(shared_events([first, second]), first, second, DEFAULT_SEED)
 
 
-def _further_results(so_far: Comparison) -> FurtherResults | None:
+def further_results_for(so_far: Comparison) -> FurtherResults | None:
     """Only while the comparison is undecided."""
     if so_far.verdict == Verdict.NOT_ENOUGH_DATA:
         # Too early to measure how much results vary, so only the minimum is known.

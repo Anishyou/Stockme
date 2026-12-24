@@ -22,6 +22,7 @@ from sqlalchemy.exc import DBAPIError
 
 from stockme import forecasting
 from stockme.api import runs
+from stockme.api.schemas import LineupAgentIn, LineupIn
 from stockme.config import Settings
 from stockme.db import (
     LOCK_TOO_LONG_AGO,
@@ -521,6 +522,82 @@ def test_the_part_that_talks_to_agents_does_not_know_of_markets() -> None:
                 module = getattr(node, "module", None) or ""
                 assert "markets" not in " ".join([module, *names]), path
         assert "market_prices" not in code and "MarketPrice" not in code, path
+
+
+APP = Path(inspect.getfile(forecasting)).parent.parent
+
+
+def imported(path: Path, app: Path = APP) -> dict[Path, set[str]]:
+    """The files of this app that one of them imports, wherever in it, and the names it takes."""
+    found: dict[Path, set[str]] = {}
+    package = path.relative_to(app.parent).parent.parts
+    for node in ast.walk(ast.parse(path.read_text())):
+        if isinstance(node, ast.ImportFrom):
+            # One dot is the package of this file, and each further one goes a step up.
+            above = package[: len(package) + 1 - node.level] if node.level else ()
+            module = ".".join([*above, *([node.module] if node.module else [])])
+            taken = {module: {alias.name for alias in node.names}}
+            taken |= {f"{module}.{alias.name}": set() for alias in node.names}
+        elif isinstance(node, ast.Import):
+            taken = {alias.name: {"*"} for alias in node.names}
+        else:
+            continue
+        for name, names in taken.items():
+            place = app.parent / name.replace(".", "/")
+            for file in (place / "__init__.py", place.with_suffix(".py")):
+                if file.exists():
+                    found.setdefault(file, set()).update(names)
+    return found
+
+
+def reached_from(*parts: str, not_through: Path | None = None, app: Path = APP) -> set[Path]:
+    reached = {path for part in parts for path in (app / part).glob("**/*.py")}
+    ahead = set(reached)
+    while ahead:
+        ahead = {other for path in ahead for other in imported(path, app)} - reached
+        reached |= ahead
+        ahead -= {not_through}
+    return reached
+
+
+def beyond(reached: set[Path]) -> list[Path]:
+    return [path for path in reached if {APP / "markets", APP / "lab"} & set(path.parents)]
+
+
+def test_nothing_that_works_for_agents_leads_to_a_market_or_to_the_lab() -> None:
+    """Not even by way of another module. The Lab reads the saved prices to score them."""
+    reached = reached_from("forecasting", "sources", "questions", "providers")
+    assert len(reached) > 30
+    assert APP / "models.py" in reached  # It does follow imports.
+    assert beyond(reached) == []
+
+
+def test_the_chat_leads_there_only_by_the_shapes_of_the_api() -> None:
+    """It takes the shape of a lineup from the file with all shapes, and the one of a saved price
+    is in there too. Those three names have nothing of it, and there is no other way."""
+    shapes = APP / "api" / "schemas.py"
+    reached = reached_from("chat", not_through=shapes)
+    assert APP / "chat" / "desk.py" in reached
+    assert beyond(reached) == []
+    taken = {name for path in reached - {shapes} for name in imported(path).get(shapes, ())}
+    assert taken == {"LineupIn", "LineupAgentIn", "Model"}
+    for shape in (LineupIn, LineupAgentIn):
+        assert "market" not in json.dumps(shape.model_json_schema()).lower()
+
+
+def test_the_imports_are_followed_however_they_are_written(tmp_path: Path) -> None:
+    app = tmp_path / "stockme"
+    files = {
+        "forecasting/a.py": "def later():\n    from . import b",
+        "forecasting/b.py": "from .deep.c import x",
+        "forecasting/deep/c.py": "from ...helpers import y",
+        "helpers.py": "import stockme.markets",
+        "markets/__init__.py": "",
+    }
+    for name, code in files.items():
+        (app / name).parent.mkdir(parents=True, exist_ok=True)
+        (app / name).write_text(code)
+    assert reached_from("forecasting", app=app) == {app / name for name in files}
 
 
 INSERT = "INSERT INTO market_prices (forecast_id, {columns}) VALUES ({forecast}, {values})"

@@ -53,6 +53,10 @@ class Runner:
         """Also true for a run that is done, until what follows the lock has ended."""
         return run_id in self._tasks
 
+    def at_work(self) -> frozenset[int]:
+        """All runs for which that is true."""
+        return frozenset(self._tasks)
+
     async def wait(self, run_id: int) -> None:
         if task := self._tasks.get(run_id):
             await asyncio.wait([task])

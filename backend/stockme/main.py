@@ -23,6 +23,7 @@ from stockme.api import (
     price_questions,
     runs,
     sources,
+    who_says_what,
 )
 from stockme.config import Settings, get_settings
 from stockme.forecasting.calls import Tools
@@ -127,6 +128,7 @@ def create_app(
     api.include_router(budget.router)
     api.include_router(events.router)
     api.include_router(price_questions.router)
+    api.include_router(who_says_what.router)
     api.include_router(lab.router)
     app.include_router(api)
     return app

@@ -29,11 +29,12 @@ from stockme.providers import Fake
 
 @dataclass(frozen=True, slots=True)
 class ShownForecast:
-    """Of several versions the one that locked first, see docs/specs/027-price-list.md."""
+    """Of several versions the one that locked first, see docs/specs/027-price-list.md. One model
+    alone only if no team of agents has locked, see docs/specs/034-comparison.md."""
 
     forecast: LockedForecast
     made_up: bool  # At least one of its agents is a fake one.
-    versions: int  # How many have locked. Those with fake agents only if there are no others.
+    versions: int  # How many have locked, of the same kind as this one.
     call: Call | None
 
 
@@ -94,7 +95,8 @@ def _choose(
     own: Sequence[tuple[LockedForecast, Scored | LeftOut]], made_up: Collection[int]
 ) -> ShownForecast:
     real = [one for one in own if one[0].run_id not in made_up]
-    candidates = real or own
+    answered = real or own
+    candidates = [one for one in answered if not one[0].one_model] or answered
     forecast, judged = candidates[0]
     return ShownForecast(
         forecast=forecast,

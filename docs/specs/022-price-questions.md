@@ -351,4 +351,4 @@ The price itself is fetched after the lock, by the same code and with the same l
 - On a day with half a session, the exchange counts as open until the usual close.
 - If the source corrects a close later, the result only changes with `recheck`.
 - The chat does not know price questions. They have their own estimate instead.
-- The Lab does not score Polymarket's price itself, for earnings neither.
+- Until 034 the Lab did not score Polymarket's price itself.

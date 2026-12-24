@@ -23,6 +23,9 @@ export function Versions({
         counts.{prompts && " New prompts make it a new one."} The page begins with the one that locked
         first
         {versions.some((v) => v.fake) && versions.some((v) => !v.fake) ? ", tests aside" : ""}.
+        {versions.some((v) => v.alone) &&
+          versions.some((v) => !v.alone) &&
+          " One model alone never goes before a team."}
       </p>
       <div role="group" aria-label="Show the forecast of">
         {versions.map((version) => (

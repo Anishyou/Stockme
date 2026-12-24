@@ -127,7 +127,11 @@ class ListedForecastOut(BaseModel):
     made_up: bool = Field(description="Whether at least one agent behind it is a fake one")
     versions: int = Field(
         description="How many versions have locked a forecast, this one included. It is the first "
-        "of them. Versions with fake agents only count here if there are no others"
+        "of them. Versions with fake agents only count here if there are no others, and so do "
+        "those of one model alone"
+    )
+    one_model: str | None = Field(
+        description="The model, if it answered alone. Only shown if no team of agents has locked"
     )
     call: Call | None = Field(description="Whether it was right. Null until it can be scored")
 

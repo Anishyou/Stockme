@@ -85,6 +85,9 @@ Those of spec 008 count here as well. Every chart can also be read as a table.
   dots, and marks slide when the choice changes.
 
 ## What the API lacks for this page
+Since 034, `GET /api/lab/beside` has the outside market, both errors on shared events, and the
+further results needed against the base rate. Written before that:
+
 - The errors of both versions on the events that they share. The page can only give the difference.
 - The further results needed to tell a version from the base rate.
 - Which events miss a result, and how that number changes over time. The page shows the current

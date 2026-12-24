@@ -54,6 +54,8 @@ Both follow the rules of the Lab, with its own code. A list of any length takes 
 - For the same reason, only the first forecast of each version counts, and none that locked late.
 - A version with a fake agent is only shown if there is no other, and `made_up` says so. This is
   decided by who answered, not by what was said. The page of a report does the same.
+- One model alone (034) is only shown if no team of agents has locked, and `one_model` names it. This
+  too is decided by who answered.
 - The list is no measure of skill. That is the Lab.
 
 No price of Polymarket is in the list, not even after the lock. It stays with the run.
@@ -72,4 +74,4 @@ leave out its price-only forecast. Forecasts about a report do not have the fiel
 ## Known gaps
 - On a day with half a session, trading counts as going on until the usual close, as in the Lab.
 - If the first real forecast locks after one of fake agents, the list changes from the one to the
-  other.
+  other. The same happens if the first team locks after one model alone (034).

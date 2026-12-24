@@ -399,6 +399,22 @@ it("shows how close the forecast was once the result is there", async () => {
   expect(screen.queryByText(/Waits for/)).toBeNull();
 });
 
+it("shows our agents as the list does, although one model alone was first", async () => {
+  const team = priceRun();
+  const alone = priceRun({ median: "0.310000" });
+  openQuestion(QUESTION, {
+    "GET /price-questions/12/runs": [
+      priceListed({ id: 4, lineup_id: 2, version: "2:p2", locked_at: "2020-04-02T10:00:00Z" }),
+      priceListed(),
+    ],
+    "GET /runs/3": { ...alone, agents: alone.agents.filter(({ role }) => role === "judge").slice(0, 1) },
+    "GET /runs/4": { ...team, id: 4 },
+  });
+  await headline("Sample Inc will probably close above $418.63");
+  expect(part("Forecast").getByText("chance of closing above $418.63").parentElement).toHaveTextContent("69%");
+  expect(main()).toHaveTextContent("One model alone never goes before a team.");
+});
+
 it("finds out by itself what happened, and whether we were right", async () => {
   vi.useFakeTimers({ shouldAdvanceTime: true });
   const api = openQuestion({ ...OVER, state: "result_missing" }, {
