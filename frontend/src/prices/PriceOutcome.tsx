@@ -1,7 +1,6 @@
-import type { Forecast, Market, PriceQuestion, PriceResult } from "../api/types";
+import type { Forecast, PriceQuestion, PriceResult } from "../api/types";
 import { showDay } from "../lib/dates";
-import { chanceText, percent, perShare, trimmed } from "../lib/decimal";
-import { count } from "../lib/words";
+import { chanceText, perShare, trimmed } from "../lib/decimal";
 import cream from "../reports/Outcome.module.css";
 import { CALL } from "../reports/words";
 import { levelOf } from "../run/question";
@@ -13,11 +12,12 @@ interface Props {
   result: PriceResult;
   /** What counts of ours, if anything. Unknown as long as the runs are not there. */
   forecast: Forecast | null | "unknown";
-  market: Market | null;
+  /** "We", or the name of another team */
+  who: string;
 }
 
 /** What really happened, and how close the forecast came to it. */
-export function PriceOutcome({ question, result, forecast, market }: Props) {
+export function PriceOutcome({ question, result, forecast, who }: Props) {
   const gap = gapText(question, result);
   const did = deed(question, result);
   return (
@@ -51,14 +51,14 @@ export function PriceOutcome({ question, result, forecast, market }: Props) {
             </p>
           )}
         </div>
-        {forecast !== "unknown" && <Close forecast={forecast} market={market} />}
+        {forecast !== "unknown" && <Close forecast={forecast} who={who} />}
       </div>
     </section>
   );
 }
 
-/** Our chance on a line from no to yes, Polymarket's below it, and the end that came true. */
-function Close({ forecast, market }: { forecast: Forecast | null; market: Market | null }) {
+/** How it ended for the forecast. Who else was how close stands under "Who says what". */
+function Close({ forecast, who }: { forecast: Forecast | null; who: string }) {
   const answer = forecast?.scoring?.answer;
   if (!forecast) {
     return (
@@ -81,39 +81,19 @@ function Close({ forecast, market }: { forecast: Forecast | null; market: Market
     );
   }
   const call = forecast.scoring?.call;
-  const theirs = market?.status === "saved" && market.price != null ? market.price : null;
-  const away = (chance: string) => count(answer ? 100 - percent(chance) : percent(chance), "point");
   return (
     <div>
       <h2>
-        {answer ? "The answer was yes" : "The answer was no"}, we said {chanceText(forecast.median)}
+        The answer was {answer ? "yes" : "no"}, {who === "We" ? "we" : who} said {chanceText(forecast.median)}
       </h2>
-      <div className={css.line} aria-hidden="true">
-        <Mark name="We" chance={forecast.median} look={css.ours} />
-        {theirs && <Mark name="Polymarket" chance={theirs} look={css.theirs} />}
-        <span className={`${css.end ?? ""} ${answer ? "" : (css.true ?? "")}`}>No, 0%</span>
-        <span className={`${css.end ?? ""} ${css.yes ?? ""} ${answer ? (css.true ?? "") : ""}`}>
-          Yes, 100%
-        </span>
-      </div>
       <p className={cream.text}>
         {call && <strong>{CALL[call]} </strong>}
-        We were {away(forecast.median)} away from what happened
-        {theirs && `, Polymarket ${away(theirs)}`}. One question proves little, so the{" "}
-        <a className={css.lab} href="/lab?question=closes_above">Lab</a> adds them up.
+        One question proves little, so the{" "}
+        <a className={css.lab} href="/lab?question=closes_above">
+          Lab
+        </a>{" "}
+        adds them up.
       </p>
     </div>
-  );
-}
-
-function Mark({ name, chance, look }: { name: string; chance: string; look: string | undefined }) {
-  const at = percent(chance);
-  return (
-    <span className={look} style={{ left: `${at}%` }}>
-      {/* It leans to the middle, so that it does not stick out at the ends. */}
-      <span style={{ transform: `translateX(-${at}%)` }}>
-        {name} {at}%
-      </span>
-    </span>
   );
 }

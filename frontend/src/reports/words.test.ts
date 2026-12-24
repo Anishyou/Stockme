@@ -10,7 +10,7 @@ import { change, deed, gapText, outcome } from "./words";
 const eps = locked("eps_beat");
 const headline = (reported: string | null, scoring: Forecast["scoring"], median = "0.69") => {
   const result = reported === null ? null : epsResult({ reported_eps: reported });
-  return outcome("Example AG", { ...eps, median, scoring }, result, "DAX");
+  return outcome("Example AG", { ...eps, median, scoring }, result, "DAX", "We");
 };
 
 it("says missed about the company and right or wrong about us", () => {

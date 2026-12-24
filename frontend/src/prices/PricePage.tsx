@@ -10,6 +10,8 @@ import { Answer } from "../reports/Forecast";
 import css from "../reports/ReportPage.module.css";
 import { Runs } from "../reports/Runs";
 import { Versions } from "../reports/Versions";
+import { nameOf } from "../reports/versions";
+import { WhoSaysWhat } from "../reports/WhoSaysWhat";
 import { runLink, shareLink } from "../run/address";
 import { callOf, chanceOf, levelOf } from "../run/question";
 import { ButtonLink } from "../ui/ButtonLink";
@@ -40,7 +42,7 @@ export function PricePage({
   const [wanted, setWanted] = useState(first);
   const [looking, setLooking] = useState(false);
   const page = usePrice(id, wanted);
-  const { question, error, state, work, results, late, over, version, forecast, result, market } = page;
+  const { question, error, state, work, results, late, over, version, forecast, result, voices } = page;
   const name = question ? `${question.company.name}, ${showDay(question.day)}` : "Share price";
   useEffect(() => {
     document.title = `${name} · Stockme`;
@@ -72,9 +74,10 @@ export function PricePage({
 
   // What is on the page already stays there, but it can be out of date.
   const old = error ?? (work.data && work.error) ?? (results.data && results.error);
+  const who = nameOf(version, work.data?.versions ?? []);
   const title =
     forecast && result
-      ? outcome(question, forecast, result)
+      ? outcome(question, forecast, result, who)
       : forecast
         ? callOf(question.company.name, forecast, "", question)
         : ask(question);
@@ -129,7 +132,9 @@ export function PricePage({
           ) : (
             <Missing what="The runs and forecasts" error={work.error} onRetry={work.reload} />
           )}
-          {version && forecast && <ModelAnswers key={version.key} run={version.run} forecast={forecast} />}
+          {work.data && version && (
+            <WhoSaysWhat kind="price" id={id} voices={voices} versions={work.data.versions} shown={version} />
+          )}
         </div>
         {forecast && (
           <div className={css.answer}>
@@ -137,12 +142,7 @@ export function PricePage({
               key={version?.key}
               forecast={forecast}
               chanceOf={chanceOf("closes_above", "", question)}
-              market={market}
-              gaveUp={page.gaveUp}
             />
-            {market && NOT_ASKED[market.status] && (
-              <p className={band.small}>{NOT_ASKED[market.status]}</p>
-            )}
           </div>
         )}
       </section>
@@ -151,12 +151,13 @@ export function PricePage({
           question={question}
           result={result}
           forecast={work.data ? forecast : "unknown"}
-          market={market}
+          who={who}
         />
       )}
       {version && <Arguments key={version.run.id} run={version.run} />}
       <div className={band.band}>
         <div className={band.column}>
+          {version && forecast && <ModelAnswers key={version.key} run={version.run} forecast={forecast} />}
           {results.data ? (
             <PriceResults
               question={question}
@@ -195,12 +196,6 @@ export function PricePage({
     </main>
   );
 }
-
-/** Why there is no price to compare, where the price itself says nothing about it */
-const NOT_ASKED: Partial<Record<string, string>> = {
-  not_covered: "Polymarket only asks about US shares, so there is no price of it to compare.",
-  not_asked: "Polymarket was not asked for its price, because this is a test.",
-};
 
 /** What comes next, and by when. Nothing once the result is there. */
 function NextStep({

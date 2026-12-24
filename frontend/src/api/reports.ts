@@ -14,7 +14,14 @@ import type {
   Result,
   Source,
   SubjectKind,
+  WhoSaysWhat,
 } from "./types";
+
+/** One answer for a question about a share, and up to two for a report */
+export const showWhoSaysWhat = async (kind: SubjectKind, id: number): Promise<WhoSaysWhat[]> =>
+  kind === "price"
+    ? [await request<WhoSaysWhat>("GET", `/price-questions/${id}/who-says-what`)]
+    : request<WhoSaysWhat[]>("GET", `/events/${id}/who-says-what`);
 
 const PAGE = 500;
 /** The first collection of a company can take minutes. */

@@ -90,6 +90,10 @@ export async function loadReport(id: number): Promise<Loaded> {
   return { event, runs, results, versions: await loadVersions(runs) };
 }
 
+/** Who said the large number: "We", or its own name if somebody has chosen another version. */
+export const nameOf = (shown: Version | null, versions: Version[]) =>
+  shown && shown !== choose(versions, null) ? shown.label : "We";
+
 const inTime = ({ counting }: Version) =>
   Object.values(counting).some(({ forecast }) => forecast.locked_in_time);
 

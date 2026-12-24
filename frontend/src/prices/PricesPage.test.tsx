@@ -2,7 +2,6 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testi
 import userEvent from "@testing-library/user-event";
 import { expect, it, vi } from "vitest";
 import {
-  MARKET,
   OVER,
   PRICES_OFF,
   PRICES_ON,
@@ -20,12 +19,14 @@ import {
 import { US, left, scored } from "../test/reports";
 import { EVENT } from "../test/samples";
 import { later, refuse, refuseToAsk, serve } from "../test/server";
+import { SILENT, THREE, voices } from "../test/voices";
 import { PricesPage } from "./PricesPage";
 
 const user = userEvent.setup();
 const ASK = `POST /companies/${US.id}/price-questions`;
 const PREVIEW = `GET /companies/${US.id}/price-questions/preview`;
 const THEIRS = `GET /companies/${US.id}/market-questions`;
+const VOICES = "GET /price-questions/12/who-says-what";
 const main = () => screen.getByRole("main");
 const canAsk = () =>
   waitFor(() => {
@@ -61,6 +62,7 @@ const openQuestion = (question = QUESTION, answers: Parameters<typeof serve>[0] 
     [`GET /price-questions/${question.id}`]: question,
     [`GET /price-questions/${question.id}/runs`]: [priceListed()],
     [`GET /price-questions/${question.id}/results`]: [],
+    [`GET /price-questions/${question.id}/who-says-what`]: voices(),
     "GET /runs/3": priceRun({ question }),
     ...answers,
   });
@@ -357,12 +359,12 @@ it("sends whoever has no company to the page that adds one", async () => {
 });
 
 it("shows a locked forecast, each model and Polymarket beside it", async () => {
-  openQuestion(QUESTION, { "GET /runs/3": priceRun({ market: MARKET }) });
-  await headline("Sample Inc will probably close above $418.63");
+  openQuestion(QUESTION, { "GET /price-questions/12/who-says-what": THREE });
+  await headline("Sample Inc will probably go up");
   expect(part("Forecast").getByText("chance of closing above $418.63").parentElement).toHaveTextContent("69%");
   expect(main()).toHaveTextContent("Waits for 26 Jan 2099. Nothing can change the forecast now.");
   expect(within(screen.getByRole("region", { name: "How the models answered" })).getAllByRole("listitem")).toHaveLength(3);
-  expect(main()).toHaveTextContent(/57% ?says Polymarket/);
+  expect(await part("Who says what").findByText("57%")).toBeVisible();
   expect(screen.queryByRole("region", { name: "What happened" })).toBeNull();
   // Before its day has ended there is nothing to look at again.
   expect(screen.queryByRole("button", { name: "Look again" })).toBeNull();
@@ -371,7 +373,7 @@ it("shows a locked forecast, each model and Polymarket beside it", async () => {
 
 it.each([true, false])("says when the forecast locked in trading hours: %s", async (duringTrading) => {
   openQuestion(QUESTION, { "GET /runs/3": priceRun({ duringTrading }) });
-  await headline("Sample Inc will probably close above $418.63");
+  await headline("Sample Inc will probably go up");
   const note = screen.queryByText(/locked during trading hours.*does not compare it with price only/);
   expect(note !== null).toBe(duringTrading);
 });
@@ -381,6 +383,7 @@ it("shows no price of Polymarket while the agents work", async () => {
   const api = openQuestion(priceQuestion({ state: "running" }), {
     "GET /price-questions/12/runs": [priceListed({ status: "running", version: null, counts_for: [], locked_at: null })],
     "GET /runs/3": priceRunning(),
+    [VOICES]: SILENT,
   });
   await headline("Will Sample Inc close above $418.63?");
   expect(main()).toHaveTextContent("Agents at work. The number stays hidden until the lock.");
@@ -389,22 +392,23 @@ it("shows no price of Polymarket while the agents work", async () => {
   // The page finds out by itself that it has locked.
   api.set("GET /price-questions/12", QUESTION);
   api.set("GET /price-questions/12/runs", [priceListed()]);
-  api.set("GET /runs/3", priceRun({ market: MARKET }));
+  api.set("GET /runs/3", priceRun());
+  api.set(VOICES, THREE);
   await act(() => vi.advanceTimersByTimeAsync(4100));
-  await headline("Sample Inc will probably close above $418.63");
-  expect(main()).toHaveTextContent(/57% ?says Polymarket/);
+  await headline("Sample Inc will probably go up");
+  expect(await part("Who says what").findByText("57%")).toBeVisible();
 });
 
 it("shows how close the forecast was once the result is there", async () => {
   openQuestion(OVER, {
-    "GET /runs/3": priceRun({ question: OVER, market: MARKET, scoring: scored("right") }),
+    "GET /runs/3": priceRun({ question: OVER, scoring: scored("right") }),
     "GET /price-questions/12/results": [priceResult()],
   });
   await headline("We said 69%. Sample Inc closed above $418.63. Right call.");
   const happened = screen.getByRole("region", { name: "What happened" });
   expect(happened).toHaveTextContent("It closed above $418.63, by $11.37");
   expect(happened).toHaveTextContent("The answer was yes, we said 69%");
-  expect(happened).toHaveTextContent("We were 31 points away from what happened, Polymarket 43 points.");
+  expect(happened).toHaveTextContent("Right call. One question proves little");
   expect(screen.getByRole("region", { name: "Result" })).toHaveTextContent("$430.00");
   expect(screen.queryByText(/Waits for/)).toBeNull();
 });
@@ -420,8 +424,8 @@ it("shows our agents as the list does, although one model alone was first", asyn
     "GET /runs/3": { ...alone, agents: alone.agents.filter(({ role }) => role === "judge").slice(0, 1) },
     "GET /runs/4": { ...team, id: 4 },
   });
-  await headline("Sample Inc will probably close above $418.63");
-  expect(part("Forecast").getByText("likely to close above $418.63").parentElement).toHaveTextContent("69%");
+  await headline("Sample Inc will probably go up");
+  expect(part("Forecast").getByText("chance of closing above $418.63").parentElement).toHaveTextContent("69%");
   expect(main()).toHaveTextContent("One model alone never goes before a team.");
 });
 
@@ -430,7 +434,7 @@ it("finds out by itself what happened, and whether we were right", async () => {
   const api = openQuestion({ ...OVER, state: "result_missing" }, {
     "GET /runs/3": priceRun({ question: OVER, scoring: left("result_missing") }),
   });
-  await headline("Sample Inc will probably close above $418.63");
+  await headline("Sample Inc will probably go up");
   api.set("GET /price-questions/12", OVER);
   api.set("GET /price-questions/12/results", [priceResult()]);
   api.set("GET /runs/3", priceRun({ question: OVER, scoring: scored("right") }));
@@ -469,31 +473,19 @@ it("says that there was no forecast if that is known", async () => {
 
 it("shows the page although the result never comes", async () => {
   openQuestion(QUESTION, { "GET /price-questions/12/results": () => new Promise(() => undefined) });
-  await headline("Sample Inc will probably close above $418.63");
+  await headline("Sample Inc will probably go up");
   expect(main()).toHaveTextContent("Loading the result.");
 });
 
 it("does not compare a close in another currency", async () => {
   openQuestion(OVER, {
-    "GET /runs/3": priceRun({ question: OVER, market: MARKET, scoring: left("does_not_match") }),
+    "GET /runs/3": priceRun({ question: OVER, scoring: left("does_not_match") }),
     "GET /price-questions/12/results": [priceResult({ currency: "EUR" })],
   });
   await headline("We said 69%. Sample Inc closed at €430.00, which is in another currency than the question.");
   const happened = screen.getByRole("region", { name: "What happened" });
   expect(happened).toHaveTextContent("The closing price is in another currency than the forecast.");
   expect(happened).not.toHaveTextContent(/above|below|, by/);
-});
-
-it("puts only a price that Polymarket really had on the line", async () => {
-  openQuestion(OVER, {
-    "GET /runs/3": priceRun({ question: OVER, market: { ...MARKET, status: "other_question" }, scoring: scored("right") }),
-    "GET /price-questions/12/results": [priceResult()],
-  });
-  const happened = await screen.findByRole("region", { name: "What happened" });
-  await waitFor(() => {
-    expect(happened).toHaveTextContent("We were 31 points away from what happened.");
-  });
-  expect(happened).not.toHaveTextContent("Polymarket");
 });
 
 it("does not send anybody to watch a run that is too late to lock", async () => {
@@ -538,7 +530,7 @@ it("looks again only with a reason, and says what came of it", async () => {
   const api = openQuestion(missing, {
     "POST /price-questions/12/recheck": { outcome: "no_close", result: null },
   });
-  await headline(/will probably close above/);
+  await headline(/will probably go up/);
   expect(main()).toHaveTextContent("Waits for the closing price. It comes when prices are collected the next time.");
   await user.click(screen.getByRole("button", { name: "Look again" }));
   const dialog = within(screen.getByRole("dialog"));
@@ -566,7 +558,7 @@ it("says in the words of the service why a split keeps a result back", async () 
   openQuestion({ ...OVER, state: "result_missing" }, {
     "POST /price-questions/12/recheck": { outcome: "splits_unknown", note: "It is recorded about a week later by itself.", result: null },
   });
-  await headline(/will probably close above/);
+  await headline(/will probably go up/);
   await user.click(screen.getByRole("button", { name: "Look again" }));
   const dialog = within(screen.getByRole("dialog"));
   await user.type(dialog.getByLabelText("Why look again?"), "Curious");
@@ -610,7 +602,7 @@ it("knows a question that is not there, and one that is still loading", async ()
 
 it("promises no closing price while its source is not connected", async () => {
   openQuestion(QUESTION, { "GET /sources": [PRICES_OFF] });
-  await headline("Sample Inc will probably close above $418.63");
+  await headline("Sample Inc will probably go up");
   await waitFor(() => {
     expect(main()).toHaveTextContent("The closing price of that day comes once closing prices are connected.");
   });
@@ -621,13 +613,13 @@ it("promises no closing price while its source is not connected", async () => {
   expect(screen.getByRole("dialog", { name: "Connect EODHD" })).toBeVisible();
   cleanup();
   openQuestion(QUESTION, { "GET /sources": [{ ...PRICES_OFF, usable: true, daily: true }] });
-  await headline("Sample Inc will probably close above $418.63");
+  await headline("Sample Inc will probably go up");
   expect(main()).toHaveTextContent("The closing price of that day comes by itself.");
 });
 
 it("says all the time that fake agents made a forecast up", async () => {
   openQuestion(QUESTION, { "GET /runs/3": priceRun() });
-  await headline("Sample Inc will probably close above $418.63");
+  await headline("Sample Inc will probably go up");
   expect(screen.getAllByText(/are fake|made up|make up/)).toHaveLength(1);
   expect(screen.getByRole("note")).toHaveTextContent(
     "Test mode. These agents are fake and make up every answer.",

@@ -1,0 +1,139 @@
+import { act, render, screen, waitFor, within } from "@testing-library/react";
+import { expect, it, vi } from "vitest";
+import { PricesPage } from "../prices/PricesPage";
+import { user } from "../test/page";
+import { QUESTION, priceListed, priceRun } from "../test/prices";
+import { AHEAD, listed, reportRun } from "../test/reports";
+import { EVENT, lockedRun } from "../test/samples";
+import { refuse, serve } from "../test/server";
+import { THREE, voices } from "../test/voices";
+import { ReportsPage } from "./ReportsPage";
+
+/** Our agents, Polymarket and one model alone, on the page of a question and of a report */
+
+const PATH = "GET /price-questions/12/who-says-what";
+function open(said: object, answers: Parameters<typeof serve>[0] = {}) {
+  window.history.replaceState(null, "", "/prices?question=12");
+  const api = serve({
+    "GET /price-questions/12": QUESTION,
+    "GET /price-questions/12/runs": [priceListed()],
+    "GET /price-questions/12/results": [],
+    "GET /runs/3": priceRun(),
+    "GET /sources": [],
+    [PATH]: said,
+    ...answers,
+  });
+  render(<PricesPage />);
+  return api;
+}
+const section = async () => within(await screen.findByRole("region", { name: "Who says what" }));
+const rows = async () => (await section()).getAllByRole("listitem").map((row) => row.textContent);
+
+it("sets the three beside each other, with the sentence of the service", async () => {
+  open(THREE);
+  expect(await rows()).toEqual(["Our agents69%", "Polymarket57%", "One model aloneclever61%"]);
+  expect((await section()).getByText(THREE.text)).toBeVisible();
+  expect((await section()).queryByRole("link")).toBeNull();
+});
+
+it("keeps the row of Polymarket when it has nothing, and says why", async () => {
+  open(voices());
+  expect((await rows())[1]).toBe("PolymarketPolymarket had no market for this question.");
+});
+
+it("only leads to a run of one model alone, and starts nothing", async () => {
+  const note = "It is best asked right after the agents.";
+  const api = open(voices({ one_model: { note } }));
+  expect((await section()).getByText(note)).toBeVisible();
+  expect((await section()).getByRole("link", { name: "Ask one model alone" })).toHaveAttribute("href", "/?price=12&alone");
+  expect(api.sent("POST /price-questions/12/runs")).toEqual([]);
+});
+
+it("shows an answer that does not count, and says so", async () => {
+  const note = "It has read other documents than the agents. It does not count.";
+  open(voices({ one_model: { ...THREE.one_model, counts: false, note } }));
+  expect((await rows())[2]).toBe(`One model aloneclever61%${note}`);
+});
+
+it("says after the result how far away each was and who was closest, near 50% to the digit", async () => {
+  open({
+    ...THREE,
+    answer: true,
+    closest: ["agents"],
+    text: "The agents were closest.",
+    agents: { ...THREE.agents, off_by: 31 },
+    polymarket: { ...THREE.polymarket, chance: "0.496", off_by: 50.4 },
+    one_model: { ...THREE.one_model, off_by: 1 },
+  });
+  expect(await rows()).toEqual([
+    "Our agents69%31 points awayClosest",
+    "Polymarket49.6%50.4 points away",
+    "One model aloneclever61%1 point away",
+  ]);
+  expect((await section()).getByText("The answer was yes. The agents were closest.")).toBeVisible();
+});
+
+it("marks answers that were made up", async () => {
+  open(voices({ made_up: true }));
+  expect((await section()).getByRole("heading", { level: 2 })).toHaveTextContent("Who says what Test");
+});
+
+it("stays about the first team when another one is chosen, and says so", async () => {
+  const api = open(THREE, {
+    "GET /price-questions/12/runs": [
+      priceListed({ id: 4, lineup_id: 2, version: "2:p1", locked_at: "2099-01-01T10:00:00Z" }),
+      priceListed(),
+    ],
+    "GET /runs/4": { ...priceRun({ median: "0.310000" }), id: 4 },
+  });
+  expect((await section()).queryByText(/The rest of this page/)).toBeNull();
+  await user.click(screen.getByRole("button", { name: /^Team 2/ }));
+  await screen.findByRole("heading", { level: 1, name: "Sample Inc will probably not go up" });
+  expect((await section()).getByText(/^The rest of this page shows Team 2\. Here, our agents are always Team 1, because it locked first\.$/)).toBeVisible();
+  expect((await rows())[0]).toBe("Our agents69%");
+  expect(api.sent(PATH).length).toBeGreaterThan(0);
+});
+
+it("looks again while a price is on its way, and then no more", async () => {
+  vi.useFakeTimers({ shouldAdvanceTime: true });
+  const market = { ...THREE.polymarket.market, status: "fetching" };
+  const api = open({ ...voices(), polymarket: { ...voices().polymarket, market, note: "The price is being looked up." } });
+  await section();
+  api.set(PATH, THREE);
+  await act(() => vi.advanceTimersByTimeAsync(4100));
+  await waitFor(async () => {
+    expect((await rows())[1]).toBe("Polymarket57%");
+  });
+  const asked = api.sent(PATH).length;
+  await act(() => vi.advanceTimersByTimeAsync(30_000));
+  expect(api.sent(PATH)).toHaveLength(asked);
+});
+
+it("does not take the page along when it fails", async () => {
+  open(refuse(500, "Broken"));
+  expect(await screen.findByRole("alert")).toHaveTextContent("Who says what could not be loaded.");
+  expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("Sample Inc will probably go up");
+});
+
+it("answers both questions about a report", async () => {
+  window.history.replaceState(null, "", "/reports?event=7");
+  serve({
+    "GET /events/7": AHEAD,
+    "GET /events/7/runs": [listed()],
+    "GET /events/7/results": [],
+    "GET /events/7/who-says-what": [
+      { ...THREE, question: "eps_beat" },
+      voices({ question: "beats_index", agents: { chance: "0.55" }, polymarket: { note: "Polymarket never asks this." } }),
+    ],
+    "GET /runs/3": reportRun({ forecasts: lockedRun().forecasts }),
+    "GET /sources": [],
+  });
+  render(<ReportsPage />);
+  const said = await section();
+  expect(said.getAllByRole("heading", { level: 3 }).map((h) => h.textContent)).toEqual([
+    "Does it beat the estimate?",
+    "Does the share beat the DAX?",
+  ]);
+  expect((await rows())[4]).toBe("PolymarketPolymarket never asks this.");
+  expect(said.getByRole("link", { name: "Ask one model alone" })).toHaveAttribute("href", `/?event=${EVENT.id}&alone`);
+});

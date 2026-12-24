@@ -91,9 +91,9 @@ export function gapText(question: PriceQuestion, result: PriceResult): string {
 }
 
 /** The headline once the close is known. Right or wrong is what the API says about us. */
-export function outcome(question: PriceQuestion, forecast: Forecast, result: PriceResult): string {
+export function outcome(question: PriceQuestion, forecast: Forecast, result: PriceResult, who: string): string {
   const call = forecast.scoring?.call;
-  const said = `We said ${chanceText(forecast.median)}. ${question.company.name} ${deed(question, result)}.`;
+  const said = `${who} said ${chanceText(forecast.median)}. ${question.company.name} ${deed(question, result)}.`;
   return call ? `${said} ${CALL[call]}` : said;
 }
 

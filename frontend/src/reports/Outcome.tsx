@@ -17,21 +17,23 @@ interface Props {
   event: EarningsEvent;
   eps: Judged;
   index: Judged;
+  /** "We", or the name of another team */
+  who: string;
 }
 
 /** What really happened, on cream, because it is as settled as the lock. */
-export function Outcome({ event, eps, index }: Props) {
+export function Outcome({ event, eps, index, who }: Props) {
   if (!eps.result && !index.result) return null;
   return (
     <section aria-label="What happened" className={css.outcome}>
       <div className={css.inside}>
         {eps.result ? (
-          <Earnings {...eps} event={event} result={eps.result} />
+          <Earnings {...eps} who={who} event={event} result={eps.result} />
         ) : (
           <Missing title="Earnings per share">The reported figure is not recorded yet.</Missing>
         )}
         {index.result ? (
-          <Session {...index} event={event} result={index.result} />
+          <Session {...index} who={who} event={event} result={index.result} />
         ) : (
           <Missing title="The first session">How the stock did is not recorded yet.</Missing>
         )}
@@ -47,9 +49,9 @@ const Missing = ({ title, children }: { title: string; children: string }) => (
   </div>
 );
 
-type Known = Judged & { event: EarningsEvent; result: Result };
+type Known = Judged & { event: EarningsEvent; result: Result; who: string };
 
-function Earnings({ event, result, forecast, elsewhere }: Known) {
+function Earnings({ event, result, forecast, elsewhere, who }: Known) {
   const currency = result.currency ?? "";
   const reported = result.reported_eps ?? "0";
   const estimate = estimateFor(event, forecast, result);
@@ -71,7 +73,7 @@ function Earnings({ event, result, forecast, elsewhere }: Known) {
           show={(value) => perShare(value, currency)}
         />
       )}
-      <Call forecast={forecast} elsewhere={elsewhere} />
+      <Call forecast={forecast} elsewhere={elsewhere} who={who} />
       {estimate === null && forecast?.eps_estimate && forecast.eps_basis && (
         <p className={css.text}>
           The forecast was about {perShare(forecast.eps_estimate, forecast.currency)},{" "}
@@ -82,7 +84,7 @@ function Earnings({ event, result, forecast, elsewhere }: Known) {
   );
 }
 
-function Session({ result, forecast, elsewhere }: Known) {
+function Session({ result, forecast, elsewhere, who }: Known) {
   const index = result.index_name ?? "index";
   const gap = gapText(result, null, "");
   return (
@@ -98,13 +100,13 @@ function Session({ result, forecast, elsewhere }: Known) {
         ]}
         show={change}
       />
-      <Call forecast={forecast} elsewhere={elsewhere} />
+      <Call forecast={forecast} elsewhere={elsewhere} who={who} />
     </div>
   );
 }
 
 /** Whether we were right. That is about us, never about the company. */
-function Call({ forecast, elsewhere }: Pick<Judged, "forecast" | "elsewhere">) {
+function Call({ forecast, elsewhere, who }: Pick<Judged, "forecast" | "elsewhere"> & { who: string }) {
   if (!forecast) {
     return (
       <p className={css.text}>
@@ -114,7 +116,7 @@ function Call({ forecast, elsewhere }: Pick<Judged, "forecast" | "elsewhere">) {
       </p>
     );
   }
-  const said = `We gave it ${chanceText(forecast.median)}.`;
+  const said = `${who} gave it ${chanceText(forecast.median)}.`;
   const call = forecast.scoring?.call;
   return (
     <p className={css.text}>

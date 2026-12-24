@@ -15,14 +15,16 @@ import {
   scoredRun,
   source,
 } from "../test/reports";
-import { EVENT, PRICE, lockedRun } from "../test/samples";
+import { EVENT, lockedRun } from "../test/samples";
 import { later, refuse, serve } from "../test/server";
+import { voices } from "../test/voices";
 import { ReportsPage } from "./ReportsPage";
 
 const REPORT = `GET /events/${EVENT.id}`;
 const RUNS = `GET /events/${EVENT.id}/runs`;
 const RESULTS = `GET /events/${EVENT.id}/results`;
 const STORE = `POST /events/${EVENT.id}/results`;
+const VOICES = `GET /events/${EVENT.id}/who-says-what`;
 const CHANGE = `PATCH /events/${EVENT.id}`;
 
 type Answers = Parameters<typeof serve>[0];
@@ -31,6 +33,7 @@ const open = (answers: Answers = {}) => {
     [REPORT]: OUT,
     [RUNS]: [listed()],
     [RESULTS]: [],
+    [VOICES]: [voices({ question: "eps_beat" }), voices({ question: "beats_index", agents: { chance: "0.55" } })],
     "GET /runs/3": scoredRun(left("result_missing")),
     "GET /sources": [source()],
     ...answers,
@@ -57,14 +60,14 @@ beforeEach(() => {
 });
 
 it("shows the locked forecast, its arguments and what comes next", async () => {
-  const run = lockedRun(PRICE);
+  const run = lockedRun();
   open({ [REPORT]: AHEAD, "GET /runs/3": reportRun({ forecasts: run.forecasts }) });
   await headline("Example AG will probably beat");
   const forecast = within(screen.getByRole("region", { name: "Forecast" }));
-  expect(forecast.getByText("69%")).toBeVisible();
+  expect(forecast.getAllByText("69%")[0]).toBeVisible();
   expect(forecast.getByText(/estimate of €1.45 per share/)).toBeVisible();
-  expect(forecast.getByText(/55% chance of beating the DAX. Example AG could go either way/)).toBeVisible();
-  expect(forecast.getByText(/Polymarket/)).toBeVisible();
+  expect(screen.getByText(/55% chance of beating the DAX. Example AG could go either way/)).toBeVisible();
+  expect((await forecast.findAllByText("Polymarket"))[0]).toBeVisible();
   expect(screen.getByText("<b>Claim</b> of bull")).toBeVisible();
   expect(screen.getByText(/record here what it said/)).toBeVisible();
   expect(screen.queryByRole("button", { name: /Record/ })).toBeNull();
@@ -552,7 +555,7 @@ it("lets the owner choose between lineups and keeps the choice in the address", 
   });
   await headline("We said 69%. Example AG beat. Right call.");
   await user.click(screen.getByRole("button", { name: /Team 2/ }));
-  await headline("We said 31%. Example AG beat. Wrong call.");
+  await headline("Team 2 said 31%. Example AG beat. Wrong call.");
   expect(screen.getByRole("button", { name: /Team 2/ })).toHaveAttribute("aria-pressed", "true");
   expect(new URLSearchParams(window.location.search).get("version")).toBe("2:1");
 });

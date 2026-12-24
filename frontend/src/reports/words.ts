@@ -71,8 +71,9 @@ export function outcome(
   forecast: Forecast,
   result: Result | null,
   index: string,
+  who: string,
 ): string {
-  const said = `We said ${chanceText(forecast.median)}.`;
+  const said = `${who} said ${chanceText(forecast.median)}.`;
   const { call, not_scored_because: why } = forecast.scoring ?? NOT_SCORED;
   if (why === "locked_late") return `${said} It does not count.`;
   if (why === "does_not_match") return `${said} The result cannot be compared.`;

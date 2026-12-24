@@ -6,7 +6,7 @@ import { useHasPassed } from "../lib/useHasPassed";
 import type { Question } from "../api/types";
 import type { Judged } from "./Outcome";
 import { newest } from "./results";
-import { useMarketPrice } from "./useMarketPrice";
+import { useVoices } from "./useVoices";
 import { choose, loadReport } from "./versions";
 
 /** While a run is on, the page looks this often whether it has locked. */
@@ -25,7 +25,12 @@ export function useReport(id: number, wanted: string | null) {
   const versions = data?.versions ?? [];
   const version = choose(versions, wanted);
 
-  const { market, gaveUp } = useMarketPrice(version?.counting.eps_beat);
+  const said = versions.map(({ key, counting }) => [
+    key,
+    ...Object.values(counting).map(({ run, forecast }) => [run.id, forecast.scoring?.answer]),
+  ]);
+  // Whatever is new on the page can change what was said, or who was closest.
+  const voices = useVoices("earnings", id, JSON.stringify([visits, said, data?.results.map((r) => r.id)]));
 
   const judged = (question: Question): Judged => ({
     forecast: version?.counting[question]?.forecast ?? null,
@@ -42,7 +47,6 @@ export function useReport(id: number, wanted: string | null) {
     version,
     eps: judged("eps_beat"),
     index: judged("beats_index"),
-    market,
-    gaveUp,
+    voices,
   };
 }

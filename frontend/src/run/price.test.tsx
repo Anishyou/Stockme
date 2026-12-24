@@ -51,7 +51,7 @@ it("says the right question from the draft to the lock", async () => {
   await user.click(button("Start the run"));
   const result = await screen.findByRole("region", { name: "Result" });
   await waitFor(() => {
-    expect(result).toHaveTextContent(/69% ?chance of closing above \$418\.63\. Sample Inc will probably close above \$418\.63\./);
+    expect(result).toHaveTextContent(/69% ?chance of closing above \$418\.63\. Sample Inc will probably go up\./);
   });
   expect(within(result).getByRole("link", { name: "See who says what" })).toHaveAttribute(
     "href",

@@ -56,7 +56,9 @@ export function callOf(
       ? "beat"
       : question === "beats_index"
         ? `beat the ${index}`
-        : `close above ${asked ? levelOf(asked) : "the level"}`;
+        : asked?.level_kind === "last_close"
+          ? "go up"
+          : `close above ${asked ? levelOf(asked) : "the level"}`;
   return `${company} will probably ${side === "no" ? "not " : ""}${deed}`;
 }
 

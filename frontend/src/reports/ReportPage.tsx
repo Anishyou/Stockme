@@ -23,6 +23,8 @@ import { Runs } from "./Runs";
 import { useReport } from "./useReport";
 import { estimateFor } from "./results";
 import { Versions } from "./Versions";
+import { nameOf } from "./versions";
+import { WhoSaysWhat } from "./WhoSaysWhat";
 import { deed, notScored, outcome } from "./words";
 
 /** One report of a company: the forecast before it, and whether we were right after it. */
@@ -60,6 +62,7 @@ export function ReportPage({ id, version: first }: { id: number; version: string
   }
 
   const main = eps.forecast ? eps : index;
+  const who = nameOf(version, data.versions);
   const why = main.forecast && notScored(main.forecast);
   const indexName = main.forecast?.index_name ?? event.company.home_index;
   const close = () => {
@@ -83,7 +86,7 @@ export function ReportPage({ id, version: first }: { id: number; version: string
             <span>{name}</span>
           </p>
           <h1 ref={headline} tabIndex={-1}>
-            {title(event, main, eps, index, out, indexName)}
+            {title(event, main, eps, index, out, indexName, who)}
           </h1>
           <p className={css.lead}>{lead(event, main, out)}</p>
           {why && <p className={css.notes}>{why}</p>}
@@ -106,12 +109,14 @@ export function ReportPage({ id, version: first }: { id: number; version: string
             index={index}
             onRecord={setDialog}
           />
-          {eps.forecast && index.forecast && (
-            <SecondAnswer
-              company={event.company.name}
-              forecast={index.forecast}
-              index={index.forecast.index_name ?? event.company.home_index}
-              result={index.result}
+          {version && (
+            <WhoSaysWhat
+              kind="earnings"
+              id={id}
+              voices={page.voices}
+              versions={data.versions}
+              shown={version}
+              index={indexName}
             />
           )}
         </div>
@@ -122,16 +127,23 @@ export function ReportPage({ id, version: first }: { id: number; version: string
               key={version?.key}
               forecast={main.forecast}
               chanceOf={chanceOf(main.forecast.question, indexName, null)}
-              market={main.forecast.question === "eps_beat" ? page.market : null}
-              gaveUp={page.gaveUp}
             />
           </div>
         )}
       </section>
-      <Outcome event={event} eps={eps} index={index} />
+      <Outcome event={event} eps={eps} index={index} who={who} />
       {version && <Arguments key={version.run.id} run={version.run} />}
       <div className={band.band}>
         <div className={band.column}>
+          {eps.forecast && index.forecast && (
+            <SecondAnswer
+              company={event.company.name}
+              forecast={index.forecast}
+              index={index.forecast.index_name ?? event.company.home_index}
+              result={index.result}
+              who={who}
+            />
+          )}
           <Results event={event} results={data.results} out={out} onRecord={setDialog} />
           <Runs kind="earnings" id={event.id} runs={data.runs} out={out} />
         </div>
@@ -182,11 +194,12 @@ function title(
   index: Judged,
   out: boolean,
   indexName: string,
+  who: string,
 ): string {
   const { name } = event.company;
   if (main.forecast) {
     return out || main.result
-      ? outcome(name, main.forecast, main.result, indexName)
+      ? outcome(name, main.forecast, main.result, indexName, who)
       : callOf(name, main.forecast, indexName, null);
   }
   if (!out) return event.eps_estimate ? `Will ${name} beat?` : `Will ${name} beat the ${indexName}?`;

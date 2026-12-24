@@ -4,7 +4,7 @@ import { listAllRuns, listSources } from "../api/reports";
 import { afterPause, useVisits } from "../lib/browser";
 import { useAnswer } from "../lib/useAnswer";
 import { useHasPassed } from "../lib/useHasPassed";
-import { useMarketPrice } from "../reports/useMarketPrice";
+import { useVoices } from "../reports/useVoices";
 import { choose, loadVersions } from "../reports/versions";
 import { stateNow } from "./words";
 
@@ -69,14 +69,20 @@ export function usePrice(id: number, wanted: string | null) {
   useAgain(work, isOn || isBehind ? EVERY : null);
   useAgain(results, isMissing ? EVERY_MINUTE : null);
 
+  // Whatever is new in the other parts can change what was said, or who was closest.
+  const locked = work.data?.versions.map(({ key, counting }) => [key, counting.closes_above?.forecast.scoring?.answer]);
+  const voices = useVoices("price", id, JSON.stringify([visits, locked, result?.id]));
+
   const { reload: askAgain } = asked;
   const { reload: workAgain } = work;
   const { reload: resultsAgain } = results;
+  const { reload: voicesAgain } = voices;
   const reload = useCallback(() => {
     askAgain();
     workAgain();
     resultsAgain();
-  }, [askAgain, workAgain, resultsAgain]);
+    voicesAgain();
+  }, [askAgain, workAgain, resultsAgain, voicesAgain]);
 
   const version = choose(work.data?.versions ?? [], wanted);
   const counting = version?.counting.closes_above;
@@ -86,7 +92,7 @@ export function usePrice(id: number, wanted: string | null) {
     work,
     results,
     reload,
-    ...useMarketPrice(counting),
+    voices,
     sources: sources.data,
     late,
     over,
