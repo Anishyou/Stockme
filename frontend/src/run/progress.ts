@@ -102,7 +102,8 @@ export function narrate(run: Run, revealed: boolean, index: string): Note[] {
     const test = fakes === 0 ? "" : ` This was a test: fake agents made up ${fakes === run.agents.length ? "every answer" : "some of the answers"}.`;
     say("lock", `Locked: ${chanceText(forecast.median)} ${chance}. Nothing can change it now.${test}`);
   }
-  const cost = `It cost ${usd(run.spent_usd)}.`;
+  // Calls that were cut off are booked at their ceiling, since nobody says what they cost.
+  const cost = `It cost ${Number(run.spent_usd) > 0 ? "at most " : ""}${usd(run.spent_usd)}.`;
   if (run.status === "failed") {
     const why = sentence(run.error ?? "No reason was recorded");
     say("end", `The run failed, so there is no forecast. ${why} ${cost}`);

@@ -32,7 +32,7 @@ been called and no real season has begun.** Each part has a spec with the same n
 | 033 Past share prices for the agents | Merged |
 | 034 Our agents, Polymarket and one model alone | Merged. Its screens are 035 |
 | 035 Redesign: ask in one row, see who says what | Merged |
-| 011 SEC filings | On `factory/011-edgar`, not reviewed and not merged |
+| 011 SEC filings | Declined by the owner. The branch `factory/011-edgar` stays unmerged |
 | What changed since last quarter, post-mortem | Not started. In the mockups, not on the screens |
 
 ## Before the first season
@@ -43,10 +43,9 @@ been called and no real season has begun.** Each part has a spec with the same n
 3. **German companies.** Check that each has a quarterly EPS estimate, and on which basis.
    Finnhub's free plan has no news on them, so theirs come from EODHD. Nothing collects their
    reports yet. See `GERMAN-SOURCES.md`.
-4. **SEC filings.** The SEC refuses automated requests that name no contact. The owner has to
-   choose a name and an address for `SEC_USER_AGENT`. Then compare the figures of at least
-   three real filings, review and merge. It would also cover SAP and Deutsche Bank, which
-   file their quarterly reports there as form 6-K. The connector does not read that form yet.
+4. **No filings from the SEC.** It refuses automated requests that name no contact, and the owner does
+   not want to give one (24 December 2026). Do not ask again. Until there is another source, the
+   agents read news and past prices, and what is added by hand.
 5. **A real model.** Set `ANTHROPIC_API_KEY` or `OPENROUTER_API_KEY` and a monthly limit, ask the
    owner, then start one cheap run and compare its cost with the dashboard of that provider.
    The owner wants to start with Anthropic only, see spec 029.
@@ -72,15 +71,16 @@ been called and no real season has begun.** Each part has a spec with the same n
   beyond three months.
 
 ## What comes next
-1. **The first paid run**, started by the owner: all agents on `anthropic:claude-haiku-5-5`, one judge,
-   about $0.02. Compare its cost with Anthropic's console. The 4,000 tokens for thinking are a guess
-   until then (032). It is also the first proof that the key works, since the cloud environment
-   could not reach Anthropic.
+1. **The first paid run** waits: the owner wants it mocked for now (24 December 2026). That was done
+   with a stand-in behind Anthropic's own library: budget, typing, start, lock and "Who says what"
+   work, and the recorded cost equals the bill of the stand-in. A wrong key, no credit and an overload are
+   handled. Not proven: the real key, real answers, and the 4,000 tokens for thinking (032). When the
+   owner wants it: all agents on `anthropic:claude-haiku-5-5`, one judge, about $0.01 to $0.02.
 2. **EODHD:** the news of the German companies are counted in spec 030. See whether the prices of
    the other nine arrive as well, then decide whether a paid plan (about $20 a month) is worth
    it. The free one has news for two companies a day.
-3. **SEC filings** (011), as soon as there is a contact. After that form 6-K for SAP and Deutsche
-   Bank, and the filings of companies that go public (S-1).
+3. **Company reports without the SEC.** Look for an official source that needs no personal contact,
+   see `GERMAN-SOURCES.md`.
 4. **Kalshi as a second market to compare with.** Prepared, but without open markets on 24 December
    2026: Microsoft, Texas Instruments, Pfizer, Verizon and JPMorgan. Look again in January. They ask
    about GAAP diluted EPS, so the basis has to match ours. No key is needed.
@@ -133,7 +133,7 @@ been called and no real season has begun.** Each part has a spec with the same n
 - Docker, Docker Compose, Postgres 16, uv and Node are already there.
 - The default network access reaches Docker Hub and the package registries. Data
   sources and models need these added to the environment's allowed domains:
-  `api.anthropic.com`, `openrouter.ai`, `www.sec.gov`, `data.sec.gov`, `finnhub.io`,
+  `api.anthropic.com`, `openrouter.ai`, `finnhub.io`,
   `gamma-api.polymarket.com`, `eodhd.com`.
 - Keys belong in the cloud environment's settings, never in the repository or the chat.
 - If `gh pr create` fails because GraphQL is blocked, use
