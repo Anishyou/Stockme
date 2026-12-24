@@ -4,12 +4,12 @@
  * visitors without JavaScript, and a test compares them.
  */
 export const WORDS = {
-  headline: "Watch AI argue about earnings",
-  lead: "Will this company beat expectations? AI agents argue both sides. Their answer is locked before the report. Then we keep score.",
+  headline: "Ask AI agents whether a share goes up",
+  lead: "Will it close higher in a week? The agents argue both sides and lock their answer before the day comes. Then we keep score.",
   /** What the scale measures, as its title and in the card with the answer */
-  scale: "Chance of a beat",
-  card: "chance of a beat",
+  scale: "Chance it goes up",
+  card: "chance it goes up",
   /** The two ends of the scale */
-  yes: "Sure beat",
-  no: "Sure miss",
+  yes: "Surely up",
+  no: "Surely not",
 };

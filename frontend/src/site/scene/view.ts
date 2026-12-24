@@ -33,7 +33,7 @@ export interface View {
   low: number;
   /** Where it ends today. The answers begin here. */
   tip: Spot;
-  /** The scale from a sure miss to a sure beat. A picture without a question has none. */
+  /** The scale from "surely not" to "surely up". A picture without a question has none. */
   scale: { x: number; top: number; bottom: number } | null;
 }
 

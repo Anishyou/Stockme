@@ -54,7 +54,7 @@ export function Moves() {
           turn={turn}
           round={round}
           title="Read"
-          text="Analysts read company reports and news, and check them against the estimate."
+          text="Analysts read company reports and news, and look at how the share has moved."
         >
           <div className={css.sheet}>
             {LINES.map(([width, from], i) => (
@@ -108,7 +108,7 @@ export function Moves() {
           turn={turn}
           round={round}
           title="Score"
-          text="The real number comes out. Wrong calls stay in the record."
+          text="The day comes, and the closing price decides. Wrong calls stay in the record."
         >
           <Score run={run} t={t} />
         </Step>
@@ -174,17 +174,17 @@ function Judges({ run, t }: { run: Move; t: number }) {
 
 function Score({ run, t }: { run: Move; t: number }) {
   const on = (from: number) => t >= from && css.on;
-  const call = { name: run.name, chance: run.judges[2], beat: run.beat };
+  const call = { chance: run.judges[2], yes: run.yes };
   return (
     <>
       <dl className={css.report}>
         <div>
-          <dt>Estimate</dt>
-          <dd>{run.estimate}</dd>
+          <dt>Last close</dt>
+          <dd>{run.last}</dd>
         </div>
         <div>
-          <dt>Reported</dt>
-          <dd>{t >= 11 ? run.reported : "?"}</dd>
+          <dt>Closed at</dt>
+          <dd>{t >= 11 ? run.closed : "?"}</dd>
         </div>
       </dl>
       <div className={css.score}>

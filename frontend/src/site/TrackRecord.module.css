@@ -62,8 +62,11 @@
   color: var(--bad);
 }
 
-.said {
+.asks {
   margin-top: 4px;
+}
+
+.said {
   color: var(--text-quiet);
 }
 

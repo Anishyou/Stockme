@@ -82,20 +82,27 @@ The other plans now say "will". The dots for the coverage are to scale: each is 
 
 ## The new first screen (038)
 - **The picture.** The price of a share runs through a landscape of other prices to today. From there the
-  bull (orange) and the bear (violet) pull towards a sure beat and a sure miss, with the judges between
+  bull (orange) and the bear (violet) pull towards "Surely up" and "Surely not", with the judges between
   them. At the lock the judges answer on a scale, the outer ones drop out in pairs, and a line of dashes
   runs to the middle answer, where a card says "Locked". It is dashed because a price and a chance are
-  two things. Small labels say what is what: "Share price so far", "Today" and "Chance of a beat".
+  two things. Small labels say what is what: "Share price so far", "Today" and "Chance it goes up".
 - **It fits into the window** with its buttons, from 1280 by 720 and from 360 by 740 on. The other prices
   stay faint and low, so that the scale stands on plain blue.
 - **The words that belong together** are in `site/words.ts`: the headline, the sentence, the ends of the
   scale and the card. Another question changes this one place, and the headline in `welcome.html`.
+- **The question is about a share price.** The owner chose "Ask AI agents whether a share goes up" on
+  24 December 2026. The arguments, the four moves and the picture of the app fit it: "Last close" and
+  "Closed at" stand where the estimate and the reported number stood. The text at the picture of the app
+  says that the agents forecast earnings as well, and the track record mixes both, each card with its
+  question. The table above shows the words of before.
 - **Drawn on a plain canvas,** so three.js and its packages are gone. `scene/story.ts` knows what has
   happened, `scene/picture.ts` turns that into lines and dots, and `scene/paint.ts` or `scene/Still.tsx`
   shows them. The still picture is therefore the last moment of the moving one.
 - **Kept:** lock, add a judge, late news that bounces off, replay, the loop with two samples, the status
   line that is read out only after a press, and the still picture where drawing fails or is too slow. It then shows what the visitor chose, and
   says so once to whoever has used it.
+- **The focus is never lost:** when the buttons go, because drawing is too slow or the visitor turns motion
+  off, it moves to the status line. The pause button stays until the focus has left it.
 - **A press right after a button has changed its words** does nothing, because it meant the old ones.
 - **Without JavaScript** both pages show their headline, a sentence and the way to the code.
 - **Left out on purpose:** turning the scene with the pointer. The lines have no other side to show.
@@ -108,5 +115,5 @@ The other plans now say "will". The dots for the coverage are to scale: each is 
 - **The picture of the app** is built from HTML with sample data. It says "Prediction market" where the app
   names Polymarket, because no real name stands beside an invented number.
 - **Colours on the blue panel:** bull and bear have lighter lines there, in `site/look.css`, because the
-  usual ones hardly stand out.
+  usual ones hardly stand out. They reach 3 to 1 also where the haze is thickest, which a test checks.
 - **The four moves** stand finished on phones, where nobody sees more than one at a time.

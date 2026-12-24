@@ -22,12 +22,12 @@ const SIDES = [
   {
     name: "Bull",
     look: css.bull,
-    says: ["Orders grew 9%.", "Costs came down for the third time."],
+    says: ["Orders grew 9%.", "Closed higher in 9 of 14 weeks."],
   },
   {
     name: "Bear",
     look: css.bear,
-    says: ["Much of it is in the price already.", "The outlook got vaguer."],
+    says: ["Much is in the price already.", "The outlook got vaguer."],
   },
 ];
 
@@ -48,8 +48,9 @@ export function AppPicture() {
       <div className={css.intro}>
         <h2 className={site.title}>Ask in one row, see who says what</h2>
         <p className={site.lead}>
-          Our agents, a prediction market and one model alone stand on one scale. Once the result is
-          known, the page says who was closest.
+          The agents also forecast whether a company beats its earnings estimate. Either way, our
+          team, a prediction market and one model alone stand on one scale, and the result shows who
+          was closest.
         </p>
       </div>
       <figure className={css.figure}>
