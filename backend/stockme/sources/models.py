@@ -8,6 +8,7 @@ from sqlalchemy import (
     FetchedValue,
     ForeignKey,
     Identity,
+    Index,
     Numeric,
     String,
     Text,
@@ -106,3 +107,38 @@ class EstimateSnapshot(Base):
     eps_actual: Mapped[Decimal | None] = mapped_column(Numeric)
     revenue_estimate: Mapped[Decimal | None] = mapped_column(Numeric)
     revenue_actual: Mapped[Decimal | None] = mapped_column(Numeric)
+
+
+class RequestState(StrEnum):
+    OPEN = "open"  # Sent, but nobody knows what came of it. So it counts.
+    ANSWERED = "answered"
+    REFUSED = "refused"  # Asking the same again on this day makes no sense.
+    FAILED = "failed"  # A later try can succeed.
+    USED_UP = "used_up"  # The source itself says that no calls are left.
+
+
+class CountedRequest(Base):
+    """One request to a source that only allows so many calls a day.
+
+    Written before it is sent, so that a restart cannot forget it.
+    """
+
+    __tablename__ = "counted_requests"
+    __table_args__ = (
+        one_of("state", RequestState),
+        CheckConstraint("calls >= 0", name="calls"),
+        Index("ix_counted_requests_provider_day", "provider", "day"),
+        Index("ix_counted_requests_company_id", "company_id", "purpose"),
+    )
+
+    id: Mapped[int] = mapped_column(Identity(), primary_key=True)
+    provider: Mapped[str] = mapped_column(String(20))
+    purpose: Mapped[str] = mapped_column(String(20))
+    symbol: Mapped[str] = mapped_column(String(30))
+    company_id: Mapped[int | None] = mapped_column(ForeignKey("companies.id"))  # None: an index.
+    day: Mapped[date]
+    calls: Mapped[int]
+    state: Mapped[str] = mapped_column(String(10))
+    asked_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.clock_timestamp()
+    )

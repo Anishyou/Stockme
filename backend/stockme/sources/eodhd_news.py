@@ -1,0 +1,209 @@
+"""News from EODHD with the whole article, for German companies and, without Finnhub, US ones.
+
+Built with real answers for US companies. None for a German one has been seen yet, because
+that takes a key. See docs/specs/021-eodhd.md.
+"""
+
+import hashlib
+import html
+import logging
+from collections.abc import AsyncIterator, Sequence
+from datetime import UTC, datetime
+from typing import Any, Self
+from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
+
+from stockme.config import Settings
+from stockme.db import SessionFactory
+from stockme.models import Company, Country
+from stockme.sources.allowance import Share
+from stockme.sources.base import Allowance, filled
+from stockme.sources.client import Http, Site, SourceError
+from stockme.sources.documents import SHARES, Document, DocumentSource, end_of_day, tidy
+from stockme.sources.eodhd import HOST, MARKETS, NEEDS, news_share, open_site, symbol_for
+from stockme.sources.html import plain_text
+from stockme.sources.models import Kind
+from stockme.sources.news import NewsItem, names_prediction_market, without_copies
+
+log = logging.getLogger(__name__)
+
+# The most that one request returns, newest first. It costs the same as a single item.
+MOST_ITEMS = 1000
+# Bytes of one article: a quarter of what a run gets. One in fifty is longer.
+LONGEST_TEXT = SHARES[Kind.NEWS] // 4
+CUT = "\n[The rest of this article is left out: it is too long]"
+# With more US symbols than this, an item is a list such as "Most active stocks". It costs
+# a run much room and says next to nothing about one company.
+MOST_SYMBOLS = 10
+# Parts of a link that say where a reader came from, not which article it is.
+TRACKING = ("utm_", "feed_item_type")
+
+
+class EodhdNews(DocumentSource):
+    name = "eodhd-news"
+    needs = NEEDS
+    countries = frozenset(MARKETS)
+    daily = True
+    without_event = True  # But they come last, see Share.line().
+
+    def __init__(
+        self, site: Site, share: Share, calls: int, countries: frozenset[Country] = countries
+    ) -> None:
+        self._site = site
+        self._share = share
+        self._calls = calls  # What one request counts.
+        self.countries = countries
+
+    @classmethod
+    def from_settings(cls, settings: Settings, http: Http) -> Self | None:
+        site = open_site(settings, http)
+        if site is None:
+            return None
+        countries = cls.countries
+        if filled(settings.finnhub_api_key):
+            # It has US news without a daily limit. So every call here goes to the others.
+            countries -= {Country.US}
+        return cls(site, news_share(settings), settings.eodhd_news_calls, countries)
+
+    async def collect(self, company: Company, sessions: SessionFactory) -> int:
+        async with self._share.request(sessions, symbol_for(company), company, self._calls):
+            return await super().collect(company, sessions)
+
+    async def next_up(
+        self, missing: Sequence[Company], sessions: SessionFactory
+    ) -> Sequence[Company]:
+        now, _ = await self._divide(missing, sessions)
+        return now
+
+    async def allowance(self, missing: Sequence[Company], sessions: SessionFactory) -> Allowance:
+        _, later = await self._divide(missing, sessions)
+        async with sessions() as session:
+            spent = await self._share.spent(session)
+        return Allowance(
+            self._share.calls_per_day, spent, self._calls, [company.name for company in later]
+        )
+
+    async def _divide(
+        self, missing: Sequence[Company], sessions: SessionFactory
+    ) -> tuple[Sequence[Company], Sequence[Company]]:
+        """Who fits into what is left today, and who has to wait."""
+        async with sessions() as session:
+            line = await self._share.line(session, missing)
+            left = self._share.calls_per_day - await self._share.spent(session)
+        fit = max(left, 0) // self._calls
+        return line[:fit], line[fit:]
+
+    async def fetch(
+        self, company: Company, since: datetime, known: frozenset[str]
+    ) -> AsyncIterator[Document]:
+        """Yields known items again, because a publisher may change an article."""
+        now = datetime.now(UTC)
+        answer = await self._site.json(
+            f"https://{HOST}/api/news",
+            {
+                "s": symbol_for(company),
+                "from": f"{since.astimezone(UTC):%Y-%m-%d}",
+                "to": f"{now:%Y-%m-%d}",
+                "limit": str(MOST_ITEMS),
+                "fmt": "json",
+            },
+        )
+        if not isinstance(answer, list):
+            raise SourceError(f"{HOST} sent something other than a list of news", 200)
+
+        found: list[NewsItem] = []
+        unusable = lists = betting = future = 0
+        for raw in answer:
+            document = await _read(raw)
+            if document is None or self._site.repeats_key(*_texts(document)):
+                unusable += 1
+            elif _is_list(raw.get("symbols")):
+                lists += 1
+            elif names_prediction_market(document):
+                betting += 1
+            elif document.published_at > now:
+                future += 1  # Left for a later collection, see finnhub_news.py.
+            elif document.published_at > since:
+                # Nobody names a publisher here, but the same words are the same story.
+                found.append(NewsItem(document, HOST))
+        documents = without_copies(found, known)
+        repeated = len(found) - len(documents)
+        if unusable or lists or betting or future or repeated:
+            log.warning(
+                "%s, company %s: %d items, of which left out: %d not usable, %d lists of many "
+                "companies, %d naming a prediction market, %d dated in the future, %d repeated",
+                *(self.name, company.id, len(answer)),
+                *(unusable, lists, betting, future, repeated),
+            )
+        if answer and unusable == len(answer):
+            raise SourceError(f"{HOST} sent news, but none that is usable", 200)
+        for document in documents:
+            yield document
+
+
+async def _read(raw: Any) -> Document | None:
+    """None for an item that cannot be stored. Any field may be missing or of another type."""
+    if not isinstance(raw, dict):
+        return None
+    written, headline, content, link = (raw.get(f) for f in ("date", "title", "content", "link"))
+    if not isinstance(written, str) or not isinstance(headline, str) or not isinstance(link, str):
+        return None
+    published_at = _time(written)
+    url = _address(link)
+    if published_at is None or url is None:
+        return None
+    title = await plain_text(headline)
+    # Paragraphs are separated by line breaks, which mean nothing in HTML.
+    words = "<br>".join(content.splitlines()) if isinstance(content, str) else ""
+    text = _shorten(await plain_text(words)) or title
+    # EODHD sends no id. The link was different for each of the 1,073 items looked at.
+    number = hashlib.sha256(url.encode()).hexdigest()
+    # Checked here already, so that an item that cannot be stored hides no other one.
+    return tidy(Document(number, Kind.NEWS, title, url, text, published_at))
+
+
+def _time(written: str) -> datetime | None:
+    try:
+        moment = datetime.fromisoformat(written)
+        if moment.tzinfo is None:
+            return None
+        moment = moment.astimezone(UTC)
+    except (ValueError, OverflowError):
+        return None
+    if moment.time() == datetime.min.time():
+        # Midnight sharp is what a mere date looks like.
+        return end_of_day(moment.date(), "UTC")
+    return moment
+
+
+def _address(link: str) -> str | None:
+    """The link as EODHD gives it, without HTML's way of writing & and without tracking."""
+    try:
+        parts = urlsplit(html.unescape(link).strip())
+        query = [
+            (name, value)
+            for name, value in parse_qsl(parts.query, keep_blank_values=True)
+            if not name.startswith(TRACKING)
+        ]
+        url = urlunsplit(parts._replace(query=urlencode(query), fragment=""))
+        url.encode()
+    except ValueError:  # Also for characters that cannot be encoded.
+        return None
+    return url
+
+
+def _shorten(text: str) -> str:
+    if len(text.encode(errors="replace")) <= LONGEST_TEXT:
+        return text
+    kept = text.encode(errors="replace")[: LONGEST_TEXT - len(CUT)]
+    return kept.decode(errors="ignore").rstrip() + CUT
+
+
+def _is_list(symbols: Any) -> bool:
+    if not isinstance(symbols, list):
+        return False
+    # Counted in one country only, because each company comes with all its listings.
+    return len({s for s in symbols if isinstance(s, str) and s.endswith(".US")}) > MOST_SYMBOLS
+
+
+def _texts(document: Document) -> tuple[str, str, str]:
+    return document.title, document.url, document.text

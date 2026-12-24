@@ -450,6 +450,7 @@ async def test_it_is_daily_and_off_without_a_key(enter: Enter) -> None:  # noqa:
                 "problem": None if usable else "Set FINNHUB_API_KEY to use this source",
                 "daily": True,
                 "countries": ["US"],
+                "allowance": None,
             }
 
 

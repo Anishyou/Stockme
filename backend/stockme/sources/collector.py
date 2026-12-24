@@ -11,7 +11,7 @@ from sqlalchemy.dialects.postgresql import insert
 
 from stockme.db import SessionFactory
 from stockme.models import Company, EarningsEvent
-from stockme.sources.base import Source
+from stockme.sources.base import Allowance, Source
 from stockme.sources.client import SourceError
 from stockme.sources.models import CollectedDay
 
@@ -68,6 +68,12 @@ class Collector:
         covering = [s for s in self.sources if company.country in s.countries]
         return await asyncio.gather(*(self._collect(source, company) for source in covering))
 
+    async def allowances(self) -> dict[str, Allowance | None]:
+        return {
+            source.name: await source.allowance(await self._missing_today(source), self._sessions)
+            for source in self.sources
+        }
+
     async def _collect(self, source: Source, company: Company) -> Outcome:
         """Never fails, whatever the source does, so that others are not affected."""
         try:
@@ -106,7 +112,8 @@ class Collector:
 
     async def _catch_up(self, source: Source) -> None:
         try:
-            for company in await self._missing_today(source):
+            missing = await self._missing_today(source)
+            for company in await source.next_up(missing, self._sessions):
                 await self._collect(source, company)
         except Exception as fault:  # Such as a database that is away.
             _log_without_message(f"The daily collection of {source.name}", fault)
