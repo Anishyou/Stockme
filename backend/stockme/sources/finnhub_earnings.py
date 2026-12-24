@@ -287,9 +287,6 @@ async def _follow(
                 log.warning("Event %s: passed, but the source now says %s", event.id, dues[own])
             continue
         near = [entry for entry in dues if same_report(dues[entry], event.report_at)]
-        if own not in near:
-            names = ", ".join(entry.period for entry in near) or "nothing"
-            log.warning("Event %s: the source has %s near its time", event.id, names)
         if own and (own in near or not near):
             due = dues[own]
             if own not in near and (
@@ -303,6 +300,11 @@ async def _follow(
             event.report_at = due
         elif due < event.report_at:
             log.warning("Event %s: the source has an earlier report time, %s", event.id, due)
+        # Nobody expects an answer yet about a report beyond the days that were asked for.
+        if near != [own] and (near or own or event.report_at <= now + AHEAD):
+            names = ", ".join(entry.period for entry in near) or "nothing"
+            text = "Event %s: the source has %s near its time, which is now %s"
+            log.warning(text, event.id, names, event.report_at)
         if own and dues[own] > now and same_report(dues[own], event.report_at):
             _fill_in(event, own, country)
 

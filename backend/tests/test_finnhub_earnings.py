@@ -468,6 +468,30 @@ async def test_an_open_event_without_its_report_is_logged_each_time(
         assert len(await world.events()) == 2
 
 
+async def test_an_event_beyond_the_calendar_is_not_logged(
+    enter: Enter, caplog: pytest.LogCaptureFixture
+) -> None:
+    async with enter() as world:
+        await world.add_event(entry(150))
+        await world.collected()
+        assert "near its time" not in caplog.text
+        # But it is if its report comes much earlier.
+        await world.patch(report_at=due(entry(140)).isoformat())
+        await world.collected(entry(60))
+        assert "Event 1: the source has nothing near its time" in caplog.text
+
+
+async def test_two_periods_near_an_event_are_logged(
+    enter: Enter, caplog: pytest.LogCaptureFixture
+) -> None:
+    async with enter() as world:
+        await world.collected(entry(30))
+        assert "near its time" not in caplog.text
+        await world.collected(entry(30, **RENAMED), entry(40))
+        assert (await world.event())[0] == due(entry(40))
+        assert f"near its time, which is now {due(entry(40))}" in caplog.text
+
+
 async def test_only_the_owner_opens_a_passed_event_again(
     enter: Enter, caplog: pytest.LogCaptureFixture
 ) -> None:

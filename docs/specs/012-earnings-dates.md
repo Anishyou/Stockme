@@ -41,13 +41,13 @@ built on the shared layer of spec 006.
 
   | The answer has | An event that is open and follows the source |
   |---|---|
-  | its period, near its time | follows, with time and estimate |
-  | only other periods near its time | takes the earliest time, if that is earlier than its own |
+  | its period, near its time | follows, with time and estimate, even if another period is near as well |
+  | only other periods near its time, wherever its own is | takes the earliest time, if that is earlier than its own |
   | nothing near, its period further away | follows, but stays if another event is near that time, or if that is later and it has runs or results |
   | nothing near, its period nowhere | stays |
 
   Then each report ahead that has no event near it gets one, unless another event has its
-  period. Everything but the first line is logged, each time. An event whose time the owner
+  period. Everything but its period alone near its time is logged, each time. An event whose time the owner
   set keeps it. The same is logged for it, and also when the source has an earlier time.
 - **`POST` refuses a second event** within 21 days of another one with 409.
 - **A passed event stays as it is,** also if the source postpones the report or corrects its
@@ -104,6 +104,9 @@ built on the shared layer of spec 006.
   another period. The log only says that the source has an earlier time.
 - An event takes the time of a nearby report under another name, even if that is really
   another report, such as with a company that files late. That can only end it too early.
+- An event with forecasts also follows its own period to a much earlier date if nothing is
+  near its time. If the quarters were renamed as well, that is another report. The log
+  names the event and its new time.
 - After a rename, the next report can stay without an event, because an older event still
   has its period. The log names it.
 - A run that starts while the owner changes the basis can still carry the old basis. It is
