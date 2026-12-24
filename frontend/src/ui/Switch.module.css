@@ -1,4 +1,4 @@
-/* Side by side on one grey ground. The chosen one is a white pill with blue words. */
+/* Side by side on one grey ground. The chosen one is a white pill with a line and blue words. */
 .switch {
   display: flex;
   flex-wrap: wrap;
@@ -59,7 +59,7 @@
 
 .switch :is([aria-pressed="true"], [aria-current="page"]),
 .switch :is([aria-pressed="true"], [aria-current="page"]):hover:not(:disabled) {
-  border-color: var(--edge-line);
+  border-color: var(--edge-strong);
   background: var(--surface);
   box-shadow: var(--shadow-card);
   color: var(--blue);
