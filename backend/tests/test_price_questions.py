@@ -856,6 +856,32 @@ async def test_the_cost_is_known_before_and_the_monthly_budget_holds(
     assert (await client.get(f"/api/{path}?lineup_id=999")).status_code == 404
 
 
+async def test_the_cost_is_known_before_the_question_is_stored(
+    client: AsyncClient, paid: PaidFake
+) -> None:
+    company_id = await add_microsoft(client)
+    path = f"/api/companies/{company_id}/price-questions/estimate"
+
+    def body(model: str) -> dict[str, Any]:
+        return {"horizon": "week", "agents": [{"role": "judge", "model": model}]}
+
+    free = await client.post(path, json=body("fake:one"))
+    assert free.status_code == 200
+    assert (free.json()["can_start"], free.json()["blocked_by"]) == (True, None)
+    costly = (await client.post(path, json=body(PAID))).json()
+    assert (costly["can_start"], costly["blocked_by"]) == (False, "no_budget")
+    assert await get(client, "price-questions") == []
+    assert paid.prompts == []
+
+    question = await ask_price(client, company_id, horizon="week")
+    params = {"lineup_id": await add_lineup(client, "judge", model=PAID)}
+    stored = await get(client, f"price-questions/{question['id']}/estimate", **params)
+    assert stored["estimate"] == costly["estimate"]
+    refused = await client.post(path, json=body("fake:one"))
+    assert (refused.status_code, refused.json()["code"]) == (409, "asked_already")
+    assert refused.json()["question_id"] == question["id"]
+
+
 async def test_news_are_collected_daily_while_a_question_is_open(
     client: AsyncClient, app: FastAPI
 ) -> None:

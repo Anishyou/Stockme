@@ -99,7 +99,7 @@ def edit(current: LineupIn | None, wishes: Wishes, defaults: Defaults) -> Lineup
             if not changes[role]:
                 models[role] = []
     if not models[Role.JUDGE]:
-        raise Refused("A lineup needs at least one judge.")
+        raise Refused("A team needs at least one judge.")
     if (total := sum(map(len, models.values()))) > MOST_AGENTS:
         raise _too_many(total)
     _choose_models(models, wishes)

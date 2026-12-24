@@ -122,7 +122,7 @@ async def check_request(
 ) -> Ready:
     lineup = await session.get(Lineup, body.lineup_id, options=[selectinload(Lineup.agents)])
     if lineup is None:
-        raise HTTPException(404, "No lineup with this id")
+        raise HTTPException(404, "No team with this id")
     budget = settings.run_budget_usd if body.budget_usd is None else body.budget_usd
     if budget > settings.run_budget_usd:
         raise HTTPException(

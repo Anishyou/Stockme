@@ -9,7 +9,7 @@ from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from stockme.api.chat import EstimateOut, ReadingOut
 from stockme.api.event_schemas import Reason
-from stockme.api.schemas import VERSION, AskedCloseOut, CompanyOut, Plain
+from stockme.api.schemas import VERSION, Agents, AskedCloseOut, CompanyOut, Plain
 from stockme.forecasting.obstacles import BlockedBy
 from stockme.lab.counting import Call
 from stockme.models import Horizon, LevelKind
@@ -195,6 +195,12 @@ class RecheckOut(BaseModel):
         description="Why nothing was recorded, only for splits_unknown",
     )
     result: PriceResultOut | None = Field(description="The newest one")
+
+
+class RunCostOfNewIn(PriceWish):
+    """The question that would be asked, and the agents that would answer it"""
+
+    agents: Agents
 
 
 class RunCostOut(BaseModel):

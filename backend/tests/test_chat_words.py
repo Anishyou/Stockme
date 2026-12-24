@@ -302,10 +302,10 @@ def test_a_follow_up_that_changes_the_company_says_so() -> None:
 
 
 def test_the_reply_says_what_is_different() -> None:
-    assert "This is the default lineup." in say("SAP with 5 judges").reply
+    assert "This is the usual team." in say("SAP with 5 judges").reply
     first = say("SAP, no news, 2 judges on fake:a and 1 judge on fake:b").reply
     assert (
-        "Different from the default lineup: no news analyst, 3 judges instead of 5 and judges: "
+        "Different from the usual team: no news analyst, 3 judges instead of 5 and judges: "
         "2 on fake:a and 1 on fake:b."
     ) in first
     assert "Changed: 7 judges instead of 5." in say("SAP", "7 judges").reply
@@ -371,10 +371,26 @@ def test_what_is_not_understood_gets_one_sentence_with_an_example(message: str, 
     assert UNCHANGED not in say("SAP", "use 7 judges").reply
 
 
-def test_without_a_company_the_example_names_one() -> None:
+def test_the_example_works_without_a_company() -> None:
     reply = say("double the judges").reply
-    assert 'try something like "research SAP with 5 judges".' in reply
+    assert 'try something like "use 7 judges".' in reply
+    assert UNCHANGED not in say("use 7 judges").reply
     assert "I found no company here that I know." in say("research Unknown Corp").reply
+
+
+@pytest.mark.parametrize(
+    "message", ["SAP in a month with 9 judges", "will the SAP share go up?", "SAP price next week"]
+)
+def test_a_question_about_a_share_never_turns_into_its_report(message: str) -> None:
+    said = say(message)
+    assert said.event is None
+    assert "not of a share price" in said.reply
+    assert '"Will the share go up?"' in said.reply
+    assert UNCHANGED in said.reply
+
+
+def test_team_is_understood_as_well() -> None:
+    assert say("make a team for SAP").event is not None
 
 
 def test_both_ways_out_of_a_refusal_work() -> None:

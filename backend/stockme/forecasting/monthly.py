@@ -115,8 +115,7 @@ async def foresee_refusal(
     if not month.limit:
         return Obstacle(
             BlockedBy.NO_BUDGET,
-            "There is no monthly budget, so only lineups of free models can run. "
-            "Set one with PUT /api/budget",
+            "There is no monthly budget, so only free models can run. Set one with PUT /api/budget",
         )
     if budget > month.left:
         left = month.left.quantize(Decimal("0.0001"), ROUND_DOWN)

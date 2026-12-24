@@ -31,6 +31,12 @@ from stockme.providers import Fake, split_model
 # the monthly budget does not allow it.
 ForeseeRefusal = Callable[[EarningsEvent, Collection[str]], Awaitable[Obstacle | None]]
 
+# Only earnings can be set up by typing. "SAP in a month" must not turn into its report.
+ABOUT_SHARES = {"price", "prices", "week", "weeks", "month", "months", "share", "rise", "fall"}
+ONLY_EARNINGS = (
+    "By typing I can only set up the forecast of an earnings report, not of a share price. For "
+    'that, choose "Will the share go up?" and the company beside the start button.'
+)
 EXAMPLES = (
     'You can write "research SAP with 5 judges", "without news", "a single agent", '
     '"add 2 judges", "set the judges to 7" or "2 judges on fake:one and 3 judges on fake:two".'
@@ -118,10 +124,9 @@ class Desk:
         if refusal:
             # What is in the way, and not once more what the draft still is.
             if isinstance(refusal, UnknownWords):
-                example = "use 7 judges" if event else "research SAP with 5 judges"
                 why = (
-                    "I did not get that, so nothing has changed: try something like "
-                    f'"{example}".{refusal}'
+                    'I did not get that, so nothing has changed: try something like "use 7 '
+                    f'judges".{refusal}'
                 )
             else:
                 why = f"{refusal} So nothing has changed."
@@ -158,6 +163,8 @@ class Desk:
         """What the message asks for, and the report it is about. Raises Refused."""
         if not tokens:
             return Wishes(), None, []
+        if any(token.word in ABOUT_SHARES for token in tokens):
+            raise Refused(ONLY_EARNINGS)
         companies = await self.catalogue.companies()
         found = find_companies(tokens, companies)
         company = _choose(tokens, found.mentions)
@@ -259,13 +266,13 @@ def _describe_changes(before: LineupIn, after: LineupIn, *, first: bool) -> list
     changed = differences(before, after)
     if first:
         if not changed:
-            return ["This is the default lineup."]
-        return [f"Different from the default lineup: {listed(changed)}."]
+            return ["This is the usual team."]
+        return [f"Different from the usual team: {listed(changed)}."]
     return [f"Changed: {listed(changed)}."] if changed else ["The agents stay as they are."]
 
 
 def _describe_agents(lineup: LineupIn) -> str:
-    said = f"The lineup has {count(len(lineup.agents), 'agent')}: {describe(lineup.agents)}."
+    said = f"The team has {count(len(lineup.agents), 'agent')}: {describe(lineup.agents)}."
     fakes = sum(split_model(agent.model)[0] == Fake.name for agent in lineup.agents)
     if fakes:
         which = f"{fakes:,} of them {'is' if fakes == 1 else 'are'}"

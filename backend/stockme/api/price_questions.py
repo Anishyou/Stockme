@@ -32,6 +32,7 @@ from stockme.api.price_schemas import (
     PriceWish,
     RecheckIn,
     RecheckOut,
+    RunCostOfNewIn,
     RunCostOut,
 )
 from stockme.api.runs import (
@@ -46,10 +47,12 @@ from stockme.api.schemas import AskedCloseOut, CompanyOut, RunIn
 from stockme.api.source_schemas import RunStarted
 from stockme.chat.desk import Desk
 from stockme.chat.estimate import Estimate, estimate, stored_papers
+from stockme.config import Settings
 from stockme.db import TOO_LATE_TO_ASK, UNIQUE_VIOLATION, Session, error_code, one_moment
 from stockme.forecasting.monthly import foresee_refusal
 from stockme.forecasting.obstacles import BlockedBy, Obstacle
 from stockme.forecasting.price_prompts import PRICE_PROMPT_VERSION
+from stockme.forecasting.runner import Runner
 from stockme.lab.glance import ShownForecast, ShownResult, glance_at
 from stockme.markets import Polymarket
 from stockme.models import (
@@ -330,18 +333,46 @@ async def estimate_price_run(
     question = await find_question(session, question_id)
     lineup = await session.get(Lineup, lineup_id, options=[selectinload(Lineup.agents)])
     if lineup is None:
-        raise HTTPException(404, "No lineup with this id")
+        raise HTTPException(404, "No team with this id")
+    agents = [(Role(agent.role), agent.model) for agent in lineup.agents]
+    return await _work_out_cost(session, question, agents, settings, runner, desk)
+
+
+@router.post("/companies/{company_id}/price-questions/estimate", responses=REFUSED)
+async def estimate_new_price_run(
+    company_id: int,
+    body: RunCostOfNewIn,
+    session: Session,
+    closes: KnownCloses,
+    settings: SettingsInUse,
+    runner: CurrentRunner,
+    desk: Annotated[Desk, Depends(get_desk)],
+) -> RunCostOut:
+    """The same for a question that nobody has asked yet, so that its cost and all that is in the
+    way are known before it is stored for good. It stores and spends nothing. It is refused where
+    the preview is."""
+    question = await _work_out(session, closes, company_id, body)
+    question.company = await find_company(session, company_id)
+    agents = [(agent.role, agent.model) for agent in body.agents]
+    return await _work_out_cost(session, question, agents, settings, runner, desk)
+
+
+async def _work_out_cost(
+    session: AsyncSession,
+    question: PriceQuestion,
+    agents: Sequence[tuple[Role, str]],
+    settings: Settings,
+    runner: Runner,
+    desk: Desk,
+) -> RunCostOut:
     now = await database_clock(session)
     papers = stored_papers(await choose_documents(session, question.company_id, now))
-    agents = Counter((Role(agent.role), agent.model) for agent in lineup.agents)
-    price = await estimate(agents, question, papers, desk.ask_prices, settings.run_budget_usd)
-    obstacle = await _obstacle(
-        session,
-        question.lock_before <= now,
-        {agent.model for agent in lineup.agents},
-        price,
-        runner.tools.providers,
+    price = await estimate(
+        Counter(agents), question, papers, desk.ask_prices, settings.run_budget_usd
     )
+    models = {model for _, model in agents}
+    late = question.lock_before <= now
+    obstacle = await _obstacle(session, late, models, price, runner.tools.providers)
     return RunCostOut(
         estimate=show_estimate(price),
         reading=show_reading(papers),

@@ -112,7 +112,7 @@ async def say(client: AsyncClient, message: str, **more: Any) -> dict[str, Any]:
     assert answer["reply"]
     assert answer["can_start"] == (answer["reason"] is None) == (answer["blocked_by"] is None)
     # What stands on its own in the answer is not repeated in the part about the message.
-    for elsewhere in [*answer["estimate"]["warnings"], answer["reason"] or "The lineup has"]:
+    for elsewhere in [*answer["estimate"]["warnings"], answer["reason"] or "The team has"]:
         assert elsewhere not in answer["changed"]
     return answer
 
@@ -175,8 +175,7 @@ async def test_the_part_about_the_message_stands_alone(client: AsyncClient) -> N
     first = await follow("SAP without news")
     day = written_day(datetime.fromisoformat(first["event"]["report_at"]))
     assert first["changed"] == (
-        "Different from the default lineup: no news analyst. "
-        + about.format("SAP SE (SAP, DE)", day)
+        "Different from the usual team: no news analyst. " + about.format("SAP SE (SAP, DE)", day)
     )
     # The company is still the same, so it is not said again.
     more = await follow("SAP with 7 judges", first)

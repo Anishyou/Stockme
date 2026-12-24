@@ -10,7 +10,8 @@ from dataclasses import dataclass
 PHRASES = {
     "": "please|plz|pls|kindly|thanks|thank you|hi|hello|hey|hi there|hello there|hey there|"
     "good morning|good evening|help|help me|ok|okay|yes|now|also|lets|let us|my|our|i want to|"
-    "we want to|id like to|i would like to|i need to|make a lineup|make me a lineup",
+    "we want to|id like to|i would like to|i need to|make a lineup|make me a lineup|"
+    "make a team|make me a team",
     "K": "actually|sorry|oops",  # Takes back what was said before, so only at the very start.
     "Q": "what|whats|why|how|who|when|where|which|is|are|was|were|am|does|did|should|would|"
     "will|can|could|may|might",
@@ -20,7 +21,8 @@ PHRASES = {
     "y": "research|analyse|analyze|investigate|examine|study|check|look at|look into|forecast|"
     "predict|a forecast for|do a forecast|make a forecast|make me a forecast|set up|"
     "a lineup for|draft a lineup for|make a lineup for|make me a lineup for|"
-    "create a lineup for|set up a lineup for",
+    "create a lineup for|set up a lineup for|a team for|make a team for|make me a team for|"
+    "set up a team for",
     "Y": "what about|how about",
     "k": "earnings|next earnings|report|next report|earnings report|next earnings report|stock|"
     "shares|next quarter|before it reports|before its report|before earnings",

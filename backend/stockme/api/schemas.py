@@ -169,18 +169,20 @@ class LineupAgentIn(BaseModel):
     model: Model = Field(examples=["openrouter:vendor/model", "fake:steady"])
 
 
+def has_a_judge(agents: list[LineupAgentIn]) -> list[LineupAgentIn]:
+    if all(agent.role is not Role.JUDGE for agent in agents):
+        raise ValueError("a team needs at least one judge")
+    return agents
+
+
+Agents = Annotated[list[LineupAgentIn], AfterValidator(has_a_judge)]
+
+
 class LineupIn(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     name: Name
-    agents: list[LineupAgentIn]
-
-    @field_validator("agents")
-    @classmethod
-    def has_a_judge(cls, agents: list[LineupAgentIn]) -> list[LineupAgentIn]:
-        if all(agent.role is not Role.JUDGE for agent in agents):
-            raise ValueError("a lineup needs at least one judge")
-        return agents
+    agents: Agents
 
 
 class LineupAgentOut(BaseModel):

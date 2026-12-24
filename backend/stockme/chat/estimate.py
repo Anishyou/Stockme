@@ -277,7 +277,7 @@ def _compare(usual: Decimal, needed: Decimal, at_most: Decimal, budget: Decimal)
     if needed > budget:
         return [
             "A run sets aside the highest possible price of each call before it makes it. For "
-            f"this lineup, the budget of {dollars(budget)} could be too small for that, and then "
+            f"this team, the budget of {dollars(budget)} could be too small for that, and then "
             "the run would be stopped without a forecast."
         ]
     if at_most > budget:
