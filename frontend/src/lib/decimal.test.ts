@@ -72,6 +72,11 @@ it.each([
   ["0.494", "49%"],
   ["0.506", "51%"],
   ["0.69", "69%"],
+  // The sentences of the API round in the same way, see backend/tests/test_who_says_what.py.
+  ["0.625", "63%"],
+  ["0.605", "61%"],
+  ["0.495", "49.5%"],
+  ["0.505", "51%"],
   ["1", "100%"],
   ["0.004", "0%"],
 ])("writes a chance of %s as %s", (chance, text) => {

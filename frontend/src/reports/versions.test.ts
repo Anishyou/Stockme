@@ -65,6 +65,45 @@ it("begins with the version that locked first, but not with a test", async () =>
   expect(choose([], null)).toBeNull();
 });
 
+it("begins with the forecast that the list and the comparison call our agents", async () => {
+  const day = (n: number) => `2020-04-0${n}T10:00:00Z`;
+  const alone = (run: ReturnType<typeof reportRun>) => ({
+    ...run,
+    agents: run.agents.filter((agent) => agent.role === "judge").slice(0, 1),
+  });
+  const late = (run: ReturnType<typeof reportRun>) => ({
+    ...run,
+    forecasts: run.forecasts.map((forecast) => ({ ...forecast, locked_in_time: false })),
+  });
+  const run = (id: number) => reportRun({ id });
+  serve({
+    ...base,
+    [RUNS]: [1, 2, 3, 4, 5, 6].map((n) =>
+      listed({ id: n, lineup_id: n, version: `${n}:1`, locked_at: day(n) }),
+    ),
+    "GET /runs/1": alone(run(1)),
+    "GET /runs/2": run(2),
+    "GET /runs/3": late(paid(run(3))),
+    "GET /runs/4": alone(paid(run(4))),
+    "GET /runs/5": paid(run(5)),
+    "GET /runs/6": paid(run(6)),
+  });
+  const { versions } = await loadReport(EVENT.id);
+  expect(versions.map((version) => version.alone)).toEqual([true, false, false, true, false, false]);
+  const first = (...numbers: number[]) =>
+    choose(versions.filter((version) => numbers.includes(version.run.id)), null)?.run.id;
+  // As in backend/stockme/lab/who.py: a real team, one real model, and only then the tests.
+  expect(first(1, 2, 3, 4, 5, 6)).toBe(5);
+  expect(first(1, 2, 3, 4)).toBe(4);
+  expect(first(1, 2)).toBe(2);
+  expect(first(1)).toBe(1);
+  // One that locked late counts for nothing, so a test goes before it.
+  expect(first(1, 2, 3)).toBe(2);
+  expect(first(3)).toBe(3);
+  // Whoever asks for one gets it.
+  expect(choose(versions, "4:1")?.run.id).toBe(4);
+});
+
 it("tells two prompts of one lineup apart", async () => {
   const runs = [
     listed({ id: 4, version: "1:2", prompt_version: "2", locked_at: "2020-04-02T10:00:00Z" }),

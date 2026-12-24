@@ -19,6 +19,8 @@ export interface Version {
   name: string;
   /** Some of its agents make their answers up, so it is a test */
   fake: boolean;
+  /** One model alone: a single judge and nobody else */
+  alone: boolean;
   /** Its forecast that counts, for each question. The API says which one that is. */
   counting: Partial<Record<Question, Counting>>;
   /** The run whose arguments the page shows */
@@ -66,6 +68,7 @@ async function loadVersion(key: string, counted: EventRun[], runs: EventRun[]): 
     label: labelOf(first, runs),
     name: first.lineup_name,
     fake: run.agents.some((agent) => isFake(agent.model)),
+    alone: run.agents.length === 1 && run.agents[0]?.role === "judge",
     counting,
     run,
   };
@@ -87,13 +90,21 @@ export async function loadReport(id: number): Promise<Loaded> {
   return { event, runs, results, versions: await loadVersions(runs) };
 }
 
+const inTime = ({ counting }: Version) =>
+  Object.values(counting).some(({ forecast }) => forecast.locked_in_time);
+
 /**
- * The version on the page: the one that was asked for, or else the first to lock. That is
- * settled before any result is known, and later runs cannot change it. Tests with fake
- * agents only step in if there is nothing else.
+ * The version on the page: the one that was asked for, or else the first team to lock. It is
+ * the one that the API calls our agents, and that the list of questions shows, see spec 034.
+ * No number and no result can change which one that is. One model alone only steps in without
+ * a team, tests with fake agents only without anything real, and one that locked late last.
  */
-export const choose = (versions: Version[], wanted: string | null): Version | null =>
-  versions.find((version) => version.key === wanted) ??
-  versions.find((version) => !version.fake) ??
-  versions[0] ??
-  null;
+export function choose(versions: Version[], wanted: string | null): Version | null {
+  const asked = versions.find((version) => version.key === wanted);
+  if (asked) return asked;
+  const counted = versions.filter(inTime);
+  const locked = counted.length > 0 ? counted : versions;
+  const real = locked.filter((version) => !version.fake);
+  const answered = real.length > 0 ? real : locked;
+  return answered.find((version) => !version.alone) ?? answered[0] ?? null;
+}
