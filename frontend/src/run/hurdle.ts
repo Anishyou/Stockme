@@ -63,9 +63,9 @@ export function warningsOf(check: DraftCheck): string[] {
 export const repeatOf = (check: DraftCheck) =>
   check.state === "checked" && check.counting?.needs_confirmation ? check.counting.text : null;
 
-/** Whether the run would be scored, unless it stands among the hurdles. */
+/** Whether the run would be scored, unless it cannot start or this stands among the hurdles. */
 export function countingOf(check: DraftCheck, hurdles: Hurdle[]): string | null {
-  const text = check.state === "checked" ? check.counting?.text : null;
+  const text = check.state === "checked" && check.can_start ? check.counting?.text : null;
   return text != null && !hurdles.some((hurdle) => hurdle.text === text) ? text : null;
 }
 

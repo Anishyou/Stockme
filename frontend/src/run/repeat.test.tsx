@@ -121,7 +121,7 @@ it("asks for a price question as well", async () => {
 it("does not start a run that its budget would stop", async () => {
   const reason = "This run usually costs about $3.10, but one run may spend $2.00 at most.";
   const api = serve({
-    "POST /chat": paidAnswer({ can_start: false, blocked_by: "over_run_budget", reason }),
+    "POST /chat": paidAnswer({ can_start: false, blocked_by: "over_run_budget", reason, counting: FIRST }),
   });
   render(<RunPage />);
   await pickEvent();
@@ -130,6 +130,7 @@ it("does not start a run that its budget would stop", async () => {
   await settle();
   await user.click(button("Start the run"));
   expect(api.sent(START)).toEqual([]);
+  expect(screen.queryByText("This is the run that counts.")).toBeNull();
   // It is not the budget of the month that is too small.
   expect(screen.queryByRole("button", { name: "Change the monthly budget" })).toBeNull();
 });
