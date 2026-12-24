@@ -275,7 +275,10 @@ async def test_prices_that_make_no_sense_are_refused(
             await world.change(insert(**changes))
 
 
-async def test_prices_never_reach_an_agent(enter: Enter, fake: ScriptedFake) -> None:  # noqa: F811
+async def test_too_few_prices_leave_no_trace_with_an_agent(
+    enter: Enter,  # noqa: F811
+    fake: ScriptedFake,
+) -> None:
     traces = ("7391.55", "7391", "eodhd-prices", "closing", "gdaxi")
     async with enter(eodhd=Eodhd([article()], [close(2, 7391.55)])) as world:
         event_id = await world.add_report(await world.add("SAP"), 30)
@@ -299,10 +302,13 @@ async def test_prices_never_reach_an_agent(enter: Enter, fake: ScriptedFake) -> 
             assert trace not in words.lower()
 
 
-def test_what_builds_prompts_and_documents_does_not_know_of_prices() -> None:
+def test_only_the_price_history_brings_prices_to_agents() -> None:
     """What cannot be imported cannot slip into a prompt with a later change."""
     package = Path(inspect.getfile(stockme)).parent
-    may = {package / "sources" / name for name in ("__init__.py", "eodhd_prices.py")}
+    may = {
+        package / "sources" / name
+        for name in ("__init__.py", "eodhd_prices.py", "price_history.py")
+    }
     paths = {*(package / "forecasting").glob("*.py"), *(package / "sources").glob("*.py")} - may
     assert len(paths) > 15
     for path in paths:

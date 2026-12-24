@@ -27,7 +27,8 @@ been called and no real season has begun.** Each part has a spec with the same n
 | 025 Screens for price questions | Merged. Under Reports, "Share prices" |
 | 027 Facts for the price screens | Merged. Used by 025 |
 | 029 Models straight from Anthropic | Merged |
-| 031 Interface fixes after a design review | On `factory/031-ui-fixes`, not reviewed and not merged |
+| 031 Interface fixes after a design review | Merged |
+| 033 Past share prices for the agents | Merged |
 | 011 SEC filings | On `factory/011-edgar`, not reviewed and not merged |
 | What changed since last quarter, post-mortem | Not started. In the mockups, not on the screens |
 
@@ -58,12 +59,6 @@ been called and no real season has begun.** Each part has a spec with the same n
    trading day of the three years is the same.
 
 ## Open questions for the owner
-- **May judges see past share prices?** Rule 2 below says that they never see any market price. A
-  change was tried and taken out again before the merge: it told the agents the last close on
-  the day when the question was asked, with its date. Today they only read the level. The builder
-  recommends it, with rule 2 reworded so that it means prices of prediction markets. The commit is
-  `6066edd` on `factory/022-price-questions`, and it still applies to `main` without a conflict.
-  Decide before the first run with a real model, so that all results are made alike.
 - **May a question about a share price be deleted?** Today never. The builder suggests: only as
   long as no run has started for it.
 - **For the real Invest feature, much later:** at the loss limit, should the agents ask for a sale
@@ -107,12 +102,15 @@ been called and no real season has begun.** Each part has a spec with the same n
 - The choice of the first 20 companies was left to the builder, see
   `docs/specs/009-companies.md`. They may still change before the first season.
 - The Finnhub connectors were built before there is a key.
+- The models may see past share prices, never those of prediction markets (24 December 2026).
+- Reviews: Claude Fable 5.2 at high effort for code, Fable 5.2 for the interface, and Sonnet 5.6
+  for tests in the browser.
 - The builder may merge frontend pull requests as well, once review and checks are clean.
 
 ## Rules that must hold
 1. A forecast is locked before the report and can never change, not even in the database.
-2. Judges never see each other or any market price. Plain code combines them: the
-   median counts, two other methods are logged beside it.
+2. Judges never see each other or any price from a prediction market. They may see past
+   share prices. Plain code combines them: the median counts, two other methods are logged beside it.
 3. Old quarters are for finding bugs only, because models may know the results.
 4. A new version replaces the current one between seasons, and only if it is better
    by more than chance would explain. The owner approves each change.

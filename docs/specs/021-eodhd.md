@@ -13,7 +13,8 @@ layer of spec 006.
 - **Prices** go to a table of their own, `daily_prices`: company or index, trading day, close,
   adjusted close, currency, source and time of the fetch. Rows never change, in the database
   as well. A changed value is a new row.
-- **Prices never reach an agent.** They are not in `source_documents` and not in a prompt.
+- **Prices reach agents in two ways only,** see 033: the last close that is stored with a question,
+  and a document on how the share moved. They are not in `source_documents`.
 - **`close_on` never guesses.** Without a close for exactly that day, the answer is None.
 - **A daily allowance** limits the calls, because the free plan has 20 a day. It holds
   across restarts, is shared out fairly, and keeps a part for prices.
@@ -96,7 +97,8 @@ invented, because the articles belong to their publishers and this repository is
   the price must have stood still as well.
 - **Reading prices:** `stockme/closing_prices.py` has `close_on`, `latest_close` and
   `index_close_on`. If there are several rows for a day, the newest counts. Nothing in
-  `forecasting/` or `sources/` but the connector itself may import it, which a test checks.
+  `forecasting/` or `sources/` may import it, which a test checks, but the connector itself and
+  `price_history.py` (033).
   Articles can still quote a share price. That is news, and stays.
 
 ### The daily allowance

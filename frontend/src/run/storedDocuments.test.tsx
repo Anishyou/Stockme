@@ -59,7 +59,7 @@ it("says that nothing is stored, and lets one be added by hand", async () => {
   await addDocument();
   await settle();
   expect(await screen.findByText("Ready to start")).toBeVisible();
-  expect(papers().getByText(/read only these, not what is stored/)).toBeVisible();
+  expect(papers().getByText(/read these and past share prices, not what is stored/)).toBeVisible();
   await user.click(button("Start the run"));
   await waitFor(() => {
     expect(api.sent(START)).toMatchObject([{ documents: [{ title: "Q4 statement" }] }]);
