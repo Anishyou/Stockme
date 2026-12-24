@@ -1,9 +1,16 @@
 """On which days the two home exchanges trade, and when.
 
-FROM MEMORY: the holidays below follow the rules of the exchanges and were not compared
-with nyse.com or xetra.com, which could not be reached. A wrong day cannot make a wrong
-score, see docs/specs/022-price-questions.md. To go beyond 2028, add the holidays and
-move LAST_DAY.
+The holidays were compared by code on 24 December 2026, but neither original page was opened:
+- New York: all three years equal the calendar of the NYSE of 23 December 2025, as quoted by a
+  web search. The page itself, "NYSE Group Announces 2026, 2027 and 2028 Holiday and Early
+  Closings Calendar" at ir.theice.com, was blocked.
+- Xetra: equal to the rule quoted from the calendar of STOXX (1 January, Good Friday, Easter
+  Monday, 1 May, 24, 25, 26 and 31 December, without weekends), with Easter worked out
+  independently. Deutsche Boerse itself was only quoted for the end of 2026, and says that
+  future years may change.
+
+A wrong day cannot make a wrong score, see docs/specs/022-price-questions.md. To go beyond
+2028, add the holidays and move LAST_DAY.
 """
 
 from collections.abc import Iterator

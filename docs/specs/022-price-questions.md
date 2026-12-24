@@ -60,11 +60,19 @@ day of an IPO, needs its own table with its deadline, one branch in the trigger
   forecast is then counted under "result missing".
 
 ## Trading days
-`questions/calendar.py` has the holidays of both exchanges for 2026 to 2028. **They were written
-from memory** and by the rules of the exchanges, because their websites could not be reached.
-Somebody has to compare them once with nyse.com and xetra.com. A question can only name a trading
-day in this table. After 2028 the table refuses instead of guessing. A wrong holiday cannot
-produce a wrong score: the question about it finds no close and stays without a result.
+`questions/calendar.py` has the holidays of both exchanges for 2026 to 2028. They were compared
+by code on 24 December 2026, but **neither original page was opened:**
+- **New York:** all three years equal the calendar of the NYSE of 23 December 2025, as quoted by a web
+  search. The page itself, "NYSE Group Announces 2026, 2027 and 2028 Holiday and Early Closings
+  Calendar" at ir.theice.com, was blocked.
+- **Xetra:** equal to the rule quoted from the calendar of STOXX (1 January, Good Friday, Easter
+  Monday, 1 May, 24, 25, 26 and 31 December, without weekends), with Easter worked out
+  independently. Deutsche Boerse itself was only quoted for the end of 2026, and says that future
+  years may change.
+
+A question can only name a trading day in this table. After 2028 the table refuses instead of
+guessing. A wrong holiday cannot produce a wrong score: the question about it finds no close and
+stays without a result.
 
 ## Deadline and horizon
 A forecast made an hour before the close is worth nothing beside one made three weeks earlier. So
@@ -238,7 +246,8 @@ Until then `POST .../price-questions` answers that no source of daily prices is 
   ahead.
 
 ## Known gaps
-- Holidays and the starting values of the base rate are from memory, see above.
+- The starting values of the base rate are from memory. The holidays were only compared with quotes
+  of the calendars, see above.
 - A small stock dividend, such as one share for ten, looks like a cash dividend and counts as
   one. A spin-off as well: the fall in price counts against "above".
 - A split and a dividend of more than 9% within one question give no result.

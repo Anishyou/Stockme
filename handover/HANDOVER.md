@@ -36,6 +36,13 @@ has begun.** Each part has a spec with the same number in `docs/specs/`.
 4. **OpenRouter.** Set the key and a monthly limit, ask the owner, then start one cheap run
    and compare its cost with the OpenRouter dashboard.
 5. **Companies.** Look once more for splits, mergers and takeovers, see spec 009.
+6. **Trading days for 022.** `questions/calendar.py` was compared by code, but neither original page
+   was opened. New York: all three years (2026 to 2028) equal the calendar of the NYSE of 23
+   December 2025, as quoted by a web search. The page itself, "NYSE Group Announces 2026, 2027
+   and 2028 Holiday and Early Closings Calendar" at ir.theice.com, was blocked. Xetra: equal to
+   the rule quoted from the calendar of STOXX (1 January, Good Friday, Easter Monday, 1 May, 24,
+   25, 26 and 31 December, without weekends), with Easter worked out independently. Deutsche
+   Boerse itself was only quoted for the end of 2026, and says that future years may change.
 
 ## Decided by the owner
 - One user, no login. The part that starts runs stays on the owner's machine; only
