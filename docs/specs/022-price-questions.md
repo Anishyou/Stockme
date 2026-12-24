@@ -116,15 +116,22 @@ deadline keeps that true:
 
 ## What agents are told
 - The roles stay. The wording is new and lives in `forecasting/price_prompts.py`, with a version
-  of its own, `p1`. Earnings keep version `1`. `tests/test_earnings_unchanged.py` compares every
+  of its own, `p2` since 033. Earnings keep version `1`. `tests/test_earnings_unchanged.py` compares every
   earnings prompt and statement with a copy from before this change.
-- They get the company, the day, the level, that it is the last close if it is, and the rules
-  above. **No other price.**
-- **Argued, but not built:** for a chosen level, agents do not know where the share stands now.
-  "Above $420?" is hard to answer without knowing whether it trades at 330 or 430. One more
-  number, the last close, would fix that. It is stored with the question, so it would be one
-  line and a new prompt version. The owner should decide before the first real run on a chosen
-  level. For the default level nothing is missing.
+- They get the company, the day, the level, the last close with its day, and the rules above. Both
+  kinds of level read alike. How the share moved before comes as a document, see 033.
+- **Why the last close.** "Above $420?" is hard to answer without knowing whether the share trades at
+  330 or 430. `PRODUCT.md` lists prices up to the day before among the dated sources. The owner
+  allowed past share prices on 24 December 2026. Prices of **prediction markets** stay hidden: those
+  are somebody else's forecast of the same question. A close is a fact.
+- **Which close.** The one stored with the question. It had ended and was known when the question
+  was asked, so also at the start of every run. It never changes, and it is in the statement, so
+  the digest covers it.
+- **A split between the question and the lock** cannot set the two apart: level and last close both
+  count in the shares of that one day, and agents are told so. A newer close, read at the start of
+  a run, would have to be converted first, and that is where a mistake would slip in.
+- **The price of that:** for a run weeks after the question was asked, this close is weeks old. Its
+  day stands beside it. In return, all versions answer from the same figure.
 - They are not told that a level comes from Polymarket.
 
 ## Results
@@ -296,8 +303,8 @@ The price itself is fetched after the lock, by the same code and with the same l
   close arrives after three days at most.
 - 021 stores the closes of about 360 days with the first fetch, so a baseline is there from the first
   question on.
-- 021 has the rule that nothing that builds prompts imports `closing_prices`. That holds: the engine
-  only sees the question with its last close.
+- 021 has the rule that nothing that builds prompts imports `closing_prices`. The engine still only
+  sees the question with its last close. Since 033, a document on past prices comes beside it.
 
 ## Done when
 - A test goes from a question to a locked forecast, a close and a score, without a hand on it

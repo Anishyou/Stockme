@@ -89,9 +89,9 @@ class Market:
                 "outcomePrices": f'["{PRICE}", "0.5679"]',
                 "bestBid": 0.4311,
                 "bestAsk": 0.4331,
-                "volume": "98765",
+                "volume": "98765.25",
                 "lastTradePrice": float(PRICE),
-                "liquidity": "87654",
+                "liquidity": "87654.25",
                 "active": True,
                 "closed": False,
                 "acceptingOrders": True,
@@ -183,7 +183,7 @@ async def test_from_a_question_to_a_score_by_itself(
 
     run = await forecast_price(client, app, question["id"])
     assert (run["status"], run["kind"], run["event_id"]) == ("done", "price", question["id"])
-    assert run["prompt_version"] == "p1"
+    assert run["prompt_version"] == "p2"
     assert run["price_question"]["level"] == "420.0000"
     [forecast] = run["forecasts"]
     assert (forecast["question"], forecast["index_name"]) == ("closes_above", None)
@@ -214,7 +214,7 @@ async def test_from_a_question_to_a_score_by_itself(
     assert (board["horizon"], board["level"]) == ("week", "last_close")
     assert board["events_with_result"] == 1
     [row] = board["versions"]
-    assert (row["prompt_version"], row["events"]) == ("p1", 1)
+    assert (row["prompt_version"], row["events"]) == ("p2", 1)
     assert row["mean_brier"]["median"] == pytest.approx((1 - median) ** 2)
     # One close says nothing about how much the share moves.
     assert row["base_rate"] is None
@@ -270,7 +270,7 @@ async def test_two_versions_that_locked_on_different_days_are_no_pair(
     assert await app.state.recorder.record_due() == 1
     evening = NEW_YORK.closing(LAST_DAY) + timedelta(minutes=1)
     ask = {"question": "closes_above", "horizon": "week"}
-    names = {"first": f"{lineups[0]}:p1", "second": f"{lineups[1]}:p1"}
+    names = {"first": f"{lineups[0]}:p2", "second": f"{lineups[1]}:p2"}
 
     async def pairs() -> tuple[int, int]:
         duel = await get(client, "lab/compare", **ask, **names)
@@ -331,16 +331,23 @@ async def test_the_statement_names_the_exact_question(client: AsyncClient, app: 
     assert said["asked"] == f"Will Microsoft (MSFT) close above 450.5000 USD on {question['day']}?"
     assert (said["level"], said["level_kind"], said["horizon"]) == ("450.5000", "chosen", "month")
     assert said["day"] == question["day"]
+    # What the agents were told, so the digest covers it.
+    assert (said["last_close"], said["last_close_day"]) == ("420.0000", LAST_DAY.isoformat())
     lock_before = datetime.fromisoformat(question["lock_before"])
     assert datetime.fromisoformat(said["lock_before"]) == lock_before
     assert not {"period", "index", "eps_estimate", "eps_basis", "report_at"} & said.keys()
 
 
-async def test_what_agents_are_told(client: AsyncClient, app: FastAPI, fake: ScriptedFake) -> None:
+async def test_what_agents_are_told(
+    client: AsyncClient, app: FastAPI, fake: ScriptedFake, closes: FakeCloses
+) -> None:
     company_id = await add_microsoft(client)
     lineup_id = await add_lineup(client, *ALL_ROLES)
     usual = await ask_price(client, company_id, horizon="week")
     chosen = await ask_price(client, company_id, horizon="week", level="455")
+    # A newer close, after a split. Mixed with the level, it would mislead.
+    closes.put(NEXT_WEEK, "211", ticker="MSFT")
+    closes.put(LAST_DAY, "420", "210")
     told = []
     for question in (usual, chosen):
         fake.prompts.clear()
@@ -349,16 +356,23 @@ async def test_what_agents_are_told(client: AsyncClient, app: FastAPI, fake: Scr
 
     first, second = told
     assert (len(first), len(second)) == (8, 8)
-    for words in first:
-        assert f"420.0000 USD, which is the closing price of {LAST_DAY}" in words
-        assert "Exactly the level counts as no" in words
-    for words in second:
-        assert "455.0000 USD" in words
-        # The last close is stored with the question, but nobody has decided to tell it.
-        # The random mark around the material can hold any digits.
-        assert "420" not in re.sub(r"\b[0-9a-f]{16}\b", "", words)
-        assert "which is the closing price" not in words
+    # Both kinds read alike. Only the level differs, besides the random mark around the material.
+    alike = [
+        sorted(
+            re.sub("DATA [0-9a-f]{16}", "DATA", words)
+            .replace(f"Level: {level}.0000 USD", "Level")
+            .replace(f"be above {level}.0000 USD", "be above the level")
+            for words in told_about
+        )
+        for level, told_about in ((420, first), (455, second))
+    ]
+    assert alike[0] == alike[1]
+    assert all("Level\n" in words and "be above the level?" in words for words in alike[0])
     for words in (*first, *second):
+        assert f"Last close when the question was asked: 420.0000 USD on {LAST_DAY}\n" in words
+        assert f"count in the shares of {LAST_DAY}" in words
+        assert "211.0" not in words  # With a point, since the random mark has digits too.
+        assert "Exactly the level counts as no" in words
         for trace in ("olymarket", "EPS", "beats_index", "earnings report", "S&P"):
             assert trace not in words
         assert usual["day"] in words
@@ -377,7 +391,7 @@ async def test_judges_answer_the_new_question_only(
 async def test_the_market_price_stays_hidden_until_the_lock(
     client: AsyncClient, app: FastAPI, market: Market, paid: PaidFake, sessions: SessionFactory
 ) -> None:
-    traces = [PRICE, "0.4311", "0.4331", "98765", "87654", "polymarket.com", "msft-close"]
+    traces = [PRICE, "0.4311", "0.4331", "98765.25", "87654.25", "polymarket.com", "msft-close"]
     company_id = await add_microsoft(client)
     listed = await get(client, f"companies/{company_id}/market-questions")
     assert "held back" in listed["note"]
@@ -815,7 +829,7 @@ async def test_scores_never_mix_kinds_horizons_or_levels(
     refused = await client.get("/api/lab/scoreboard?question=eps_beat&horizon=week")
     assert refused.status_code == 422
     params = {"question": "closes_above", "horizon": "week"}
-    version = f"{lineup_id}:p1"
+    version = f"{lineup_id}:p2"
     assert (await get(client, "lab/calibration", version=version, **params))["horizon"] == "week"
     ranking = await get(client, "lab/leaderboard", lineup_id=lineup_id, **params)
     assert ranking["entries"][0]["forecasts"] == 1

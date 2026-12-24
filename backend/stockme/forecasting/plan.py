@@ -72,6 +72,7 @@ class PriceCase:
     day: date
     level: Decimal
     level_kind: str
+    last_close: Decimal  # In the shares of that day, like the level.
     last_close_day: date
     currency: str
     horizon: str
@@ -100,6 +101,7 @@ def price_case(question: PriceQuestion, started_at: datetime) -> PriceCase:
         day=question.day,
         level=question.level,
         level_kind=question.level_kind,
+        last_close=question.last_close,
         last_close_day=question.last_close_day,
         currency=question.currency,
         horizon=question.horizon,

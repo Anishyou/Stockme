@@ -82,6 +82,9 @@ def stored_papers(choice: Choice) -> Papers:
     if choice.refusal:
         return Papers(ASSUMED.sizes, ASSUMED.source, f"{choice.refusal}.", choice)
     sizes = [DocumentSize(d.text_bytes, d.title_bytes, d.url_bytes) for d in choice.taken]
+    if history := choice.history:
+        parts = (history.text, history.title, history.url)
+        sizes.append(DocumentSize(*(len(part.encode()) for part in parts)))
     return Papers(
         sizes,
         f"No documents are named, so the agents get what is stored of this company now: "

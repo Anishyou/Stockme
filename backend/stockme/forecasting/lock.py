@@ -159,6 +159,7 @@ def _price_terms(case: PriceCase, lock_before: datetime) -> dict[str, Any]:
         "day": case.day.isoformat(),
         "level": f"{case.level:.4f}",
         "level_kind": case.level_kind,
+        "last_close": f"{case.last_close:.4f}",
         "last_close_day": case.last_close_day.isoformat(),
         "horizon": case.horizon,
         "lock_before": _moment(lock_before),

@@ -12,7 +12,7 @@ const NAMES: Record<string, string> = {
   "finnhub-earnings": "earnings dates from Finnhub",
   "finnhub-news": "news from Finnhub",
   "eodhd-news": "news from EODHD",
-  "eodhd-prices": "closing prices from EODHD (never shown to agents)",
+  "eodhd-prices": "closing prices from EODHD",
   edgar: "filings from SEC EDGAR",
 };
 export const nameOf = (source: string) => NAMES[source] ?? source;
