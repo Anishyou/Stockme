@@ -3,7 +3,6 @@
 import asyncio
 import hashlib
 import json
-import re
 from collections.abc import AsyncIterator
 from dataclasses import replace
 from datetime import UTC, date, datetime, timedelta
@@ -88,9 +87,9 @@ class Market:
                 "outcomePrices": f'["{PRICE}", "0.5679"]',
                 "bestBid": 0.4311,
                 "bestAsk": 0.4331,
-                "volume": "98765.25",
+                "volume": "98765",
                 "lastTradePrice": float(PRICE),
-                "liquidity": "87654.25",
+                "liquidity": "87654",
                 "active": True,
                 "closed": False,
                 "acceptingOrders": True,
@@ -330,23 +329,16 @@ async def test_the_statement_names_the_exact_question(client: AsyncClient, app: 
     assert said["asked"] == f"Will Microsoft (MSFT) close above 450.5000 USD on {question['day']}?"
     assert (said["level"], said["level_kind"], said["horizon"]) == ("450.5000", "chosen", "month")
     assert said["day"] == question["day"]
-    # What the agents were told, so the digest covers it.
-    assert (said["last_close"], said["last_close_day"]) == ("420.0000", LAST_DAY.isoformat())
     lock_before = datetime.fromisoformat(question["lock_before"])
     assert datetime.fromisoformat(said["lock_before"]) == lock_before
     assert not {"period", "index", "eps_estimate", "eps_basis", "report_at"} & said.keys()
 
 
-async def test_what_agents_are_told(
-    client: AsyncClient, app: FastAPI, fake: ScriptedFake, closes: FakeCloses
-) -> None:
+async def test_what_agents_are_told(client: AsyncClient, app: FastAPI, fake: ScriptedFake) -> None:
     company_id = await add_microsoft(client)
     lineup_id = await add_lineup(client, *ALL_ROLES)
     usual = await ask_price(client, company_id, horizon="week")
     chosen = await ask_price(client, company_id, horizon="week", level="455")
-    # A newer close, after a split. Mixed with the level, it would mislead.
-    closes.put(NEXT_WEEK, "211", ticker="MSFT")
-    closes.put(LAST_DAY, "420", "210")
     told = []
     for question in (usual, chosen):
         fake.prompts.clear()
@@ -355,23 +347,15 @@ async def test_what_agents_are_told(
 
     first, second = told
     assert (len(first), len(second)) == (8, 8)
-    # Both kinds read alike. Only the level differs, besides the random mark around the material.
-    alike = [
-        sorted(
-            re.sub("DATA [0-9a-f]{16}", "DATA", words)
-            .replace(f"Level: {level}.0000 USD", "Level")
-            .replace(f"be above {level}.0000 USD", "be above the level")
-            for words in told_about
-        )
-        for level, told_about in ((420, first), (455, second))
-    ]
-    assert alike[0] == alike[1]
-    assert all("Level\n" in words and "be above the level?" in words for words in alike[0])
-    for words in (*first, *second):
-        assert f"Last close when the question was asked: 420.0000 USD on {LAST_DAY}\n" in words
-        assert f"count in the shares of {LAST_DAY}" in words
-        assert "211.0" not in words  # With a point, since the random mark has digits too.
+    for words in first:
+        assert f"420.0000 USD, which is the closing price of {LAST_DAY}" in words
         assert "Exactly the level counts as no" in words
+    for words in second:
+        assert "455.0000 USD" in words
+        # The last close is stored with the question, but nobody has decided to tell it.
+        assert "420" not in words
+        assert "which is the closing price" not in words
+    for words in (*first, *second):
         for trace in ("olymarket", "EPS", "beats_index", "earnings report", "S&P"):
             assert trace not in words
         assert usual["day"] in words
@@ -390,7 +374,7 @@ async def test_judges_answer_the_new_question_only(
 async def test_the_market_price_stays_hidden_until_the_lock(
     client: AsyncClient, app: FastAPI, market: Market, paid: PaidFake, sessions: SessionFactory
 ) -> None:
-    traces = [PRICE, "0.4311", "0.4331", "98765.25", "87654.25", "polymarket.com", "msft-close"]
+    traces = [PRICE, "0.4311", "0.4331", "98765", "87654", "polymarket.com", "msft-close"]
     company_id = await add_microsoft(client)
     listed = await get(client, f"companies/{company_id}/market-questions")
     assert "held back" in listed["note"]

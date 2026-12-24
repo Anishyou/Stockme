@@ -108,20 +108,13 @@ deadline keeps that true:
 - The roles stay. The wording is new and lives in `forecasting/price_prompts.py`, with a version
   of its own, `p1`. Earnings keep version `1`. `tests/test_earnings_unchanged.py` compares every
   earnings prompt and statement with a copy from before this change.
-- They get the company, the day, the level, the last close with its day, and the rules above. **No
-  other price.** Both kinds of level read alike.
-- **Why the last close.** "Above $420?" is hard to answer without knowing whether the share trades at
-  330 or 430. `PRODUCT.md` lists prices up to the day before among the dated sources. The rule in
-  `HANDOVER.md` that judges never see "any market price" is read as prices of **prediction
-  markets**: those are somebody else's forecast of the same question. A close is a fact.
-- **Which close.** The one stored with the question. It had ended and was known when the question
-  was asked, so also at the start of every run. It never changes, and it is in the statement, so
-  the digest covers it.
-- **A split between the question and the lock** cannot set the two apart: level and last close both
-  count in the shares of that one day, and agents are told so. A newer close, read at the start of
-  a run, would have to be converted first, and that is where a mistake would slip in.
-- **The price of that:** for a run weeks after the question was asked, this close is weeks old. Its
-  day stands beside it. In return, all versions answer from the same figure.
+- They get the company, the day, the level, that it is the last close if it is, and the rules
+  above. **No other price.**
+- **Argued, but not built:** for a chosen level, agents do not know where the share stands now.
+  "Above $420?" is hard to answer without knowing whether it trades at 330 or 430. One more
+  number, the last close, would fix that. It is stored with the question, so it would be one
+  line and a new prompt version. The owner should decide before the first real run on a chosen
+  level. For the default level nothing is missing.
 - They are not told that a level comes from Polymarket.
 
 ## Results
