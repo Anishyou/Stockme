@@ -25,11 +25,11 @@
   margin-right: auto;
 }
 
-.brand rect {
+.mark rect {
   fill: var(--blue-fill);
 }
 
-.brand circle {
+.mark circle {
   fill: var(--on-blue);
 }
 
@@ -45,6 +45,15 @@
   align-items: center;
   min-height: 44px;
   text-decoration: none;
+  white-space: nowrap;
+}
+
+.nav [aria-current] {
+  color: var(--blue);
+  font-weight: 600;
+  text-decoration: underline;
+  text-decoration-thickness: 2px;
+  text-underline-offset: 6px;
 }
 
 .nav a:hover,
@@ -54,13 +63,16 @@
   text-underline-offset: 6px;
 }
 
-.menu,
 .nav .only {
   display: none;
 }
 
 .ground {
   padding: 0 var(--panel-gap) var(--panel-gap);
+}
+
+/* Goes on with the ground of the section above it */
+.grey {
   background: var(--page);
 }
 
@@ -116,7 +128,7 @@
   text-decoration: none;
 }
 
-.footer .brand rect {
+.footer .mark rect {
   fill: var(--soft-on-blue);
 }
 
@@ -124,43 +136,43 @@
   outline-color: var(--on-blue);
 }
 
-@media (max-width: 760px) {
-  .header {
-    gap: 4px;
-  }
+/* Frame.tsx says from which width on the links are behind a button. */
+.narrow {
+  gap: 4px;
+}
 
+.menu {
+  margin-right: -10px;
+}
+
+.narrow .nav {
+  display: none;
+}
+
+.narrow .open {
+  position: absolute;
+  top: 100%;
+  right: 0;
+  left: 0;
+  display: block;
+  margin: 0;
+  padding: 4px var(--frame) 20px;
+  background: var(--surface);
+  box-shadow: var(--shadow-picture);
+}
+
+.narrow .nav a {
+  display: flex;
+  min-height: 58px;
+  border-bottom: 1px solid var(--edge-line);
+  font-weight: 600;
+  font-size: 19px;
+}
+
+@media (max-width: 760px) {
+  /* It is in the menu and in the first panel. */
   .app {
     display: none;
-  }
-
-  .menu {
-    display: grid;
-    margin-right: -10px;
-  }
-
-  .nav {
-    display: none;
-  }
-
-  .nav.open {
-    position: absolute;
-    top: 100%;
-    right: 0;
-    left: 0;
-    display: block;
-    margin: 0;
-    padding: 4px var(--frame) 20px;
-    background: var(--surface);
-    box-shadow: var(--shadow-picture);
-  }
-
-  .nav a,
-  .nav .only {
-    display: flex;
-    min-height: 58px;
-    border-bottom: 1px solid var(--edge-line);
-    font-weight: 600;
-    font-size: 19px;
   }
 
   .foot {

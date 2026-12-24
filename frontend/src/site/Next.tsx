@@ -1,7 +1,6 @@
 import { useState, type ReactNode } from "react";
 import { cx } from "./cx";
 import { SiteFooter, SiteHeader } from "./Frame";
-import { HOME } from "./links";
 import { MotionSwitch, useMotion, useRunning } from "./motion";
 import css from "./Next.module.css";
 import { Changes } from "./previews/Changes";
@@ -16,8 +15,6 @@ import { Story } from "./scene/story";
 import { both, useRoom } from "./scene/useRoom";
 import site from "./Site.module.css";
 
-const LINKS = [{ name: "Home", href: HOME }];
-
 /** Coming next: five planned features, each with a small loop */
 export function Next() {
   return (
@@ -31,7 +28,7 @@ function Page() {
   const { paused } = useMotion();
   return (
     <div className={cx(site.page, paused && site.paused)}>
-      <SiteHeader links={LINKS} />
+      <SiteHeader page="next" />
       <main>
         <Intro />
         <Feature
@@ -70,7 +67,7 @@ function Page() {
           <Orders />
         </Feature>
       </main>
-      <SiteFooter links={LINKS}>
+      <SiteFooter page="next">
         Research project. Not investment advice. Plans can change.
       </SiteFooter>
     </div>

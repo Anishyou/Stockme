@@ -16,7 +16,8 @@
   gap: 36px 72px;
 }
 
-.feature:nth-of-type(even) {
+/* The panel is the first section, so the odd ones are the second and the fourth feature. */
+.feature:nth-of-type(odd) {
   background: var(--page);
 }
 
