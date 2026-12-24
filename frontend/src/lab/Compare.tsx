@@ -1,0 +1,209 @@
+import type { Duel, ScoredVersion } from "../api/types";
+import { Field } from "../ui/Field";
+import { AsTable } from "./AsTable";
+import { Failed } from "./Failed";
+import type { Lab } from "./loadLab";
+import css from "./Compare.module.css";
+import { Mark } from "./Mark";
+import { limitFor } from "./scale";
+import { Scale, Track } from "./Track";
+import { against, caution, events, isDecided, isSame, range, signed, type Named } from "./words";
+
+interface Props {
+  versions: ScoredVersion[];
+  names: Map<string, Named>;
+  first: ScoredVersion;
+  second: ScoredVersion | null;
+  duel: Lab["duel"];
+  /** What was just chosen, while its answer is on the way */
+  wanted: { first: string | null; second: string | null };
+  onChoose: (first: string, second: string | null) => void;
+  onRetry: () => void;
+}
+
+/** Two versions on the events that both forecast, and what the difference is worth. */
+export function Compare({ versions, names, first, second, duel, wanted, onChoose, onRetry }: Props) {
+  const name = (version: ScoredVersion) => names.get(version.version)?.name ?? version.version;
+  const choice = { versions, names };
+  const pick = (key: string | null, now: ScoredVersion | null) =>
+    versions.find((version) => version.version === key)?.version ?? now?.version ?? null;
+  const [one, two] = [pick(wanted.first, first), pick(wanted.second, second)];
+  return (
+    <section aria-label="Compare two versions" className={css.card}>
+      <div className={css.choice}>
+        <h2>Compare two versions</h2>
+        <Choice
+          {...choice}
+          label="First version"
+          look="first"
+          value={one}
+          other={two}
+          onChange={(key) => {
+            onChoose(key, two);
+          }}
+        />
+        <Choice
+          {...choice}
+          label="Second version"
+          look="second"
+          value={two}
+          other={one}
+          onChange={(key) => {
+            onChoose(one ?? first.version, key);
+          }}
+        />
+      </div>
+      {second && duel ? (
+        duel.data ? (
+          <Finding duel={duel.data} first={name(first)} second={name(second)} />
+        ) : (
+          <Failed what="The comparison" problem={duel.problem} onRetry={onRetry} />
+        )
+      ) : (
+        <p className={css.none}>
+          Only one version has a score so far. The comparison needs a second one that forecast the
+          same reports.
+        </p>
+      )}
+    </section>
+  );
+}
+
+function Choice({
+  label,
+  look,
+  value,
+  other,
+  versions,
+  names,
+  onChange,
+}: {
+  label: string;
+  look: "first" | "second";
+  value: string | null;
+  other: string | null;
+  versions: ScoredVersion[];
+  names: Map<string, Named>;
+  onChange: (version: string) => void;
+}) {
+  return (
+    <div className={css.version}>
+      <Mark look={look} />
+      <Field label={label}>
+        {(field) => (
+          <select
+            {...field}
+            value={value ?? ""}
+            onChange={(event) => {
+              onChange(event.target.value);
+            }}
+          >
+            {value === null && (
+              <option value="" disabled>
+                Choose a version
+              </option>
+            )}
+            {versions.map(({ version, events: scored }) => (
+              <option key={version} value={version} disabled={version === other}>
+                {names.get(version)?.option ?? version}, {events(scored)}
+              </option>
+            ))}
+          </select>
+        )}
+      </Field>
+    </div>
+  );
+}
+
+function Finding({ duel, first, second }: { duel: Duel; first: string; second: string }) {
+  const { comparison, further_results: further, different_estimates: different } = duel;
+  const { mean_difference: mean, interval, shared_events: shared, clusters, verdict } = comparison;
+  const limit = limitFor(mean === null ? [] : [{ mean, interval }]);
+  return (
+    <div className={css.finding}>
+      {mean !== null && (
+        <div>
+          <div className={css.plot}>
+            <Track mean={mean} interval={interval} limit={limit} />
+          </div>
+          <Scale
+            left={
+              <>
+                {limit}
+                <span className={css.end}>
+                  <Mark look="first" /> First better
+                </span>
+              </>
+            }
+            middle="Equal"
+            right={
+              <>
+                {limit}
+                <span className={css.end}>
+                  Second better <Mark look="second" />
+                </span>
+              </>
+            }
+          />
+        </div>
+      )}
+      <p>
+        {interval && mean !== null ? (
+          isSame(interval) ? (
+            "Both have the same error on every single event, so there is no difference to measure."
+          ) : (
+            <>
+              On average, the error of the first is <strong>{against(mean)}</strong> that of the
+              second. The range goes from <strong>{range(interval)}</strong>. In about 95 of 100
+              cases, such a range holds the true difference.
+            </>
+          )
+        ) : shared === 0 ? (
+          different > 0 ? (
+            `They share ${events(different)}, but were asked about different estimates there. Only answers to the same question can be compared.`
+          ) : (
+            "The two have no scored event in common, so nothing can be compared."
+          )
+        ) : (
+          "The mark shows the results so far. There is no range for it yet, so it can still end up on either side."
+        )}
+      </p>
+      {/* Without a range it is no estimate but the least that it takes. */}
+      {interval && further?.more != null && (
+        <p className={css.note}>
+          The number of further results assumes that the difference so far is the true one, and that
+          new seasons bring results like those so far. Then it gives an 80% chance of showing the
+          difference. If the true one is smaller, it takes more. A single season would not do, however
+          many results it has.
+        </p>
+      )}
+      {isDecided(verdict) && caution(shared) && <p className={css.note}>{caution(shared)}</p>}
+      {different > 0 && shared > 0 && (
+        <p className={css.note}>
+          {events(different)} left out here, because the two were asked about different estimates.
+        </p>
+      )}
+      <AsTable
+        caption={`Error of ${first} compared with ${second}`}
+        head={["Measure", "Value"]}
+        rows={[
+          { key: "verdict", cells: ["Finding", FINDING[verdict]] },
+          { key: "mean", cells: ["Difference, first minus second", mean === null ? "–" : signed(mean)] },
+          {
+            key: "range",
+            cells: ["95% range", interval ? `${signed(interval.low)} to ${signed(interval.high)}` : "None yet"],
+          },
+          { key: "events", cells: ["Events that both forecast", shared] },
+          { key: "seasons", cells: ["Seasons, counted per country", clusters] },
+        ]}
+      />
+    </div>
+  );
+}
+
+const FINDING: Record<Duel["comparison"]["verdict"], string> = {
+  first_better: "First is better",
+  second_better: "Second is better",
+  no_clear_difference: "Undecided",
+  not_enough_data: "Cannot be told yet",
+};

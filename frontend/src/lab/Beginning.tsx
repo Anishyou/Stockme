@@ -1,0 +1,37 @@
+import css from "./Beginning.module.css";
+
+/** What will stand here, and what is needed for it, while nothing has a score. */
+export function Beginning() {
+  return (
+    <div className={css.grid}>
+      <section aria-label="What it takes" className={css.card}>
+        <h2>What it takes</h2>
+        <ol>
+          <li>
+            Lock a forecast before a report. That is what the <a href="/">Run screen</a> does.
+          </li>
+          <li>Wait until the report is out.</li>
+          <li>
+            Record the result on the <a href="/reports">Reports screen</a>.
+          </li>
+        </ol>
+      </section>
+      <section aria-label="What will appear here" className={css.card}>
+        <h2>What will appear here</h2>
+        <ul>
+          <li>
+            <strong>With the first result:</strong> the error of each version beside the base rate, and
+            whether claims come true as often as they say.
+          </li>
+          <li>
+            <strong>With two versions on the same reports:</strong> how far apart they are.
+          </li>
+          <li>
+            <strong>With 30 shared results from 3 seasons:</strong> whether one version or model is
+            better, or how many more results it takes to tell.
+          </li>
+        </ul>
+      </section>
+    </div>
+  );
+}

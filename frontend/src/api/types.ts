@@ -30,3 +30,14 @@ export type Market = Schemas["MarketOut"];
 /** Without its statement: that holds the salt, which stays private until the report. */
 export type Forecast = Omit<Schemas["ForecastOut"], "statement">;
 export type Run = Omit<Schemas["RunOut"], "forecasts"> & { forecasts: Forecast[] };
+
+export type Scoreboard = Schemas["ScoreboardOut"];
+/** A version is a lineup together with the prompts its runs used. */
+export type ScoredVersion = Schemas["ScoreboardRowOut"];
+export type LeftOut = Schemas["LeftOutOut"];
+export type Comparison = Schemas["ComparisonOut"];
+export type Duel = Schemas["DuelOut"];
+export type Interval = Schemas["IntervalOut"];
+export type Calibration = Schemas["CalibrationOut"];
+export type Leaderboard = Schemas["LeaderboardOut"];
+export type LeaderboardEntry = Schemas["LeaderboardEntryOut"];

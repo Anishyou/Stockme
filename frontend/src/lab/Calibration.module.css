@@ -1,0 +1,218 @@
+.card {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+  min-width: 0;
+  padding: 28px;
+  border-radius: 22px;
+  background: var(--card);
+}
+
+.card h2 {
+  font-size: 20px;
+}
+
+.lead {
+  color: var(--text-3);
+}
+
+h2 + .lead {
+  margin-top: 4px;
+}
+
+.switch {
+  align-self: flex-start;
+}
+
+.whose {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 8px;
+}
+
+.whose strong {
+  min-width: 0;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+/* Calibration.tsx knows this height too. */
+.plot {
+  position: relative;
+  height: 300px;
+  margin: 0 22px 30px 44px;
+  border: solid var(--line-button);
+  border-width: 0 0 1px 1px;
+}
+
+.plot svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+
+.plot path {
+  fill: none;
+  vector-effect: non-scaling-stroke;
+}
+
+.grid {
+  stroke: var(--line-card);
+}
+
+.honest {
+  stroke: var(--dot-line);
+  stroke-width: 1.5;
+  stroke-dasharray: 6 4;
+}
+
+.gap {
+  position: absolute;
+  left: var(--x);
+  width: 2px;
+  height: var(--gap);
+  margin-left: -1px;
+  background: var(--dot-line);
+  transition:
+    height 600ms var(--ease-out) var(--wait),
+    left 500ms var(--ease-out);
+}
+
+.up {
+  bottom: var(--claim);
+  transform: rotate(var(--lean));
+  transform-origin: bottom;
+}
+
+.down {
+  top: var(--claim);
+  transform: rotate(var(--lean));
+  transform-origin: top;
+}
+
+.dot {
+  position: absolute;
+  bottom: var(--y);
+  left: var(--x);
+  width: var(--size);
+  height: var(--size);
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: var(--cream);
+  box-shadow: 0 0 0 2px var(--card);
+  color: var(--ink);
+  font-weight: 600;
+  font-size: 12px;
+  line-height: 1;
+  transform: translate(calc(-50% + var(--aside)), 50%);
+  cursor: default;
+  transition:
+    bottom 600ms var(--ease-out) var(--wait),
+    left 500ms var(--ease-out),
+    opacity 200ms;
+}
+
+.plot[data-stage="unseen"] .dot {
+  opacity: 0;
+}
+
+/* Only claims so far, and not yet what came of them. The keyboard can be here already. */
+.plot[data-stage="claims"] .dot:not(:focus) {
+  opacity: 0.35;
+}
+
+.dot:is(:hover, :focus) {
+  z-index: 1;
+}
+
+.tip {
+  position: absolute;
+  bottom: calc(var(--y) + var(--size) / 2 + 8px);
+  left: var(--x);
+  z-index: 2;
+  width: max-content;
+  max-width: 100%;
+  padding: 8px 12px;
+  border-radius: 10px;
+  background: var(--pill);
+  color: var(--cream);
+  font-size: 13px;
+  line-height: 1.4;
+  /* As far to the left as its dot is to the right, so it never leaves the chart. */
+  transform: translateX(var(--shift));
+  pointer-events: none;
+  visibility: hidden;
+}
+
+.high .tip {
+  bottom: auto;
+  top: calc(100% - var(--y) + var(--size) / 2 + 8px);
+}
+
+.dot:is(:hover, :focus) + .tip {
+  visibility: visible;
+}
+
+.top,
+.bottom,
+.left,
+.right {
+  position: absolute;
+  color: var(--text-4);
+  font-size: 13px;
+}
+
+.top {
+  top: -10px;
+  right: calc(100% + 8px);
+}
+
+.bottom {
+  right: calc(100% + 8px);
+  bottom: -9px;
+}
+
+.left {
+  bottom: -30px;
+  left: 0;
+}
+
+.right {
+  right: 0;
+  bottom: -30px;
+}
+
+/* A finger or a pointer does not have to hit it exactly. */
+.dot::before {
+  position: absolute;
+  inset: -5px;
+  border-radius: 50%;
+  content: "";
+}
+
+@media (max-width: 900px) {
+  .dot {
+    width: max(20px, var(--size) * 0.72);
+    height: max(20px, var(--size) * 0.72);
+  }
+
+  .card {
+    padding: 22px 18px;
+  }
+}
+
+@media print {
+  .plot[data-stage] .dot {
+    bottom: var(--end);
+    opacity: 1;
+    transition: none;
+  }
+
+  .plot .gap {
+    height: var(--end-gap);
+    transition: none;
+  }
+}

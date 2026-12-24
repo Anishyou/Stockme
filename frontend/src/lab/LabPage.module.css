@@ -1,0 +1,115 @@
+.page {
+  min-height: 100vh;
+}
+
+.main {
+  display: flex;
+  flex-direction: column;
+  gap: 36px;
+  max-width: 1320px;
+  margin: 0 auto;
+  padding: 40px clamp(16px, 4vw, 48px) 64px;
+}
+
+.top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 24px;
+}
+
+.title {
+  flex: 1 1 480px;
+  max-width: 740px;
+}
+
+.top h1 {
+  font-size: clamp(30px, 3.4vw, 44px);
+  line-height: 1.1;
+  letter-spacing: -0.03em;
+}
+
+.lead {
+  margin-top: 14px;
+  color: var(--text-2);
+  font-size: 17px;
+  overflow-wrap: anywhere;
+}
+
+.lead + .lead {
+  margin-top: 8px;
+  color: var(--text-3);
+  font-size: 15px;
+}
+
+.notice {
+  align-self: flex-start;
+  padding: 11px 16px;
+  border: 1px solid var(--cream);
+  border-radius: 16px;
+}
+
+/* A step on this page that looks like the link beside it */
+.ways {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 20px;
+  margin-bottom: -11px;
+}
+
+/* High enough for a finger */
+.ways > * {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+}
+
+.notice button {
+  padding: 0;
+  border: 0;
+  border-radius: 4px;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+
+.parts {
+  display: flex;
+  flex-direction: column;
+  gap: 48px;
+  transition: opacity 200ms;
+}
+
+/* Only after a moment, so that a quick answer does not make the page flicker. */
+.waiting {
+  opacity: 0.5;
+  transition-delay: 150ms;
+}
+
+/* About as high as what will stand here */
+.loading {
+  min-height: 170px;
+}
+
+.grid,
+.wide {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(420px, 100%), 1fr));
+  gap: 24px;
+}
+
+.wide {
+  align-items: start;
+  gap: 48px 56px;
+}
+
+@media (max-width: 900px) {
+  .main {
+    gap: 28px;
+    padding-top: 26px;
+  }
+}
