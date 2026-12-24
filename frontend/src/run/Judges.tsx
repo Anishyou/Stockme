@@ -3,12 +3,13 @@ import type { Forecast, Question, Role, Run, SubjectKind } from "../api/types";
 import { dotText, percent } from "../lib/decimal";
 import { count } from "../lib/words";
 import { Button } from "../ui/Button";
+import { State } from "../ui/State";
 import type { Group } from "./group";
 import { layOut, whatCounts, type Layout } from "./judgeLayout";
 import { JudgeTrack } from "./JudgeTrack";
 import css from "./Judges.module.css";
 import { MOST_BY_HAND, modelsOf } from "./lineup";
-import type { Stage } from "./progress";
+import { toneOf, type Stage } from "./progress";
 import { ENDS } from "./question";
 import { QuestionSwitch } from "./QuestionSwitch";
 import type { Reveal } from "./useReveal";
@@ -86,6 +87,7 @@ export function Judges({
           </span>
         </button>
         <div className={css.controls}>
+          {toneOf(group.ran) === "bad" && <State tone="bad">Failed</State>}
           {run && reveal.done && run.forecasts.length > 1 && forecast && (
             <QuestionSwitch
               questions={run.forecasts.map((f) => f.question)}

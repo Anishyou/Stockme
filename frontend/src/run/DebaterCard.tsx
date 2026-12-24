@@ -25,7 +25,7 @@ export function DebaterCard({
   const claims = ran ? claimsOf(ran) : [];
   const tone = toneOf(ran);
   const more = claims.length - SHOWN;
-  const looks = [css.card, css[role], absent && css.absent, state.busy && css.speaking];
+  const looks = [css.card, css[role], absent && css.absent];
   return (
     <button
       type="button"

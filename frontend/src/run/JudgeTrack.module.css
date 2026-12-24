@@ -11,7 +11,7 @@
   left: 0;
   height: 2px;
   border-radius: 1px;
-  background: var(--edge-button);
+  background: var(--edge-strong);
 }
 
 /* As wide as the track, so that moving by 69% puts the dot at 69%. */

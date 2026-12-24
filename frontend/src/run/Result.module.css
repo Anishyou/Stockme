@@ -21,6 +21,38 @@
     color 200ms 180ms;
 }
 
+/* Only the place where the answer lands */
+.result.empty {
+  min-height: 72px;
+  padding: 16px 24px;
+  border-style: dashed;
+  border-color: var(--edge-button);
+  background: none;
+  box-shadow: none;
+  font-size: var(--type-small);
+}
+
+.result.failed {
+  border-color: var(--bad-dot);
+  background: var(--bad-tint);
+  color: var(--text);
+}
+
+.failed .headline {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  color: var(--bad);
+}
+
+.failed .headline::before {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: var(--bad-dot);
+  content: "";
+}
+
 /* Blue spreads from the spot where the middle answer landed. */
 .fill {
   position: absolute;

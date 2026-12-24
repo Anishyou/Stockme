@@ -1,3 +1,4 @@
+import type { ComponentType, ReactNode } from "react";
 import type { Company } from "../api/types";
 import { questionLink } from "./address";
 import { GetData } from "./GetData";
@@ -29,14 +30,17 @@ export function Obstacle({
   problem,
   company,
   onCollected,
+  Text = "p",
 }: {
   problem: Problem;
   company: Company;
   onCollected: () => void;
+  /** What the reason stands in */
+  Text?: "p" | ComponentType<{ children: ReactNode }>;
 }) {
   return (
     <>
-      <p>{problem.text}</p>
+      <Text>{problem.text}</Text>
       {problem.same != null && <a href={questionLink(problem.same)}>Open it</a>}
       {problem.needsPrices && <GetData company={company} missing="prices" onDone={onCollected} />}
     </>

@@ -19,8 +19,20 @@
   justify-content: flex-end;
 }
 
-.phase {
+.where {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 12px;
   margin-right: auto;
+}
+
+/* The same look as every other state that is reached */
+.locked {
+  composes: state from "../ui/State.module.css";
+}
+
+.phase {
   font-weight: 650;
   font-size: var(--type-card);
 }
@@ -85,6 +97,23 @@
   color: var(--text-quiet);
 }
 
+/* Why it cannot start yet. The dot is there as well, so that the colour is not the only sign. */
+.hurdle {
+  composes: warn from "../ui/Box.module.css";
+  display: flex;
+  gap: 10px;
+}
+
+.hurdle::before {
+  flex: none;
+  width: 8px;
+  height: 8px;
+  margin-top: 8px;
+  border-radius: 50%;
+  background: var(--warn-dot);
+  content: "";
+}
+
 .problem {
   composes: bad from "../ui/Box.module.css";
 }
@@ -108,7 +137,7 @@
     padding: 16px;
   }
 
-  .phase {
+  .where {
     width: 100%;
   }
 

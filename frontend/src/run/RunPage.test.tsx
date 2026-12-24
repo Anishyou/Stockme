@@ -161,6 +161,15 @@ it("says why a run failed", async () => {
   const result = await screen.findByRole("region", { name: "Result" });
   expect(result).toHaveTextContent("The run failed");
   expect(result).toHaveTextContent("The budget of $2 is reached. There is no forecast.");
+  expect(screen.getByRole("region", { name: "What to forecast" })).toHaveTextContent(/^Stopped ?Failed/);
+});
+
+it("does not call a cancelled run a failure", async () => {
+  window.history.replaceState(null, "", "/?run=3");
+  serve({ "GET /runs/3": sampleRun({ status: "cancelled" }) });
+  render(<RunPage />);
+  expect(await screen.findByRole("region", { name: "What to forecast" })).toHaveTextContent(/^Stopped/);
+  expect(screen.queryByText("Failed")).toBeNull();
 });
 
 it("shows claims as text with their source, and nothing secret", async () => {

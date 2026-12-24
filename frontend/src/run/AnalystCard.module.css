@@ -21,6 +21,10 @@
 
 .card[aria-pressed="true"] {
   border-color: var(--blue);
+}
+
+/* The ring of the focus goes first. */
+.card[aria-pressed="true"]:not(:focus-visible) {
   outline: 1px solid var(--blue);
 }
 

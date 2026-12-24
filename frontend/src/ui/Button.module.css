@@ -15,7 +15,7 @@
 .main {
   min-height: 44px;
   padding: 0 20px;
-  border: 0;
+  border: 1px solid transparent;
   background: var(--blue-fill);
   color: var(--on-blue);
   font-weight: 600;
@@ -27,6 +27,7 @@
 }
 
 .main:is(:disabled, [aria-disabled="true"]) {
+  border-color: var(--edge-button);
   background: var(--surface-2);
   color: var(--text-quiet);
 }

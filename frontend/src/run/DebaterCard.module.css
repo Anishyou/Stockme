@@ -1,6 +1,7 @@
 .card {
   --from: 0;
 
+  composes: card from "../ui/Box.module.css";
   position: relative;
   display: flex;
   flex-direction: column;
@@ -9,17 +10,13 @@
   min-height: 150px;
   padding: 16px 18px 16px 21px;
   overflow: hidden;
-  border: 1px solid var(--edge-line);
-  border-radius: var(--radius-card);
-  background: var(--ground);
-  color: var(--text);
   text-align: left;
   font-size: var(--type-small);
   line-height: 1.4;
   transition: border-color 250ms;
 }
 
-/* The line of its side */
+/* The one mark of its side */
 .card::before {
   position: absolute;
   top: 0;
@@ -32,28 +29,26 @@
 
 .bull {
   --own: var(--bull-line);
-  --ground: var(--bull-tint);
   --word: var(--bull-text);
   --from: -26px;
 }
 
 .bear {
   --own: var(--bear-line);
-  --ground: var(--bear-tint);
   --word: var(--bear-text);
   --from: 26px;
 }
 
 .card:hover {
-  border-color: var(--own);
-}
-
-.speaking {
-  border-color: var(--own);
+  border-color: var(--edge-strong);
 }
 
 .card[aria-pressed="true"] {
   border-color: var(--blue);
+}
+
+/* The ring of the focus goes first. */
+.card[aria-pressed="true"]:not(:focus-visible) {
   outline: 1px solid var(--blue);
 }
 
@@ -61,6 +56,7 @@
   border-style: dashed;
   border-color: var(--edge-button);
   background: none;
+  box-shadow: none;
 }
 
 .absent::before {
@@ -92,9 +88,8 @@
 }
 
 .claim {
-  padding: 8px 12px;
-  border-radius: var(--radius-field);
-  background: var(--surface);
+  padding-top: 10px;
+  border-top: 1px solid var(--edge-line);
   overflow-wrap: anywhere;
   animation: enter 300ms var(--ease-out) both;
 }
