@@ -5,6 +5,7 @@ from abc import abstractmethod
 from collections.abc import AsyncIterator, Sequence
 from dataclasses import dataclass, replace
 from datetime import UTC, date, datetime, time, timedelta
+from enum import StrEnum
 from zoneinfo import ZoneInfo
 
 from sqlalchemy import func, literal, select
@@ -177,6 +178,11 @@ class Stored:
     text_bytes: int
 
 
+class NothingToRead(StrEnum):
+    NOTHING_STORED = "nothing_stored"
+    ALL_TOO_LONG = "all_too_long"
+
+
 @dataclass(frozen=True)
 class Choice:
     company_id: int
@@ -185,12 +191,18 @@ class Choice:
     left_out: Sequence[Stored]  # For lack of room.
 
     @property
-    def refusal(self) -> str | None:
-        """Why a run cannot start with these, or None if there is something to read."""
+    def problem(self) -> NothingToRead | None:
         if self.taken:
             return None
+        return NothingToRead.ALL_TOO_LONG if self.left_out else NothingToRead.NOTHING_STORED
+
+    @property
+    def refusal(self) -> str | None:
+        """Why a run cannot start with these, or None if there is something to read."""
+        if self.problem is None:
+            return None
         since = f"{self.since.astimezone(UTC):%Y-%m-%d %H:%M} UTC"
-        if self.left_out:
+        if self.problem is NothingToRead.ALL_TOO_LONG:
             return (
                 f"All documents stored since {since} are too long for a run. "
                 "Send shorter ones with the request"

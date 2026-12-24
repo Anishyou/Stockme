@@ -109,7 +109,10 @@ async def say(client: AsyncClient, message: str, **more: Any) -> dict[str, Any]:
     assert response.status_code == 200, response.text
     answer: dict[str, Any] = response.json()
     assert answer["reply"]
-    assert answer["can_start"] == (answer["reason"] is None)
+    assert answer["can_start"] == (answer["reason"] is None) == (answer["blocked_by"] is None)
+    # What stands on its own in the answer is not repeated in the part about the message.
+    for elsewhere in [*answer["estimate"]["warnings"], answer["reason"] or "The lineup has"]:
+        assert elsewhere not in answer["changed"]
     return answer
 
 
@@ -160,6 +163,58 @@ async def test_follow_ups_change_the_draft_that_is_sent_back(client: AsyncClient
     assert (third["draft"]["lineup"]["name"], third["can_start"]) == ("2 judges", True)
 
 
+async def test_the_part_about_the_message_stands_alone(client: AsyncClient) -> None:
+    await add_report(client)
+    await add_report(client, "Bayer AG", "BAYN")
+    about = "This draft is about {}, whose report for 2027-Q3 is expected on {}."
+
+    async def follow(message: str, before: dict[str, Any] | None = None) -> dict[str, Any]:
+        return await say(client, message, draft=before and before["draft"])
+
+    first = await follow("SAP without news")
+    day = first["event"]["report_at"][:10]
+    assert first["changed"] == (
+        "Different from the default lineup: no news analyst. "
+        + about.format("SAP SE (SAP, DE)", day)
+    )
+    # The company is still the same, so it is not said again.
+    more = await follow("SAP with 7 judges", first)
+    assert more["changed"] == "Changed: 7 judges instead of 5."
+    assert more["reply"].startswith(f"{more['changed']} This draft is about SAP SE")
+    other = await follow("what about Bayer", more)
+    assert other["changed"] == (
+        "This is now about Bayer AG, not SAP SE. The agents stay as they are. "
+        + about.format("Bayer AG (BAYN, DE)", other["event"]["report_at"][:10])
+    )
+    # Only priced again.
+    assert (await follow("", other))["changed"] == ""
+    started = await follow("start", other)
+    assert started["changed"] == (
+        "The agents stay as they are. "
+        "I only draft and cannot start a run. Confirm the draft to start it."
+    )
+    assert started["reply"].endswith("Confirm the draft to start it.")
+    for message in ("7 pilots", "add a bull, 7 judges", "why?"):
+        refused = await follow(message, other)
+        assert refused["changed"] == refused["reply"]
+
+
+async def test_stored_documents_that_are_all_too_long(settings: Settings) -> None:
+    async with serving(settings, {"fake": Fake()}) as client:
+        await add_report(client)
+        await keep(client, 1, Kind.NEWS, 70_000)
+        await keep(client, 2, Kind.NEWS, 70_000)
+        answer = await say(client, "SAP")
+        refused = await start(client, answer)
+    reading = answer["reading"]
+    assert (reading["documents"], reading["left_out"]) == (0, 2)
+    assert reading["problem"] == "all_too_long"
+    assert "are too long for a run" in reading["warning"]
+    assert reading["warning"] == f"{refused.json()['detail']}."
+    assert answer["estimate"]["warnings"] == [reading["warning"]]
+    assert (datetime.now(UTC) - datetime.fromisoformat(reading["since"])).days == 120
+
+
 async def test_no_message_leaves_a_trace_or_calls_a_model(
     client: AsyncClient, app: FastAPI, fake: ScriptedFake
 ) -> None:
@@ -204,7 +259,7 @@ async def test_the_look_at_the_database_cannot_write(app: FastAPI) -> None:
 async def test_the_next_report_ahead_is_used(client: AsyncClient) -> None:
     await add_report(client, days=-5)
     answer = await say(client, "SAP")
-    assert (answer["event"], answer["can_start"]) == (None, False)
+    assert (answer["event"], answer["blocked_by"]) == (None, "no_company")
     assert "no report ahead" in answer["reply"]
 
     company = (await client.get("/api/companies")).json()[0]["id"]
@@ -247,14 +302,23 @@ async def test_a_draft_whose_report_is_gone_or_over(client: AsyncClient) -> None
     await client.patch(f"/api/events/{event_id}", json={"report_at": past})
     late = await say(client, "7 judges", draft=draft)
     assert "report time has passed" in late["reason"]
+    assert late["blocked_by"] == "report_time_passed"
     gone = await say(client, "7 judges", draft={**draft, "event_id": 999})
     assert (gone["draft"]["event_id"], gone["can_start"]) == (None, False)
+    assert gone["changed"] == (
+        "The report of this draft no longer exists. Changed: 7 judges instead of 5."
+    )
 
 
 async def test_a_missing_key_is_the_reason_not_to_start(client: AsyncClient) -> None:
     await add_report(client)
     answer = await say(client, "SAP, use openrouter:vendor/model for the judges")
     assert answer["reason"] == "This cannot start, because no API key is set for openrouter."
+    assert answer["blocked_by"] == "no_key"
+    # Nothing else is among them, so a page knows which one is the reason.
+    unknown, unread = answer["estimate"]["warnings"]
+    assert unknown == "The cost is not known: no API key is set for openrouter."
+    assert unread == answer["reading"]["warning"]
     assert answer["estimate"]["estimated_usd"] is None
     assert answer["estimate"]["at_most_usd"] is None
     assert "cost is not known" in answer["reply"]
@@ -273,8 +337,9 @@ async def test_the_monthly_budget_is_the_same_reason_as_for_a_run(settings: Sett
         await add_report(client)
         message = "SAP with 3 judges, openrouter:vendor/model for the bull"
 
-        async def refused() -> str:
+        async def refused(word: str) -> str:
             answer = await say(client, message)
+            assert answer["blocked_by"] == word
             run = await start(client, answer, documents=[document()])
             assert run.status_code == 409
             assert answer["reason"] == f"This cannot start. {run.json()['detail']}."
@@ -283,9 +348,13 @@ async def test_the_monthly_budget_is_the_same_reason_as_for_a_run(settings: Sett
             assert (await say(client, "SAP with 3 judges"))["can_start"]
             return str(answer["reason"])
 
-        assert "There is no monthly budget" in await refused()
+        assert "There is no monthly budget" in await refused("no_budget")
+        await set_limit(client, "0")
+        await refused("no_budget")
         await set_limit(client, "1.99")
-        assert "only $1.9900 of the monthly budget of $1.99 is left" in await refused()
+        assert "only $1.9900 of the monthly budget of $1.99 is left" in await refused(
+            "budget_too_low"
+        )
         await set_limit(client, "2.00")
         answer = await say(client, message)
         assert answer["can_start"]
@@ -311,15 +380,23 @@ async def test_without_stored_documents_it_warns_with_the_words_of_the_run(
     assert run.status_code == 409
     assert "No stored document of this company" in run.json()["detail"]
     assert answer["estimate"]["warnings"] == [f"{run.json()['detail']}."]
+    assert answer["reading"] == {
+        "documents": 0,
+        "left_out": 0,
+        "since": answer["reading"]["since"],
+        "problem": "nothing_stored",
+        "warning": f"{run.json()['detail']}.",
+    }
     assert run.json()["detail"] in answer["reply"]
     assert "5 documents with 300,000 bytes" in answer["estimate"]["assumptions"][0]
     # They can still be sent with the run.
     assert answer["can_start"]
     assert (await start(client, answer, documents=[document()])).status_code == 202
     named = await say(client, "SAP", documents=[{"text_bytes": 100}])
-    assert named["estimate"]["warnings"] == []
+    assert (named["estimate"]["warnings"], named["reading"]) == ([], None)
     # Without a company, nobody can know.
-    assert (await say(client, "3 judges"))["estimate"]["warnings"] == []
+    nobody = await say(client, "3 judges")
+    assert (nobody["estimate"]["warnings"], nobody["reading"]) == ([], None)
 
 
 @pytest.mark.parametrize(
@@ -476,6 +553,16 @@ async def test_a_run_with_stored_documents_reserves_no_more_than_at_most(
         run = await start(client, draft)
         assert run.status_code == 202, run.text
         assert len(run.json()["documents"]) == taken
+        left_out = len(run.json()["left_out"])
+        assert left_out == len(stored) - taken
+        reading = {**draft["reading"], "since": None}
+        assert reading == {
+            "documents": taken,
+            "left_out": left_out,
+            "since": None,
+            "problem": None,
+            "warning": None,
+        }
         spent = await finish(client, run.json()["id"])
         assert spent["reserved"] <= Decimal(draft["estimate"]["at_most_usd"])
         # Without a company, as much counts as any run takes of stored documents.
@@ -612,6 +699,7 @@ async def test_the_estimate_uses_the_price_list_of_openrouter(settings: Settings
             "This cannot start: OpenRouter does not list the model vendor/other."
         )
         assert unlisted["estimate"]["estimated_usd"] is None
+        assert unlisted["blocked_by"] == "no_price"
 
 
 async def test_a_price_list_that_is_away_is_not_a_price_of_zero(settings: Settings) -> None:

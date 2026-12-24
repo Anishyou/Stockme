@@ -687,6 +687,7 @@ async def test_a_report_that_is_out_cannot_be_forecast(
         drafted = (await world.client.post("/api/chat", json={"message": "research TST"})).json()
         assert drafted["draft"]["event_id"] == own
         assert drafted["reason"] == f"This cannot start. {refused.json()['detail']}."
+        assert drafted["blocked_by"] == "reported"
 
         # If it was another report, a report time further away from it is the way out.
         away = datetime.now(UTC) + timedelta(days=21)
