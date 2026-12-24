@@ -1,5 +1,6 @@
 import type { Agent, Estimate as Figures } from "../api/types";
 import { isMore, usd, usdUp } from "../lib/decimal";
+import { withModelNames } from "../lib/models";
 import { count } from "../lib/words";
 import css from "./Estimate.module.css";
 import { figuresOf, isFree } from "./hurdle";
@@ -43,7 +44,7 @@ export function Estimate({ agents, check }: Props) {
           <p>The estimate assumes:</p>
           <ul>
             {figures.assumptions.map((assumption) => (
-              <li key={assumption}>{assumption}</li>
+              <li key={assumption}>{withModelNames(assumption)}</li>
             ))}
           </ul>
         </div>

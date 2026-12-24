@@ -2,6 +2,7 @@ import type { CSSProperties } from "react";
 import type { Forecast, Run } from "../api/types";
 import { showWhen } from "../lib/dates";
 import { chanceText, percent } from "../lib/decimal";
+import { withModelNames } from "../lib/models";
 import { sentence } from "../lib/words";
 import { questionLink } from "../prices/address";
 import { reportLink } from "../reports/address";
@@ -23,6 +24,10 @@ interface Props {
   /** The market price did not come, and nobody asks for it any more */
   gaveUp: boolean;
 }
+
+/** Where a locked forecast stands beside those of others */
+export const resultLink = ({ kind, event_id, version }: Run) =>
+  (kind === "price" ? questionLink : reportLink)(event_id, version);
 
 /** The locked answer, or in plain words why there is none. */
 export function Result({ run, forecast, company, index, over, countsFirst, revealed, gaveUp }: Props) {
@@ -53,7 +58,7 @@ export function Result({ run, forecast, company, index, over, countsFirst, revea
       {locked && run && (
         <a
           className={css.report}
-          href={(run.kind === "price" ? questionLink : reportLink)(run.event_id, run.version)}
+          href={resultLink(run)}
         >
           See who says what
         </a>
@@ -112,7 +117,7 @@ function Open({ run }: { run: Run | null }) {
     return (
       <>
         <p className={css.headline}>The run failed</p>
-        <p>{sentence(run.error ?? "No reason was recorded")} There is no forecast.</p>
+        <p>{withModelNames(sentence(run.error ?? "No reason was recorded"))} There is no forecast.</p>
       </>
     );
   }

@@ -1,7 +1,4 @@
 .page {
-  /* The chat begins at the edge of the window, and so does the header above it. */
-  --frame: 24px;
-
   display: flex;
   flex-direction: column;
   min-height: 100vh;
@@ -67,17 +64,12 @@
 
 /* On phones the flow comes first and the chat below it. */
 @media (max-width: 900px) {
-  .page {
-    --frame: var(--edge);
-  }
-
   .body {
     flex-direction: column;
   }
 
   .chat {
     flex: none;
-    order: 2;
   }
 
   .main {

@@ -400,9 +400,10 @@ it.each([
   const slow = later();
   api.set("POST /chat", slow.answer);
   api.set("GET /budget", MONTH);
-  await user.click(button(`${limit_usd === null ? "Set" : "Change"} the monthly budget`));
-  await user.clear(screen.getByLabelText(/Models may cost/));
-  await user.type(screen.getByLabelText(/Models may cost/), "20");
+  // The same words as in the header, which leads there as well.
+  await user.click(asking().getByRole("button", { name: limit_usd === null ? "Set a monthly budget" : "Change the monthly budget" }));
+  await user.clear(screen.getByLabelText(/Most the models may cost/));
+  await user.type(screen.getByLabelText(/Most the models may cost/), "20");
   await user.click(screen.getByRole("button", { name: "Save" }));
   // The old refusal was about the old budget.
   expect(await screen.findByText(/Working out the cost/)).toBeVisible();

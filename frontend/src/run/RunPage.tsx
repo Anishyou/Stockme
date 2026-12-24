@@ -1,10 +1,10 @@
 import { useEffect, useState, type CSSProperties } from "react";
 import type { Question, Role } from "../api/types";
-import { useHasScrolled, useHeight, useInView, useReducedMotion } from "../lib/browser";
+import { useHasScrolled, useHeight, useInView, useMedia, useReducedMotion } from "../lib/browser";
 import { showWhen } from "../lib/dates";
+import { withModelNames } from "../lib/models";
 import { GetData } from "../prices/GetData";
 import { about, askOn } from "../prices/words";
-import { Button } from "../ui/Button";
 import { Header } from "../ui/Header";
 import { TestBand, testText } from "../ui/TestBand";
 import { Trouble } from "../ui/Trouble";
@@ -38,12 +38,13 @@ const PHASE: Record<Stage, string> = {
 
 export function RunPage() {
   const screen = useRunScreen();
-  const { kind, run, live, question: price, agents, busy } = screen;
+  const { kind, run, live, agents, busy } = screen;
   const [selected, setSelected] = useState<Role>("filings");
   const [wanted, setWanted] = useState<Question>("eps_beat");
   const [dialog, setDialog] = useState<"document" | "budget" | null>(null);
   const known = useKnownModels(agents);
   const reduced = useReducedMotion();
+  const isNarrow = useMedia("(max-width: 900px)");
   const [judgesRef, judgesInView] = useInView(0.35);
 
   const locked = run?.status === "done";
@@ -77,11 +78,10 @@ export function RunPage() {
   const notes = run
     ? narrate(run, reveal.done, screen.index).filter((note) => !screen.log.some((m) => m.id === note.id))
     : [];
-  const messages = [...screen.log, ...notes.map((note): Message => ({ ...note, from: "app" }))];
-  if (screen.missing) {
-    const text = `There is no run with the number ${screen.runId ?? ""}.`;
-    messages.push({ id: `missing-${screen.runId ?? ""}`, from: "app", text });
-  }
+  const messages = [...screen.log, ...notes.map((note): Message => ({ ...note, from: "app" }))].map(
+    // The service writes the exact names of models. What somebody typed stays as it is.
+    (one) => (one.from === "me" ? one : { ...one, text: withModelNames(one.text) }),
+  );
 
   // Without the agents there is no word about whether they are real, and none about their answers.
   const test = screen.loading || !screen.knowsTeam ? null : testText(agents);
@@ -116,6 +116,7 @@ export function RunPage() {
     });
   }
 
+  const nothingStored = readingOf(screen.check)?.problem === "nothing_stored";
   const openDocument = () => {
     setDialog("document");
   };
@@ -126,6 +127,116 @@ export function RunPage() {
     setDialog(null);
   };
 
+  const chat = (
+    <div key="chat" className={css.chat}>
+      <Chat
+        messages={messages}
+        locked={screen.running}
+        waiting={waiting}
+        onSend={(text) => void screen.send(text)}
+        tip={
+          screen.example
+            ? `Try "${screen.example}" or "without news"`
+            : 'Try "use 9 judges" or "without news"'
+        }
+      />
+    </div>
+  );
+  const main = (
+    <main key="main" className={css.main}>
+      <div>
+        <h1>{title(screen)}</h1>
+        <p className={css.lead}>{lead(screen)}</p>
+      </div>
+      <NextStep
+        screen={screen}
+        phase={phase}
+        revealed={reveal.done}
+        onAddDocument={openDocument}
+        onBudget={openBudget}
+      />
+      {screen.trouble && (
+        <Trouble
+          error={screen.trouble}
+          // Of a run that never loaded, nothing stands here.
+          old={!screen.blocked && screen.chosen && !screen.loading}
+          onRetry={screen.retry}
+        >
+          {screen.blocked && "Until it works again, nothing can be chosen or started."}
+        </Trouble>
+      )}
+      {screen.offline && run && (
+        <p role="status" className={css.offline}>
+          Connection lost. The run goes on, and this page keeps trying to reach it.
+        </p>
+      )}
+      {screen.companies?.length === 0 && <FirstSteps />}
+      {!screen.loading && (
+        // Nothing in here leads anywhere without something to forecast. The reason stands above.
+        <div
+          className={`${css.work ?? ""} ${screen.knowsTeam ? "" : (css.unknown ?? "")}`}
+          inert={screen.blocked || !screen.knowsTeam}
+        >
+          <Flow
+            kind={kind}
+            draft={agents}
+            run={run}
+            still={locked && !playable}
+            selected={selected}
+            onSelect={select}
+            onJudges={screen.setJudges}
+            busy={busy}
+            question={question}
+            onQuestion={setWanted}
+            company={screen.company?.name ?? null}
+            index={screen.index}
+            over={screen.over}
+            countsFirst={isLater(screen)}
+            reveal={reveal}
+            gaveUp={screen.gaveUp}
+            judgesRef={judgesRef}
+          />
+          <StepPanel
+            kind={kind}
+            role={selected}
+            draft={agents}
+            run={run}
+            known={known}
+            revealed={reveal.done}
+            busy={busy}
+            onChange={screen.edit}
+            onTyping={screen.setTyping}
+          />
+          {screen.company && (
+            <Documents
+              documents={screen.documents}
+              reading={readingOf(screen.check)}
+              looking={screen.check.state === "checking"}
+              leftOut={screen.leftOut}
+              disabled={busy}
+              onAdd={openDocument}
+              onRemove={run || screen.readsTheSame ? undefined : screen.removeDocument}
+              sameAsAgents={screen.readsTheSame}
+              isNext={!run}
+            >
+              {!run && screen.documents.length === 0 && nothingStored && (
+                <GetData company={screen.company} missing="news" onDone={screen.checkAgain} />
+              )}
+            </Documents>
+          )}
+        </div>
+      )}
+      <EarlierRuns
+        runs={screen.runs}
+        shown={run?.id ?? null}
+        disabled={busy}
+        onOpen={screen.openRun}
+      />
+    </main>
+  );
+  // On a phone the chat stands at the bottom, so the keyboard gets there last as well.
+  const inOrder = isNarrow ? [main, chat] : [chat, main];
+
   return (
     <div
       className={css.page}
@@ -135,122 +246,15 @@ export function RunPage() {
         {run && <Spend run={run} />}
         <MonthlyBudget
           budget={screen.budget.data}
+          besideRun={run !== null}
           open={dialog === "budget"}
           onOpen={openBudget}
           onClose={closeDialog}
           onChange={screen.budget.reload}
         />
       </Header>
-      <TestBand ref={band} text={test}>
-        {!run && screen.budget.data?.limit_usd === null && (
-          <Button look="quiet" onClick={openBudget}>
-            Set a monthly budget for real ones
-          </Button>
-        )}
-      </TestBand>
-      <div className={css.body}>
-        <div className={css.chat}>
-          <Chat
-            messages={messages}
-            locked={screen.running}
-            waiting={waiting}
-            onSend={(text) => void screen.send(text)}
-            tip={
-              kind === "earnings" && screen.example
-                ? `Try "${screen.example}" or "use 9 judges"`
-                : 'Try "use 9 judges" or "without news"'
-            }
-          />
-        </div>
-        <main className={css.main}>
-          <div>
-            <h1>{title(screen)}</h1>
-            <p className={css.lead}>{lead(screen)}</p>
-          </div>
-          <NextStep
-            screen={screen}
-            phase={phase}
-            onAddDocument={openDocument}
-            onBudget={openBudget}
-          />
-          {screen.trouble && (
-            <Trouble
-              error={screen.trouble}
-              // Of a run that never loaded, nothing stands here.
-              old={!screen.blocked && screen.chosen && !screen.loading}
-              onRetry={screen.retry}
-            >
-              {screen.blocked && "Until it works again, nothing can be chosen or started."}
-            </Trouble>
-          )}
-          {screen.offline && run && (
-            <p role="status" className={css.offline}>
-              Connection lost. The run goes on, and this page keeps trying to reach it.
-            </p>
-          )}
-          {screen.companies?.length === 0 && <FirstSteps />}
-          {!screen.loading && (
-            // Nothing in here leads anywhere without something to forecast. The reason stands above.
-            <div
-              className={`${css.work ?? ""} ${screen.knowsTeam ? "" : (css.unknown ?? "")}`}
-              inert={screen.blocked || !screen.knowsTeam}
-            >
-              <Flow
-                kind={kind}
-                draft={agents}
-                run={run}
-                still={locked && !playable}
-                selected={selected}
-                onSelect={select}
-                onJudges={screen.setJudges}
-                busy={busy}
-                question={question}
-                onQuestion={setWanted}
-                company={screen.company?.name ?? null}
-                index={screen.index}
-                over={screen.over}
-                countsFirst={isLater(screen)}
-                reveal={reveal}
-                gaveUp={screen.gaveUp}
-                judgesRef={judgesRef}
-              />
-              <StepPanel
-                kind={kind}
-                role={selected}
-                draft={agents}
-                run={run}
-                known={known}
-                revealed={reveal.done}
-                busy={busy}
-                onChange={screen.edit}
-                onTyping={screen.setTyping}
-              />
-              {screen.company && (
-                <Documents
-                  documents={screen.documents}
-                  reading={readingOf(screen.check)}
-                  looking={screen.check.state === "checking"}
-                  leftOut={screen.leftOut}
-                  disabled={busy}
-                  onAdd={price ? undefined : openDocument}
-                  onRemove={run || price ? undefined : screen.removeDocument}
-                  isNext={!run}
-                >
-                  {price && !run && readingOf(screen.check)?.problem === "nothing_stored" && (
-                    <GetData company={price.company} missing="news" onDone={screen.checkAgain} />
-                  )}
-                </Documents>
-              )}
-            </div>
-          )}
-          <EarlierRuns
-            runs={screen.runs}
-            shown={run?.id ?? null}
-            disabled={busy}
-            onOpen={screen.openRun}
-          />
-        </main>
-      </div>
+      <TestBand ref={band} text={test} />
+      <div className={css.body}>{inOrder}</div>
       {dialog === "document" && (
         <DocumentDialog onAdd={screen.addDocument} onClose={closeDialog} />
       )}

@@ -6,7 +6,7 @@ const nameOf = (question: Question, index: string) =>
     ? "Beats the estimate"
     : question === "beats_index"
       ? `Beats the ${index}`
-      : "Closes above a price";
+      : "Share price";
 
 /** The judges can answer several questions. This turns the page from one to the other. */
 export function QuestionSwitch({

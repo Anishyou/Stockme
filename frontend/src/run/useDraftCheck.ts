@@ -53,20 +53,23 @@ interface Asked {
   draft: ChatDraft;
   price: Price | null;
   sizes: DocumentSize[];
+  /** The run whose documents it would read again */
+  ofRun: number | null;
 }
 
 async function lookUp(asked: string): Promise<DraftCheck> {
-  const { draft, price, sizes } = JSON.parse(asked) as Asked;
+  const { draft, price, sizes, ofRun } = JSON.parse(asked) as Asked;
   try {
     // In the order in which they would be saved, or the service would not know them again.
     const agents = inOrder(draft.lineup.agents);
     if (price === null) {
-      return read(await sendChat("", { ...draft, lineup: { ...draft.lineup, agents } }, sizes));
+      const sorted = { ...draft, lineup: { ...draft.lineup, agents } };
+      return read(await sendChat("", sorted, sizes, undefined, ofRun));
     }
     return read(
       typeof price === "number"
-        ? await estimatePriceRun(price, agents)
-        : await estimateNewPriceRun(price.company, { horizon: price.horizon }, agents),
+        ? await estimatePriceRun(price, agents, sizes, ofRun)
+        : await estimateNewPriceRun(price.company, { horizon: price.horizon }, agents, sizes),
     );
   } catch (error) {
     if (error instanceof ApiError && error.unknownAddress) return { state: "none" };
@@ -94,12 +97,13 @@ export function useDraftCheck(
   draft: ChatDraft | null,
   price: Price | null,
   sizes: DocumentSize[],
+  ofRun: number | null,
   limit: string | null,
   version: string,
 ) {
   const [found, setFound] = useState<Found | null>(null);
   const [round, setRound] = useState(0);
-  const asked = draft && JSON.stringify({ draft, price, sizes, limit });
+  const asked = draft && JSON.stringify({ draft, price, sizes, ofRun, limit });
   const noChat = found?.check.state === "none";
 
   useEffect(() => {

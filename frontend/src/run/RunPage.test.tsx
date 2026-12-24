@@ -81,7 +81,7 @@ it("changes a step by hand, and shows it in the flow", async () => {
   await user.type(step.getByLabelText("Model"), "openrouter:vendor/clever");
   await user.click(step.getByRole("button", { name: "Use it" }));
   expect(step.getByLabelText("Model")).toHaveFocus();
-  expect(flowStep(/^News/)).toHaveTextContent("2 × clever");
+  expect(flowStep(/^News/)).toHaveTextContent("2 × vendor/clever via OpenRouter");
   await user.click(screen.getByRole("button", { name: "One judge more" }));
   expect(flowStep(/^6 judges/)).toBeVisible();
 });
@@ -100,7 +100,7 @@ it("takes the draft of the chat over, although it was about shares, and sends th
   await user.click(await screen.findByRole("button", { name: "One judge fewer" }));
   await user.type(screen.getByRole("textbox", { name: /Try/ }), "make it 7 judges{Enter}");
 
-  expect(await chat().findByText(/^By typing I can only set up earnings reports.*Seven <i>judges<\/i>\.$/)).toBeVisible();
+  expect(await chat().findByText(/^Seven <i>judges<\/i>\.$/)).toBeVisible();
   expect(flowStep(/^7 judges/)).toBeVisible();
   expect(screen.getByLabelText("Company")).toHaveDisplayValue("Example AG");
   expect(window.location.search).toBe("?event=7");
@@ -204,7 +204,7 @@ it("sets the monthly budget", async () => {
   render(<RunPage />);
   await user.click(await screen.findByRole("button", { name: "Set a monthly budget" }));
   api.set("GET /budget", { ...month, limit_usd: "12.50" });
-  await user.type(screen.getByLabelText(/Models may cost/), "12,50");
+  await user.type(screen.getByLabelText(/Most the models may cost/), "12,50");
   await user.click(screen.getByRole("button", { name: "Save" }));
   expect(await screen.findByRole("button", { name: "This month $0.00 of $12.50" })).toBeVisible();
   expect(api.sent("PUT /budget")).toEqual([{ limit_usd: "12.50" }]);
@@ -213,7 +213,7 @@ it("sets the monthly budget", async () => {
 it("stays calm without a service, and comes back with it", async () => {
   const api = serve({ "GET /companies": new Response("Bad gateway", { status: 502 }) });
   render(<RunPage />);
-  expect(await screen.findByRole("alert")).toHaveTextContent("The server cannot be reached. Is it running?");
+  expect(await screen.findByRole("alert")).toHaveTextContent("Stockme cannot be reached right now.");
   expect(flowStep(/^News/).closest("[inert]")).not.toBeNull();
   expect(screen.queryByRole("button", { name: /budget/ })).toBeNull();
   api.set("GET /companies", [EVENT.company]);
@@ -252,9 +252,8 @@ it("changes nothing while a run is on, and says when the connection is lost", as
   await screen.findByRole("button", { name: "Cancel the run" });
   expect(screen.getByPlaceholderText("Tell it what to do")).toBeDisabled();
   expect(screen.queryByRole("button", { name: "One judge more" })).toBeNull();
-  expect(step().getByRole("button", { name: "One agent more" })).toBeDisabled();
-  expect(step().getByLabelText("Agents")).toBeDisabled();
-  expect(step().getByLabelText("Model")).toBeDisabled();
+  expect(step().queryByRole("button", { name: "One agent more" })).toBeNull();
+  expect(step().queryByRole("combobox")).toBeNull();
   expect(screen.queryByText(/Connection lost/)).toBeNull();
   api.set("GET /runs/3", new Response("", { status: 502 }));
   expect(await screen.findByText(/Connection lost/, {}, { timeout: 3000 })).toBeVisible();
@@ -265,7 +264,7 @@ it("shows what was spent, not what is set aside", async () => {
   window.history.replaceState(null, "", "/?run=3");
   serve({ "GET /runs/3": sampleRun({ spent_usd: "0.12", reserved_usd: "0.55" }) });
   render(<RunPage />);
-  expect(await screen.findByText("Spent $0.12 of $2.00")).toBeVisible();
+  expect(await screen.findByText("This run: $0.12 of at most $2.00")).toBeVisible();
 });
 
 it("keeps the month and the list of runs up to date", async () => {
@@ -491,7 +490,7 @@ it("says in words what a chance below the middle means", async () => {
   serve({ "GET /runs/3": { ...run, forecasts: run.forecasts.map((f) => ({ ...f, median: "0.41" })) } });
   render(<RunPage />);
   expect(await screen.findByRole("region", { name: "Result" })).toHaveTextContent(
-    "41%chance of a beat. Example AG will probably not beat.",
+    "41%chance of a beat. Example AG will probably not beat the estimate.",
   );
 });
 
@@ -529,7 +528,7 @@ it("refuses a model of a provider that does not exist, before it is in the draft
   await user.type(step().getByLabelText("Model"), "openrouter:openai/gpt-9");
   expect(step().queryByText(/There is no provider/)).toBeNull();
   await user.click(step().getByRole("button", { name: "Use it" }));
-  expect(flowStep(/^News/)).toHaveTextContent("gpt-9");
+  expect(flowStep(/^News/)).toHaveTextContent("GPT-9 via OpenRouter");
 });
 
 it("says nothing about real or fake until it knows who works here", async () => {
@@ -619,9 +618,9 @@ it("keeps the keyboard when the button that opened the budget is gone", async ()
   };
   const api = serve({ "GET /budget": month, "PUT /budget": { ...month, limit_usd: "20" } });
   render(<RunPage />);
-  await user.click(await screen.findByRole("button", { name: "Set a monthly budget for real ones" }));
+  await user.click(await screen.findByRole("button", { name: "Set a monthly budget" }));
   api.set("GET /budget", { ...month, limit_usd: "20" });
-  await user.type(screen.getByLabelText(/Models may cost/), "20");
+  await user.type(screen.getByLabelText(/Most the models may cost/), "20");
   await user.click(button("Save"));
   expect(await screen.findByRole("button", { name: "This month $0.00 of $20.00" })).toHaveFocus();
 });

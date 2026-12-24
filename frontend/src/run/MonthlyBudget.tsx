@@ -9,15 +9,21 @@ import { Dialog } from "../ui/Dialog";
 import { Field } from "../ui/Field";
 import css from "./MonthlyBudget.module.css";
 
+/** The same words wherever it is asked for */
+export const SET_BUDGET = "Set a monthly budget";
+
 /** What models may cost in a month. Left out if this server has no such limit. */
 export function MonthlyBudget({
   budget,
+  besideRun,
   open,
   onOpen,
   onClose,
   onChange,
 }: {
   budget: Budget | null;
+  /** What a run has spent stands next to it, so it has to say what it is about itself. */
+  besideRun: boolean;
   open: boolean;
   onOpen: () => void;
   onClose: () => void;
@@ -37,7 +43,9 @@ export function MonthlyBudget({
     <>
       <Button ref={button} look="quiet" onClick={onOpen}>
         {budget.limit_usd === null
-          ? "Set a monthly budget"
+          ? besideRun
+            ? "Monthly budget: not set"
+            : SET_BUDGET
           : `This month ${usd(budget.spent_usd)} of ${usd(budget.limit_usd)}`}
       </Button>
       {open && (
@@ -93,7 +101,7 @@ function BudgetDialog({
             ? "Until you set one, only free fake agents can run."
             : "A run starts only if its whole budget still fits. Open runs go on."}
         </p>
-        <Field label="Models may cost, in US dollars a month" hint="0 allows free fake agents only">
+        <Field label="Most the models may cost per month, in US dollars" hint="0 allows free fake agents only">
           {(field) => (
             <input
               {...field}

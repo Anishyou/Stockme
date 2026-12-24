@@ -20,8 +20,9 @@ interface Props {
   leftOut: LeftOutDocument[];
   /** Nothing can change right now */
   disabled: boolean;
-  /** Missing if the agents read only what is stored */
-  onAdd: (() => void) | undefined;
+  onAdd: () => void;
+  /** A draft that has to read exactly what the agents have read */
+  sameAsAgents?: boolean;
   /** Missing while a run is shown: what it read cannot change */
   onRemove?: ((place: number) => void) | undefined;
   /** They are those of a draft and not of a run */
@@ -31,7 +32,11 @@ interface Props {
 }
 
 /** Which documents the next run gets. Those added by hand take the place of the stored ones. */
-function nextRunReads({ documents, reading, looking, onAdd }: Props) {
+function nextRunReads({ documents, reading, looking, sameAsAgents }: Props) {
+  if (sameAsAgents) {
+    const which = documents.length > 0 ? count(documents.length, "document") : "documents";
+    return `Reads the same ${which} as the agents did, so that the two can be compared.`;
+  }
   if (documents.length > 0) {
     return "The agents read these and past share prices, not what is stored about the company. They cannot search the web.";
   }
@@ -43,12 +48,11 @@ function nextRunReads({ documents, reading, looking, onAdd }: Props) {
   if (reading.problem) return "None yet. The agents cannot search the web.";
   const { documents: stored, left_out: tooMany } = reading;
   const without = tooMany > 0 ? `${tooMany} more would not fit. ` : "";
-  const own = onAdd ? "If you add your own, they read only those." : "They cannot search the web.";
-  return `The agents read the ${count(stored, "document")} stored about this company. ${without}${own}`;
+  return `The agents read the ${count(stored, "document")} stored about this company. ${without}If you add your own, they read only those.`;
 }
 
 export function Documents(props: Props) {
-  const { documents, leftOut, disabled, onAdd, onRemove, isNext, children } = props;
+  const { documents, leftOut, disabled, onAdd, onRemove, isNext, sameAsAgents, children } = props;
   return (
     <section aria-label="Documents" className={css.documents}>
       <div className={css.top}>
@@ -60,7 +64,7 @@ export function Documents(props: Props) {
               : "What the agents of this run have read."}
           </p>
         </div>
-        {isNext && onAdd && (
+        {isNext && !sameAsAgents && (
           <Button disabled={disabled || documents.length >= MOST} onClick={onAdd}>
             Add a document
           </Button>

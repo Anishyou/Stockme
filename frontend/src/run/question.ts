@@ -42,7 +42,7 @@ export function sideOf(chance: string): Side {
   return whole > 55 ? "yes" : whole < 45 ? "no" : "either";
 }
 
-/** The call in words, for every page: "SAP will probably not beat" */
+/** The call in words, for every page: "SAP will probably not beat the estimate" */
 export function callOf(
   company: string,
   { question, median }: Pick<Forecast, "question" | "median">,
@@ -53,7 +53,7 @@ export function callOf(
   if (side === "either") return `${company} could go either way`;
   const deed =
     question === "eps_beat"
-      ? "beat"
+      ? "beat the estimate"
       : question === "beats_index"
         ? `beat the ${index}`
         : asked?.level_kind === "last_close"

@@ -1,12 +1,13 @@
 import type { Horizon, SubjectKind } from "../api/types";
 import { showDay } from "../lib/dates";
+import { CompanyOptions } from "../prices/CompanyOptions";
 import { Switch } from "../ui/Switch";
 import css from "./AskRow.module.css";
 import type { RunScreen } from "./useRunScreen";
 
-const KINDS: { value: SubjectKind; name: string }[] = [
-  { value: "price", name: "Will the share go up?" },
-  { value: "earnings", name: "Will earnings beat?" },
+const KINDS: { value: SubjectKind; name: string; asks: string }[] = [
+  { value: "price", name: "Share price", asks: "will it go up?" },
+  { value: "earnings", name: "Earnings", asks: "will they beat?" },
 ];
 const SPANS: [Horizon, string][] = [
   ["week", "In a week"],
@@ -45,11 +46,15 @@ export function AskRow({ screen }: { screen: RunScreen }) {
             {companies ? "Choose a company" : "Company"}
           </option>
         )}
-        {known.map(({ id, name }) => (
-          <option key={id} value={id}>
-            {name}
-          </option>
-        ))}
+        {kind === "price" && companies ? (
+          <CompanyOptions companies={companies} />
+        ) : (
+          known.map(({ id, name }) => (
+            <option key={id} value={id}>
+              {name}
+            </option>
+          ))
+        )}
       </select>
       {kind === "price" && (
         <select

@@ -3,10 +3,11 @@ import { showDate } from "../lib/dates";
 import { percent, usd } from "../lib/decimal";
 import { useShowAll } from "../lib/useShowAll";
 import { count } from "../lib/words";
+import { modelName } from "../lib/models";
 import { Button } from "../ui/Button";
 import { ExternalLink } from "../ui/ExternalLink";
 import css from "./Findings.module.css";
-import { isFake, shortModel } from "./lineup";
+import { isFake } from "./lineup";
 import { groupState } from "./progress";
 
 const FIRST = 10;
@@ -28,7 +29,7 @@ export function Findings({
         {shown.map((agent, i) => (
           <li key={agent.position}>
             <p className={css.agent}>
-              <strong>{agents.length > 1 ? `Agent ${i + 1}` : "Agent"}</strong> <bdi title={agent.model}>{shortModel(agent.model)}</bdi>,{" "}
+              <strong>{agents.length > 1 ? `Agent ${i + 1}` : "Agent"}</strong> <bdi title={agent.model}>{modelName(agent.model)}</bdi>,{" "}
               {groupState([agent]).text.toLowerCase()}
               {agent.calls > 0 && `, ${isFake(agent.model) ? "free" : usd(agent.cost_usd)}`}
             </p>

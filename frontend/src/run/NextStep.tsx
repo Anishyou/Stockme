@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type KeyboardEvent, type RefObject } from "react";
 import { HowTo, keysIn } from "../connect/HowTo";
 import { showMoment } from "../lib/dates";
+import { withModelNames } from "../lib/models";
 import { askLink, questionLink } from "../prices/address";
 import { GetData } from "../prices/GetData";
 import { Obstacle } from "../prices/Preview";
@@ -8,17 +9,23 @@ import { TradingHours } from "../prices/TradingHours";
 import { about, askOn, problemOf } from "../prices/words";
 import { addLink } from "../reports/address";
 import { Button } from "../ui/Button";
+import { ButtonLink } from "../ui/ButtonLink";
 import { AskRow } from "./AskRow";
 import { costLine, Estimate } from "./Estimate";
-import { countingOf, warningsOf } from "./hurdle";
+import { countingOf, figuresOf, warningsOf } from "./hurdle";
+import { modelsOf } from "./lineup";
+import { SET_BUDGET } from "./MonthlyBudget";
 import css from "./NextStep.module.css";
 import { askAbout, reportOf } from "./question";
+import { resultLink } from "./Result";
 import type { RunScreen } from "./useRunScreen";
 
 interface Props {
   screen: RunScreen;
   /** Where a run stands, in a word or two. It takes the place of the choices. */
   phase: string;
+  /** The lock scene has ended, so that nothing leads away from it before */
+  revealed: boolean;
   onAddDocument: () => void;
   onBudget: () => void;
 }
@@ -32,7 +39,7 @@ const TOO_LATE = {
  * What to forecast and the button that starts it, in one row. Below it stand the exact question
  * with its cost, or what is still missing and what helps.
  */
-export function NextStep({ screen, phase, onAddDocument, onBudget }: Props) {
+export function NextStep({ screen, phase, revealed, onAddDocument, onBudget }: Props) {
   const { hurdles, problem, run, running, elsewhere, kind, check, agents } = screen;
   const button = useRef<HTMLButtonElement>(null);
   const offered = screen.chosen && screen.ahead && !running && !screen.loading;
@@ -47,8 +54,18 @@ export function NextStep({ screen, phase, onAddDocument, onBudget }: Props) {
   const counting = offered && !screen.aloneSpent ? countingOf(check, hurdles) : null;
   return (
     <section aria-label="What to forecast" className={css.ask}>
-      <div className={css.row}>
+      {screen.noRun !== null && (
+        <p role="alert" className={css.problem}>
+          There is no run {screen.noRun}
+          {screen.eventId === null ? "" : kind === "price" ? " of this question" : " of this report"}.
+          You can start a new one here.
+        </p>
+      )}
+      <div className={`${css.row ?? ""} ${run || screen.loading ? (css.ofRun ?? "") : ""}`}>
         {run || screen.loading ? <strong className={css.phase}>{phase}</strong> : <AskRow screen={screen} />}
+        {run?.status === "done" && revealed && (
+          <ButtonLink href={resultLink(run)}>See who says what</ButtonLink>
+        )}
         {(running || (!screen.past && !screen.loading)) && (
           <MainButton {...{ screen, onAddDocument, button }} />
         )}
@@ -57,10 +74,11 @@ export function NextStep({ screen, phase, onAddDocument, onBudget }: Props) {
         <div role="status" className={css.missing}>
           <Line screen={screen} />
           {/* The line above says already that the cost is being worked out. */}
-          {offered && hurdles.map(({ kind, text }) => kind !== "checking" && <p key={text}>{text}</p>)}
-          {offered && warningsOf(check).map((warning) => <p key={warning}>{warning}</p>)}
+          {offered && hurdles.map(({ kind, text }) => kind !== "checking" && <p key={text}>{withModelNames(text)}</p>)}
+          {offered && warningsOf(check).map((warning) => <p key={warning}>{withModelNames(warning)}</p>)}
           {counting && <p>{counting}</p>}
           {offered && screen.knowsTeam && screen.aloneNote && <p>{screen.aloneNote}</p>}
+          {screen.teamNote && <p>{screen.teamNote}</p>}
         </div>
       )}
       {elsewhere !== null && (
@@ -81,11 +99,14 @@ export function NextStep({ screen, phase, onAddDocument, onBudget }: Props) {
         <div className={css.buttons}>
           {has("budget") && (
             <Button onClick={helping(onBudget)}>
-              {screen.budget.data?.limit_usd === null ? "Set" : "Change"} the monthly budget
+              {screen.budget.data?.limit_usd === null ? SET_BUDGET : "Change the monthly budget"}
             </Button>
           )}
           {has("unchecked") && check.state === "failed" && (
             <Button onClick={helping(screen.checkAgain)}>Try again</Button>
+          )}
+          {screen.retryAlone && screen.knowsTeam && (
+            <Button onClick={helping(screen.retryAlone)}>Look it up again</Button>
           )}
           {has("repeat") && (
             <Button onClick={helping(screen.confirmRepeat)}>Run it without a score</Button>
@@ -95,7 +116,7 @@ export function NextStep({ screen, phase, onAddDocument, onBudget }: Props) {
       )}
       {problem && (
         <p role="alert" className={css.problem}>
-          {problem}
+          {withModelNames(problem)}
         </p>
       )}
       {run && !running && (
@@ -111,6 +132,9 @@ export function NextStep({ screen, phase, onAddDocument, onBudget }: Props) {
               <div className={css.details}>
                 <Facts screen={screen} />
                 <Estimate agents={agents} check={check} />
+                <p>
+                  Exact names of the models: <bdi>{modelsOf(agents).join(", ")}</bdi>
+                </p>
               </div>
             </details>
           )}
@@ -198,11 +222,29 @@ function Facts({ screen: { event, question, terms, company } }: { screen: RunScr
 
 interface Step {
   text: string;
+  /** What a press would do, exactly. What cannot be taken back is more than the words on it. */
+  meaning?: string;
   act: () => void;
   blocked?: boolean;
   /** Only opens a dialog, so a press too early does no harm */
   harmless?: boolean;
 }
+
+/**
+ * What a press would store for good, and at which cost. A question that is stored already cannot
+ * change any more.
+ */
+const termsOn = ({ question, terms, company, check }: RunScreen) =>
+  question || !terms
+    ? ""
+    : JSON.stringify([
+        company?.id,
+        terms.level,
+        terms.day,
+        terms.last_close,
+        terms.last_close_day,
+        figuresOf(check)?.estimated_usd,
+      ]);
 
 /** So long after its meaning has changed, a press was still meant for what it was before. */
 const SETTLE = 1000;
@@ -228,24 +270,25 @@ function MainButton({
         }
       : hurdles[0]?.kind === "document"
         ? { text: "Add a document", act: onAddDocument, harmless: true }
-        : { text: "Start the run", act: () => void screen.start(), blocked: !screen.chosen || hurdles.length > 0 };
+        : { text: "Start the run", meaning: termsOn(screen), act: () => void screen.start(), blocked: !screen.chosen || hurdles.length > 0 };
 
-  const [settled, setSettled] = useState(step.text);
+  const meaning = `${step.text} ${step.meaning ?? ""}`;
+  const [settled, setSettled] = useState(meaning);
   useEffect(() => {
-    if (settled === step.text) return;
+    if (settled === meaning) return;
     const timer = setTimeout(() => {
-      setSettled(step.text);
+      setSettled(meaning);
     }, SETTLE);
     return () => {
       clearTimeout(timer);
     };
-  }, [settled, step.text]);
-  const tooEarly = settled !== step.text && !step.harmless;
+  }, [settled, meaning]);
+  const tooEarly = settled !== meaning && !step.harmless;
 
   return (
     <Button
       ref={button}
-      look={running ? "outline" : "main"}
+      look={run ? "outline" : "main"}
       idle={busy || step.blocked === true || tooEarly}
       onClick={step.act}
       onKeyDown={(key: KeyboardEvent) => {

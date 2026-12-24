@@ -1,5 +1,6 @@
 import { useEffect, useId, useRef, useState } from "react";
 import { listProviders } from "../api/runs";
+import { modelName } from "../lib/models";
 import { useAnswer } from "../lib/useAnswer";
 import { Button } from "../ui/Button";
 import { Field } from "../ui/Field";
@@ -59,7 +60,9 @@ export function ModelSelect({ label, value, known, disabled = false, onChange, o
             </option>
           )}
           {options.map((model) => (
-            <option key={model}>{model}</option>
+            <option key={model} value={model} title={model}>
+              {modelName(model)}
+            </option>
           ))}
           <option value={OTHER}>Another model…</option>
         </select>

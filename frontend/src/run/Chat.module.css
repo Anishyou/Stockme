@@ -99,6 +99,13 @@
   color: var(--dot-line);
 }
 
+/* Below the flow it begins where that begins. */
+@media (max-width: 900px) {
+  .chat {
+    padding: 24px var(--edge);
+  }
+}
+
 /* Beside the flow, the chat stays on the screen while the flow scrolls. */
 @media (min-width: 901px) {
   .chat {

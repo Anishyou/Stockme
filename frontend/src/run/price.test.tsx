@@ -1,6 +1,6 @@
 import { act, render, screen, waitFor, within } from "@testing-library/react";
 import { expect, it, vi } from "vitest";
-import { PAID, ask, asking, button, chat, flowStep, isBlocked, step, user } from "../test/page";
+import { PAID, addDocument, ask, asking, button, chat, flowStep, isBlocked, step, user } from "../test/page";
 import { MARKET, OVER, PRICES_OFF, TERMS, priceListed, priceQuestion, priceRun, priceRunning } from "../test/prices";
 import { EVENT, lockedRun } from "../test/samples";
 import { chatAnswer, later, reads, refuse, refuseToAsk, serve } from "../test/server";
@@ -46,7 +46,7 @@ it("says the right question from the draft to the lock", async () => {
     expect(api.sent("POST /price-questions/12/estimate")).toHaveLength(1);
   }, { timeout: 4000 });
   // The cost is worked out for these agents and this question, not by the chat, and saves nothing.
-  expect(api.sent("POST /price-questions/12/estimate")).toEqual([{ agents: DEFAULT_AGENTS }]);
+  expect(api.sent("POST /price-questions/12/estimate")).toEqual([{ agents: DEFAULT_AGENTS, documents: [] }]);
   expect(api.sent("POST /lineups")).toEqual([]);
   expect(api.sent("POST /chat")).toEqual([{ message: "", draft: null, documents: [] }]); // The usual lineup
 
@@ -164,7 +164,7 @@ it("takes two presses for one question and one run", async () => {
   await ready();
   await user.dblClick(button("Start the run"));
   expect(screen.getByLabelText("Company")).toBeDisabled();
-  expect(button("Will earnings beat?")).toBeDisabled();
+  expect(button("Earnings: will they beat?")).toBeDisabled();
   slow.give(OPEN);
   await screen.findByRole("button", { name: "Cancel the run" });
   expect(api.sent(`POST ${SHARE}`)).toHaveLength(1);
@@ -216,7 +216,7 @@ it("says in one sentence that there is no price yet, and what helps", async () =
 it("says that no report date is known, and where to add one", async () => {
   open("/?share=2", NEW);
   await line(EXACT);
-  await user.click(button("Will earnings beat?"));
+  await user.click(button("Earnings: will they beat?"));
   // The company stays, whatever the kind.
   expect(screen.getByLabelText("Company")).toHaveDisplayValue("Sample Inc");
   expect(screen.queryByLabelText("How far ahead")).toBeNull();
@@ -241,7 +241,10 @@ it("starts from one model alone if the address asks for it, and only on a press"
 });
 
 const answeredBy = (...answered: string[]) => ({
-  "GET /price-questions/12/who-says-what": voices({ one_model: { answered, status: "locked" } }),
+  "GET /price-questions/12/who-says-what": voices({
+    made_up: answered.every((model) => model.startsWith("fake:")),
+    one_model: { answered, status: "locked" },
+  }),
 });
 
 it("asks a model that has not answered this alone yet, and says why", async () => {
@@ -278,25 +281,34 @@ it("offers a model of a saved team when the usual one has answered alone", async
     "GET /lineups": [{ id: 1, name: "B", agents: [{ position: 1, role: "judge", model: saved }], created_at: OPEN.lock_before }],
   });
   await line(EXACT);
-  expect(asking().getByText(/So this asks b\.$/)).toBeVisible();
+  expect(asking().getByText(/So this asks vendor\/b via OpenRouter\.$/)).toBeVisible();
   await waitFor(() => {
-    expect(api.sent("POST /price-questions/12/estimate").at(-1)).toEqual({ agents: [{ role: "judge", model: saved }] });
+    expect(api.sent("POST /price-questions/12/estimate").at(-1)).toEqual({
+      agents: [{ role: "judge", model: saved }],
+      documents_of_run: 3,
+    });
   }, { timeout: 4000 });
 });
 
-it("reads only what is stored, and says how to get something to read", async () => {
+it("says what helps if there is nothing to read, and takes a document added by hand", async () => {
   const api = open("/?price=12", {
     "POST /price-questions/12/estimate": { ...COST, reading: reads(0, { problem: "nothing_stored" }), can_start: true },
     "GET /sources": [PRICES_OFF],
   });
   await line(EXACT);
-  expect(await screen.findAllByText(/no recent news of this company is stored/, undefined, { timeout: 4000 })).not.toHaveLength(0);
-  expect(await screen.findByRole("button", { name: "How to connect it" })).toBeVisible();
+  expect(await asking().findByText(/^Nothing recent is stored about this company/, undefined, { timeout: 4000 })).toBeVisible();
+  expect(await screen.findByText("No source of news is connected for this company.")).toBeVisible();
   expect(document.body).not.toHaveTextContent(/docker|\.env|_KEY/);
-  expect(screen.queryByRole("button", { name: "Add a document" })).toBeNull();
+  expect(screen.queryByRole("button", { name: "Start the run" })).toBeNull();
+  await addDocument();
+  await waitFor(() => {
+    expect(api.sent("POST /price-questions/12/estimate").at(-1)).toMatchObject({ documents: [{ text_bytes: expect.any(Number) as number }] });
+  }, { timeout: 4000 });
+  await ready();
   await user.click(button("Start the run"));
-  expect(api.sent(START)).toEqual([]);
-});
+  await screen.findByRole("button", { name: "Cancel the run" });
+  expect(api.sent(START)).toMatchObject([{ documents: [{ title: expect.any(String) as string }] }]);
+}, 15_000);
 
 it("cannot be started after the deadline", async () => {
   open("/?price=12", { "GET /price-questions/12": { ...OVER, state: "too_late" } });
@@ -305,21 +317,29 @@ it("cannot be started after the deadline", async () => {
   expect(screen.getByRole("main")).not.toHaveTextContent("German time");
 });
 
-it("takes the team from the chat, but never leaves the question for a report", async () => {
+it("takes only the team from the chat if the message names nothing else to ask", async () => {
   const seven = [...PAID, ...PAID.slice(-2)];
   const api = open("/?price=12", {
-    "POST /chat": () => chatAnswer({ changed: "Drafted for Example AG.", draft: { event_id: EVENT.id, lineup: { name: "Draft", agents: seven } } }),
+    "POST /chat": () =>
+      chatAnswer({
+        changed: "The team has 7 judges.",
+        about: { kind: "price", company_id: 2, horizon: "month" },
+        chosen: false,
+        event: null,
+        draft: { event_id: null, lineup: { name: "Draft", agents: seven } },
+      }),
   });
   await line(EXACT);
-  await ask("research Example with 7 judges");
-  expect(await chat().findByText(/By typing I can only find earnings reports/)).toBeVisible();
+  await ask("7 judges");
+  expect(await chat().findByText("The team has 7 judges.")).toBeVisible();
   expect(flowStep(/^7 judges/)).toBeVisible();
   await line(EXACT);
-  // The cost is that of the new lineup for this question.
+  expect(window.location.search).toBe("?price=12");
+  // The cost is that of the new team for this question.
   expect(await screen.findAllByText(/\$0\.42/, undefined, { timeout: 4000 })).not.toHaveLength(0);
-  expect(api.sent("POST /price-questions/12/estimate").at(-1)).toEqual({ agents: seven });
+  expect(api.sent("POST /price-questions/12/estimate").at(-1)).toEqual({ agents: seven, documents: [] });
   expect(api.sent("POST /lineups")).toEqual([]);
-  expect(api.sent("POST /chat").at(-1)).toMatchObject({ draft: { event_id: null } });
+  expect(api.sent("POST /chat").at(-1)).toMatchObject({ draft: { event_id: null }, about: { kind: "price" } });
 });
 
 it("says that there is no such question", async () => {
@@ -343,7 +363,7 @@ it("says what a lock in trading hours is worth", async () => {
   open();
   await line(EXACT);
   const main = screen.getByRole("main");
-  expect(main).toHaveTextContent("still gets its score. But the Lab leaves it out when it compares with price only, and compares it only with forecasts that lock in the same trading hours");
+  expect(main).toHaveTextContent("still gets its score. But the Lab leaves it out when it compares with the price alone, and compares it only with forecasts that lock in the same trading hours");
   expect(main).not.toHaveTextContent("nothing to compare");
 });
 
@@ -367,7 +387,7 @@ it("does not change what a report says", async () => {
   await title("Will Example AG beat the estimate of €1.45?");
   const result = await screen.findByRole("region", { name: "Result" });
   await waitFor(() => {
-    expect(result).toHaveTextContent("69%chance of a beat. Example AG will probably beat.");
+    expect(result).toHaveTextContent("69%chance of a beat. Example AG will probably beat the estimate.");
   });
   expect(screen.getByRole("group", { name: "Question" })).toHaveTextContent("Beats the estimateBeats the DAX");
   expect(screen.getByRole("main")).not.toHaveTextContent("German time");

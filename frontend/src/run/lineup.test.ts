@@ -7,7 +7,6 @@ import {
   modelsOf,
   setCount,
   setModel,
-  shortModel,
   teamAtWork,
 } from "./lineup";
 
@@ -51,12 +50,6 @@ it("puts agents into their working order", () => {
 it("describes a lineup in words", () => {
   expect(describe(DEFAULT_AGENTS)).toBe("3 analysts, a bull, a bear and 5 judges");
   expect(describe([{ role: "judge", model: "fake:one" }])).toBe("1 judge");
-});
-
-it("shortens model names but never hides that one is fake", () => {
-  expect(shortModel("openrouter:vendor/model:free")).toBe("model:free");
-  expect(shortModel("fake:steady")).toBe("Test model");
-  expect(shortModel("fake:one")).toBe("Test model one");
 });
 
 group("what a team does, in one sentence", () => {
