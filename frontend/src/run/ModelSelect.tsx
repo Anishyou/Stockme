@@ -5,7 +5,7 @@ import css from "./ModelSelect.module.css";
 
 const OTHER = "other";
 const MIXED = "mixed";
-/** As the API wants it, such as openrouter:vendor/model */
+/** As the API wants it, such as anthropic:claude-opus-5-6 */
 const PATTERN = "[a-z0-9]+:[A-Za-z0-9._:\\/@\\-]+";
 
 interface Props {
@@ -117,8 +117,8 @@ function OtherModel({
             required
             maxLength={200}
             pattern={PATTERN}
-            title="Such as openrouter:vendor/model"
-            placeholder="openrouter:vendor/model"
+            title="Such as anthropic:claude-opus-5-6 or openrouter:vendor/model"
+            placeholder="anthropic:claude-opus-5-6"
             autoCapitalize="off"
             autoComplete="off"
             spellCheck={false}

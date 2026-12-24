@@ -1,11 +1,12 @@
 from collections.abc import Mapping
 
 from stockme.config import Settings
+from stockme.providers.anthropic import Anthropic
 from stockme.providers.base import Offer, Prices, Prompt, Provider, ProviderError, Rate, Reply
 from stockme.providers.fake import Fake
 from stockme.providers.openrouter import OpenRouter
 
-PROVIDERS: tuple[type[Provider], ...] = (OpenRouter, Fake)
+PROVIDERS: tuple[type[Provider], ...] = (Anthropic, OpenRouter, Fake)
 
 Providers = Mapping[str, Provider]
 
@@ -24,6 +25,7 @@ def usable_providers(settings: Settings) -> dict[str, Provider]:
 
 __all__ = [
     "PROVIDERS",
+    "Anthropic",
     "Fake",
     "Offer",
     "OpenRouter",

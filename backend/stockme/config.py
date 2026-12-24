@@ -26,6 +26,7 @@ class Settings(BaseSettings):
     allowed_hosts: list[str] = ["localhost", "127.0.0.1"]
     frontend_origin: str = "http://localhost:5173"
 
+    anthropic_api_key: SecretStr | None = None
     openrouter_api_key: SecretStr | None = None
     finnhub_api_key: SecretStr | None = None
     eodhd_api_key: SecretStr | None = None

@@ -14,7 +14,7 @@ forecast's digest, published before the report.
 
 ## Models
 - A model is written `provider:model`, such as `openrouter:vendor/model` or
-  `fake:steady`. Version 1 has `openrouter` and `fake`. Adding a provider must
+  `fake:steady`. Version 1 has `openrouter`, `fake` and `anthropic` (029). Adding a provider must
   need one new class and its key, nothing else.
 - OpenRouter: OpenAI-compatible chat completions, JSON schema output, and the
   real cost from `usage.cost`. Its key is `OPENROUTER_API_KEY`.

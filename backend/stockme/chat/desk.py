@@ -19,7 +19,7 @@ from stockme.chat.estimate import (
     named_papers,
     stored_papers,
 )
-from stockme.chat.lineup import Defaults, describe, differences, edit, rename
+from stockme.chat.lineup import MODEL_EXAMPLES, Defaults, describe, differences, edit, rename
 from stockme.chat.phrases import count, dollars, listed, quote, some
 from stockme.chat.understand import Refused, UnknownWords, Wishes, understand
 from stockme.chat.words import Token, tokenize
@@ -228,7 +228,7 @@ def _hint(
 ) -> str:
     """What the words in the way could be about."""
     if BARE_MODEL.search(message):
-        return ' A model is written with its provider in front: "openrouter:vendor/model".'
+        return f" A model is written with its provider in front: {MODEL_EXAMPLES}."
     if found.mentions:
         # "General Electric" is not General Motors, though it begins like it.
         close = found.mentions[0].candidates if found.mentions[0].guessed else []
