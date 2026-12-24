@@ -1,10 +1,11 @@
+from dataclasses import replace
 from datetime import UTC, datetime, timedelta, timezone
 from random import Random
 
 import pytest
 from samples import event
 
-from stockme.evaluation import Prior, base_rate
+from stockme.evaluation import Prior, ReportedEvent, base_rate
 
 NOON = datetime(2027, 2, 1, 12, tzinfo=UTC)
 HOUR = timedelta(hours=1)
@@ -71,3 +72,17 @@ def test_bad_input_is_refused() -> None:
 def test_prior_that_allows_certainty_is_refused(share: float, events: float) -> None:
     with pytest.raises(ValueError, match="prior"):
         Prior(share=share, events=events)
+
+
+def test_overlapping_questions_know_only_what_had_ended_when_they_were_asked() -> None:
+    """Three questions of ten days each, the second asked while the first still ran."""
+    day = timedelta(days=1)
+    first, second, third = (
+        ReportedEvent(n, "US", NOON + (start + 10) * day, True, NOON + start * day, "2027-02")
+        for n, start in ((1, 0), (2, 5), (3, 10))
+    )
+    forecasts = {f.event.id: f.probability for f in base_rate([third, first, second])}
+    # The first one ends at the moment when the third is asked, so it is not known yet.
+    assert forecasts == {1: 0.5, 2: 0.5, 3: 0.5}
+    later = replace(third, asked_at=NOON + 10 * day + HOUR)
+    assert base_rate([later, first, second])[-1].probability == pytest.approx(6 / 11)

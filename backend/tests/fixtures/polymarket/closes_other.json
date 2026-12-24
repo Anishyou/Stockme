@@ -1,0 +1,91 @@
+{
+  "about": "Fetched 2026-12-24 from GET https://gamma-api.polymarket.com/events/keyset?tag_slug=stocks&closed=false&limit=100. Shortened: fields that nobody reads and most levels are left out, nothing is changed. The one for June came with tag_slug=multi-strikes&title_search=(MSFT)&end_date_min=2026-06-01T00:00:00Z.",
+  "answer": {
+    "events": [
+      {
+        "id": "1584198",
+        "slug": "mu-above-on-december-25-2026",
+        "title": "Will Micron (MU) finish week of December 21 above___?",
+        "endDate": "2026-12-25T21:00:00Z",
+        "active": true,
+        "closed": false,
+        "archived": false,
+        "markets": [
+          {
+            "id": "7912975",
+            "question": "Will Micron (MU) finish week of December 21 above $760?",
+            "slug": "mu-above-760-week-december-25-2026",
+            "description": "This market will resolve to \"Yes\" if the Close price for Micron Technology, Inc. (MU) on the final day of trading of the week specified in the title (normally Friday) is higher than the listed price. Otherwise, this market will resolve to \"No.\"\n\nIf the two specified prices are exactly equal, this market will resolve to \"No\".\n\nClosing prices will be used exactly as published by Pyth, without rounding.\n\nIf Micron Technology, Inc. (MU) does not trade at all during the regular session of the final trading day of the week, the market will resolve 50-50.\n\nFor a standard full trading session, the closing price refers to the Pyth \"Close\" value of the 1-minute candle corresponding to the final minute of regular trading hours on the primary exchange. If the relevant session is shortened (for example, due to a market-holiday schedule), the Pyth \"Close\" value of the 1-minute candle corresponding to the final minute of that shortened session will be used.\n\nIf the relevant day has no valid Pyth Close value for the 1-minute candle corresponding to the end of regular trading hours on the primary exchange, the market will use the last valid Pyth price achieved during the regular trading hours of the primary exchange as the effective closing price. If no valid Pyth price exists for that trading day due to a system outage, data failure, or other technical disruption, the official closing price published by the primary exchange on which the listed security trades will be used to determine the closing price for that day.\n\nIn the event of a stock split, reverse stock split, or similar corporate action affecting the listed security during the listed time frame, this market will resolve based on split-adjusted prices as displayed on Pyth. The target price will be adjusted proportionally to reflect any stock splits. Resolution will be based on the historical price data as shown on Pyth after any adjustments have been applied.\n\nThe resolution source for this market will be Pyth, specifically the \"Close\" values for the relevant 1-minute candle for Micron Technology, Inc. (MU) available at https://pythdata.app/explore/Equity.US.MU%2FUSD.",
+            "outcomes": "[\"Yes\", \"No\"]",
+            "outcomePrices": "[\"0.77\", \"0.23\"]",
+            "bestBid": 0.57,
+            "bestAsk": 0.97,
+            "volume": "294",
+            "liquidity": "476.7652",
+            "active": true,
+            "closed": false,
+            "acceptingOrders": true,
+            "groupItemTitle": "$760",
+            "endDate": "2026-12-25T21:00:00Z"
+          }
+        ]
+      },
+      {
+        "id": "539173",
+        "slug": "msft-above-in-june-2026",
+        "title": "Will Microsoft (MSFT) close above ___ end of June?",
+        "endDate": "2026-06-30T20:00:00Z",
+        "active": true,
+        "closed": true,
+        "archived": false,
+        "markets": [
+          {
+            "id": "2388659",
+            "question": "Will Microsoft (MSFT) close above $375 end of June?",
+            "slug": "msft-above-375-on-june-30-2026",
+            "description": "This market will resolve to \"Yes\" if the official closing price for Microsoft Corporation (MSFT) on the final trading day of June 2026 is higher than the listed price. Otherwise, this market will resolve to \"No\".\n\nIf the final trading day of the month is shortened (for example, due to a market-holiday schedule), the official closing price published for that shortened session will still be used for resolution.\n\nIf no official closing price is published for that session (for example, due to a trading halt into the close, system issue, or other disruption), the market will use the last valid on-exchange trade price of the regular session as the effective closing price.\n\nThe resolution source for this market is Yahoo Finance — specifically, the Microsoft Corporation (MSFT) \"Close\" prices available at https://finance.yahoo.com/quote/MSFT/history, published under \"Historical Prices.\"\n\nIn the event of a stock split, reverse stock split, or similar corporate action affecting the listed company during the listed time frame, this market will resolve based on split-adjusted prices as displayed on Yahoo Finance.",
+            "outcomes": "[\"Yes\", \"No\"]",
+            "outcomePrices": "[\"0\", \"1\"]",
+            "bestAsk": 0.001,
+            "volume": "12224.261707000007",
+            "lastTradePrice": 0.099,
+            "active": true,
+            "closed": true,
+            "acceptingOrders": false,
+            "groupItemTitle": "$375",
+            "endDate": "2026-06-30T20:00:00Z"
+          }
+        ]
+      },
+      {
+        "id": "1584145",
+        "slug": "aapl-week-december-25-2026",
+        "title": "Apple (AAPL) closes week of Dec 21 at ___?",
+        "endDate": "2026-12-24T18:00:00Z",
+        "active": true,
+        "closed": false,
+        "archived": false,
+        "markets": [
+          {
+            "id": "7912591",
+            "question": "Will Apple (AAPL) close at $340-$345 on the final day of trading of the week of Dec 21 – Dec 25?",
+            "slug": "will-aapl-close-between-340-and-345-week-december-25-2026",
+            "description": "This market will resolve according to the Close price for Apple (AAPL) on the final day of trading of the week specified in the title (normally Friday).\n\nIf the reported value falls exactly between two brackets, then this market will resolve to the higher range bracket.\n\nClosing prices will be used exactly as published by Pyth, without rounding.\n\nFor a standard full trading session, the closing price refers to the Pyth \"Close\" value of the 1-minute candle corresponding to the final minute of regular trading hours on the primary exchange. If the relevant session is shortened (for example, due to a market-holiday schedule), the Pyth \"Close\" value of the 1-minute candle corresponding to the final minute of that shortened session will be used.\n\nIf the relevant day has no valid Pyth Close value for the 1-minute candle corresponding to the end of regular trading hours on the primary exchange, the market will use the last valid Pyth price achieved during the regular trading hours of the primary exchange as the effective closing price. If no valid Pyth price exists for that trading day due to a system outage, data failure, or other technical disruption, the official closing price published by the primary exchange on which the listed security trades will be used to determine the closing price for that day.\n\nIn the event of a stock split, reverse stock split, or similar corporate action affecting the listed security during the listed time frame, this market will resolve based on split-adjusted prices as displayed on Pyth. The target price will be adjusted proportionally to reflect any stock splits. Resolution will be based on the historical price data as shown on Pyth after any adjustments have been applied.\n\nThe resolution source for this market will be Pyth, specifically the \"Close\" values for the relevant 1-minute candle for Apple (AAPL) available at https://pythdata.app/explore/Equity.US.AAPL%2FUSD.",
+            "outcomes": "[\"Yes\", \"No\"]",
+            "outcomePrices": "[\"0.64\", \"0.36\"]",
+            "bestBid": 0.59,
+            "bestAsk": 0.69,
+            "volume": "939.41",
+            "lastTradePrice": 0.64,
+            "liquidity": "453.5011",
+            "active": true,
+            "closed": false,
+            "acceptingOrders": true,
+            "groupItemTitle": "$340-$345",
+            "endDate": "2026-12-24T18:00:00Z"
+          }
+        ]
+      }
+    ]
+  }
+}
