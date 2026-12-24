@@ -288,7 +288,7 @@ async def test_the_list_shows_the_first_forecast_and_what_came_of_it(
     assert shown["state"] == "locked"
     assert shown["forecast"] == {
         "run_id": made_up["id"],
-        "version": f"{made_up['lineup_id']}:p1",
+        "version": f"{made_up['lineup_id']}:p2",
         "median": made_up["forecasts"][0]["median"],
         "locked_at": made_up["forecasts"][0]["locked_at"],
         "locked_during_trading": made_up["forecasts"][0]["locked_during_trading"],

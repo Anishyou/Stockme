@@ -24,7 +24,7 @@ const JOBS: Record<Role, string> = {
   numbers: "Compares trends with the estimates",
   bull: "Builds the strongest case for a beat",
   bear: "Builds the strongest case against a beat",
-  judge: "Each answers alone, without seeing the others or any market price",
+  judge: "Each answers alone, without seeing the others or a prediction market",
 };
 
 const PRICE_JOBS: Partial<Record<Role, string>> = {
