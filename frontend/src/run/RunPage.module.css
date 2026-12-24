@@ -1,8 +1,3 @@
-.testing {
-  /* The band that stays at the top. The chat beside the flow begins below it. */
-  --band: 45px;
-}
-
 .page {
   /* The chat begins at the edge of the window, and so does the header above it. */
   --frame: 24px;
@@ -57,6 +52,11 @@
 
 .work[inert] {
   opacity: 0.4;
+}
+
+/* Nobody knows yet who works here. The place is kept, so that the page does not jump. */
+.work.unknown {
+  visibility: hidden;
 }
 
 .offline {

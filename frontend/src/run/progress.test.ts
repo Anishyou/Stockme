@@ -45,6 +45,8 @@ it("keeps the number to itself until the scene has shown it", () => {
   const text = (revealed: boolean) => narrate(run, revealed, "DAX").map((note) => note.text).join(" ");
   expect(text(false)).not.toContain("69");
   expect(text(true)).toContain("Locked: 69% chance of a beat");
+  // It stays in the chat when the next draft has real agents.
+  expect(text(true)).toContain("This was a test: fake agents made up every answer.");
 });
 
 it("says what a stopped run has cost", () => {
@@ -58,4 +60,16 @@ it("says in the chat as well why a run failed", () => {
   expect(narrate(failed, false, "DAX").at(-1)?.text).toBe(
     "The run failed, so there is no forecast. The budget of $2 is reached. It cost $0.12.",
   );
+});
+
+it("says in the note of a lock how much of it was made up", () => {
+  const run = lockedRun();
+  const last = (isReal: (agent: RunAgent) => boolean) =>
+    narrate(
+      { ...run, agents: run.agents.map((a) => (isReal(a) ? { ...a, model: "openrouter:v/a" } : a)) },
+      true,
+      "DAX",
+    ).at(-1)?.text;
+  expect(last(() => true)).toBe("Locked: 69% chance of a beat. Nothing can change it now.");
+  expect(last(isAnalyst)).toContain("fake agents made up some of the answers");
 });

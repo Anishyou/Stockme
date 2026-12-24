@@ -24,11 +24,20 @@ it("has no call where there is none", () => {
   expect(headline(null, left("result_missing"))).toBe("We said 69%. The result is still missing.");
   expect(headline("1.52", left("locked_late"))).toBe("We said 69%. It does not count.");
   expect(headline("1.52", left("does_not_match"))).toBe("We said 69%. The result cannot be compared.");
-  expect(headline("1.52", scored("no_call"), "0.5")).toMatch(/^We said 50%\..*takes no side/);
+  expect(headline("1.52", scored("no_call"), "0.5")).toBe(
+    "We said 50%. Example AG beat. Too close to call, and 50 points off.",
+  );
 });
 
-it("shows why a call close to the middle is one", () => {
-  expect(headline("1.40", RIGHT, "0.4960")).toBe("We said 49.6%. Example AG missed. Right call.");
+it.each([
+  ["1.40", RIGHT, "0.4960", "missed. Too close to call, and 49.6 points off."],
+  ["1.52", WRONG, "0.4960", "beat. Too close to call, and 50.4 points off."],
+  ["1.52", RIGHT, "0.55", "beat. Too close to call, and 45 points off."],
+  ["1.40", WRONG, "0.55", "missed. Too close to call, and 55 points off."],
+  ["1.40", WRONG, "0.56", "missed. Wrong call."],
+  ["1.40", RIGHT, "0.44", "missed. Right call."],
+])("takes no side after the result where it took none before: %s, %o, %s", (reported, call, median, text) => {
+  expect(headline(reported, call, median)).toContain(text);
 });
 
 it("leaves the middle open", () => {

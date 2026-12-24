@@ -115,10 +115,13 @@ export function describe(agents: Agent[]): string {
   );
 }
 
-/** What this team does, in one sentence for whoever sees it for the first time */
-export function teamAtWork(agents: Agent[]): string {
+/**
+ * What this team does, in one sentence for whoever sees it for the first time. Its size is only
+ * named once it is known.
+ */
+export function teamAtWork(agents: Agent[], isKnown = true): string {
   const size = agents.length;
-  const who = capital(count(size, "AI agent").replace(/^\d+/, inWords));
+  const who = isKnown ? capital(count(size, "AI agent").replace(/^\d+/, inWords)) : "AI agents";
   const argues = agentsOf(agents, "bull").length > 0 && agentsOf(agents, "bear").length > 0;
   const does =
     size === 1

@@ -55,6 +55,7 @@ export function useSubject(place: Place, run: Run | null, visits: string) {
   const terms =
     eventId === null && isPrice && wanted && preview.data !== old && !preview.error ? preview.data : null;
   const isLate = useHasPassed(question?.lock_before, visits, question);
+  const isClosed = useHasPassed(question?.closes_at, visits, question);
 
   return {
     kind,
@@ -71,6 +72,8 @@ export function useSubject(place: Place, run: Run | null, visits: string) {
     /** Why there is no question to ask, and none that is stored */
     refusal: eventId === null && isPrice && wanted ? preview.error : null,
     isPast: isPrice ? isLate : isOut,
+    /** The report is out, or the day of the question is over. */
+    isOver: isPrice ? isClosed || question?.result != null : isOut,
     /** The address names a report that does not exist. */
     noReport:
       // The list holds no more than 500, so with that many it cannot be told.

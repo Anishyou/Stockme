@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import type { ReactNode, Ref } from "react";
 import type { Agent } from "../api/types";
 import { isFake } from "../run/lineup";
 import css from "./TestBand.module.css";
@@ -20,10 +20,18 @@ export function testText(agents: Agent[]): string | null {
  * Below the header, as long as anything on the page was made up. It stays in sight while the
  * page scrolls, so that no number can be read without it. Lists have a mark on each row.
  */
-export function TestBand({ text, children }: { text: string | null; children?: ReactNode }) {
+export function TestBand({
+  text,
+  ref,
+  children,
+}: {
+  text: string | null;
+  ref?: Ref<HTMLDivElement>;
+  children?: ReactNode;
+}) {
   if (text === null) return null;
   return (
-    <div role="note" className={css.band}>
+    <div ref={ref} role="note" className={css.band}>
       <p>
         <strong>Test mode.</strong> {text}
       </p>

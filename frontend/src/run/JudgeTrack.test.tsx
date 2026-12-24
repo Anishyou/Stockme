@@ -19,6 +19,10 @@ function show(answers: number[], median: number, reveal: Reveal) {
     text: dot.textContent,
     at: dot.style.transform,
     winner: dot.querySelector("[class*=winner]") !== null,
+    /** The outline of an answer that the median lies between or stands on */
+    middle: dot.querySelector("[class*=middle]") !== null,
+    /** Nobody gave it, so it has another shape. */
+    halfway: dot.querySelector("[class*=halfway]") !== null,
   }));
 }
 const MEETING: Reveal = { answered: Infinity, cut: Infinity, met: true, drop: false, done: false };
@@ -45,8 +49,27 @@ it("puts the median of an even number between the two answers it lies between", 
   expect(dots[0]?.at).toContain("translate(39%");
   expect(dots[2]?.at).toBe("translate(60%, -18px)");
   expect(screen.getByRole("img")).toHaveAccessibleName(
-    "Judges range from 39 to 81 percent. Halfway between the two middle answers is 60 percent",
+    "Judges range from 39 to 81 percent. Halfway between the two answers is 60 percent",
   );
+});
+
+it("marks an even number of judges by shape: the two middle answers, and a square between them", () => {
+  const dots = show([39, 81, 20, 90], 60, FINISHED);
+  expect(dots.map((dot) => dot.middle)).toEqual([true, true, false, false, false]);
+  expect(dots.map((dot) => dot.halfway)).toEqual([false, false, false, false, true]);
+  // With an odd number the median is an answer, so it stays round.
+  expect(show([58, 72, 69], 69, FINISHED).some((dot) => dot.halfway || dot.middle)).toBe(false);
+});
+
+it.each([
+  [[54, 54], "Both judges answered 54 percent"],
+  [[20, 54, 54, 90], "Judges range from 20 to 90 percent. Both middle answers are 54 percent"],
+])("shows two equal middle answers as one that counts and one outline: %o", (answers, name) => {
+  const dots = show(answers, 54, FINISHED);
+  expect(dots.filter((dot) => dot.winner)).toHaveLength(1);
+  expect(dots.filter((dot) => dot.middle && !dot.winner)).toHaveLength(1);
+  expect(dots.some((dot) => dot.halfway)).toBe(false);
+  expect(screen.getByRole("img")).toHaveAccessibleName(name);
 });
 
 it("does not tell a screen reader the answers before the scene is over", () => {

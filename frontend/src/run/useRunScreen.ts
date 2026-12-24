@@ -132,12 +132,14 @@ export function useRunScreen() {
 
   // The next start sends these agents and documents, and nothing else. The price is for them.
   const defaults = useDefaultAgents();
-  const usual = place.alone ? agentsOf(defaults, "judge").slice(0, 1) : defaults;
+  const usual = place.alone ? agentsOf(defaults.agents, "judge").slice(0, 1) : defaults.agents;
+  /** Until then nothing says whether the agents are real, and nothing can be done with them. */
+  const knowsTeam = run !== null || draft !== null || defaults.known;
   const agents: Agent[] = run ? run.agents.map(plain) : (draft ?? usual);
   const documents = (eventId !== null && papers[eventId]) || NO_DOCUMENTS;
   const sizes = useMemo(() => documents.map(sizeOf), [documents]);
   const { check, checkAgain, checkNow, isStale, checkedAt } = useDraftCheck(
-    run || !chosen ? null : draftOf(isPrice ? null : eventId, agents),
+    run || !chosen || !knowsTeam ? null : draftOf(isPrice ? null : eventId, agents),
     isPrice ? (eventId ?? (company && terms ? { company: company.id, horizon: place.horizon } : null)) : null,
     sizes,
     budget.data?.limit_usd ?? null,
@@ -149,6 +151,7 @@ export function useRunScreen() {
     budget: budget.data,
     check,
     typing: unfinished > 0,
+    knowsTeam,
     price: isPrice,
   });
 
@@ -216,7 +219,7 @@ export function useRunScreen() {
     : { ...place, alone: false, run: null };
 
   function edit(next: Agent[]) {
-    if (!busy && !running) show(here, next);
+    if (!busy && !running && knowsTeam) show(here, next);
   }
 
   /** A share and how far ahead, or a company whose next report it is about. Nothing is stored. */
@@ -234,7 +237,7 @@ export function useRunScreen() {
   const wentWrong = (error: unknown) => `That did not work. ${sentence(messageOf(error))}`;
 
   async function send(text: string) {
-    if (busy || asking || running || loading) return;
+    if (busy || asking || running || loading || !knowsTeam) return;
     const before = changes.current;
     setAsking(true);
     leaveRun(run);
@@ -430,9 +433,12 @@ export function useRunScreen() {
     /** The API refuses to forecast a report that is out, or a question after its deadline. */
     ahead: chosen && !isPast && (isPrice || subject.ahead.data !== null),
     past: (event !== null || question !== null) && isPast,
+    /** What was asked about has happened, so nothing is probable any more. */
+    over: subject.isOver,
     eventId,
     runs: runs.data ?? [],
     agents,
+    knowsTeam,
     /** Those of the draft, or those that the run on the screen has read */
     documents: run ? run.documents : documents,
     leftOut: (run && leftOut[run.id]) ?? [],

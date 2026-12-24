@@ -16,9 +16,10 @@ import {
   step,
   user,
 } from "../test/page";
+import { listed } from "../test/reports";
 import { EVENT, lockedRun, sampleRun } from "../test/samples";
 import { preferReducedMotion } from "../test/setup";
-import { chatAnswer, refuse, serve } from "../test/server";
+import { chatAnswer, later, refuse, serve } from "../test/server";
 import { DEFAULT_AGENTS, setCount } from "./lineup";
 import { RunPage } from "./RunPage";
 
@@ -173,8 +174,8 @@ it("shows claims as text with their source, and nothing secret", async () => {
   expect(screen.getByText("Odd link")).toBeVisible();
   expect(screen.queryByRole("link", { name: "Odd link" })).toBeNull();
   expect(container.innerHTML).not.toContain("do-not-show-this");
-  // Said once, and in sight the whole time
-  expect(screen.getAllByText(/are fake|made up|make up|a test/)).toHaveLength(1);
+  // In the band, which stays in sight, and in the chat, which outlives the run on the page
+  expect(screen.getAllByText(/are fake|made up|make up|a test/)).toHaveLength(2);
   expect(screen.getByRole("note")).toHaveTextContent("These agents are fake and make up every answer.");
 });
 
@@ -517,6 +518,8 @@ it("refuses a model of a provider that does not exist, before it is in the draft
   await user.type(step().getByLabelText("Model"), "openai:gpt-9");
   const words = 'There is no provider "openai" here. A model starts with anthropic, openrouter or fake.';
   expect(await step().findByText(words)).toBeVisible();
+  expect(step().getByLabelText("Model").getAttribute("aria-describedby")).toContain(step().getByText(words).id);
+  expect(step().getByText(words).id).not.toBe("");
   await user.click(step().getByRole("button", { name: "Use it" }));
   // Going on elsewhere does not take it either.
   await user.click(flowStep(/^News/));
@@ -527,4 +530,127 @@ it("refuses a model of a provider that does not exist, before it is in the draft
   expect(step().queryByText(/There is no provider/)).toBeNull();
   await user.click(step().getByRole("button", { name: "Use it" }));
   expect(flowStep(/^News/)).toHaveTextContent("gpt-9");
+});
+
+it("says nothing about real or fake until it knows who works here", async () => {
+  const slow = later();
+  serve({ "POST /chat": slow.answer });
+  render(<RunPage />);
+  await pickEvent();
+  expect(screen.queryByRole("note")).toBeNull();
+  expect(asking().getByText(/Loading the agents\.$/)).toBeVisible();
+  expect(screen.getByRole("main")).toHaveTextContent("AI agents read the news");
+  expect(document.body).not.toHaveTextContent(/free\./);
+  expect(isBlocked("Start the run")).toBe(true);
+  expect(flowStep(/^News/).closest("[inert]")).not.toBeNull();
+  slow.give(paidAnswer());
+  await screen.findByText(/^\w+ AI agents read the news/);
+  expect(screen.queryByRole("note")).toBeNull();
+  expect(flowStep(/^News/)).not.toHaveTextContent("Test model");
+});
+
+it("never shows a number of fake agents without the band, even while the usual team is not known", async () => {
+  window.history.replaceState(null, "", "/?event=7&run=3");
+  serve({ "POST /chat": later().answer, "GET /runs/3": lockedRun() });
+  render(<RunPage />);
+  await screen.findByText("69%");
+  expect(screen.getByRole("note")).toHaveTextContent("Test mode.");
+});
+
+it("does not call probable what has happened", async () => {
+  window.history.replaceState(null, "", "/?event=7&run=3");
+  serve({
+    "GET /runs/3": lockedRun(),
+    "GET /events": [],
+    [`GET /events/${EVENT.id}`]: { ...EVENT, report_at: "2020-04-22T07:00:00+02:00" },
+  });
+  render(<RunPage />);
+  const result = await screen.findByRole("region", { name: "Result" });
+  await waitFor(() => {
+    expect(result).toHaveTextContent("69%chance of a beat. The report is out by now.");
+  });
+  expect(result).not.toHaveTextContent("probably");
+});
+
+it("does not make up a name while the company is not known", async () => {
+  window.history.replaceState(null, "", "/?event=7&run=3");
+  const down = () => new Response("", { status: 500 });
+  serve({ "GET /runs/3": lockedRun(), "GET /events": down(), [`GET /events/${EVENT.id}`]: down() });
+  render(<RunPage />);
+  expect(await screen.findByRole("region", { name: "Result" })).toHaveTextContent(/chance of a beat\. Probably/i);
+  expect(await screen.findByRole("heading", { level: 1, name: "What this run was about cannot be shown" })).toBeVisible();
+  expect(document.body).not.toHaveTextContent("The company will");
+});
+
+it("dims the flow only while there is nothing to forecast", async () => {
+  const api = serve({ "GET /companies": [], "GET /events": [] });
+  const { unmount } = render(<RunPage />);
+  await screen.findByRole("option", { name: "Choose a company" });
+  await waitFor(() => {
+    expect(flowStep(/^News/).closest("[inert]")).not.toBeNull();
+  });
+  unmount();
+  api.set("GET /companies", [EVENT.company]);
+  api.set("GET /events", [EVENT]);
+  render(<RunPage />);
+  await pickEvent();
+  expect(flowStep(/^News/).closest("[inert]")).toBeNull();
+});
+
+it("tries again to load a run", async () => {
+  window.history.replaceState(null, "", "/?event=7&run=3");
+  const api = serve({ "GET /runs/3": new Response("", { status: 500 }) });
+  render(<RunPage />);
+  const alert = await screen.findByRole("alert");
+  expect(screen.queryByText("69%")).toBeNull();
+  api.set("GET /runs/3", lockedRun());
+  await user.click(within(alert).getByRole("button", { name: "Try again" }));
+  expect(await screen.findByText("69%")).toBeVisible();
+  expect(screen.queryByRole("alert")).toBeNull();
+});
+
+it("keeps the keyboard when the button that opened the budget is gone", async () => {
+  const month = {
+    limit_usd: null,
+    spent_usd: "0",
+    open_runs_usd: "0",
+    left_usd: "0",
+    month_ends_at: "2027-05-01T00:00:00Z",
+  };
+  const api = serve({ "GET /budget": month, "PUT /budget": { ...month, limit_usd: "20" } });
+  render(<RunPage />);
+  await user.click(await screen.findByRole("button", { name: "Set a monthly budget for real ones" }));
+  api.set("GET /budget", { ...month, limit_usd: "20" });
+  await user.type(screen.getByLabelText(/Models may cost/), "20");
+  await user.click(button("Save"));
+  expect(await screen.findByRole("button", { name: "This month $0.00 of $20.00" })).toHaveFocus();
+});
+
+it("follows the height of the band, so that it covers nothing", async () => {
+  vi.spyOn(HTMLElement.prototype, "offsetHeight", "get").mockReturnValue(71);
+  serve({ "POST /chat": chatAnswer() });
+  const { container } = render(<RunPage />);
+  await screen.findByRole("note");
+  expect(container.firstElementChild).toHaveStyle({ "--band": "71px" });
+  vi.restoreAllMocks();
+});
+
+it("marks the runs of fake agents, and says when another forecast of the team counts", async () => {
+  window.history.replaceState(null, "", "/?event=7&run=3");
+  serve({
+    "GET /runs/3": lockedRun(),
+    [RUNS]: [listed({ made_up: true, counts_for: [] }), listed({ id: 2, started_at: "2020-03-01T10:00:00Z" })],
+  });
+  render(<RunPage />);
+  const items = within(await screen.findByRole("region", { name: "Earlier runs" })).getAllByRole("listitem");
+  expect(items.map((item) => within(item).queryByText("Test") !== null)).toEqual([true, false]);
+  expect(screen.getByRole("region", { name: "Result" })).toHaveTextContent("Only its first one counts");
+});
+
+it("does not say so about the first forecast of a team", async () => {
+  window.history.replaceState(null, "", "/?event=7&run=3");
+  serve({ "GET /runs/3": lockedRun(), [RUNS]: [listed()] });
+  render(<RunPage />);
+  await screen.findByRole("region", { name: "Earlier runs" });
+  expect(screen.getByRole("region", { name: "Result" })).not.toHaveTextContent("Only its first one counts");
 });

@@ -117,7 +117,7 @@ export function NextStep({ screen, phase, onAddDocument, onBudget }: Props) {
 
 /** One line: the exact question with its agents and their cost, or why there is none yet. */
 function Line({ screen }: { screen: RunScreen }) {
-  const { kind, event, company, terms, question, refusal, agents, check } = screen;
+  const { kind, event, company, terms, question, refusal, agents, knowsTeam, check } = screen;
   if (refusal && company) {
     return (
       <>
@@ -143,7 +143,7 @@ function Line({ screen }: { screen: RunScreen }) {
     <p className={css.line}>
       {exact === null
         ? pending(screen)
-        : `${exact} ${screen.past ? TOO_LATE[kind] : costLine({ agents, check })}`}
+        : `${exact} ${screen.past ? TOO_LATE[kind] : knowsTeam ? costLine({ agents, check }) : "Loading the agents."}`}
     </p>
   );
 }

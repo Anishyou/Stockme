@@ -22,7 +22,8 @@ const sized = (size: number) => ({ "--size": `${size}px` }) as CSSProperties;
 /**
  * One dot for each judge on a line from a sure no to a sure yes. In the end the median stands
  * on the line in cream. With an odd number of judges it is one of their dots. With an even
- * number it lies between two of them, so it gets a shape of its own.
+ * number it lies between two of them, so it gets a shape of its own. If those two are the same, one
+ * of them stands for both, and the other has the outline of a middle answer.
  */
 export function JudgeTrack({ layout, spoken, median, shown: exact, reveal, ends }: Props) {
   const { between } = layout;
@@ -64,7 +65,7 @@ export function JudgeTrack({ layout, spoken, median, shown: exact, reveal, ends 
                 spoken[i] && css.spoken,
                 shown && css.shown,
                 shown && !dot.middle && reveal.cut > dot.depth && css.out,
-                shown && marked && dot.middle && css.middle,
+                shown && reveal.met && everybody && dot.middle && !winner && css.middle,
                 winner && css.winner,
               )}
               style={sized(winner ? MARK : layout.size)}
@@ -116,8 +117,11 @@ function label(
     if (answers.length === 1) return `The judge answered ${answers.join()} percent`;
     const range = `Judges range from ${Math.min(...answers)} to ${Math.max(...answers)} percent`;
     if (marker === null) return range;
-    return between
-      ? `${range}. Halfway between the two middle answers is ${marker} percent`
+    const isPair = answers.length === 2;
+    if (between) return `${range}. Halfway between the two ${isPair ? "" : "middle "}answers is ${marker} percent`;
+    if (isPair) return `Both judges answered ${marker} percent`;
+    return dots.filter((dot) => dot.middle).length === 2
+      ? `${range}. Both middle answers are ${marker} percent`
       : `${range}. The middle answer is ${marker} percent`;
   }
   const done = spoken.filter(Boolean).length;

@@ -115,7 +115,8 @@ it("judges both questions once the results are there", async () => {
   expect(happened.getByRole("heading", { name: "It beat, by 7 cents" })).toBeVisible();
   expect(happened.getByRole("heading", { name: "The stock fell behind the DAX, by 1.6 points" })).toBeVisible();
   expect(happened.getByText("Right call.")).toBeVisible();
-  expect(happened.getByText("Wrong call.")).toBeVisible();
+  // It could go either way before the result, so it is not wrong after it.
+  expect(happened.getByText("Too close to call, and 55 points off.")).toBeVisible();
 });
 
 it("does not judge a forecast that was too late", async () => {
@@ -637,4 +638,29 @@ it("says calmly that there is no such report", async () => {
   open();
   await headline("There is no such report");
   expect(screen.getByRole("link", { name: "All earnings" })).toHaveAttribute("href", "/reports");
+});
+
+it.each([true, false])("keeps the band on the page of a report that fake agents forecast: %s", async (fake) => {
+  const run = lockedRun();
+  const agents = fake ? run.agents : run.agents.map((agent) => ({ ...agent, model: "openrouter:v/a" }));
+  open({ [REPORT]: AHEAD, "GET /runs/3": reportRun({ agents }) });
+  await headline("Example AG will probably beat");
+  if (fake) expect(screen.getByRole("note")).toHaveTextContent("Test mode. These agents are fake");
+  else expect(screen.queryByRole("note")).toBeNull();
+});
+
+it("marks tests in the list of teams and in the list of runs", async () => {
+  const run = lockedRun();
+  const real = run.agents.map((agent) => ({ ...agent, model: "openrouter:v/a" }));
+  open({
+    [RUNS]: [{ ...TWO[0], made_up: true }, listed()],
+    "GET /runs/3": reportRun({ agents: real }),
+    "GET /runs/4": reportRun({ id: 4, version: "2:1" }),
+  });
+  const teams = within(await screen.findByRole("group", { name: "Show the forecast of" })).getAllByRole("button");
+  const runs = within(screen.getByRole("region", { name: "Earlier runs" })).getAllByRole("listitem");
+  const marked = (items: HTMLElement[]) =>
+    items.filter((item) => within(item).queryByText("Test")).map((item) => /Team \d/i.exec(item.textContent)?.[0]);
+  expect(marked(teams)).toEqual(["Team 2"]);
+  expect(marked(runs)).toEqual(["team 2"]);
 });

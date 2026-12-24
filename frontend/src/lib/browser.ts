@@ -39,6 +39,22 @@ export function useWidth(before = 960) {
   return [ref, width] as const;
 }
 
+/** The height of an element with its padding and borders, kept up to date */
+export function useHeight(before: number) {
+  const [height, setHeight] = useState(before);
+  const ref = useCallback<RefCallback<HTMLElement>>((element) => {
+    if (!element) return;
+    const observer = new ResizeObserver(() => {
+      if (element.offsetHeight > 0) setHeight(element.offsetHeight);
+    });
+    observer.observe(element);
+    return () => {
+      observer.disconnect();
+    };
+  }, []);
+  return [ref, height] as const;
+}
+
 /** Whether at least this share of an element can be seen, so that motion runs only then. */
 export function useInView(share: number) {
   const [inView, setInView] = useState(false);

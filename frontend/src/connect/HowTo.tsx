@@ -51,6 +51,8 @@ export const topicOf = (source: string): Topic | null => {
 /** A button that opens the exact steps. Pages themselves only say what is missing. */
 export function HowTo({ topics, children = "How to connect it" }: { topics: Topic[]; children?: string }) {
   const [open, setOpen] = useState(false);
+  // A source that nobody described yet has no steps.
+  if (topics.length === 0) return null;
   return (
     <>
       <div>

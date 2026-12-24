@@ -1,7 +1,7 @@
 import type { Role, Run, RunAgent } from "../api/types";
 import { chanceText, usd } from "../lib/decimal";
 import { count, sentence } from "../lib/words";
-import { ANALYSTS, DEBATERS, agentsOf } from "./lineup";
+import { ANALYSTS, DEBATERS, agentsOf, isFake } from "./lineup";
 import { chanceOf } from "./question";
 
 /** Where a run stands. "ready" is a draft that has not started. */
@@ -97,7 +97,10 @@ export function narrate(run: Run, revealed: boolean, index: string): Note[] {
   const [forecast] = run.forecasts;
   if (run.status === "done" && forecast && revealed) {
     const chance = chanceOf(forecast.question, index, run.price_question ?? null);
-    say("lock", `Locked: ${chanceText(forecast.median)} ${chance}. Nothing can change it now.`);
+    // It stays in the chat when the next draft has real agents, so it says by itself what it is.
+    const fakes = run.agents.filter((agent) => isFake(agent.model)).length;
+    const test = fakes === 0 ? "" : ` This was a test: fake agents made up ${fakes === run.agents.length ? "every answer" : "some of the answers"}.`;
+    say("lock", `Locked: ${chanceText(forecast.median)} ${chance}. Nothing can change it now.${test}`);
   }
   const cost = `It cost ${usd(run.spent_usd)}.`;
   if (run.status === "failed") {

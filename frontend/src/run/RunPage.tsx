@@ -1,6 +1,6 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, type CSSProperties } from "react";
 import type { Question, Role } from "../api/types";
-import { useHasScrolled, useInView, useReducedMotion } from "../lib/browser";
+import { useHasScrolled, useHeight, useInView, useReducedMotion } from "../lib/browser";
 import { showWhen } from "../lib/dates";
 import { GetData } from "../prices/GetData";
 import { about, askOn } from "../prices/words";
@@ -83,8 +83,10 @@ export function RunPage() {
     messages.push({ id: `missing-${screen.runId ?? ""}`, from: "app", text });
   }
 
-  // The models of a new draft come from the service. Until then the page knows only its own.
-  const test = screen.loading ? null : testText(agents);
+  // Without the agents there is no word about whether they are real, and none about their answers.
+  const test = screen.loading || !screen.knowsTeam ? null : testText(agents);
+  // The band stays at the top, however many lines it has. The chat beside the flow begins below it.
+  const [band, bandHeight] = useHeight(45);
   const stage = stageOf(run);
   const lockedAt = run?.forecasts[0]?.locked_at;
   const phase = screen.loading
@@ -100,7 +102,9 @@ export function RunPage() {
         ? "Loading the run"
         : screen.blocked && screen.trouble
           ? "Waiting for the server"
-          : null;
+          : screen.knowsTeam
+            ? null
+            : "Loading the agents";
 
   function select(role: Role) {
     setSelected(role);
@@ -123,7 +127,10 @@ export function RunPage() {
   };
 
   return (
-    <div className={`${css.page ?? ""} ${test === null ? "" : (css.testing ?? "")}`}>
+    <div
+      className={css.page}
+      style={test === null ? undefined : ({ "--band": `${bandHeight}px` } as CSSProperties)}
+    >
       <Header current="Ask">
         {run && <Spend run={run} />}
         <MonthlyBudget
@@ -134,7 +141,7 @@ export function RunPage() {
           onChange={screen.budget.reload}
         />
       </Header>
-      <TestBand text={test}>
+      <TestBand ref={band} text={test}>
         {!run && screen.budget.data?.limit_usd === null && (
           <Button look="quiet" onClick={openBudget}>
             Set a monthly budget for real ones
@@ -167,7 +174,12 @@ export function RunPage() {
             onBudget={openBudget}
           />
           {screen.trouble && (
-            <Trouble error={screen.trouble} old={!screen.blocked && screen.chosen} onRetry={screen.retry}>
+            <Trouble
+              error={screen.trouble}
+              // Of a run that never loaded, nothing stands here.
+              old={!screen.blocked && screen.chosen && !screen.loading}
+              onRetry={screen.retry}
+            >
               {screen.blocked && "Until it works again, nothing can be chosen or started."}
             </Trouble>
           )}
@@ -179,7 +191,10 @@ export function RunPage() {
           {screen.companies?.length === 0 && <FirstSteps />}
           {!screen.loading && (
             // Nothing in here leads anywhere without something to forecast. The reason stands above.
-            <div className={css.work} inert={screen.blocked}>
+            <div
+              className={`${css.work ?? ""} ${screen.knowsTeam ? "" : (css.unknown ?? "")}`}
+              inert={screen.blocked || !screen.knowsTeam}
+            >
               <Flow
                 kind={kind}
                 draft={agents}
@@ -191,8 +206,10 @@ export function RunPage() {
                 busy={busy}
                 question={question}
                 onQuestion={setWanted}
-                company={screen.company?.name ?? "The company"}
+                company={screen.company?.name ?? null}
                 index={screen.index}
+                over={screen.over}
+                countsFirst={isLater(screen)}
                 reveal={reveal}
                 gaveUp={screen.gaveUp}
                 judgesRef={judgesRef}
@@ -241,19 +258,30 @@ export function RunPage() {
   );
 }
 
+/** Its team had locked a forecast about the same before, and that one counts. */
+const isLater = ({ run, runs }: RunScreen) =>
+  runs.some(
+    ({ id, status, version, counts_for }) =>
+      id === run?.id && status === "done" && version !== null && counts_for.length === 0,
+  );
+
 /** A draft asks what to forecast. A run says what it is about. */
 function title(screen: RunScreen): string {
-  const { run, event, question, loading } = screen;
+  const { run, event, question, loading, trouble } = screen;
   if (loading) return "Loading the run";
   if (!run) return "What should the agents forecast?";
   if (question) return askOn(question);
   // The estimate and the date can change later. A forecast stands for what was asked.
-  return event ? askAbout(event.company, run.forecasts[0] ?? event) : "Loading the question";
+  return event
+    ? askAbout(event.company, run.forecasts[0] ?? event)
+    : trouble
+      ? "What this run was about cannot be shown"
+      : "Loading the question";
 }
 
-function lead({ run, event, question, past, agents, loading }: RunScreen): string {
+function lead({ run, event, question, past, agents, knowsTeam, loading }: RunScreen): string {
   if (loading) return "";
-  if (!run) return teamAtWork(agents);
+  if (!run) return teamAtWork(agents, knowsTeam);
   if (question) return about(question, past);
   if (!event) return "";
   return reportOf(event, past, run.forecasts[0]?.report_at);

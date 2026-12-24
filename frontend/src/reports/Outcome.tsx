@@ -3,7 +3,7 @@ import { chanceText, perShare } from "../lib/decimal";
 import { barsOf } from "./bars";
 import css from "./Outcome.module.css";
 import { estimateFor } from "./results";
-import { BASIS, CALL, change, deed, gapText, notScored } from "./words";
+import { BASIS, callText, change, deed, gapText, notScored } from "./words";
 
 export interface Judged {
   /** Null if this question was never forecast */
@@ -121,7 +121,7 @@ function Call({ forecast, elsewhere, who }: Pick<Judged, "forecast" | "elsewhere
   return (
     <p className={css.text}>
       {said}{" "}
-      {call ? <strong>{CALL[call]}</strong> : notScored(forecast)}
+      {call ? <strong>{callText(call, forecast.median)}</strong> : notScored(forecast)}
     </p>
   );
 }

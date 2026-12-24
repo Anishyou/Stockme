@@ -2,7 +2,7 @@ import type { Forecast, PriceQuestion, PriceResult } from "../api/types";
 import { showDay } from "../lib/dates";
 import { chanceText, perShare, trimmed } from "../lib/decimal";
 import cream from "../reports/Outcome.module.css";
-import { CALL } from "../reports/words";
+import { callText } from "../reports/words";
 import { levelOf } from "../run/question";
 import css from "./PriceOutcome.module.css";
 import { counted, deed, gapText, wasSplit } from "./words";
@@ -87,7 +87,7 @@ function Close({ forecast, who }: { forecast: Forecast | null; who: string }) {
         The answer was {answer ? "yes" : "no"}, {who === "We" ? "we" : who} said {chanceText(forecast.median)}
       </h2>
       <p className={cream.text}>
-        {call && <strong>{CALL[call]} </strong>}
+        {call && <strong>{callText(call, forecast.median)} </strong>}
         One question proves little, so the{" "}
         <a className={css.lab} href="/lab?question=closes_above">
           Lab

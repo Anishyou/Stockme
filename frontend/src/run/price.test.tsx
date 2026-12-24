@@ -323,3 +323,13 @@ it("does not change what a report says", async () => {
   expect(screen.getByRole("group", { name: "Question" })).toHaveTextContent("Beats the estimateBeats the DAX");
   expect(screen.getByRole("main")).not.toHaveTextContent("German time");
 });
+
+it("does not call probable what the day has settled", async () => {
+  const over = priceRun({ question: OVER });
+  open("/?price=12&run=3", { "GET /price-questions": [OVER], "GET /price-questions/12": OVER, "GET /runs/3": over });
+  const result = await screen.findByRole("region", { name: "Result" });
+  await waitFor(() => {
+    expect(result).toHaveTextContent("That day is over by now.");
+  });
+  expect(result).not.toHaveTextContent("probably");
+});

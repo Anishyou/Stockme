@@ -47,6 +47,11 @@ const listed = (change = {}) => ({
   finished_at: null,
   budget_usd: "2",
   spent_usd: "0",
+  version: "1:1",
+  prompt_version: "1",
+  locked_at: null,
+  made_up: true,
+  counts_for: [],
   ...change,
 });
 const said = (api: Api) => (api.sent("POST /chat") as Asked[]).filter((q) => q.message !== "");
@@ -212,8 +217,10 @@ it("does not start what costs money before its price is known", async () => {
 
 it("lets free agents start without waiting for a price", async () => {
   const slow = later();
-  const api = serve({ "POST /chat": slow.answer });
+  const api = serve({ "POST /chat": chatAnswer() });
   await openReady();
+  api.set("POST /chat", slow.answer);
+  await user.click(button("One judge more"));
   await user.click(button("Start the run"));
   await waitFor(() => {
     expect(api.sent(START)).toHaveLength(1);

@@ -109,7 +109,7 @@ it("says in the list what we said, what came of it, and how much that is worth",
   expect(row(1)).toHaveTextContent(/We said 69% ?RightClosed at \$430\.00$/);
   expect(row(1)).not.toHaveTextContent(/version|Test/);
   expect(row(2)).toHaveTextContent(/We said 69%The first of 3 versionsWrongClosed at \$400\.00$/);
-  expect(row(3)).toHaveTextContent(/We said 50% TestNo call/);
+  expect(row(3)).toHaveTextContent(/We said 50% TestToo close to call/);
   expect(row(4)).toHaveTextContent(/No forecastClosed at \$430\.00, counted without the split$/);
   expect(row(5)).toHaveTextContent(/69% chanceProbably yesWaits for the closing price$/);
   expect(row(6)).toHaveTextContent(/31% chanceProbably notWaits for 26 Jan 2099$/);
@@ -624,4 +624,14 @@ it("says all the time that fake agents made a forecast up", async () => {
   expect(screen.getByRole("note")).toHaveTextContent(
     "Test mode. These agents are fake and make up every answer.",
   );
+});
+
+it.each([
+  ["loads", () => later().answer],
+  ["fails", () => new Response("", { status: 500 })],
+])("promises nothing about the closing price while the list of sources %s", async (_, answer) => {
+  openQuestion(QUESTION, { "GET /sources": answer() });
+  await headline("Sample Inc will probably go up");
+  expect(main()).toHaveTextContent("The closing price of that day follows.");
+  expect(main()).not.toHaveTextContent(/comes by itself|once closing prices are connected/);
 });

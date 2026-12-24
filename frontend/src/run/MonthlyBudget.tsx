@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { setBudget } from "../api/budget";
 import { messageOf } from "../api/request";
 import type { Budget } from "../api/types";
@@ -23,13 +23,19 @@ export function MonthlyBudget({
   onClose: () => void;
   onChange: () => void;
 }) {
+  const button = useRef<HTMLButtonElement>(null);
+  const saved = useRef(false);
+  const limit = budget?.limit_usd;
+  // The button that opened the form can be gone with the reason for it. Then this one goes on.
+  useEffect(() => {
+    if (!saved.current) return;
+    saved.current = false;
+    if (document.activeElement === document.body) button.current?.focus();
+  }, [limit]);
   if (!budget) return null;
   return (
     <>
-      <Button
-        look="quiet"
-        onClick={onOpen}
-      >
+      <Button ref={button} look="quiet" onClick={onOpen}>
         {budget.limit_usd === null
           ? "Set a monthly budget"
           : `This month ${usd(budget.spent_usd)} of ${usd(budget.limit_usd)}`}
@@ -37,7 +43,10 @@ export function MonthlyBudget({
       {open && (
         <BudgetDialog
           budget={budget}
-          onSaved={onChange}
+          onSaved={() => {
+            saved.current = true;
+            onChange();
+          }}
           onClose={onClose}
         />
       )}

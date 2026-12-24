@@ -18,6 +18,8 @@ interface Draft {
   check: DraftCheck;
   /** The name of a model is only half written */
   typing: boolean;
+  /** Which agents these are. The service names those of a new draft. */
+  knowsTeam: boolean;
   /** About a price question. Its agents read only what is stored. */
   price: boolean;
 }
@@ -58,7 +60,8 @@ export function warningsOf(check: DraftCheck): string[] {
 }
 
 /** All that is in the way of a start, the first step first. */
-export function hurdlesOf({ agents, documents, budget, check, typing, price }: Draft): Hurdle[] {
+export function hurdlesOf({ agents, documents, budget, check, typing, knowsTeam, price }: Draft): Hurdle[] {
+  if (!knowsTeam) return [{ kind: "checking", text: "Loading the agents" }];
   const hurdles: Hurdle[] = [];
   const add = (kind: Hurdle["kind"], text: string) => hurdles.push({ kind, text });
   const free = isFree(agents);

@@ -33,6 +33,11 @@ on 24 December 2026 with "build it like in the pictures". It changes the mockups
   that it speaks about the first one. The saved price of the other version is not shown.
 - **An answer that does not count** has a dashed bar, and a note says why.
 - **The Lab begins with a team.** One model alone comes first only if the owner picks it.
+- **Near the middle there is no right or wrong.** Between 45% and 55% a forecast "could go either
+  way", so after the result the page says "Too close to call" and how far off it was. The score
+  stays as it is.
+- **Until the server names the usual team,** the start page says nothing about real or fake, shows
+  no cost and starts nothing.
 - **Asking about another price** keeps its own page, where a press stores the question.
 
 ## Known gaps

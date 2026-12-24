@@ -55,7 +55,7 @@ it("chooses the kind of question, how far ahead and which price to beat", async 
   await headline("No forecasts yet");
   // Versions of the reports are not taken along.
   expect(window.location.search).toBe(`?${WEEK}`);
-  expect(part("What it takes")).toHaveTextContent("The closing price comes by itself.");
+  expect(part("What it takes")).toHaveTextContent("The closing price follows.");
   expect(part("What will appear here")).toHaveTextContent("30 shared results from 3 calendar months");
 
   api.set("GET /lab/scoreboard?question=closes_above&horizon=quarter&level=chosen", scoreboard(TEAM));
@@ -123,7 +123,7 @@ it("does not ask anybody to record a closing price", async () => {
   await headline("Nothing is scored yet");
   expect(screen.queryByText(/without a result, although/)).toBeNull();
   expect(part("What the scores leave out")).toHaveTextContent(
-    "Closing price missingThe day is over, but its closing price is not stored yet. It comes by itself.",
+    "Closing price missingThe day is over, but its closing price is not stored yet. It follows.",
   );
 });
 

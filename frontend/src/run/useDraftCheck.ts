@@ -3,7 +3,7 @@ import { sendChat } from "../api/chat";
 import { estimateNewPriceRun, estimatePriceRun } from "../api/prices";
 import { ApiError, messageOf } from "../api/request";
 import { saveLineup } from "../api/runs";
-import type { Agent, ChatAnswer, ChatDraft, DocumentSize, Horizon } from "../api/types";
+import type { ChatAnswer, ChatDraft, DocumentSize, Horizon } from "../api/types";
 import { afterPause, onReturn } from "../lib/browser";
 import { useAnswer } from "../lib/useAnswer";
 import { DEFAULT_AGENTS, inOrder } from "./lineup";
@@ -171,8 +171,14 @@ export function useDraftCheck(
 
 const newDraft = () => sendChat("", null, []);
 
-/** The lineup of a new draft, with the models from the settings of the service. */
-export function useDefaultAgents(): Agent[] {
-  const { data } = useAnswer(newDraft);
-  return data?.draft.lineup.agents ?? DEFAULT_AGENTS;
+/**
+ * The team of a new draft, with the models from the settings of the service. Until it has
+ * answered nobody knows whether they are real. Only one that has no such answer gets fake ones.
+ */
+export function useDefaultAgents() {
+  const { data, error } = useAnswer(newDraft);
+  return {
+    agents: data?.draft.lineup.agents ?? DEFAULT_AGENTS,
+    known: data !== null || (error !== null && !error.lost),
+  };
 }
