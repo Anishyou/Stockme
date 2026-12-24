@@ -1,0 +1,192 @@
+.voices,
+.question {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.voices {
+  margin-top: 14px;
+}
+
+.voices h2 {
+  font-size: var(--type-section);
+  letter-spacing: -0.02em;
+}
+
+.voices :is(h2, h3) span {
+  margin-left: 8px;
+  vertical-align: 3px;
+}
+
+.voices h3 {
+  font-size: var(--type-body);
+}
+
+.question + .question {
+  padding-top: 18px;
+  border-top: 1px solid var(--line);
+}
+
+/* Said before the first bar, so that nobody takes them for the team on the rest of the page */
+.another {
+  max-width: 560px;
+  color: var(--cream);
+  font-weight: 600;
+}
+
+.voices ul {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+
+.voices li {
+  display: grid;
+  grid-template-columns: 150px minmax(0, 1fr) minmax(56px, auto);
+  gap: 4px 16px;
+  align-items: center;
+}
+
+/* Nothing to draw, so the words begin where the name does. */
+.voices .silent {
+  align-items: baseline;
+}
+
+.agents .name {
+  font-weight: 600;
+}
+
+.model {
+  display: block;
+  color: var(--text-4);
+  font-size: var(--type-small);
+  overflow-wrap: anywhere;
+}
+
+/* From 0 to 100%. The mark is 50%, where nobody takes a side. */
+.lane {
+  position: relative;
+  height: 12px;
+  border-radius: 6px;
+  background: var(--bubble);
+}
+
+.lane > span {
+  display: block;
+  height: 100%;
+  border-radius: 6px;
+  background: var(--dot-line);
+}
+
+.agents .lane > span {
+  background: var(--cream);
+}
+
+.one_model .lane > span {
+  background: var(--dot);
+}
+
+/* It is shown, but does not count, so it is an outline only. */
+.voices .aside > span {
+  border: 1px dashed var(--dot-line);
+  background: none;
+}
+
+.lane::after {
+  position: absolute;
+  top: -4px;
+  bottom: -4px;
+  left: 50%;
+  width: 1px;
+  background: var(--cream);
+  content: "";
+}
+
+.chance {
+  font-weight: 700;
+  font-size: var(--type-card);
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Below the bar, or in its place if there is no answer */
+.more {
+  display: flex;
+  grid-column: 2 / -1;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+  color: var(--text-3);
+  font-size: var(--type-small);
+  overflow-wrap: anywhere;
+}
+
+.more:empty {
+  display: none;
+}
+
+.ask {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 14px;
+  margin-top: 6px;
+}
+
+/* The short line with the button behind it. What that opens takes a line of its own. */
+.said {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 12px;
+}
+
+.why[open] {
+  flex-basis: 100%;
+}
+
+.why summary {
+  display: inline-flex;
+  align-items: center;
+  /* High enough for a finger, without moving the rows apart */
+  min-height: 32px;
+  color: var(--text-2);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+
+.why p {
+  max-width: 560px;
+  padding-bottom: 6px;
+}
+
+.closest {
+  margin-left: 10px;
+  padding: 1px 10px;
+  border: 1px solid var(--cream);
+  border-radius: 12px;
+  color: var(--cream);
+  font-weight: 600;
+}
+
+.text {
+  color: var(--text-3);
+  font-size: var(--type-small);
+}
+
+@media (max-width: 600px) {
+  .voices li {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+
+  .lane {
+    grid-row: 2;
+    grid-column: 1 / -1;
+  }
+
+  .more {
+    grid-column: 1 / -1;
+  }
+}

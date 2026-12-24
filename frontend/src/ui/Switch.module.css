@@ -15,10 +15,33 @@
   background: transparent;
   color: var(--text-2);
   font-weight: 600;
-  font-size: 14px;
+  font-size: var(--type-small);
   transition:
     background 200ms,
     color 200ms;
+}
+
+/* Equal parts beside each other, so that no choice drops into a second line by itself */
+@media (max-width: 760px) {
+  .switch {
+    display: grid;
+    grid-auto-columns: 1fr;
+    grid-auto-flow: column;
+    width: 100%;
+  }
+
+  .switch :is(button, a) {
+    justify-content: center;
+    padding: 4px 8px;
+    line-height: 1.25;
+    text-align: center;
+  }
+}
+
+@media (max-width: 600px) {
+  .asks {
+    display: none;
+  }
 }
 
 /* For choices that are pages of their own */

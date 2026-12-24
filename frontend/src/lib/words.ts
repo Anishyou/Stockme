@@ -3,6 +3,11 @@ export function count(size: number, one: string, many = `${one}s`): string {
   return `${size} ${size === 1 ? one : many}`;
 }
 
+const SMALL = ["zero", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten", "eleven", "twelve"];
+
+/** "ten", but "13" */
+export const inWords = (number: string) => SMALL[Number(number)] ?? number;
+
 /** "a", "a and b", "a, b and c" */
 export function list(items: string[]): string {
   if (items.length < 2) return items.join("");

@@ -72,7 +72,7 @@ export function DocumentDialog({
             <input {...field} name="url" type="url" required placeholder="https://" />
           )}
         </Field>
-        <Field label="Published" hint="In your own time zone">
+        <Field label="Published" hint="In your time">
           {(field) => (
             <input {...field} name="published" type="datetime-local" required min="2000-01-01T00:00" />
           )}

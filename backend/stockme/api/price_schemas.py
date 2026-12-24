@@ -7,9 +7,17 @@ from typing import Annotated, Self
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
-from stockme.api.chat import CountingOut, EstimateOut, ReadingOut
+from stockme.api.chat import CountingOut, DocumentSizeIn, EstimateOut, ReadingOut
 from stockme.api.event_schemas import Reason
-from stockme.api.schemas import VERSION, Agents, AskedCloseOut, CompanyOut, Plain
+from stockme.api.schemas import (
+    VERSION,
+    Agents,
+    AskedCloseOut,
+    CompanyOut,
+    DocumentsOfRun,
+    Plain,
+    reads_one_or_the_other,
+)
 from stockme.forecasting.obstacles import BlockedBy
 from stockme.lab.counting import Call
 from stockme.models import Horizon, LevelKind
@@ -197,10 +205,30 @@ class RecheckOut(BaseModel):
     result: PriceResultOut | None = Field(description="The newest one")
 
 
+OwnDocuments = Annotated[
+    list[DocumentSizeIn],
+    Field(max_length=100, description="For the estimate. Without them, stored ones count"),
+]
+
+
 class RunCostIn(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     agents: Agents = Field(description="As they would be saved. Nothing is stored here")
+    documents: OwnDocuments = []
+    documents_of_run: DocumentsOfRun | None = None
+
+    @model_validator(mode="after")
+    def check_reading(self) -> Self:
+        reads_one_or_the_other(self.documents, self.documents_of_run)
+        return self
+
+
+class RunCostOfNewIn(PriceWish):
+    """The question that would be asked, and the agents that would answer it"""
+
+    agents: Agents = Field(description="As they would be saved. Nothing is stored here")
+    documents: OwnDocuments = []
 
 
 class RunCostOut(BaseModel):

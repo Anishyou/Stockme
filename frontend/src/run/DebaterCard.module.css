@@ -14,7 +14,7 @@
   border-radius: var(--radius-card);
   background: var(--dark);
   text-align: left;
-  font-size: 14px;
+  font-size: var(--type-small);
   line-height: 1.4;
   transition:
     background 250ms,
@@ -57,7 +57,7 @@
 }
 
 .name {
-  font: 600 20px var(--display);
+  font: 600 var(--type-card) var(--display);
 }
 
 .state {

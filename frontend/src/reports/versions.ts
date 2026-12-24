@@ -37,13 +37,13 @@ export interface Loaded {
   versions: Version[];
 }
 
-/** "Lineup 12", and its prompts only if that alone would name two versions. */
+/** "Team 12", and its prompts only if that alone would name two versions. */
 export function labelOf(run: EventRun, runs: EventRun[]): string {
   const same = runs.filter((other) => other.lineup_id === run.lineup_id);
   const prompts = new Set(same.flatMap((other) => other.prompt_version ?? []));
   return prompts.size > 1 && run.prompt_version !== null
-    ? `Lineup ${run.lineup_id} with prompts ${run.prompt_version}`
-    : `Lineup ${run.lineup_id}`;
+    ? `Team ${run.lineup_id} with prompts ${run.prompt_version}`
+    : `Team ${run.lineup_id}`;
 }
 
 const byLock = (a: EventRun, b: EventRun) =>
@@ -89,6 +89,10 @@ export async function loadReport(id: number): Promise<Loaded> {
   const [event, runs, results] = await Promise.all([showReport(id), listAllRuns("earnings", id), listResults(id)]);
   return { event, runs, results, versions: await loadVersions(runs) };
 }
+
+/** Who said the large number: "We", or its own name if somebody has chosen another version. */
+export const nameOf = (shown: Version | null, versions: Version[]) =>
+  shown && shown !== choose(versions, null) ? shown.label : "We";
 
 const inTime = ({ counting }: Version) =>
   Object.values(counting).some(({ forecast }) => forecast.locked_in_time);

@@ -15,12 +15,12 @@
 
 .facts dt {
   color: var(--text-4);
-  font-size: 14px;
+  font-size: var(--type-small);
 }
 
 .facts dd {
   color: var(--text-3);
-  font-size: 14px;
+  font-size: var(--type-small);
 }
 
 .facts strong {
@@ -28,7 +28,7 @@
   margin: 2px 0;
   color: var(--cream);
   font-weight: 600;
-  font-size: 17px;
+  font-size: var(--type-body);
 }
 
 @media (max-width: 1000px) {

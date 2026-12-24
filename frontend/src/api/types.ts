@@ -3,9 +3,11 @@ import type { components } from "./schema";
 type Schemas = components["schemas"];
 
 export type Company = Schemas["CompanyOut"];
+/** With whether its share can be asked about now */
+export type CompanyListed = Schemas["CompanyListed"];
 export type EarningsEvent = Schemas["EventOut"];
 /** One with the word for where it stands */
-export type Report = Schemas["EventWithState"];
+export type Report = Schemas["EventListed"];
 /** With what the calendar source says against its report time */
 export type ReportDetail = Schemas["EventDetailOut"];
 export type EventState = Schemas["EventState"];
@@ -23,6 +25,8 @@ export type EventRun = Schemas["EventRunOut"];
 export type Budget = Schemas["BudgetOut"];
 export type ChatAnswer = Schemas["ChatOut"];
 export type ChatDraft = Schemas["Draft"];
+/** The kind of question, the company and how far ahead */
+export type ChatAbout = Schemas["AboutChat"];
 export type DocumentSize = Schemas["DocumentSizeIn"];
 /** Which stored documents a run without its own would read now */
 export type Reading = NonNullable<ChatAnswer["reading"]>;
@@ -33,6 +37,12 @@ export type SubjectKind = Schemas["SubjectKind"];
 
 /** Will the share close above a level on a day? It never changes. */
 export type PriceQuestion = Schemas["PriceQuestionOut"];
+/** One version beside everybody else who answered the same */
+export type BesideAll = Schemas["BesideAllOut"];
+export type Beside = Schemas["BesideOut"];
+/** What our agents, Polymarket and one model alone said about one question */
+export type WhoSaysWhat = Schemas["WhoSaysWhatOut"];
+export type Voice = Schemas["Voice"];
 export type AskedClose = Schemas["AskedCloseOut"];
 export type PriceState = Schemas["PriceState"];
 /** What a question would say if it were asked now */

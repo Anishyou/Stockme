@@ -20,9 +20,7 @@ import {
   isDecided,
   isSame,
   leftOutOf,
-  meaning,
   range,
-  results,
   score,
   signed,
   type Named,
@@ -35,9 +33,6 @@ interface Props {
   second: ScoredVersion | null;
   terms: Terms;
 }
-
-const NO_NEWS =
-  "Against price only, a plain calculation. It knows the last close before the lock, how much the share usually moves in a day and how many days are left. It reads no news and takes no side. Further left is better.";
 
 /** So many versions fit beside the calibration. The rest is one press away. */
 const AT_ONCE = 6;
@@ -79,11 +74,11 @@ export function ErrorChart({ versions, names, first, second, terms }: Props) {
   return (
     <section aria-labelledby="error" className={css.card}>
       <div>
-        <h2 id="error">Average error, and how sure we are of it</h2>
+        <h2 id="error">
+          {versions.length > 1 ? "All versions" : "This version"} against {terms.base}
+        </h2>
         <p className={css.lead}>
-          {terms.isPrice
-            ? NO_NEWS
-            : "Against the base rate, which knows only how often the answer was yes in that country. It starts at 50% and learns from each result. Further left is better."}
+          The dot is the difference so far, the line is how sure that is. Further left is better.
         </p>
       </div>
       <div>
@@ -150,19 +145,17 @@ export function ErrorChart({ versions, names, first, second, terms }: Props) {
         </Button>
       )}
       <div className={css.notes}>
-        {first.mean_brier && (
-          <p>
-            {meaning(first.mean_brier.median)}
-            {first.base_rate?.comparison.verdict === "not_enough_data" &&
-              ` After ${results(first.events)} that can still be luck.`}
-          </p>
+        {versions.length > 1 && (
+          <p>Each version has its own {terms.thing}s, so this is no ranking.</p>
         )}
-        <p>
-          Lines show where the true difference to {terms.base} probably is.{" "}
-          {versions.length > 1
-            ? `Each version has its own ${terms.thing}s, so this is no ranking: to compare two of them, choose them above.`
+        <details className={css.working}>
+          <summary>How this is worked out</summary>
+          <p>
+            Lines show where the true difference to {terms.base} probably is.{" "}
+            {versions.length > 1
+            ? "To compare two versions, choose them above."
             : `A second version on the same ${terms.subject}s would show whether a change helps.`}
-        </p>
+          </p>
         {incomparable > 0 && (
           <p>
             {count(incomparable, "version has", "versions have")} scores, but none that can be
@@ -177,6 +170,7 @@ export function ErrorChart({ versions, names, first, second, terms }: Props) {
             luck alone. With this many versions, expect some of that here.
           </p>
         )}
+        </details>
         <AsTable
           caption={`Error of each version and of ${terms.base} on the same ${terms.thing}s`}
           head={[

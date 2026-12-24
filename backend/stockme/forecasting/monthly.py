@@ -8,6 +8,7 @@ from decimal import ROUND_DOWN, Decimal
 from sqlalchemy import func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from stockme.chat.phrases import exact
 from stockme.forecasting.obstacles import BlockedBy, Obstacle
 from stockme.models import AgentCall, BudgetLimit, LineupAgent, Run, RunStatus
 from stockme.providers import Providers, split_model
@@ -117,14 +118,14 @@ async def foresee_refusal(
     if not month.limit:
         return Obstacle(
             BlockedBy.NO_BUDGET,
-            "There is no monthly budget, so only lineups of free models can run. "
-            "Set one with PUT /api/budget",
+            "There is no monthly budget, so only free models can run. Set one first",
         )
     if budget > month.left:
-        left = month.left.quantize(Decimal("0.0001"), ROUND_DOWN)
+        left = month.left.quantize(Decimal("0.0001"), ROUND_DOWN)  # Never more than there is.
         return Obstacle(
             BlockedBy.BUDGET_TOO_LOW,
-            f"This run may cost up to ${budget:.4f}, but only ${left} of the monthly budget "
-            f"of ${month.limit} is left. Open runs count with all that they may still spend",
+            f"This run may cost up to {exact(budget)}, but only {exact(left)} of the monthly "
+            f"budget of {exact(month.limit)} is left. Open runs count with all that they may still "
+            "spend",
         )
     return None

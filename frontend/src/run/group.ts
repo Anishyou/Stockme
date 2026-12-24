@@ -1,6 +1,7 @@
 import type { Agent, Role, Run, RunAgent } from "../api/types";
 import { count } from "../lib/words";
-import { agentsOf, modelsOf, shortModel } from "./lineup";
+import { modelName } from "../lib/models";
+import { agentsOf, modelsOf } from "./lineup";
 
 /** All agents of one role. However many there are, they are one step in the flow. */
 export interface Group {
@@ -20,7 +21,7 @@ export function modelsText(agents: Agent[]): string {
   const models = modelsOf(agents);
   const [only = ""] = models;
   if (models.length === 1) {
-    return agents.length === 1 ? shortModel(only) : `${agents.length} × ${shortModel(only)}`;
+    return agents.length === 1 ? modelName(only) : `${agents.length} × ${modelName(only)}`;
   }
   return `${count(agents.length, "agent")}, ${count(models.length, "model")}`;
 }

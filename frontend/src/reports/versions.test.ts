@@ -112,10 +112,10 @@ it("tells two prompts of one lineup apart", async () => {
   serve({ ...base, [RUNS]: runs, "GET /runs/3": reportRun(), "GET /runs/4": reportRun({ id: 4 }) });
   const { versions } = await loadReport(EVENT.id);
   expect(versions.map((version) => version.label)).toEqual([
-    "Lineup 1 with prompts 1",
-    "Lineup 1 with prompts 2",
+    "Team 1 with prompts 1",
+    "Team 1 with prompts 2",
   ]);
-  expect(labelOf(listed(), [listed()])).toBe("Lineup 1");
+  expect(labelOf(listed(), [listed()])).toBe("Team 1");
 });
 
 it("never hands on the salt", async () => {

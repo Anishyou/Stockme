@@ -1,0 +1,140 @@
+.beside {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+
+.beside h2 {
+  font-size: var(--type-section);
+}
+
+.lead {
+  margin-top: 4px;
+  color: var(--text-3);
+  overflow-wrap: anywhere;
+}
+
+.boxes {
+  display: grid;
+  gap: 24px;
+}
+
+/* Three in a row, or two where the last one would stand alone */
+@media (min-width: 900px) {
+  .boxes {
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+  }
+
+  .box {
+    grid-column: span 2;
+  }
+
+  .box:first-child:nth-last-child(2),
+  .box:first-child:nth-last-child(2) ~ .box,
+  .box:nth-child(3n + 1):nth-last-child(4),
+  .box:nth-child(3n + 1):nth-last-child(4) ~ .box {
+    grid-column: span 3;
+  }
+}
+
+.box {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  min-width: 0;
+  padding: 24px;
+  border-radius: var(--radius-card);
+  background: var(--card);
+}
+
+.box h3 {
+  font-size: var(--type-card);
+}
+
+.box h3 :is(bdi, small) {
+  display: block;
+  color: var(--text-4);
+  font: 400 var(--type-small) var(--body);
+  overflow-wrap: anywhere;
+}
+
+.box dl {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.box dt {
+  color: var(--text-2);
+  font-size: var(--type-small);
+}
+
+.box dd {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 46px;
+  gap: 14px;
+  align-items: center;
+}
+
+.box strong {
+  font-weight: 600;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.lane {
+  height: 10px;
+  border-radius: 5px;
+  background: var(--group);
+}
+
+.lane > span {
+  display: block;
+  height: 100%;
+  border-radius: 5px;
+}
+
+.ours .lane > span {
+  background: var(--cream);
+}
+
+.theirs .lane > span {
+  background: var(--dot-line);
+}
+
+/* Not decided, so the numbers do not stand out. */
+.open strong {
+  color: var(--text-3);
+  font-weight: 400;
+}
+
+.box summary {
+  width: fit-content;
+  padding: 10px 0;
+  color: var(--text-2);
+  font-size: var(--type-small);
+  cursor: pointer;
+}
+
+.working {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  color: var(--text-3);
+  font-size: var(--type-small);
+  overflow-wrap: anywhere;
+}
+
+.working ul {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding-left: 18px;
+  list-style: disc;
+}
+
+@media (max-width: 900px) {
+  .box {
+    padding: 20px 18px;
+  }
+}

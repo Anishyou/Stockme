@@ -10,7 +10,7 @@
 }
 
 .card h2 {
-  font-size: 20px;
+  font-size: var(--type-section);
 }
 
 .lead {
@@ -29,7 +29,7 @@
 
 .head {
   color: var(--text-4);
-  font-size: 13px;
+  font-size: var(--type-axis);
 }
 
 .head > * {
@@ -101,7 +101,7 @@
   border-radius: 10px;
   background: var(--pill);
   color: var(--cream);
-  font-size: 13px;
+  font-size: var(--type-axis);
   line-height: 1.4;
   pointer-events: none;
   visibility: hidden;
@@ -127,7 +127,7 @@
   align-self: start;
   padding-bottom: 10px;
   color: var(--text-4);
-  font-size: 13px;
+  font-size: var(--type-axis);
 }
 
 .scale {
@@ -147,6 +147,24 @@
   flex-direction: column;
   gap: 10px;
   color: var(--text-3);
+}
+
+.working[open] {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.working summary {
+  width: fit-content;
+  padding: 10px 0;
+  color: var(--text-2);
+  font-size: var(--type-small);
+  cursor: pointer;
+}
+
+.working p + p {
+  margin-top: 10px;
 }
 
 @container (max-width: 480px) {

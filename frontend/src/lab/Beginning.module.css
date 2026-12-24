@@ -16,7 +16,7 @@
 
 .card h2 {
   color: var(--cream);
-  font-size: 20px;
+  font-size: var(--type-section);
 }
 
 .card :is(ol, ul) {

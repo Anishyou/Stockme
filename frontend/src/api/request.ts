@@ -20,7 +20,7 @@ export class ApiError extends Error {
   }
 }
 
-const NO_ANSWER = "The server cannot be reached. Is it running?";
+const NO_ANSWER = "Stockme cannot be reached right now.";
 const CRASHED = "Something went wrong on the server.";
 const PATIENCE = 15_000;
 

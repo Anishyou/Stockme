@@ -40,7 +40,7 @@
 }
 
 .source {
-  font-size: 14px;
+  font-size: var(--type-small);
   color: var(--text-4);
 }
 

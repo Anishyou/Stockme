@@ -4,18 +4,43 @@ import { Dialog } from "../ui/Dialog";
 import css from "./HowTo.module.css";
 
 /** Where the data comes from, or how the first companies get in */
-export type Topic = "eodhd" | "finnhub" | "companies";
+export type Topic = "eodhd" | "finnhub" | "anthropic" | "openrouter" | "companies";
 
 /** The only place in the interface with settings and commands */
 const KEYS = {
-  eodhd: { name: "EODHD", gives: "Closing prices and news", site: "eodhd.com", setting: "EODHD_API_KEY" },
+  eodhd: {
+    name: "EODHD",
+    gives: "Closing prices and news come",
+    site: "eodhd.com",
+    setting: "EODHD_API_KEY",
+    cost: "A free key is enough.",
+  },
   finnhub: {
     name: "Finnhub",
-    gives: "Earnings dates and US news",
+    gives: "Earnings dates and US news come",
     site: "finnhub.io",
     setting: "FINNHUB_API_KEY",
+    cost: "A free key is enough.",
+  },
+  anthropic: {
+    name: "Anthropic",
+    gives: "The answers of Claude models come",
+    site: "platform.claude.com",
+    setting: "ANTHROPIC_API_KEY",
+    cost: "Its models cost money for each run, and the monthly budget here is the limit.",
+  },
+  openrouter: {
+    name: "OpenRouter",
+    gives: "The answers of many models come",
+    site: "openrouter.ai",
+    setting: "OPENROUTER_API_KEY",
+    cost: "Its models cost money for each run, and the monthly budget here is the limit.",
   },
 } as const;
+
+/** Whose key a refusal of the service asks for */
+export const keysIn = (reason: string): Topic[] =>
+  (["anthropic", "openrouter"] as const).filter((topic) => reason.toLowerCase().includes(topic));
 
 /** The name of a source starts with its topic: "eodhd-news". Null for one that nobody described. */
 export const topicOf = (source: string): Topic | null => {
@@ -26,6 +51,8 @@ export const topicOf = (source: string): Topic | null => {
 /** A button that opens the exact steps. Pages themselves only say what is missing. */
 export function HowTo({ topics, children = "How to connect it" }: { topics: Topic[]; children?: string }) {
   const [open, setOpen] = useState(false);
+  // A source that nobody described yet has no steps.
+  if (topics.length === 0) return null;
   return (
     <>
       <div>
@@ -45,6 +72,7 @@ export function HowTo({ topics, children = "How to connect it" }: { topics: Topi
           }}
         >
           <div className={css.topics}>
+            <p>This is a one-time setup step on the computer that runs Stockme.</p>
             {topics.map((topic) => (
               <Steps key={topic} topic={topic} alone={topics.length === 1} />
             ))}
@@ -79,9 +107,11 @@ function Steps({ topic, alone }: { topic: Topic; alone: boolean }) {
   const key = KEYS[topic];
   return (
     <Part title={alone ? undefined : key.name}>
-      <p>{key.gives} come from {key.name}. A free key is enough.</p>
+      <p>
+        {key.gives} from {key.name}. {key.cost}
+      </p>
       <ol>
-        <li>Get a free key at {key.site}.</li>
+        <li>Get a key at {key.site}.</li>
         <li>
           Write it into the file <Code>.env</Code> in the folder of this project, after{" "}
           <Code>{`${key.setting}=`}</Code> and without spaces. The key belongs nowhere else.

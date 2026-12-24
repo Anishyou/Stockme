@@ -4,6 +4,7 @@ import { runsOf } from "./runs";
 import type {
   Collected,
   Company,
+  CompanyListed,
   EarningsEvent,
   EventRun,
   NewCompany,
@@ -15,7 +16,14 @@ import type {
   Result,
   Source,
   SubjectKind,
+  WhoSaysWhat,
 } from "./types";
+
+/** One answer for a question about a share, and up to two for a report */
+export const showWhoSaysWhat = async (kind: SubjectKind, id: number): Promise<WhoSaysWhat[]> =>
+  kind === "price"
+    ? [await request<WhoSaysWhat>("GET", `/price-questions/${id}/who-says-what`)]
+    : request<WhoSaysWhat[]>("GET", `/events/${id}/who-says-what`);
 
 const PAGE = 500;
 /** The first collection of a company can take minutes. */
@@ -37,7 +45,7 @@ export const listReports = () => all<Report>("/events");
 export const showReport = (id: number) => request<ReportDetail>("GET", `/events/${id}`);
 
 /** By name */
-export const listAllCompanies = async () => (await all<Company>("/companies")).sort(byName);
+export const listAllCompanies = async () => (await all<CompanyListed>("/companies")).sort(byName);
 
 /** Newest first */
 export const listAllRuns = (kind: SubjectKind, id: number) => all<EventRun>(runsOf(kind, id));

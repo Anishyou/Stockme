@@ -1,26 +1,19 @@
-import type { Company } from "../api/types";
 import { HowTo } from "../connect/HowTo";
-import { count } from "../lib/words";
 import css from "./FirstSteps.module.css";
 
-/** How to get going while no company has a report ahead. */
-export function FirstSteps({ companies }: { companies: Company[] }) {
+/** How to get going while there is no company to ask about. */
+export function FirstSteps() {
   return (
     <section aria-label="First steps" className={css.steps}>
       <h2>How to get going</h2>
+      <p>This is a fresh start: no company has been added so far.</p>
       <ol>
-        {companies.length === 0 && (
-          <li>
-            <p>Add the first 20 companies with one command.</p>
-            <HowTo topics={["companies"]}>How to add them</HowTo>
-          </li>
-        )}
         <li>
           <p>
-            {companies.length > 0 && `${count(companies.length, "company", "companies")} known so far. `}
-            Give one of them a report with its date, on the page <a href="/reports">Reports</a>.
-            {companies.length === 0 && " You can also add a company of your own there."}
+            Add the first 20 companies with one command, or one of your own on the page{" "}
+            <a href="/reports">Earnings</a>.
           </p>
+          <HowTo topics={["companies"]}>How to add them</HowTo>
         </li>
         <li>
           <p>Come back here. This page looks again by itself.</p>

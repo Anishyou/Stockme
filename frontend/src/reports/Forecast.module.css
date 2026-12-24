@@ -43,26 +43,17 @@
   animation: rise 420ms var(--ease-out) 380ms both;
 }
 
-.market {
-  --market-line: var(--line-outline);
-
-  width: 100%;
-  color: var(--text-2);
-}
-
-/* Nothing was asked, so nothing stands here. */
-.market:empty {
-  display: none;
-}
-
 .second {
   display: flex;
   flex-direction: column;
   gap: 14px;
-  max-width: 460px;
-  padding-top: 22px;
-  border-top: 1px solid var(--line);
   color: var(--text-3);
+}
+
+.second h2 {
+  color: var(--cream);
+  font-size: var(--type-section);
+  letter-spacing: -0.02em;
 }
 
 .second strong {

@@ -2,21 +2,23 @@ import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { listAllCompanies, listReports, listSources } from "../api/reports";
 import type { Company, EarningsEvent, EventState, Report } from "../api/types";
 import { HowTo } from "../connect/HowTo";
+import { SIDES, sideOf } from "../run/question";
 import { useVisits } from "../lib/browser";
 import { showMoment } from "../lib/dates";
-import { perShare } from "../lib/decimal";
+import { chanceText, perShare } from "../lib/decimal";
 import { useAnswer } from "../lib/useAnswer";
 import { count } from "../lib/words";
 import { Button } from "../ui/Button";
 import { TestMark } from "../ui/TestBand";
 import { Trouble } from "../ui/Trouble";
-import { reportLink } from "./address";
+import { readAdd, reportLink } from "./address";
 import { CollectNow, sourcesFor } from "./Collect";
 import { COUNTRIES, CompanyDialog } from "./CompanyDialog";
 import { Kinds } from "./Kinds";
 import { NewReportDialog } from "./ReportDialog";
 import { Rows } from "./Rows";
 import css from "./ReportList.module.css";
+import wide from "../prices/PriceList.module.css";
 
 type News = { company: Company } | { event: EarningsEvent };
 type Open = { dialog: "company" } | { dialog: "report"; company: Company | null };
@@ -24,7 +26,7 @@ type Open = { dialog: "company" } | { dialog: "report"; company: Company | null 
 const STATES: Record<EventState, string> = {
   no_forecast: "No forecast yet",
   running: "Agents at work",
-  locked: "Forecast locked",
+  locked: "Waits for the report",
   result_missing: "Result missing",
   result_incomplete: "Half of the result missing",
   result_recorded: "Result recorded",
@@ -44,13 +46,22 @@ export function ReportList() {
   const reports = useAnswer(loadList, String(visits));
   const companies = useAnswer(listAllCompanies, String(visits));
   const [open, setOpen] = useState<Open | null>(null);
+  /** The address can ask for the form. It opens once, as soon as the companies are there. */
+  const [wanted, setWanted] = useState(readAdd);
   const [news, setNews] = useState<News | null>(null);
   useEffect(() => {
-    document.title = "Reports · Stockme";
+    document.title = "Earnings forecasts · Stockme";
+    // Loading the page again does not open the form a second time.
+    if (window.location.search) window.history.replaceState(null, "", "/reports");
   }, []);
 
   const error = reports.error ?? companies.error;
   const known = companies.data;
+  if (wanted !== null && known) {
+    const company = known.find((one) => one.id === wanted);
+    setWanted(null);
+    if (company) setOpen({ dialog: "report", company });
+  }
   const all = reports.data;
   const reload = () => {
     reports.reload();
@@ -71,7 +82,7 @@ export function ReportList() {
       <div className={css.top}>
         <div>
           <Kinds current="/reports" />
-          <h1>Reports</h1>
+          <h1>Earnings forecasts</h1>
           <p>What we forecast before each report, and whether we were right.</p>
         </div>
         {known && known.length > 0 && (
@@ -82,7 +93,7 @@ export function ReportList() {
                 addReport(null);
               }}
             >
-              Add a report
+              Add an earnings date
             </Button>
             <Button onClick={addCompany}>Add a company</Button>
           </div>
@@ -94,10 +105,10 @@ export function ReportList() {
       {known?.length === 0 && <Beginning onAddCompany={addCompany} />}
       {all && known && known.length > 0 && (
         <>
-          <Rows title="Ahead" items={all.ahead} row={(one) => <Row report={one} />}>
+          <Rows title="Open" items={all.ahead} row={(one) => <Row report={one} />}>
             No report is ahead. Add one with its date, and the agents can forecast it.
           </Rows>
-          {all.out.length > 0 && <Rows title="Out" items={all.out} row={(one) => <Row report={one} />} />}
+          {all.out.length > 0 && <Rows title="Past" items={all.out} row={(one) => <Row report={one} />} />}
           <Companies
             companies={known}
             onAddReport={addReport}
@@ -183,8 +194,9 @@ function Beginning({ onAddCompany }: { onAddCompany: () => void }) {
 }
 
 function Row({ report }: { report: Report }) {
+  const { forecast } = report;
   return (
-    <a className={css.row} href={reportLink(report.id)}>
+    <a className={`${css.row ?? ""} ${wide.row ?? ""}`} href={reportLink(report.id)}>
       <span className={css.name}>
         {report.company.name}
         <span>
@@ -197,9 +209,11 @@ function Row({ report }: { report: Report }) {
           ? "No estimate"
           : `Estimate ${perShare(report.eps_estimate, report.currency)}`}
       </span>
+      <span>{forecast && <Chance report={report} forecast={forecast} />}</span>
       <span className={css.state}>
         {STATES[report.state]}
-        {report.made_up && (
+        {/* A forecast that does not count is not shown, but it was a test all the same. */}
+        {report.made_up && !forecast?.made_up && (
           <>
             {" "}
             <TestMark />
@@ -207,6 +221,26 @@ function Row({ report }: { report: Report }) {
         )}
       </span>
     </a>
+  );
+}
+
+/** The same words as in the list of share prices */
+function Chance({ report, forecast }: { report: Report; forecast: NonNullable<Report["forecast"]> }) {
+  const chance = chanceText(forecast.median);
+  const about = forecast.question === "beats_index" ? `Against the ${report.company.home_index}` : null;
+  const isOut = !AHEAD.includes(report.state);
+  return (
+    <>
+      {isOut ? `We said ${chance}` : `${chance} chance`}
+      {forecast.made_up && (
+        <>
+          {" "}
+          <TestMark />
+        </>
+      )}
+      {!isOut && <span className={css.small}>{SIDES[sideOf(forecast.median)]}</span>}
+      {about && <span className={css.small}>{about}</span>}
+    </>
   );
 }
 
@@ -242,12 +276,12 @@ function Companies({
             </span>
             <div className={css.buttons}>
               <Button
-                aria-label={`Add a report of ${company.name}`}
+                aria-label={`Add an earnings date of ${company.name}`}
                 onClick={() => {
                   onAddReport(company);
                 }}
               >
-                Add a report
+                Add an earnings date
               </Button>
               {sources && sourcesFor(sources, company.country).usable.length > 0 && (
                 <CollectNow company={company} onDone={onDone} />

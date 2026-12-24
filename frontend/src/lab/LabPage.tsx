@@ -10,6 +10,7 @@ import { Trouble } from "../ui/Trouble";
 import type { Question } from "../api/types";
 import type { Place } from "./address";
 import { Beginning } from "./Beginning";
+import { Beside } from "./Beside";
 import { Calibration } from "./Calibration";
 import { Compare } from "./Compare";
 import { ErrorChart } from "./ErrorChart";
@@ -25,6 +26,7 @@ import {
   QUESTIONS,
   forecasts,
   leftOut,
+  leftOutOf,
   nameVersions,
   obstacle,
   summarise,
@@ -67,6 +69,13 @@ export function LabPage() {
               {headline}
             </h1>
             {text && <p className={css.lead}>{text}</p>}
+            {lab && !waiting && lab.first && (
+              <p className={css.lead}>
+                The error says how far the chances were from what happened: 0 is perfect, 0.25 is a coin
+                flip. The page of a question says it in points: 38 points short of a sure yes is an error
+                of 0.38 × 0.38, so 0.14.
+              </p>
+            )}
             {lab && !waiting && <Doubts lab={lab} place={place} />}
           </div>
           <TopicChoice place={place} onChoose={choose} />
@@ -212,7 +221,7 @@ function Parts({
   choose: (change: Partial<Place>) => void;
   reload: () => void;
 }) {
-  const { topic, scoreboard, first, second, duel, calibrations, everyone } = lab;
+  const { topic, scoreboard, first, second, duel, beside, calibrations, everyone } = lab;
   const { versions } = scoreboard;
   const terms = termsOf(topic);
   const scored = versions.some((version) => version.events > 0);
@@ -220,12 +229,23 @@ function Parts({
     return (
       <>
         <Beginning terms={terms} arrival={arrival} />
-        {versions.length > 0 && <LeftOut versions={versions} names={names} terms={terms} arrival={arrival} />}
+        {versions.some((version) => leftOutOf(version) > 0) && (
+          <LeftOut versions={versions} names={names} terms={terms} arrival={arrival} />
+        )}
       </>
     );
   }
   return (
     <>
+      {beside && (
+        <Beside
+          beside={beside}
+          named={names.get(first.version)}
+          hasOthers={versions.length > 1}
+          terms={terms}
+          onRetry={reload}
+        />
+      )}
       {versions.length > 1 && (
         <Compare
           versions={versions}

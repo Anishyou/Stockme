@@ -1,22 +1,27 @@
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import { expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   RUNS,
   START,
   addDocument,
+  ask,
+  asking,
   button,
   chat,
   fillDocument,
   flowStep,
+  isBlocked,
   openReady,
   paidAnswer,
   pickEvent,
+  settle,
   step,
   user,
 } from "../test/page";
+import { listed } from "../test/reports";
 import { EVENT, lockedRun, sampleRun } from "../test/samples";
 import { preferReducedMotion } from "../test/setup";
-import { chatAnswer, refuse, serve } from "../test/server";
+import { chatAnswer, later, refuse, serve } from "../test/server";
 import { DEFAULT_AGENTS, setCount } from "./lineup";
 import { RunPage } from "./RunPage";
 
@@ -24,7 +29,8 @@ it("goes from a company to a locked forecast, and starts only on a click", async
   const api = serve({});
   render(<RunPage />);
   await pickEvent();
-  expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("Example AG, before earnings");
+  expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("What should the agents forecast?");
+  expect(asking().getByText(/^Will Example AG beat the estimate of €1\.45\? The report for 2027-Q1 comes on 22 Apr 2027.*10 agents, free\.$/)).toBeVisible();
   await addDocument();
   expect(api.sent(START)).toEqual([]);
   api.set("GET /runs/3", lockedRun());
@@ -77,12 +83,12 @@ it("changes a step by hand, and shows it in the flow", async () => {
   await user.type(step.getByLabelText("Model"), "openrouter:vendor/clever");
   await user.click(step.getByRole("button", { name: "Use it" }));
   expect(step.getByLabelText("Model")).toHaveFocus();
-  expect(flowStep(/^News/)).toHaveTextContent("2 × clever");
+  expect(flowStep(/^News/)).toHaveTextContent("2 × vendor/clever via OpenRouter");
   await user.click(screen.getByRole("button", { name: "One judge more" }));
   expect(flowStep(/^6 judges/)).toBeVisible();
 });
 
-it("takes the draft of the chat over and sends the one on the screen", async () => {
+it("takes the draft of the chat over, although it was about shares, and sends the one on the screen", async () => {
   const seven = setCount(DEFAULT_AGENTS, "judge", 7);
   const paid = seven.map((agent) => ({ ...agent, model: "openrouter:vendor/clever" }));
   const api = serve({
@@ -96,12 +102,13 @@ it("takes the draft of the chat over and sends the one on the screen", async () 
   await user.click(await screen.findByRole("button", { name: "One judge fewer" }));
   await user.type(screen.getByRole("textbox", { name: /Try/ }), "make it 7 judges{Enter}");
 
-  expect(await chat().findByText("Seven <i>judges</i>.")).toBeVisible();
+  expect(await chat().findByText(/^Seven <i>judges<\/i>\.$/)).toBeVisible();
   expect(flowStep(/^7 judges/)).toBeVisible();
-  expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("Example AG");
+  expect(screen.getByLabelText("Company")).toHaveDisplayValue("Example AG");
+  expect(window.location.search).toBe("?event=7");
   const [message] = api.sent("POST /chat").filter((b) => (b as { message: string }).message);
   expect(message).toMatchObject({ draft: { event_id: null, lineup: { agents: { length: 11 } } } });
-  expect((await screen.findAllByText("Estimated cost $0.42"))[0]).toBeVisible();
+  expect(await screen.findByText(/12 agents, about \$0\.42\.$/)).toBeVisible();
   expect(screen.getByText("Documents of 200 kB in all")).toBeInTheDocument();
 });
 
@@ -112,7 +119,7 @@ it("does not start what the service says cannot start", async () => {
   render(<RunPage />);
   await pickEvent();
   await addDocument();
-  expect((await screen.findAllByText("No API key is set for openrouter."))[0]).toBeVisible();
+  expect(await screen.findByText("No API key is set for openrouter.")).toBeVisible();
   expect(button("Start the run")).toHaveAttribute("aria-disabled", "true");
 });
 
@@ -122,7 +129,7 @@ it("says why a run was refused", async () => {
   await pickEvent();
   await addDocument();
   await user.click(button("Start the run"));
-  expect(await chat().findByText(/The month has only \$0.10 left/)).toBeVisible();
+  expect(await asking().findByText(/The month has only \$0.10 left/)).toBeVisible();
   expect(button("Start the run")).toHaveAttribute("aria-disabled", "false");
 });
 
@@ -132,7 +139,7 @@ it("takes a double click for one, so that it does not cancel what it started", a
   await pickEvent();
   await addDocument();
   fireEvent.click(button("Start the run"), { detail: 1 });
-  await screen.findAllByRole("button", { name: "Cancel the run" });
+  await screen.findByRole("button", { name: "Cancel the run" });
   fireEvent.click(button("Cancel the run"), { detail: 2 });
   expect(api.sent("POST /runs/3/cancel")).toEqual([]);
 });
@@ -141,7 +148,7 @@ it("cancels a run", async () => {
   window.history.replaceState(null, "", "/?run=3");
   const api = serve({ "POST /runs/3/cancel": sampleRun({ status: "cancelled" }) });
   render(<RunPage />);
-  await screen.findAllByRole("button", { name: "Cancel the run" });
+  await screen.findByRole("button", { name: "Cancel the run" });
   await user.click(button("Cancel the run"));
   expect(await screen.findByText("You cancelled this run")).toBeVisible();
   expect(api.sent("POST /runs/3/cancel")).toHaveLength(1);
@@ -169,8 +176,8 @@ it("shows claims as text with their source, and nothing secret", async () => {
   expect(screen.getByText("Odd link")).toBeVisible();
   expect(screen.queryByRole("link", { name: "Odd link" })).toBeNull();
   expect(container.innerHTML).not.toContain("do-not-show-this");
-  // Said once, and in sight the whole time
-  expect(screen.getAllByText(/are fake|made up|make up|a test/)).toHaveLength(1);
+  // In the band, which stays in sight, and in the chat, which outlives the run on the page
+  expect(screen.getAllByText(/are fake|made up|make up|a test/)).toHaveLength(2);
   expect(screen.getByRole("note")).toHaveTextContent("These agents are fake and make up every answer.");
 });
 
@@ -199,20 +206,21 @@ it("sets the monthly budget", async () => {
   render(<RunPage />);
   await user.click(await screen.findByRole("button", { name: "Set a monthly budget" }));
   api.set("GET /budget", { ...month, limit_usd: "12.50" });
-  await user.type(screen.getByLabelText(/Models may cost/), "12,50");
+  await user.type(screen.getByLabelText(/Most the models may cost/), "12,50");
   await user.click(screen.getByRole("button", { name: "Save" }));
   expect(await screen.findByRole("button", { name: "This month $0.00 of $12.50" })).toBeVisible();
   expect(api.sent("PUT /budget")).toEqual([{ limit_usd: "12.50" }]);
 });
 
 it("stays calm without a service, and comes back with it", async () => {
-  const api = serve({ "GET /events": new Response("Bad gateway", { status: 502 }) });
+  const api = serve({ "GET /companies": new Response("Bad gateway", { status: 502 }) });
   render(<RunPage />);
-  expect(await screen.findByRole("alert")).toHaveTextContent("The server cannot be reached. Is it running?");
+  expect(await screen.findByRole("alert")).toHaveTextContent("Stockme cannot be reached right now.");
   expect(flowStep(/^News/).closest("[inert]")).not.toBeNull();
   expect(screen.queryByRole("button", { name: /budget/ })).toBeNull();
-  api.set("GET /events", [EVENT]);
-  expect(await screen.findByLabelText("Company and report", {}, { timeout: 4000 })).toBeVisible();
+  api.set("GET /companies", [EVENT.company]);
+  expect(await screen.findByRole("option", { name: "Example AG" }, { timeout: 4000 })).toBeVisible();
+  expect(flowStep(/^News/).closest("[inert]")).toBeNull();
 });
 
 it("plays the lock scene for a run that locks before the visitor's eyes", async () => {
@@ -220,7 +228,7 @@ it("plays the lock scene for a run that locks before the visitor's eyes", async 
   window.history.replaceState(null, "", "/?run=3");
   const api = serve({ "GET /runs/3": sampleRun() });
   render(<RunPage />);
-  await screen.findAllByRole("button", { name: "Cancel the run" });
+  await screen.findByRole("button", { name: "Cancel the run" });
   api.set("GET /runs/3", lockedRun());
   expect(await screen.findByText("All answers are in", {}, { timeout: 3000 })).toBeVisible();
   expect(screen.queryByText("69%")).toBeNull();
@@ -243,12 +251,11 @@ it("changes nothing while a run is on, and says when the connection is lost", as
   window.history.replaceState(null, "", "/?run=3");
   const api = serve({});
   render(<RunPage />);
-  await screen.findAllByRole("button", { name: "Cancel the run" });
+  await screen.findByRole("button", { name: "Cancel the run" });
   expect(screen.getByPlaceholderText("Tell it what to do")).toBeDisabled();
   expect(screen.queryByRole("button", { name: "One judge more" })).toBeNull();
-  expect(step().getByRole("button", { name: "One agent more" })).toBeDisabled();
-  expect(step().getByLabelText("Agents")).toBeDisabled();
-  expect(step().getByLabelText("Model")).toBeDisabled();
+  expect(step().queryByRole("button", { name: "One agent more" })).toBeNull();
+  expect(step().queryByRole("combobox")).toBeNull();
   expect(screen.queryByText(/Connection lost/)).toBeNull();
   api.set("GET /runs/3", new Response("", { status: 502 }));
   expect(await screen.findByText(/Connection lost/, {}, { timeout: 3000 })).toBeVisible();
@@ -259,7 +266,7 @@ it("shows what was spent, not what is set aside", async () => {
   window.history.replaceState(null, "", "/?run=3");
   serve({ "GET /runs/3": sampleRun({ spent_usd: "0.12", reserved_usd: "0.55" }) });
   render(<RunPage />);
-  expect(await screen.findByText("Spent $0.12 of $2.00")).toBeVisible();
+  expect(await screen.findByText("This run: $0.12 of at most $2.00")).toBeVisible();
 });
 
 it("keeps the month and the list of runs up to date", async () => {
@@ -305,8 +312,8 @@ it("rounds the highest cost up, and shows the warnings of the service", async ()
   };
   serve({ "POST /chat": paidAnswer({ estimate }) });
   await openReady();
-  const cost = (await screen.findAllByText("Estimated cost $0.42"))[0]?.parentElement;
-  expect(cost).toHaveTextContent("Estimated cost $0.42, at most $24.26");
+  await screen.findByText(/about \$0\.42\.$/);
+  expect(asking().getByText("At most it costs $24.26.")).toBeInTheDocument();
   expect(screen.getByText(warning)).toBeVisible();
 });
 
@@ -351,7 +358,8 @@ it("shows a locked run with the estimate that the judges were asked about", asyn
   const moved = { ...EVENT, eps_estimate: "9.9900", report_at: "2027-04-29T07:00:00+02:00" };
   serve({ "GET /events": [moved], "GET /runs/3": lockedRun() });
   render(<RunPage />);
-  expect(await screen.findByText(/beat the estimate of €1.45\? The report comes on 22 Apr 2027/)).toBeVisible();
+  expect(await screen.findByRole("heading", { level: 1, name: "Will Example AG beat the estimate of €1.45?" })).toBeVisible();
+  expect(screen.getByText(/The report for 2027-Q1 comes on 22 Apr 2027/)).toBeVisible();
   expect(screen.queryByText(/9\.99/)).toBeNull();
 });
 
@@ -377,7 +385,9 @@ it("says that a date from the source is only expected", async () => {
   serve({ "GET /events": [{ ...EVENT, report_at_follows_source: true }] });
   render(<RunPage />);
   await pickEvent();
-  expect(screen.getByText(/expected on 22 Apr 2027.* the forecast locks before that/)).toBeVisible();
+  expect(asking().getByText(/The report for 2027-Q1 is expected on 22 Apr 2027/)).toBeVisible();
+  await user.click(asking().getByText("Details"));
+  expect(asking().getByText(/at the earliest, and the forecast locks before that/)).toBeVisible();
 });
 
 it("goes to the result when it locks, but not if somebody has scrolled away", async () => {
@@ -389,7 +399,7 @@ it("goes to the result when it locks, but not if somebody has scrolled away", as
     window.history.replaceState(null, "", "/?run=3");
     const api = serve({});
     const { unmount } = render(<RunPage />);
-    await screen.findAllByRole("button", { name: "Cancel the run" });
+    await screen.findByRole("button", { name: "Cancel the run" });
     expect(shown).toEqual([]);
     await scrolls?.();
     api.set("GET /runs/3", lockedRun());
@@ -405,6 +415,140 @@ it("goes to the result when it locks, but not if somebody has scrolled away", as
     unmount();
   }
 }, 10_000);
+
+it("takes the keyboard from the main button to the result when a run ends, so that no key throws it away", async () => {
+  // With and without a scroll by hand, which keeps the page where it is.
+  for (const scrolls of [false, true]) {
+    window.history.replaceState(null, "", "/?run=3");
+    const api = serve({});
+    const { unmount } = render(<RunPage />);
+    const main = await screen.findByRole("button", { name: "Cancel the run" });
+    main.focus();
+    if (scrolls) {
+      fireEvent.wheel(document.body);
+      // The result is below what the window shows.
+      const box = { top: 5000, bottom: 5200 } as DOMRect;
+      vi.spyOn(screen.getByRole("region", { name: "Result" }), "getBoundingClientRect").mockReturnValue(box);
+    }
+    api.set("GET /runs/3", lockedRun());
+    await screen.findByRole("button", { name: "Prepare another run" }, { timeout: 3000 });
+    expect(scrolls ? screen.getByText(/^Locked /, { selector: "strong" }) : screen.getByRole("region", { name: "Result" })).toHaveFocus();
+    await settle();
+    await user.keyboard(" {Enter}");
+    expect(window.location.search).toContain("run=3");
+    expect(button("Prepare another run")).toBeVisible();
+    unmount();
+  }
+}, 12_000);
+
+it("leaves the keyboard where it is when a run ends, if it is not on the main button", async () => {
+  window.history.replaceState(null, "", "/?run=3");
+  const api = serve({});
+  render(<RunPage />);
+  await screen.findByRole("button", { name: "Cancel the run" });
+  const judges = flowStep(/judges/);
+  judges.focus();
+  api.set("GET /runs/3", lockedRun());
+  await screen.findByRole("button", { name: "Prepare another run" }, { timeout: 3000 });
+  expect(judges).toHaveFocus();
+});
+
+it("keeps the keyboard in the list when a document is removed", async () => {
+  serve({});
+  await openReady();
+  await addDocument();
+  await addDocument();
+  const papers = within(screen.getByRole("region", { name: "Documents" }));
+  const removers = () => papers.queryAllByRole("button", { name: /^Remove/ });
+  for (const [at, left, next] of [[1, 2, 1], [1, 1, 0]] as const) {
+    removers()[at]?.focus();
+    await user.keyboard("{Enter}");
+    expect(removers()).toHaveLength(left);
+    expect(removers()[next]).toHaveFocus();
+  }
+  await user.keyboard(" ");
+  expect(removers()).toHaveLength(0);
+  expect(papers.getByRole("heading", { name: "Documents" })).toHaveFocus();
+});
+
+describe("the chat below the page", () => {
+  /** What stands above the chat grows, and jsdom has no layout, so the test says where it is. */
+  function layout() {
+    const watching = new Set<() => void>();
+    vi.stubGlobal(
+      "ResizeObserver",
+      class {
+        readonly changed: () => void;
+        constructor(changed: () => void) {
+          this.changed = changed;
+        }
+        observe(element: Element) {
+          if (element === document.body) watching.add(this.changed);
+        }
+        disconnect() {
+          watching.delete(this.changed);
+        }
+      },
+    );
+    const moved: unknown[] = [];
+    Element.prototype.scrollIntoView = function (options) {
+      if (this.tagName === "ASIDE") moved.push(options);
+    };
+    let bottom = 700;
+    vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(
+      () => ({ top: bottom - 300, bottom }) as DOMRect,
+    );
+    const grow = (to: number) => {
+      bottom = to;
+      for (const changed of watching) changed();
+      return act(() => new Promise((done) => setTimeout(done, 120)));
+    };
+    return { moved, grow };
+  }
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it("stays in sight after a message, as long as nobody scrolls away", async () => {
+    const { moved, grow } = layout();
+    serve({});
+    render(<RunPage />);
+    await screen.findByPlaceholderText("Tell it what to do");
+    await grow(1400);
+    expect(moved).toEqual([]); // Nobody has written anything yet.
+    await ask("9 judges");
+    moved.length = 0;
+    await grow(700);
+    expect(moved).toEqual([]); // All of it can be seen.
+    await grow(1400);
+    expect(moved).toEqual([{ block: "end", behavior: "auto" }]);
+    fireEvent.wheel(document.body);
+    await grow(1600);
+    expect(moved).toHaveLength(1);
+    await ask("8 judges");
+    moved.length = 0;
+    await grow(1700);
+    expect(moved).toHaveLength(1);
+    fireEvent.pointerDown(screen.getByRole("heading", { level: 1 }));
+    await grow(1800);
+    expect(moved).toHaveLength(1);
+  });
+
+  it("does not move a page that has the chat at its side", async () => {
+    vi.stubGlobal("matchMedia", () => ({
+      matches: false,
+      addEventListener: () => undefined,
+      removeEventListener: () => undefined,
+    }));
+    const { moved, grow } = layout();
+    serve({});
+    render(<RunPage />);
+    await ask("9 judges");
+    await grow(1400);
+    expect(moved).toEqual([]);
+  });
+});
 
 it("does not move the page for a run that was locked long ago", async () => {
   const scroll = vi.fn();
@@ -444,15 +588,15 @@ it("asks no more for what does not answer while nobody sees the page", async () 
 });
 
 it("tells a crash from a server that is away, and can be asked to look again", async () => {
-  const api = serve({ "GET /events": new Response("Internal Server Error", { status: 500 }) });
+  const api = serve({ "GET /companies": new Response("Internal Server Error", { status: 500 }) });
   render(<RunPage />);
   const alert = await screen.findByRole("alert");
   expect(alert).toHaveTextContent("Something went wrong on the server.");
   expect(document.body).not.toHaveTextContent("Internal Server Error");
-  expect(screen.queryByRole("button", { name: "Start the run" })).toBeNull();
-  api.set("GET /events", [EVENT]);
+  expect(isBlocked("Start the run")).toBe(true);
+  api.set("GET /companies", [EVENT.company]);
   await user.click(within(alert).getByRole("button", { name: "Try again" }));
-  expect(await screen.findByLabelText("Company and report")).toBeVisible();
+  expect(await screen.findByRole("option", { name: "Example AG" })).toBeVisible();
   expect(screen.queryByText(/Something went wrong/)).toBeNull();
   expect(document.querySelector("main [inert]")).toBeNull();
 });
@@ -461,8 +605,8 @@ it("says that a report is not there", async () => {
   window.history.replaceState(null, "", "/?event=99999");
   serve({});
   render(<RunPage />);
-  expect(await screen.findByRole("heading", { level: 1, name: "There is no such report" })).toBeVisible();
-  expect(screen.queryByRole("button", { name: "Start the run" })).toBeNull();
+  expect(await screen.findByText(/^There is no such report/)).toBeVisible();
+  expect(isBlocked("Start the run")).toBe(true);
 });
 
 it("leads from the result to its report, and to the same lineup there", async () => {
@@ -470,7 +614,7 @@ it("leads from the result to its report, and to the same lineup there", async ()
   serve({ "GET /runs/3": lockedRun(), [RUNS]: [] });
   render(<RunPage />);
   const result = within(await screen.findByRole("region", { name: "Result" }));
-  expect(await result.findByRole("link", { name: "Read the report" })).toHaveAttribute(
+  expect(await result.findByRole("link", { name: "See who says what" })).toHaveAttribute(
     "href",
     "/reports?event=7&version=1%3A1",
   );
@@ -482,7 +626,7 @@ it("says in words what a chance below the middle means", async () => {
   serve({ "GET /runs/3": { ...run, forecasts: run.forecasts.map((f) => ({ ...f, median: "0.41" })) } });
   render(<RunPage />);
   expect(await screen.findByRole("region", { name: "Result" })).toHaveTextContent(
-    "41%chance of a beat. Example AG will probably not beat.",
+    "41%chance of a beat. Example AG will probably not beat the estimate.",
   );
 });
 
@@ -509,6 +653,8 @@ it("refuses a model of a provider that does not exist, before it is in the draft
   await user.type(step().getByLabelText("Model"), "openai:gpt-9");
   const words = 'There is no provider "openai" here. A model starts with anthropic, openrouter or fake.';
   expect(await step().findByText(words)).toBeVisible();
+  expect(step().getByLabelText("Model").getAttribute("aria-describedby")).toContain(step().getByText(words).id);
+  expect(step().getByText(words).id).not.toBe("");
   await user.click(step().getByRole("button", { name: "Use it" }));
   // Going on elsewhere does not take it either.
   await user.click(flowStep(/^News/));
@@ -518,5 +664,128 @@ it("refuses a model of a provider that does not exist, before it is in the draft
   await user.type(step().getByLabelText("Model"), "openrouter:openai/gpt-9");
   expect(step().queryByText(/There is no provider/)).toBeNull();
   await user.click(step().getByRole("button", { name: "Use it" }));
-  expect(flowStep(/^News/)).toHaveTextContent("gpt-9");
+  expect(flowStep(/^News/)).toHaveTextContent("GPT-9 via OpenRouter");
+});
+
+it("says nothing about real or fake until it knows who works here", async () => {
+  const slow = later();
+  serve({ "POST /chat": slow.answer });
+  render(<RunPage />);
+  await pickEvent();
+  expect(screen.queryByRole("note")).toBeNull();
+  expect(asking().getByText(/Loading the agents\.$/)).toBeVisible();
+  expect(screen.getByRole("main")).toHaveTextContent("AI agents read the news");
+  expect(document.body).not.toHaveTextContent(/free\./);
+  expect(isBlocked("Start the run")).toBe(true);
+  expect(flowStep(/^News/).closest("[inert]")).not.toBeNull();
+  slow.give(paidAnswer());
+  await screen.findByText(/^\w+ AI agents read the news/);
+  expect(screen.queryByRole("note")).toBeNull();
+  expect(flowStep(/^News/)).not.toHaveTextContent("Test model");
+});
+
+it("never shows a number of fake agents without the band, even while the usual team is not known", async () => {
+  window.history.replaceState(null, "", "/?event=7&run=3");
+  serve({ "POST /chat": later().answer, "GET /runs/3": lockedRun() });
+  render(<RunPage />);
+  await screen.findByText("69%");
+  expect(screen.getByRole("note")).toHaveTextContent("Test mode.");
+});
+
+it("does not call probable what has happened", async () => {
+  window.history.replaceState(null, "", "/?event=7&run=3");
+  serve({
+    "GET /runs/3": lockedRun(),
+    "GET /events": [],
+    [`GET /events/${EVENT.id}`]: { ...EVENT, report_at: "2020-04-22T07:00:00+02:00" },
+  });
+  render(<RunPage />);
+  const result = await screen.findByRole("region", { name: "Result" });
+  await waitFor(() => {
+    expect(result).toHaveTextContent("69%chance of a beat. The report is out by now.");
+  });
+  expect(result).not.toHaveTextContent("probably");
+});
+
+it("does not make up a name while the company is not known", async () => {
+  window.history.replaceState(null, "", "/?event=7&run=3");
+  const down = () => new Response("", { status: 500 });
+  serve({ "GET /runs/3": lockedRun(), "GET /events": down(), [`GET /events/${EVENT.id}`]: down() });
+  render(<RunPage />);
+  expect(await screen.findByRole("region", { name: "Result" })).toHaveTextContent(/chance of a beat\. Probably/i);
+  expect(await screen.findByRole("heading", { level: 1, name: "What this run was about cannot be shown" })).toBeVisible();
+  expect(document.body).not.toHaveTextContent("The company will");
+});
+
+it("dims the flow only while there is nothing to forecast", async () => {
+  const api = serve({ "GET /companies": [], "GET /events": [] });
+  const { unmount } = render(<RunPage />);
+  await screen.findByRole("option", { name: "Choose a company" });
+  await waitFor(() => {
+    expect(flowStep(/^News/).closest("[inert]")).not.toBeNull();
+  });
+  unmount();
+  api.set("GET /companies", [EVENT.company]);
+  api.set("GET /events", [EVENT]);
+  render(<RunPage />);
+  await pickEvent();
+  expect(flowStep(/^News/).closest("[inert]")).toBeNull();
+});
+
+it("tries again to load a run", async () => {
+  window.history.replaceState(null, "", "/?event=7&run=3");
+  const api = serve({ "GET /runs/3": new Response("", { status: 500 }) });
+  render(<RunPage />);
+  const alert = await screen.findByRole("alert");
+  expect(screen.queryByText("69%")).toBeNull();
+  api.set("GET /runs/3", lockedRun());
+  await user.click(within(alert).getByRole("button", { name: "Try again" }));
+  expect(await screen.findByText("69%")).toBeVisible();
+  expect(screen.queryByRole("alert")).toBeNull();
+});
+
+it("keeps the keyboard when the button that opened the budget is gone", async () => {
+  const month = {
+    limit_usd: null,
+    spent_usd: "0",
+    open_runs_usd: "0",
+    left_usd: "0",
+    month_ends_at: "2027-05-01T00:00:00Z",
+  };
+  const api = serve({ "GET /budget": month, "PUT /budget": { ...month, limit_usd: "20" } });
+  render(<RunPage />);
+  await user.click(await screen.findByRole("button", { name: "Set a monthly budget" }));
+  api.set("GET /budget", { ...month, limit_usd: "20" });
+  await user.type(screen.getByLabelText(/Most the models may cost/), "20");
+  await user.click(button("Save"));
+  expect(await screen.findByRole("button", { name: "This month $0.00 of $20.00" })).toHaveFocus();
+});
+
+it("follows the height of the band, so that it covers nothing", async () => {
+  vi.spyOn(HTMLElement.prototype, "offsetHeight", "get").mockReturnValue(71);
+  serve({ "POST /chat": chatAnswer() });
+  const { container } = render(<RunPage />);
+  await screen.findByRole("note");
+  expect(container.firstElementChild).toHaveStyle({ "--band": "71px" });
+  vi.restoreAllMocks();
+});
+
+it("marks the runs of fake agents, and says when another forecast of the team counts", async () => {
+  window.history.replaceState(null, "", "/?event=7&run=3");
+  serve({
+    "GET /runs/3": lockedRun(),
+    [RUNS]: [listed({ made_up: true, counts_for: [] }), listed({ id: 2, started_at: "2020-03-01T10:00:00Z" })],
+  });
+  render(<RunPage />);
+  const items = within(await screen.findByRole("region", { name: "Earlier runs" })).getAllByRole("listitem");
+  expect(items.map((item) => within(item).queryByText("Test") !== null)).toEqual([true, false]);
+  expect(screen.getByRole("region", { name: "Result" })).toHaveTextContent("Only its first one counts");
+});
+
+it("does not say so about the first forecast of a team", async () => {
+  window.history.replaceState(null, "", "/?event=7&run=3");
+  serve({ "GET /runs/3": lockedRun(), [RUNS]: [listed()] });
+  render(<RunPage />);
+  await screen.findByRole("region", { name: "Earlier runs" });
+  expect(screen.getByRole("region", { name: "Result" })).not.toHaveTextContent("Only its first one counts");
 });

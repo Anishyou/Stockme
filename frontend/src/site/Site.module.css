@@ -1,6 +1,8 @@
 /* What both public pages share: the edges of the page, its bands and its links */
 .page {
   --rim: clamp(20px, 5vw, 72px);
+  /* From the edge of the window to the content, the same for every band of the page */
+  --frame: max(var(--rim), calc((100% - 1240px) / 2));
 
   overflow-x: clip;
   font-size: 17px;
@@ -14,7 +16,7 @@
   align-items: center;
   justify-content: space-between;
   gap: 4px 16px;
-  padding: 20px var(--rim);
+  padding: 20px var(--frame);
 }
 
 .header {

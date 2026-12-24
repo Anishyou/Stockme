@@ -24,8 +24,8 @@
   align-items: flex-start;
   justify-content: flex-end;
   gap: 22px;
-  max-width: calc(540px + 2 * var(--rim));
-  padding: 24px var(--rim) 56px;
+  max-width: calc(540px + var(--frame) + var(--rim));
+  padding: 24px var(--rim) 56px var(--frame);
   pointer-events: none;
 }
 

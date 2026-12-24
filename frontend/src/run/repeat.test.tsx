@@ -16,7 +16,7 @@ import { priceQuestion, priceRunning } from "../test/prices";
 import { chatAnswer, refuse, serve } from "../test/server";
 import { RunPage } from "./RunPage";
 
-/** Only the first run of a lineup counts. Nobody should pay for another one by accident. */
+/** Only the first run of a team counts. Nobody should pay for another one by accident. */
 
 const FIRST: ChatAnswer["counting"] = {
   word: "first",
@@ -142,7 +142,6 @@ it("warns if the source says that the report is out, and still starts", async ()
   });
   await openReady();
   expect((await screen.findAllByText(text))[0]).toBeVisible();
-  expect(screen.getAllByText(text)[0]?.className).toMatch(/warning/);
   await ready();
   await user.click(button("Start the run"));
   await screen.findAllByRole("button", { name: "Cancel the run" });

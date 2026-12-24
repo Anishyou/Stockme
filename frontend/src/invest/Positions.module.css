@@ -25,7 +25,7 @@
   border-top: 0;
   color: var(--text-4);
   font-weight: 500;
-  font-size: 14px;
+  font-size: var(--type-small);
 }
 
 .table tbody th {
@@ -49,14 +49,14 @@
   padding-top: 28px;
   border-top: 0;
   color: var(--text-3);
-  font-size: 14px;
+  font-size: var(--type-small);
 }
 
 .note {
   display: block;
   color: var(--text-3);
   font-weight: 400;
-  font-size: 14px;
+  font-size: var(--type-small);
 }
 
 .phone {
@@ -132,7 +132,7 @@
 
 @media (max-width: 360px) {
   .table {
-    font-size: 14px;
+    font-size: var(--type-small);
   }
 
   .table :is(th, td) {

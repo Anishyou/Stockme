@@ -22,7 +22,7 @@
 .scroll table {
   width: 100%;
   border-collapse: collapse;
-  font-size: 14px;
+  font-size: var(--type-small);
   font-variant-numeric: tabular-nums;
 }
 

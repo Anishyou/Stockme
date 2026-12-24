@@ -11,7 +11,7 @@
 }
 
 .what h3 {
-  font-size: 17px;
+  font-size: var(--type-card);
 }
 
 .what p {

@@ -6,23 +6,14 @@
   background: var(--side);
 }
 
-.talk,
-.next {
+.talk {
   display: flex;
   flex-direction: column;
   gap: 12px;
 }
 
-.next {
-  align-items: flex-start;
-}
-
-.next:empty {
-  display: none;
-}
-
 .chat h2 {
-  font-size: 17px;
+  font-size: var(--type-card);
 }
 
 .messages {
@@ -61,7 +52,7 @@
 }
 
 .form label {
-  font-size: 14px;
+  font-size: var(--type-small);
   color: var(--text-4);
 }
 
@@ -78,7 +69,7 @@
   border: 1px solid var(--line-field);
   border-radius: 24px;
   background: var(--night);
-  font-size: 16px;
+  font-size: var(--type-body);
 }
 
 .line button {
@@ -108,6 +99,13 @@
   color: var(--dot-line);
 }
 
+/* Below the flow it begins where that begins. */
+@media (max-width: 900px) {
+  .chat {
+    padding: 24px var(--edge);
+  }
+}
+
 /* Beside the flow, the chat stays on the screen while the flow scrolls. */
 @media (min-width: 901px) {
   .chat {
@@ -117,7 +115,7 @@
     overflow-y: auto;
   }
 
-  /* Long talks scroll. The cost and the button below them stay in sight. */
+  /* Long talks scroll, and what can be typed stays in sight. */
   .scroll {
     display: flex;
     /* Turned around, the end stays in sight by itself, also when the space changes. */
@@ -130,10 +128,6 @@
   .scroll {
     scrollbar-width: thin;
     scrollbar-color: var(--line-field) transparent;
-  }
-
-  .next {
-    flex: none;
   }
 
   /* On a low screen all of the chat scrolls, and what can be typed stays below it. */

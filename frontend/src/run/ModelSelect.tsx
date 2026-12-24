@@ -1,5 +1,6 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { listProviders } from "../api/runs";
+import { modelName } from "../lib/models";
 import { useAnswer } from "../lib/useAnswer";
 import { Button } from "../ui/Button";
 import { Field } from "../ui/Field";
@@ -59,7 +60,9 @@ export function ModelSelect({ label, value, known, disabled = false, onChange, o
             </option>
           )}
           {options.map((model) => (
-            <option key={model}>{model}</option>
+            <option key={model} value={model} title={model}>
+              {modelName(model)}
+            </option>
           ))}
           <option value={OTHER}>Another model…</option>
         </select>
@@ -99,6 +102,7 @@ function OtherModel({
   const [name, setName] = useState("");
   const unknown = strangerIn(name, providers);
   const input = useRef<HTMLInputElement>(null);
+  const notice = useId();
   // With this, the form cannot be sent, and leaving the field does not take the name.
   useEffect(() => {
     input.current?.setCustomValidity(unknown ?? "");
@@ -138,6 +142,7 @@ function OtherModel({
               setName(event.target.value);
             }}
             aria-invalid={unknown !== null}
+            aria-describedby={[field["aria-describedby"], unknown && notice].filter(Boolean).join(" ")}
             autoFocus
             required
             maxLength={200}
@@ -150,7 +155,7 @@ function OtherModel({
           />
         )}
       </Field>
-      <p role="status" className={css.problem}>
+      <p id={notice} role="status" className={css.problem}>
         {unknown}
       </p>
       <div className={css.buttons}>

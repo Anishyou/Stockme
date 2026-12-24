@@ -16,7 +16,7 @@ it.each([
   ["Vite without the server behind it", from("", 500)],
 ])("says that the server cannot be reached: %s", async (_, answer) => {
   const error = await ask(answer);
-  expect(error.message).toBe("The server cannot be reached. Is it running?");
+  expect(error.message).toBe("Stockme cannot be reached right now.");
   expect(error.lost).toBe(true);
 });
 

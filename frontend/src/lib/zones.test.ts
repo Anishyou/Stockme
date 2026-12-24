@@ -42,9 +42,9 @@ it("has no moment for an hour that is left out, or for half a date", () => {
 });
 
 it("offers the visitor's own zone first, and none twice", () => {
-  expect(zonesToChoose(BERLIN).map((zone) => zone.label)).toEqual(["Berlin, your own", "New York"]);
+  expect(zonesToChoose(BERLIN).map((zone) => zone.label)).toEqual(["Your time (Berlin)", "New York"]);
   expect(zonesToChoose("America/Los_Angeles").map((zone) => zone.label)).toEqual([
-    "America/Los Angeles, your own",
+    "Your time (Los Angeles)",
     "Berlin",
     "New York",
   ]);

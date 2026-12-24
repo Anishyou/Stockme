@@ -1,4 +1,6 @@
 import type {
+  Beside,
+  BesideAll,
   Calibration,
   Comparison,
   Duel,
@@ -74,6 +76,23 @@ export const duel = (first: ScoredVersion, second: ScoredVersion, change: Partia
   comparison: comparison(),
   further_results: { more: 140, note: "Estimate for a true difference of 0.012" },
   ...change,
+});
+
+export const line = (who: Beside["who"], change: Partial<Beside> = {}): Beside => ({
+  who,
+  other: null,
+  mean_errors: { version: 0.181, other: 0.205 },
+  comparison: comparison({ mean_difference: -0.024 }),
+  further_results: { more: 140, note: "Estimate for a true difference of 0.024" },
+  left_out: [],
+  ...change,
+});
+
+/** A version beside the others. Without any, it stands beside the base rate and Polymarket. */
+export const beside = (of: ScoredVersion, ...lines: Beside[]): BesideAll => ({
+  question: "eps_beat",
+  version: of,
+  beside: lines.length > 0 ? lines : [line("base_rate"), line("polymarket")],
 });
 
 /** Groups that are not named have no forecasts. */

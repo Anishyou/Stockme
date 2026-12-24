@@ -1,6 +1,7 @@
 import {
   useCallback,
   useEffect,
+  useEffectEvent,
   useRef,
   useState,
   useSyncExternalStore,
@@ -10,17 +11,22 @@ import {
 
 const REDUCED = "(prefers-reduced-motion: reduce)";
 
-function onMotionChange(changed: () => void) {
-  const query = window.matchMedia(REDUCED);
-  query.addEventListener("change", changed);
-  return () => {
-    query.removeEventListener("change", changed);
-  };
+/** Whether a media query of the style sheets holds, kept up to date */
+export function useMedia(query: string): boolean {
+  const follow = useCallback(
+    (changed: () => void) => {
+      const media = window.matchMedia(query);
+      media.addEventListener("change", changed);
+      return () => {
+        media.removeEventListener("change", changed);
+      };
+    },
+    [query],
+  );
+  return useSyncExternalStore(follow, () => window.matchMedia(query).matches);
 }
 
-export function useReducedMotion(): boolean {
-  return useSyncExternalStore(onMotionChange, () => window.matchMedia(REDUCED).matches);
-}
+export const useReducedMotion = () => useMedia(REDUCED);
 
 /** The width of an element, kept up to date. Put the first value on the element as its ref. */
 export function useWidth(before = 960) {
@@ -37,6 +43,22 @@ export function useWidth(before = 960) {
     };
   }, []);
   return [ref, width] as const;
+}
+
+/** The height of an element with its padding and borders, kept up to date */
+export function useHeight(before: number) {
+  const [height, setHeight] = useState(before);
+  const ref = useCallback<RefCallback<HTMLElement>>((element) => {
+    if (!element) return;
+    const observer = new ResizeObserver(() => {
+      if (element.offsetHeight > 0) setHeight(element.offsetHeight);
+    });
+    observer.observe(element);
+    return () => {
+      observer.disconnect();
+    };
+  }, []);
+  return [ref, height] as const;
 }
 
 /** Whether at least this share of an element can be seen, so that motion runs only then. */
@@ -106,6 +128,58 @@ export function afterPause(ms: number, act: () => void, also?: "also hidden"): (
     clearTimeout(timer);
     stopWaiting();
   };
+}
+
+/** The part of the window that an on-screen keyboard leaves free */
+function freeHeight(): number {
+  const view = window.visualViewport;
+  return view ? view.offsetTop + view.height : window.innerHeight;
+}
+
+/** In milliseconds */
+const SETTLED = 80;
+
+/**
+ * Keeps the end of something in sight after the visitor has done something there, also when what
+ * stands above it grows later. It begins anew with each value of `since` but the first, and ends
+ * as soon as the visitor scrolls or presses something else. `from` is the first part that has to
+ * be seen with it. Null for nothing to keep.
+ */
+export function useStaysInSight(
+  whole: RefObject<HTMLElement | null>,
+  from: () => Element | null | undefined,
+  since: number | null,
+) {
+  const first = useRef(since);
+  const scrolled = useHasScrolled(since);
+  const reduced = useReducedMotion();
+  const look = useEffectEvent(() => {
+    const element = whole.current;
+    if (!element || scrolled.current) return;
+    const top = (from() ?? element).getBoundingClientRect().top;
+    const { bottom } = element.getBoundingClientRect();
+    if (top >= 0 && bottom <= freeHeight()) return;
+    element.scrollIntoView({ block: "end", behavior: reduced ? "auto" : "smooth" });
+  });
+  useEffect(() => {
+    if (since === null || since === first.current) return;
+    const leave = ({ target }: Event) => {
+      if (target instanceof Node && !whole.current?.contains(target)) scrolled.current = true;
+    };
+    // Once the page has stopped growing, so that it moves in one go.
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const observer = new ResizeObserver(() => {
+      clearTimeout(timer);
+      timer = setTimeout(look, SETTLED);
+    });
+    observer.observe(document.body);
+    window.addEventListener("pointerdown", leave);
+    return () => {
+      clearTimeout(timer);
+      observer.disconnect();
+      window.removeEventListener("pointerdown", leave);
+    };
+  }, [since, whole, scrolled]);
 }
 
 const SCROLL_KEYS = ["PageUp", "PageDown", "Home", "End", "ArrowUp", "ArrowDown", " "];

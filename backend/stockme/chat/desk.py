@@ -3,7 +3,7 @@
 import re
 from collections import Counter
 from collections.abc import Awaitable, Callable, Collection, Sequence
-from dataclasses import dataclass, replace
+from dataclasses import dataclass, field, replace
 from decimal import Decimal
 
 from stockme.api.schemas import LineupAgentIn, LineupIn
@@ -20,12 +20,14 @@ from stockme.chat.estimate import (
     stored_papers,
 )
 from stockme.chat.lineup import MODEL_EXAMPLES, Defaults, describe, differences, edit, rename
+from stockme.chat.models import PLAIN_NAME, in_full
 from stockme.chat.phrases import about, count, dollars, listed, quote, some, written_day
+from stockme.chat.topic import SPAN_NAMES, About, read_topic
 from stockme.chat.understand import Refused, UnknownWords, Wishes, understand
 from stockme.chat.words import Token, tokenize
 from stockme.forecasting.obstacles import BlockedBy, Obstacle
 from stockme.forecasting.repeats import Counting
-from stockme.models import EarningsEvent
+from stockme.models import EarningsEvent, SubjectKind
 from stockme.providers import Fake, split_model
 
 # Why a run of these models on this event could not start now: the report is already out, or
@@ -36,9 +38,11 @@ ForeseeCounting = Callable[
     [EarningsEvent, Sequence[LineupAgentIn], Decimal | None], Awaitable[Counting | None]
 ]
 
+ASKS_ABOUT = {"research", "forecast", "predict", "about"}
 EXAMPLES = (
-    'You can write "research SAP with 5 judges", "without news", "a single agent", '
-    '"add 2 judges", "set the judges to 7" or "2 judges on fake:one and 3 judges on fake:two".'
+    'You can write "SAP in a month with 9 judges", "SAP earnings", "without news", '
+    '"a single agent", "add 2 judges", '
+    '"set the judges to 7" or "2 judges on fake:one and 3 judges on fake:two".'
 )
 
 
@@ -56,6 +60,22 @@ class Answer:
     estimate: Estimate
     obstacle: Obstacle | None  # Why this draft cannot be started.
     counting: Counting | None  # Whether its forecast would be scored.
+    about: About  # The kind of question, the company and for a share how far ahead.
+    chosen: bool = False  # Whether the message itself said something of that.
+
+
+ABOUT_A_REPORT = About()
+
+
+@dataclass(frozen=True)
+class _Understood:
+    """One message."""
+
+    about: About
+    wishes: Wishes = field(default_factory=Wishes)
+    event: EarningsEvent | None = None  # The report that it names, or None.
+    guess: list[str] = field(default_factory=list)
+    names_topic: bool = False  # And not only the agents.
 
 
 class Desk:
@@ -86,16 +106,31 @@ class Desk:
         lineup: LineupIn | None,
         event_id: int | None,
         documents: Sequence[DocumentSize],
+        page: About = ABOUT_A_REPORT,
+        *,
+        of_a_run: bool = False,
     ) -> Answer:
+        """`page` is what is chosen now. The number of a report says more than it. `of_a_run` says
+        that the documents are all that another run has read."""
         event, ahead, said = await self._read_current(event_id)
+        if event:
+            page = replace(page, kind=SubjectKind.EARNINGS, company_id=event.company_id)
         current = rename(lineup) if lineup else self.defaults.lineup()
         after, wishes = current, Wishes()
-        tokens = tokenize(message)
         refusal: Refused | None = None
+        about, chosen = page, False
         try:
-            wishes, named, guess = await self._read(message, tokens, has_company=event is not None)
+            message = await self._with_models_in_full(message, current)
+            tokens = tokenize(message)
+            understood = await self._read(message, tokens, page)
+            wishes, named = understood.wishes, understood.event
             after = edit(lineup and current, wishes, self.defaults)
-            said += guess
+            said += understood.guess
+            about, chosen = understood.about, understood.names_topic
+            if about.kind is SubjectKind.PRICE:
+                event = None
+                if understood.names_topic:
+                    said += await self._describe_share(about)
             if named and not (event and event.company_id == named.company_id and ahead):
                 if event and event.company_id != named.company_id:
                     said.append(
@@ -104,13 +139,15 @@ class Desk:
                 event, ahead = named, True
             if named or wishes != Wishes():
                 said += _describe_changes(current, after, first=lineup is None)
-            elif tokens:
+            elif tokens and not understood.names_topic:
                 said.append(EXAMPLES)
         except Refused as reason:
             refusal = reason
 
         if documents:
-            history = await self.catalogue.price_history(event.company_id) if event else None
+            history = None  # One of the documents already, if they are those of another run.
+            if event and not of_a_run:
+                history = await self.catalogue.price_history(event.company_id)
             papers = named_papers(documents, history)
         elif event:
             papers = stored_papers(await self.catalogue.stored_documents(event.company_id))
@@ -123,27 +160,31 @@ class Desk:
             self.ask_prices,
             self.budget_usd,
         )
-        obstacle = await self._obstacle(event, ahead, after, price)
+        obstacle = None
+        if about.kind is SubjectKind.EARNINGS:
+            obstacle = await self._obstacle(event, ahead, after, price)
         counting = None
         if event and ahead:
             counting = await self.foresee_counting(event, after.agents, price.usual_usd)
         if refusal:
             # What is in the way, and not once more what the draft still is.
             if isinstance(refusal, UnknownWords):
-                example = "use 7 judges" if event else "research SAP with 5 judges"
                 why = (
-                    "I did not get that, so nothing has changed: try something like "
-                    f'"{example}".{refusal}'
+                    'I did not get that, so nothing has changed: try something like "use 7 '
+                    f'judges".{refusal}'
                 )
             else:
                 why = f"{refusal} So nothing has changed."
             reply = " ".join([why, *said])
-            return Answer(reply, reply, after, event, papers, price, obstacle, counting)
+            return Answer(reply, reply, after, event, papers, price, obstacle, counting, about)
         state: list[str] = []  # What the draft is now, whatever the message was.
         if event:
-            about = f"This draft is about {_describe_report(event)}."
-            (state if event.id == event_id else said).append(about)
-        state += [_describe_agents(after), *_describe_cost(price)]
+            subject = f"This draft is about {_describe_report(event)}."
+            (state if event.id == event_id else said).append(subject)
+            about = replace(about, company_id=event.company_id)
+        state.append(_describe_agents(after))
+        if about.kind is SubjectKind.EARNINGS:  # A share has an estimate of its own.
+            state += _describe_cost(price)
         if counting and not obstacle:  # What cannot start will not be scored either.
             state.append(counting.text)
         end = ["I only draft and cannot start a run."] if wishes.wants_start else []
@@ -154,7 +195,16 @@ class Desk:
         else:
             state.append("Nothing starts until you confirm the draft.")
         reply, changed = " ".join([*said, *state, *end]), " ".join([*said, *end])
-        return Answer(reply, changed, after, event, papers, price, obstacle, counting)
+        return Answer(
+            reply, changed, after, event, papers, price, obstacle, counting, about, chosen
+        )
+
+    async def _with_models_in_full(self, message: str, current: LineupIn) -> str:
+        if PLAIN_NAME.search(message) is None:
+            return message
+        drafted = {agent.model for agent in [*current.agents, *self.defaults.lineup().agents]}
+        known = drafted | set(await self.catalogue.models())
+        return in_full(message, known, [one.name for one in await self.catalogue.companies()])
 
     async def _read_current(
         self, event_id: int | None
@@ -166,30 +216,63 @@ class Desk:
             return None, False, ["The report of this draft no longer exists."]
         return report.event, report.ahead, []
 
-    async def _read(
-        self, message: str, tokens: list[Token], *, has_company: bool
-    ) -> tuple[Wishes, EarningsEvent | None, list[str]]:
-        """What the message asks for, and the report it is about. Raises Refused."""
+    async def _describe_share(self, about: About) -> list[str]:
+        ahead = SPAN_NAMES[about.horizon]
+        company = await self._company(about.company_id)
+        if company is None:
+            return [
+                f"I understood: will a share go up {ahead}? Now I need a company, such as in "
+                f'"SAP {ahead}".'
+            ]
+        said = [f"I understood: will the share of {company} go up {ahead}?"]
+        if not await self.catalogue.has_current_close(company.id):
+            said.append(
+                f"This cannot be asked yet, because no current closing price of {company.name} is "
+                "known."
+            )
+        return said
+
+    async def _company(self, company_id: int | None) -> CompanyEntry | None:
+        companies = await self.catalogue.companies()
+        return next((company for company in companies if company.id == company_id), None)
+
+    async def _read(self, message: str, tokens: list[Token], page: About) -> _Understood:
+        """What the message asks for, and what it is about. Raises Refused."""
         if not tokens:
-            return Wishes(), None, []
+            return _Understood(page)
         companies = await self.catalogue.companies()
         found = find_companies(tokens, companies)
         company = _choose(tokens, found.mentions)
+        topic = read_topic(tokens, found.mentions, found.countries, page.kind)
         try:
-            wishes = understand(tokens, found.mentions, found.countries)
+            wishes = understand(topic.tokens, topic.mentions, topic.countries)
         except UnknownWords:
             hint = _hint(message, tokens, found, companies)
-            if not (hint or found.mentions or has_company):
-                hint = " I found no company here that I know. It has to be added first."
+            # "Siemens earnings" is about a company, while "asdf" can be anything.
+            wants = topic.kind or any(token.word in ASKS_ABOUT for token in tokens)
+            if not (hint or found.mentions) and (wants or not page.company_id):
+                hint = " If you mean a company, I do not know it. It has to be added first."
             raise UnknownWords(hint) from None
+        guess = []
+        if company and found.mentions[0].guessed:
+            guess.append(f"I took {_written(tokens, found.mentions[0])} for {company}.")
+        names_topic = company is not None or topic.kind is not None
+        about = About(
+            topic.kind or page.kind,
+            company.id if company else page.company_id,
+            topic.horizon or page.horizon,
+        )
+        if about.kind is SubjectKind.PRICE:
+            return _Understood(about, wishes, None, guess, names_topic)
+        # "Earnings" alone is about the company of the page, if there is one.
+        if company is None and page.kind is SubjectKind.PRICE:
+            company = next((one for one in companies if one.id == page.company_id), None)
         if company is None:
-            return wishes, None, []
+            return _Understood(about, wishes, None, guess, names_topic)
         event = await self.catalogue.next_report(company.id)
         if event is None:
             raise Refused(f"{company} has no report ahead that I know of. Add its next one first.")
-        written = _written(tokens, found.mentions[0])
-        guess = [f"I took {written} for {company}."] if found.mentions[0].guessed else []
-        return wishes, event, guess
+        return _Understood(about, wishes, event, guess, names_topic)
 
     async def _obstacle(
         self, event: EarningsEvent | None, ahead: bool, lineup: LineupIn, price: Estimate
@@ -275,13 +358,13 @@ def _describe_changes(before: LineupIn, after: LineupIn, *, first: bool) -> list
     changed = differences(before, after)
     if first:
         if not changed:
-            return ["This is the default lineup."]
-        return [f"Different from the default lineup: {listed(changed)}."]
+            return ["This is the usual team."]
+        return [f"Different from the usual team: {listed(changed)}."]
     return [f"Changed: {listed(changed)}."] if changed else ["The agents stay as they are."]
 
 
 def _describe_agents(lineup: LineupIn) -> str:
-    said = f"The lineup has {count(len(lineup.agents), 'agent')}: {describe(lineup.agents)}."
+    said = f"The team has {count(len(lineup.agents), 'agent')}: {describe(lineup.agents)}."
     fakes = sum(split_model(agent.model)[0] == Fake.name for agent in lineup.agents)
     if fakes:
         which = f"{fakes:,} of them {'is' if fakes == 1 else 'are'}"

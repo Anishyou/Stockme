@@ -32,7 +32,7 @@
   margin-bottom: 8px;
   padding: 0;
   color: var(--text-4);
-  font-size: 14px;
+  font-size: var(--type-small);
 }
 
 .ways {
@@ -68,7 +68,7 @@
 .asked span {
   color: var(--text-3);
   font-weight: 400;
-  font-size: 14px;
+  font-size: var(--type-small);
 }
 
 .closed {
@@ -113,7 +113,7 @@
 }
 
 .exact h2 {
-  font-size: 22px;
+  font-size: var(--type-section);
   letter-spacing: -0.02em;
   overflow-wrap: anywhere;
 }
@@ -127,7 +127,7 @@
 
 .exact dt {
   color: var(--text-3);
-  font-size: 14px;
+  font-size: var(--type-small);
 }
 
 .exact dd {
@@ -138,7 +138,7 @@
   display: block;
   color: var(--text-4);
   font-weight: 400;
-  font-size: 14px;
+  font-size: var(--type-small);
 }
 
 .notice {

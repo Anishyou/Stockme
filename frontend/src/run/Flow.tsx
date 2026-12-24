@@ -25,9 +25,13 @@ export interface FlowProps {
   busy: boolean;
   question: Question;
   onQuestion: (question: Question) => void;
-  /** The name of the company */
-  company: string;
+  /** Its name, or null as long as it is not known */
+  company: string | null;
   index: string;
+  /** What was asked about has happened. */
+  over: boolean;
+  /** Why the page of the question shows another forecast, if it does */
+  countsFirst: boolean;
   reveal: Reveal;
   /** The market price did not come, and nobody asks for it any more */
   gaveUp: boolean;
@@ -102,6 +106,8 @@ export function Flow(props: FlowProps) {
         forecast={forecast}
         company={props.company}
         index={props.index}
+        over={props.over}
+        countsFirst={props.countsFirst}
         revealed={reveal.done}
         gaveUp={props.gaveUp}
       />

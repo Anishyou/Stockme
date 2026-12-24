@@ -82,14 +82,14 @@ async def foresee_counting(
     if asked <= locked:
         return Counting(
             CountingWord.ALREADY_LOCKED,
-            f"This lineup has already locked a forecast for this {noun}. Only the first one "
+            f"This team has already locked a forecast for this {noun}. Only the first one "
             f"counts, so another run will not be scored{cost}.",
             needs_confirmation=not free,
         )
     if asked <= locked | open_:
         return Counting(
             CountingWord.RUNNING,
-            f"A run of this lineup for this {noun} is already on. Only the first forecast to "
+            f"A run of this team for this {noun} is already on. Only the first forecast to "
             f"lock counts, so one of the two will not be scored{cost}.",
             needs_confirmation=not free,
         )
@@ -105,14 +105,14 @@ async def foresee_counting(
         left = asked - locked
         return Counting(
             CountingWord.PARTLY,
-            f"This lineup has already locked a forecast about {_named(done)}. Only the first one "
+            f"This team has already locked a forecast about {_named(done)}. Only the first one "
             f"counts, so of this run only the forecast about {_named(left)} will be scored.",
             needs_confirmation=False,
         )
     if racing := asked & open_:
         return Counting(
             CountingWord.PARTLY,
-            f"Another run of this lineup is on, and it asks as well {_named(racing)}. Only the "
+            f"Another run of this team is on, and it asks as well {_named(racing)}. Only the "
             f"first forecast to lock counts, so of this run only the forecast about "
             f"{_named(asked - racing)} is sure to be the one that counts.",
             needs_confirmation=False,
@@ -121,7 +121,7 @@ async def foresee_counting(
         return None
     return Counting(
         CountingWord.FIRST,
-        f"This is the run that counts: only the first forecast that this lineup locks for this "
+        f"This is the run that counts: only the first forecast that this team locks for this "
         f"{noun} is scored.",
         needs_confirmation=False,
     )

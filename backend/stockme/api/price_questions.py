@@ -13,7 +13,7 @@ from sqlalchemy.exc import DBAPIError
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import joinedload
 
-from stockme.api.chat import show_counting, show_estimate, show_reading
+from stockme.api.chat import DocumentSizeIn, show_counting, show_estimate, show_reading
 from stockme.api.companies import Limit, Offset
 from stockme.api.event_schemas import EventRunOut
 from stockme.api.events import runs_about
@@ -33,6 +33,7 @@ from stockme.api.price_schemas import (
     RecheckIn,
     RecheckOut,
     RunCostIn,
+    RunCostOfNewIn,
     RunCostOut,
 )
 from stockme.api.runs import (
@@ -44,14 +45,25 @@ from stockme.api.runs import (
     database_clock,
     locked_during_trading,
 )
+from stockme.api.same_reading import sizes_of
 from stockme.api.schemas import AskedCloseOut, CompanyOut, RunIn
 from stockme.api.source_schemas import RunStarted
-from stockme.chat.estimate import Estimate, estimate, stored_papers
+from stockme.chat.desk import Desk
+from stockme.chat.estimate import (
+    DocumentSize,
+    Estimate,
+    Papers,
+    estimate,
+    named_papers,
+    stored_papers,
+)
+from stockme.config import Settings
 from stockme.db import TOO_LATE_TO_ASK, UNIQUE_VIOLATION, Session, error_code, one_moment
 from stockme.forecasting.monthly import foresee_refusal, only_free
 from stockme.forecasting.obstacles import BlockedBy, Obstacle
 from stockme.forecasting.price_prompts import PRICE_PROMPT_VERSION
 from stockme.forecasting.repeats import find_lineup, foresee_counting
+from stockme.forecasting.runner import Runner
 from stockme.lab.glance import ShownForecast, ShownResult, glance_at
 from stockme.markets import Polymarket
 from stockme.models import (
@@ -60,6 +72,7 @@ from stockme.models import (
     Forecast,
     PriceQuestion,
     PriceResult,
+    Role,
     Run,
     RunStatus,
 )
@@ -71,6 +84,7 @@ from stockme.questions.recorder import Recorded, Recorder
 from stockme.questions.terms import CannotAsk, Refusal, set_terms
 from stockme.sources.client import SourceError
 from stockme.sources.documents import choose_documents
+from stockme.sources.price_history import price_history
 
 router = APIRouter(tags=["price questions"])
 
@@ -331,13 +345,59 @@ async def estimate_price_run(
     runner: CurrentRunner,
     desk: CurrentDesk,
 ) -> RunCostOut:
-    """With the stored documents that a run would read now. It stores and spends nothing."""
+    """With what the run would read. It stores and spends nothing."""
     question = await find_question(session, question_id)
     agents = [(agent.role, agent.model) for agent in body.agents]
+    if body.documents_of_run is not None:
+        papers = named_papers(await sizes_of(session, body.documents_of_run, question.id))
+    else:
+        papers = await _papers_of(session, body.documents, question.company_id)
+    return await _work_out_cost(session, question, agents, settings, runner, desk, papers)
+
+
+@router.post("/companies/{company_id}/price-questions/estimate", responses=REFUSED)
+async def estimate_new_price_run(
+    company_id: int,
+    body: RunCostOfNewIn,
+    session: Session,
+    closes: KnownCloses,
+    settings: SettingsInUse,
+    runner: CurrentRunner,
+    desk: CurrentDesk,
+) -> RunCostOut:
+    """The same for a question that nobody has asked yet, so that its cost and all that is in the
+    way are known before it is stored for good. It stores and spends nothing. It is refused where
+    the preview is."""
+    question = await _work_out(session, closes, company_id, body)
+    question.company = await find_company(session, company_id)
+    papers = await _papers_of(session, body.documents, company_id)
+    agents = [(agent.role, agent.model) for agent in body.agents]
+    return await _work_out_cost(session, question, agents, settings, runner, desk, papers)
+
+
+async def _papers_of(
+    session: AsyncSession, own: Sequence[DocumentSizeIn], company_id: int
+) -> Papers:
+    """What a run would read: its own documents with the past share prices, or what is stored."""
+    now = await database_clock(session)
+    if not own:
+        return stored_papers(await choose_documents(session, company_id, now))
+    sizes = [DocumentSize(size.text_bytes, size.title_bytes) for size in own]
+    return named_papers(sizes, await price_history(session, company_id, now))
+
+
+async def _work_out_cost(
+    session: AsyncSession,
+    question: PriceQuestion,
+    agents: Sequence[tuple[Role, str]],
+    settings: Settings,
+    runner: Runner,
+    desk: Desk,
+    papers: Papers,
+) -> RunCostOut:
     models = {model for _, model in agents}
     providers = runner.tools.providers
     now = await database_clock(session)
-    papers = stored_papers(await choose_documents(session, question.company_id, now))
     price = await estimate(
         Counter(agents), question, papers, desk.ask_prices, settings.run_budget_usd
     )

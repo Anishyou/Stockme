@@ -15,11 +15,11 @@ function worth({ status, version, counts_for: counts }: EventRun): string {
   if (status === "failed") return "Failed, no forecast";
   if (status === "cancelled") return "Cancelled, no forecast";
   if (version === null) return "Locked, but too old to be scored";
-  if (counts.length === 2 || counts[0] === "closes_above") return "Locked, the first of its lineup";
-  if (counts.length === 0) return "Locked, but not the first of its lineup";
+  if (counts.length === 2 || counts[0] === "closes_above") return "Locked, the first of its team";
+  if (counts.length === 0) return "Locked, but not the first of its team";
   return counts[0] === "eps_beat"
-    ? "Locked, the first of its lineup for the earnings"
-    : "Locked, the first of its lineup for the first session";
+    ? "Locked, the first of its team for the earnings"
+    : "Locked, the first of its team for the first session";
 }
 
 interface Props {
@@ -35,8 +35,8 @@ interface Props {
 export function Runs({ kind, id, runs, out }: Props) {
   const what = kind === "price" ? "question" : "report";
   return (
-    <section aria-label="Runs" className={css.block}>
-      <h2>Runs</h2>
+    <section aria-label="Earlier runs" className={css.block}>
+      <h2>Earlier runs</h2>
       {runs.length === 0 && (
         <p className={css.lead}>
           {out ? `No agents worked on this ${what}.` : `No agents have worked on this ${what} yet.`}
@@ -48,7 +48,7 @@ export function Runs({ kind, id, runs, out }: Props) {
             <div>
               <h3>{worth(run)}</h3>
               <p className={css.small}>
-                <bdi>{run.lineup_name}</bdi> ({labelOf(run, runs).replace("Lineup", "lineup")}), {showMoment(run.started_at)}{" "}
+                <bdi>{run.lineup_name}</bdi> ({labelOf(run, runs).replace("Team", "team")}), {showMoment(run.started_at)}{" "}
                 {run.made_up && <TestMark />}
               </p>
             </div>

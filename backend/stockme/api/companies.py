@@ -1,7 +1,8 @@
 from datetime import datetime
+from decimal import Decimal
 from typing import Annotated
 
-from fastapi import APIRouter, HTTPException, Query
+from fastapi import APIRouter, HTTPException, Query, Request
 from sqlalchemy import Select, String, case, exists, func, select, type_coerce
 from sqlalchemy.exc import DBAPIError, IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -10,24 +11,30 @@ from sqlalchemy.orm import joinedload
 from stockme.api.event_schemas import (
     EarlierReportOut,
     EventDetailOut,
+    EventListed,
     EventState,
     EventWithState,
+    ReportForecastOut,
     TimeDecisionOut,
 )
 from stockme.api.runs import database_clock
-from stockme.api.schemas import CompanyIn, CompanyOut, EventIn, EventOut, EventPatch
+from stockme.api.schemas import CompanyIn, CompanyListed, CompanyOut, EventIn, EventOut, EventPatch
 from stockme.db import REPORT_CANNOT_REOPEN, Session, error_code, one_moment
-from stockme.lab.glance import has_fakes
+from stockme.lab.glance import glance_at_reports, has_fakes
+from stockme.lab.records import LockedForecast
 from stockme.models import (
     REPORT_QUESTIONS,
     Company,
     Country,
     EarningsEvent,
     Forecast,
+    Question,
     Result,
     Run,
     RunStatus,
 )
+from stockme.questions.closes import Closes
+from stockme.questions.ready import companies_ready
 from stockme.sources.earlier_reports import find_earlier_report
 from stockme.sources.finnhub_earnings import SAME_REPORT, in_use
 from stockme.sources.models import EstimateSnapshot
@@ -90,12 +97,23 @@ async def add_company(body: CompanyIn, session: Session) -> CompanyOut:
 
 @router.get("/companies")
 async def list_companies(
-    session: Session, country: Country | None = None, limit: Limit = 100, offset: Offset = 0
-) -> list[CompanyOut]:
+    request: Request,
+    session: Session,
+    country: Country | None = None,
+    limit: Limit = 100,
+    offset: Offset = 0,
+) -> list[CompanyListed]:
+    now = await database_clock(session)
     query = select(Company).order_by(Company.name, Company.id).limit(limit).offset(offset)
     if country is not None:
         query = query.where(Company.country == country)
-    return [CompanyOut.model_validate(c) for c in await session.scalars(query)]
+    companies = (await session.scalars(query)).all()
+    closes: Closes | None = request.app.state.closes
+    ready = await companies_ready(session, closes, companies, now)
+    return [
+        CompanyListed(**dict(CompanyOut.model_validate(company)), can_ask_share=company.id in ready)
+        for company in companies
+    ]
 
 
 @router.post("/companies/{company_id}/events", status_code=201)
@@ -137,7 +155,7 @@ async def add_event(company_id: int, body: EventIn, session: Session) -> EventOu
 @router.get("/events")
 async def list_events(
     session: Session, upcoming: bool = False, limit: Limit = 100, offset: Offset = 0
-) -> list[EventWithState]:
+) -> list[EventListed]:
     query = (
         events_with_state()
         .order_by(EarningsEvent.report_at, EarningsEvent.id)
@@ -146,7 +164,24 @@ async def list_events(
     )
     if upcoming:
         query = query.where(EarningsEvent.report_at > func.now())  # As for `state`.
-    return [show_event(*row) for row in await session.execute(query)]
+    await one_moment(session)
+    rows = (await session.execute(query)).all()
+    shown = await glance_at_reports(session, [event.id for event, *_ in rows])
+    return [
+        EventListed(
+            **dict(show_event(event, state, made_up)),
+            forecast=_show_forecast(*shown[event.id]) if event.id in shown else None,
+        )
+        for event, state, made_up in rows
+    ]
+
+
+def _show_forecast(question: Question, forecast: LockedForecast) -> ReportForecastOut:
+    return ReportForecastOut(
+        question=question,
+        median=Decimal(f"{forecast.median:.6f}"),  # As it is stored.
+        made_up=forecast.made_up,
+    )
 
 
 @router.get("/events/{event_id}")

@@ -119,7 +119,10 @@ export function layOut(
 /** Which answer became the forecast */
 export function whatCounts(judges: number, halfway: boolean): string {
   if (judges === 1) return "A single answer";
-  if (!halfway) return "The middle answer counts";
+  if (!halfway) {
+    if (judges % 2 === 1) return "The middle answer counts";
+    return judges === 2 ? "Both gave the same answer" : "Both middle answers are the same, and count";
+  }
   return judges === 2
     ? "Halfway between the two answers counts"
     : "Halfway between the two middle answers counts";

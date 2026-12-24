@@ -99,7 +99,7 @@ def create_app(
     app.state.settings = settings
     app.state.sessions = sessions
     app.state.runner = runner
-    app.state.desk = chat.open_desk(settings, sessions, providers)
+    app.state.desk = chat.open_desk(settings, sessions, providers, closes)
     app.state.prices = prices
     app.state.collector = collector
     app.state.closes = closes

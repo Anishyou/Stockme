@@ -42,7 +42,9 @@ async def app(settings: Settings, fake: ScriptedFake) -> AsyncIterator[FastAPI]:
         yield app
 
 
-async def store(app: FastAPI, company_id: int, prices: dict[date, tuple[str, str]]) -> None:
+async def store(
+    app: FastAPI, company_id: int, prices: dict[date, tuple[str, str]], currency: str = "USD"
+) -> None:
     """As the source of 021 does: whatever it says anew is another row."""
     async with app.state.sessions.begin() as session:
         session.add_all(
@@ -52,7 +54,7 @@ async def store(app: FastAPI, company_id: int, prices: dict[date, tuple[str, str
                 trading_day=day,
                 close=Decimal(close),
                 adjusted_close=Decimal(adjusted),
-                currency="USD",
+                currency=currency,
             )
             for day, (close, adjusted) in prices.items()
         )
@@ -66,6 +68,39 @@ async def results(client: AsyncClient, question: dict[str, Any]) -> list[dict[st
 
 def test_the_app_that_is_served_reads_the_stored_prices() -> None:
     assert served_app.state.closes is closing_prices
+
+
+async def test_the_list_of_companies_knows_which_share_can_be_asked_about(
+    app: FastAPI, client: AsyncClient
+) -> None:
+    company_id = await add_microsoft(client)
+    path = f"/api/companies/{company_id}/price-questions/preview"
+
+    async def can_ask() -> bool:
+        [company] = (await client.get("/api/companies")).json()
+        listed: bool = company["can_ask_share"]
+        # The same as the answer for this one company, which looks at the prices more closely.
+        response = await client.get(path, params={"horizon": "week"})
+        assert response.status_code == (200 if listed else 409), response.text
+        reply = await client.post("/api/chat", json={"message": "Microsoft in a month"})
+        assert ("closing price" in reply.json()["changed"]) is not listed
+        return listed
+
+    assert not await can_ask()
+    *_, stale, before, newest = NEW_YORK.sessions(LAST_DAY - timedelta(days=9), LAST_DAY)
+    assert newest == LAST_DAY
+    await store(app, company_id, {stale: ("420", "420")})
+    assert not await can_ask()
+    await store(app, company_id, {before: ("420", "420")})
+    assert await can_ask()
+    # Only the last one counts, also if a question could start from the one before.
+    await store(app, company_id, {newest: ("390", "390")}, currency="EUR")
+    assert not await can_ask()
+    await store(app, company_id, {newest: ("420", "420")})
+    assert await can_ask()
+    unfinished = next(NEW_YORK.sessions_after(LAST_DAY + ONE_DAY))
+    await store(app, company_id, {unfinished: ("421", "421")})
+    assert not await can_ask()
 
 
 async def test_from_a_question_to_its_result_and_baseline_across_a_split(
@@ -87,7 +122,7 @@ async def test_from_a_question_to_its_result_and_baseline_across_a_split(
     day = date.fromisoformat(question["day"])
     halved = {day: (close, str(Decimal(close) / 2)) for day, close in history.items()}
     await store(app, company_id, halved | {LAST_DAY: ("212.1", "212.1")})
-    await move_lock(app, run["id"], NEW_YORK.closing(LAST_DAY) + timedelta(minutes=1))
+    await move_lock(app, run["id"], NEW_YORK.closing(LAST_DAY))
     await store(app, company_id, {day: ("210.5", "210.5")})
     assert await app.state.recorder.record_due() == 1
     [result] = await results(client, question)
@@ -117,7 +152,7 @@ async def test_a_real_fall_before_the_lock_has_a_result_and_a_baseline_a_week_la
     question = await ask_price(client, company_id, horizon="week")
     run = await forecast_price(client, app, question["id"])
     await let_the_day_end(app, question["id"])
-    await move_lock(app, run["id"], NEW_YORK.closing(LAST_DAY) + timedelta(minutes=1))
+    await move_lock(app, run["id"], NEW_YORK.closing(LAST_DAY))
     day = date.fromisoformat(question["day"])
     await store(app, company_id, {LAST_DAY: ("212", "212"), day: ("213", "213")})
     assert await app.state.recorder.record_due() == 0

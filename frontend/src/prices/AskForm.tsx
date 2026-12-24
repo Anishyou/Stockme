@@ -16,6 +16,7 @@ import { Trouble } from "../ui/Trouble";
 import { LIST } from "./address";
 import { hasPrices } from "./arrival";
 import css from "./AskForm.module.css";
+import { CompanyOptions } from "./CompanyOptions";
 import { NotConnected } from "./GetData";
 import { MarketQuestions } from "./MarketQuestions";
 import { Obstacle, Preview } from "./Preview";
@@ -65,7 +66,7 @@ export function AskForm({
   const companies = useAnswer(listAllCompanies, visits);
   const sources = useAnswer(listSources, visits).data;
   const [chosen, setChosen] = useState(first);
-  const [way, setWay] = useState<Way>("last_close");
+  const [way, setWay] = useState<Way>("chosen");
   const [horizon, setHorizon] = useState<Horizon>("week");
   const [typed, setTyped] = useState("");
   const [picked, setPicked] = useState<MarketQuestion | null>(null);
@@ -77,7 +78,7 @@ export function AskForm({
   const exact = useRef<HTMLDivElement>(null);
   const collected = useRef(false);
   useEffect(() => {
-    document.title = "Ask about a share price · Stockme";
+    document.title = "Ask about another price · Stockme";
   }, []);
   useEffect(() => {
     if (problem) answer.current?.focus();
@@ -154,10 +155,13 @@ export function AskForm({
       <div className={list.top}>
         <div>
           <a className={css.back} href={LIST}>
-            All price questions
+            All share price forecasts
           </a>
-          <h1>Will a share go up?</h1>
-          <p>Choose a company and how far ahead. The app looks up the last close and the exact day.</p>
+          <h1>Ask about another price</h1>
+          <p>
+            Name the price that a share has to close above, or take one that Polymarket asks about. The app
+            looks up the exact day.
+          </p>
         </div>
       </div>
       {companies.error && (
@@ -166,7 +170,7 @@ export function AskForm({
       {!known && !companies.error && <p className={list.quiet}>Loading the companies.</p>}
       {known?.length === 0 && (
         <p>
-          No company has been added so far. <a href="/reports">Add one on the page Reports</a> and come
+          No company has been added so far. <a href="/reports">Add one on the page Earnings</a> and come
           back here.
         </p>
       )}
@@ -195,7 +199,7 @@ export function AskForm({
                     setPicked(null);
                     const next = known.find((one) => one.id === Number(event.target.value));
                     setChosen(next?.id ?? null);
-                    if (next?.country !== "US" && way === "market") setWay("last_close");
+                    if (next?.country !== "US" && way === "market") setWay("chosen");
                   }}
                 >
                   {!company && (
@@ -203,26 +207,13 @@ export function AskForm({
                       Choose one
                     </option>
                   )}
-                  {known.map((one) => (
-                    <option key={one.id} value={one.id}>
-                      {one.name} ({one.ticker})
-                    </option>
-                  ))}
+                  <CompanyOptions companies={known} nameOf={({ name, ticker }) => `${name} (${ticker})`} />
                 </select>
               )}
             </Field>
             <fieldset className={css.group}>
               <legend>What do you want to know?</legend>
               <div className={css.ways}>
-                <Choice
-                  group="way"
-                  name="Will it go up?"
-                  about="The price to beat is the last close"
-                  checked={way === "last_close"}
-                  onChoose={change(() => {
-                    setWay("last_close");
-                  })}
-                />
                 <Choice
                   group="way"
                   name="Will it be above another price?"
@@ -244,6 +235,15 @@ export function AskForm({
                   checked={way === "market"}
                   onChoose={change(() => {
                     setWay("market");
+                  })}
+                />
+                <Choice
+                  group="way"
+                  name="Will it go up?"
+                  about="The price to beat is the last close"
+                  checked={way === "last_close"}
+                  onChoose={change(() => {
+                    setWay("last_close");
                   })}
                 />
               </div>

@@ -6,7 +6,8 @@ import { usd } from "../lib/decimal";
 import type { Part } from "../lib/part";
 import { useAnswer } from "../lib/useAnswer";
 import { capital, count, sentence } from "../lib/words";
-import { isFake, shortModel } from "../run/lineup";
+import { modelName } from "../lib/models";
+import { isFake } from "../run/lineup";
 import { TestMark } from "../ui/TestBand";
 import { Failed } from "./Failed";
 import css from "./Models.module.css";
@@ -85,7 +86,7 @@ function Board({
       <p className={css.lead}>
         {alone
           ? "How well the judges of each model forecast."
-          : `Models as judges, only on ${terms.thing}s that all of them judged. What they read can differ between lineups.`}
+          : `Models as judges, only on ${terms.thing}s that all of them judged. What they read can differ between teams.`}
       </p>
       {unknown.length > 0 && (
         <p className={css.lead}>
@@ -139,7 +140,7 @@ function Board({
                   if (!alone || !chosen.has(model)) toggle(model);
                 }}
               >
-                <bdi>{plain(shortModel(model))}</bdi>
+                <bdi>{plain(modelName(model))}</bdi>
               </button>
             ))}
           </div>
@@ -232,7 +233,7 @@ function Row({ entry }: { entry: LeaderboardEntry }) {
   return (
     <tr>
       <th scope="row">
-        <bdi title={plain(model)}>{plain(shortModel(model))}</bdi>
+        <bdi title={plain(model)}>{plain(modelName(model))}</bdi>
         {isFake(model) && (
           <>
             {" "}
@@ -261,7 +262,7 @@ function Row({ entry }: { entry: LeaderboardEntry }) {
  */
 function groupsOf(board: Leaderboard): { title: string; entries: LeaderboardEntry[] }[] {
   const byName = (some: LeaderboardEntry[]) =>
-    some.toSorted((a, b) => shortModel(a.model).localeCompare(shortModel(b.model)));
+    some.toSorted((a, b) => modelName(a.model).localeCompare(modelName(b.model)));
   if (board.not_ranked_because !== null || board.entries.length === 1) {
     return [{ title: "", entries: byName(board.entries) }];
   }

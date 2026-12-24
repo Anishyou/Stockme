@@ -3,8 +3,8 @@ import css from "./Header.module.css";
 
 /** All screens of the app */
 const SCREENS: { name: string; href: string; preview?: boolean }[] = [
-  { name: "Run", href: "/" },
-  { name: "Reports", href: "/reports" },
+  { name: "Ask", href: "/" },
+  { name: "Forecasts", href: "/prices" },
   { name: "Lab", href: "/lab" },
   { name: "Invest", href: "/invest", preview: true },
 ];

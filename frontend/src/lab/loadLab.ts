@@ -1,6 +1,7 @@
 import {
   compareVersions,
   listAllLineups,
+  showBeside,
   showCalibration,
   showLeaderboard,
   showScoreboard,
@@ -8,6 +9,7 @@ import {
   type Topic,
 } from "../api/lab";
 import type {
+  BesideAll,
   Calibration,
   Duel,
   Leaderboard,
@@ -29,6 +31,8 @@ export interface Lab {
   second: ScoredVersion | null;
   /** Null if there is nobody to compare the first one with */
   duel: Part<Duel> | null;
+  /** The first one beside the base rate, Polymarket and one model alone */
+  beside: Part<BesideAll> | null;
   /** Of the first and the second */
   calibrations: { version: ScoredVersion; report: Part<Calibration> }[];
   /** All models that judged */
@@ -50,11 +54,20 @@ export interface Search {
   gaveUp: boolean;
 }
 
+/**
+ * From the newest to the oldest, but the teams before one model alone. The page is about our
+ * agents, so it does not begin with a model that was only asked beside them.
+ */
+const teamsFirst = (versions: ScoredVersion[]) => [
+  ...versions.filter((version) => version.one_model === null),
+  ...versions.filter((version) => version.one_model !== null),
+];
+
 /** The two that were asked for. Where nothing was, the newest ones that have a score. */
 function chooseVersions(versions: ScoredVersion[], one: string | null, two: string | null) {
   const find = (key: string | null) => versions.find((v) => v.version === key) ?? null;
   const newest = (but: string | null) =>
-    versions.find((v) => v.events > 0 && v.version !== but) ?? null;
+    teamsFirst(versions).find((v) => v.events > 0 && v.version !== but) ?? null;
   const asked = find(two);
   const first = find(one) ?? newest(asked?.version ?? null);
   const second = asked && asked !== first ? asked : newest(first?.version ?? null);
@@ -79,7 +92,8 @@ interface Found extends Search {
  * The newest two that can be compared. A version that was tried twice yesterday must not hide
  * what is known about the ones before.
  */
-async function findPair(versions: ScoredVersion[], topic: Topic): Promise<Found> {
+async function findPair(all: ScoredVersion[], topic: Topic): Promise<Found> {
+  const versions = teamsFirst(all);
   const newest = versions.filter((v) => v.events > 0).slice(0, 2);
   // Versions with fewer results cannot share enough of them, so there is no need to ask.
   const able = versions.filter((v) => v.events >= ENOUGH);
@@ -153,12 +167,13 @@ export async function loadLab(
   // If the search fails, so does the comparison below, and that one says so.
   const found = free ? (await part(find(versions, topic))).data : null;
   const { first, second } = found?.pair ?? chooseVersions(versions, one, two);
-  const [duel, calibrations] = await Promise.all([
+  const [duel, beside, calibrations] = await Promise.all([
     found?.duel
       ? { data: found.duel, problem: null }
       : first && second
         ? part(compareVersions(topic, first.version, second.version))
         : null,
+    first ? part(showBeside(topic, first.version)) : null,
     Promise.all(
       [first, second]
         .filter((version) => version !== null)
@@ -176,6 +191,7 @@ export async function loadLab(
     first,
     second,
     duel,
+    beside,
     calibrations,
     everyone,
     search: found,

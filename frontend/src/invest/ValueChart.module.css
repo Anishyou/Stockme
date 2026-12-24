@@ -11,7 +11,7 @@
   align-items: center;
   gap: 8px;
   color: var(--text-2);
-  font-size: 14px;
+  font-size: var(--type-small);
 }
 
 .read dd {
@@ -23,7 +23,7 @@
   margin-right: 4px;
   color: var(--cream);
   font-weight: 600;
-  font-size: 22px;
+  font-size: var(--type-section);
 }
 
 .when {
@@ -40,7 +40,7 @@
   position: absolute;
   left: 0;
   color: var(--text-4);
-  font-size: 13px;
+  font-size: var(--type-axis);
   line-height: 1;
   transform: translateY(-50%);
 }
@@ -98,7 +98,7 @@
   left: 0;
   padding-bottom: 4px;
   color: var(--text-3);
-  font-size: 13px;
+  font-size: var(--type-axis);
   transform: translateY(-100%);
 }
 
@@ -114,7 +114,7 @@
   top: 6px;
   left: 50%;
   color: var(--text-2);
-  font-size: 13px;
+  font-size: var(--type-axis);
   white-space: nowrap;
   transform: translateX(-50%);
 }
@@ -147,7 +147,7 @@
   grid-template-columns: repeat(3, 1fr);
   margin: 8px 0 6px 52px;
   color: var(--text-4);
-  font-size: 13px;
+  font-size: var(--type-axis);
 }
 
 .scale :nth-child(2) {
@@ -167,7 +167,7 @@
 
   .read strong {
     display: block;
-    font-size: 20px;
+    font-size: var(--type-section);
     line-height: 1.3;
   }
 

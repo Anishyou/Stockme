@@ -1,6 +1,7 @@
 import asyncio
 from decimal import ROUND_UP, Decimal
 
+from stockme.chat.phrases import exact
 from stockme.forecasting.plan import RunStopped
 
 SMALLEST = Decimal("0.00000001")
@@ -29,8 +30,9 @@ class Budget:
         while self.spent + self.held + amount > self.limit:
             if self.spent + amount > self.limit:
                 raise RunStopped(
-                    f"The budget of ${self.limit:.4f} is reached: ${self.spent:.4f} is spent "
-                    f"and the next call could cost up to ${amount:.4f}"
+                    f"The limit of {exact(self.limit)} for this run is reached: "
+                    f"{exact(self.spent)} is spent and the next call could cost up to "
+                    f"{exact(amount)}"
                 )
             await self._settled.wait()
         self.held += amount
@@ -45,6 +47,6 @@ class Budget:
         """A call can still cost more than its provider promised. Then nothing counts any more."""
         if self.spent > self.limit:
             raise RunStopped(
-                f"${self.spent:.4f} is spent, more than the budget of ${self.limit:.4f}, because "
-                "a call cost more than the listed prices allow"
+                f"{exact(self.spent)} is spent, more than the limit of {exact(self.limit)}, "
+                "because a call cost more than the listed prices allow"
             )

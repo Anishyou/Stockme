@@ -67,7 +67,7 @@
   border: 2px solid var(--dot-line);
   border-radius: 50%;
   color: var(--bright);
-  font: 600 13px/1 var(--body);
+  font: 600 var(--type-axis)/1 var(--body);
   transition:
     background 220ms,
     border-color 220ms,
@@ -110,7 +110,7 @@
 .end {
   position: absolute;
   bottom: -4px;
-  font-size: 13px;
+  font-size: var(--type-axis);
   color: var(--text-4);
 }
 

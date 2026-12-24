@@ -1,5 +1,5 @@
 import { vi } from "vitest";
-import type { ChatAnswer, Reading, Refusal, Refused } from "../api/types";
+import type { ChatAnswer, Company, CompanyListed, Reading, Refusal, Refused } from "../api/types";
 import { DEFAULT_AGENTS } from "../run/lineup";
 import { EVENT, sampleRun } from "./samples";
 
@@ -29,9 +29,17 @@ export const reads = (documents: number, change: Partial<Reading> = {}): Reading
   ...change,
 });
 
+/** A company as the list has it. Its share can be asked about. */
+export const listedCompany = (company: Company, canAsk = true): CompanyListed => ({
+  ...company,
+  can_ask_share: canAsk,
+});
+
 export const chatAnswer = (change: Partial<ChatAnswer> = {}): ChatAnswer => ({
   reply: "Drafted. It costs nothing.",
   changed: "Drafted.",
+  about: { kind: "earnings", company_id: EVENT.company.id, horizon: "week" },
+  chosen: true,
   event: EVENT,
   draft: { event_id: EVENT.id, lineup: { name: "Draft", agents: DEFAULT_AGENTS } },
   estimate: {
@@ -55,6 +63,7 @@ export const chatAnswer = (change: Partial<ChatAnswer> = {}): ChatAnswer => ({
 export function serve(answers: Record<string, Answer>) {
   const sent: Sent[] = [];
   const all: Record<string, Answer> = {
+    "GET /companies": [listedCompany(EVENT.company)],
     "GET /events": [EVENT],
     "GET /lineups": [],
     "POST /lineups": { id: 1 },

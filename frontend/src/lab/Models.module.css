@@ -6,7 +6,7 @@
 }
 
 .models h2 {
-  font-size: 24px;
+  font-size: var(--type-section);
 }
 
 .lead {
@@ -45,14 +45,14 @@ h2 + .lead {
 }
 
 .models tbody th {
-  font: 600 17px/1.4 var(--display);
+  font: 600 var(--type-body)/1.4 var(--display);
   overflow-wrap: anywhere;
 }
 
 .models .group th {
   padding-top: 20px;
   color: var(--text-2);
-  font: 600 14px var(--body);
+  font: 600 var(--type-small) var(--body);
 }
 
 .models tbody:last-child tr:last-child > * {
@@ -67,7 +67,7 @@ h2 + .lead {
 .detail {
   display: block;
   color: var(--text-4);
-  font: 400 13px/1.45 var(--body);
+  font: 400 var(--type-small)/1.45 var(--body);
 }
 
 .choose {
@@ -102,7 +102,7 @@ h2 + .lead {
   background: transparent;
   color: var(--text-3);
   font-weight: 500;
-  font-size: 14px;
+  font-size: var(--type-small);
   overflow-wrap: anywhere;
   transition:
     background 200ms,

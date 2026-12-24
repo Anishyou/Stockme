@@ -3,7 +3,7 @@ import { chanceText, perShare } from "../lib/decimal";
 import { barsOf } from "./bars";
 import css from "./Outcome.module.css";
 import { estimateFor } from "./results";
-import { BASIS, CALL, change, deed, gapText, notScored } from "./words";
+import { BASIS, callText, change, deed, gapText, notScored } from "./words";
 
 export interface Judged {
   /** Null if this question was never forecast */
@@ -17,21 +17,25 @@ interface Props {
   event: EarningsEvent;
   eps: Judged;
   index: Judged;
+  /** "We", or the name of another team */
+  who: string;
 }
 
 /** What really happened, on cream, because it is as settled as the lock. */
-export function Outcome({ event, eps, index }: Props) {
+export function Outcome({ event, eps, index, who }: Props) {
   if (!eps.result && !index.result) return null;
+  // The headline of the page is about the first question that was forecast.
+  const inHeadline = eps.forecast ?? index.forecast;
   return (
     <section aria-label="What happened" className={css.outcome}>
       <div className={css.inside}>
         {eps.result ? (
-          <Earnings {...eps} event={event} result={eps.result} />
+          <Earnings {...eps} who={who} told={eps.forecast === inHeadline} event={event} result={eps.result} />
         ) : (
           <Missing title="Earnings per share">The reported figure is not recorded yet.</Missing>
         )}
         {index.result ? (
-          <Session {...index} event={event} result={index.result} />
+          <Session {...index} who={who} told={index.forecast === inHeadline} event={event} result={index.result} />
         ) : (
           <Missing title="The first session">How the stock did is not recorded yet.</Missing>
         )}
@@ -47,9 +51,15 @@ const Missing = ({ title, children }: { title: string; children: string }) => (
   </div>
 );
 
-type Known = Judged & { event: EarningsEvent; result: Result };
+type Known = Judged & {
+  event: EarningsEvent;
+  result: Result;
+  who: string;
+  /** What we said and whether it was right stands in the headline. */
+  told: boolean;
+};
 
-function Earnings({ event, result, forecast, elsewhere }: Known) {
+function Earnings({ event, result, forecast, elsewhere, who, told }: Known) {
   const currency = result.currency ?? "";
   const reported = result.reported_eps ?? "0";
   const estimate = estimateFor(event, forecast, result);
@@ -71,7 +81,7 @@ function Earnings({ event, result, forecast, elsewhere }: Known) {
           show={(value) => perShare(value, currency)}
         />
       )}
-      <Call forecast={forecast} elsewhere={elsewhere} />
+      {!(told && forecast) && <Call forecast={forecast} elsewhere={elsewhere} who={who} />}
       {estimate === null && forecast?.eps_estimate && forecast.eps_basis && (
         <p className={css.text}>
           The forecast was about {perShare(forecast.eps_estimate, forecast.currency)},{" "}
@@ -82,7 +92,7 @@ function Earnings({ event, result, forecast, elsewhere }: Known) {
   );
 }
 
-function Session({ result, forecast, elsewhere }: Known) {
+function Session({ result, forecast, elsewhere, who, told }: Known) {
   const index = result.index_name ?? "index";
   const gap = gapText(result, null, "");
   return (
@@ -98,28 +108,28 @@ function Session({ result, forecast, elsewhere }: Known) {
         ]}
         show={change}
       />
-      <Call forecast={forecast} elsewhere={elsewhere} />
+      {!(told && forecast) && <Call forecast={forecast} elsewhere={elsewhere} who={who} />}
     </div>
   );
 }
 
 /** Whether we were right. That is about us, never about the company. */
-function Call({ forecast, elsewhere }: Pick<Judged, "forecast" | "elsewhere">) {
+function Call({ forecast, elsewhere, who }: Pick<Judged, "forecast" | "elsewhere"> & { who: string }) {
   if (!forecast) {
     return (
       <p className={css.text}>
         {elsewhere
-          ? "This lineup gave no forecast for it, but another one above did."
+          ? "This team gave no forecast for it, but another one above did."
           : "Nobody forecast this, so there is no call of ours to judge."}
       </p>
     );
   }
-  const said = `We gave it ${chanceText(forecast.median)}.`;
+  const said = `${who} gave it ${chanceText(forecast.median)}.`;
   const call = forecast.scoring?.call;
   return (
     <p className={css.text}>
       {said}{" "}
-      {call ? <strong>{CALL[call]}</strong> : notScored(forecast)}
+      {call ? <strong>{callText(call, forecast.median)}</strong> : notScored(forecast)}
     </p>
   );
 }

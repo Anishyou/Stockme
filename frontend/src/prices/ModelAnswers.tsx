@@ -1,9 +1,9 @@
 import type { Forecast, Run } from "../api/types";
 import { percent } from "../lib/decimal";
 import { useShowAll } from "../lib/useShowAll";
-import { shortModel } from "../run/lineup";
 import { Button } from "../ui/Button";
 import css from "./ModelAnswers.module.css";
+import { modelName } from "../lib/models";
 
 const FIRST = 7;
 
@@ -20,7 +20,7 @@ export function ModelAnswers({ run, forecast }: { run: Run; forecast: Forecast }
           return (
             <li key={position}>
               <span className={css.name}>
-                <bdi title={model}>{shortModel(model)}</bdi>
+                <bdi title={model}>{modelName(model)}</bdi>
               </span>
               <span className={css.lane} aria-hidden="true">
                 <span style={{ width: `${chance}%` }} />

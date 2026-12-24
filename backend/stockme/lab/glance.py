@@ -1,4 +1,5 @@
-"""What a list says about each price question: one forecast, the close and the answer."""
+"""What a list says about each report or price question: one forecast, and for a price question
+also the close and the answer."""
 
 from collections import defaultdict
 from collections.abc import Collection, Sequence
@@ -84,6 +85,29 @@ async def glance_at(session: AsyncSession, question_ids: Collection[int]) -> dic
         for question_id, (result, known) in results.items()
     }
     return {i: Glance(shown.get(i), answers.get(i)) for i in question_ids}
+
+
+async def glance_at_reports(
+    session: AsyncSession, event_ids: Collection[int]
+) -> dict[int, tuple[Question, LockedForecast]]:
+    """The forecast that the page of each report shows large: of the team of agents that locked
+    first, about the estimate if it was asked about that. In one query."""
+    forecasts = await load_forecasts(session, Forecast.event_id.in_(event_ids))
+    by_event: defaultdict[int, list[tuple[Question, LockedForecast]]] = defaultdict(list)
+    for question, own in forecasts.items():
+        counting = first_to_lock(own)
+        for forecast in own:
+            if forecast.id in counting and forecast.locked_in_time:
+                by_event[forecast.event_id].append((question, forecast))
+    shown = {}
+    for event_id, answers in by_event.items():
+        real = [one for one in answers if not one[1].made_up] or answers
+        agents = [one for one in real if not one[1].one_model] or real
+        first = min(agents, key=lambda one: (one[1].locked_at, one[1].id))[1]
+        # Of its two answers, the one about the estimate comes first.
+        own_answers = [one for one in agents if one[1].version == first.version]
+        shown[event_id] = min(own_answers, key=lambda one: one[0] is not Question.EPS_BEAT)
+    return shown
 
 
 def _answer(known: KnownResult) -> bool | None:

@@ -7,7 +7,7 @@ import {
   modelsOf,
   setCount,
   setModel,
-  shortModel,
+  teamAtWork,
 } from "./lineup";
 
 const judges = (agents: typeof DEFAULT_AGENTS) => agentsOf(agents, "judge").map((a) => a.model);
@@ -52,8 +52,16 @@ it("describes a lineup in words", () => {
   expect(describe([{ role: "judge", model: "fake:one" }])).toBe("1 judge");
 });
 
-it("shortens model names but never hides that one is fake", () => {
-  expect(shortModel("openrouter:vendor/model:free")).toBe("model:free");
-  expect(shortModel("fake:steady")).toBe("Test model");
-  expect(shortModel("fake:one")).toBe("Test model one");
+group("what a team does, in one sentence", () => {
+  const start = (agents: typeof DEFAULT_AGENTS) => teamAtWork(agents).split(". ")[0];
+
+  it("names the number that is really there", () => {
+    expect(start(DEFAULT_AGENTS)).toBe("Ten AI agents read the news, argue for and against, and lock in a probability");
+    expect(start(setCount(DEFAULT_AGENTS, "judge", 9))).toMatch(/^14 AI agents/);
+  });
+
+  it("does not speak of an argument that nobody has", () => {
+    expect(start(setCount(DEFAULT_AGENTS, "bear", 0))).toBe("Nine AI agents read the news and lock in a probability");
+    expect(start([{ role: "judge", model: "fake:one" }])).toBe("One AI agent reads the news and locks in a probability");
+  });
 });

@@ -9,7 +9,7 @@ export function ReportsPage() {
   const [{ event, version }] = useState(readPlace);
   return (
     <>
-      <Header current="Reports" />
+      <Header current="Forecasts" />
       {event === null ? <ReportList /> : <ReportPage id={event} version={version} />}
     </>
   );

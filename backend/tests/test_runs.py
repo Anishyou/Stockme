@@ -217,7 +217,7 @@ async def test_sixty_judges_stop_at_the_budget(
     run = await start_run(client, event_id, *["judge"] * 60, budget_usd="0.52")
     run = await finished(client, app, run)
     assert run["status"] == "failed"
-    assert "budget of $0.5200 is reached" in run["error"]
+    assert "limit of $0.52 for this run is reached" in run["error"]
     assert Decimal(run["spent_usd"]) == Decimal("0.50")
     assert fake.most_at_risk <= Decimal("0.52")
     assert len(fake.prompts) == 10
@@ -232,7 +232,7 @@ async def test_a_call_dearer_than_its_limit_ends_the_run(
     run = await start_run(client, event_id, *["judge"] * judges, budget_usd="0.20")
     run = await finished(client, app, run)
     assert run["status"] == "failed"
-    assert "more than the budget" in run["error"]
+    assert "more than the limit" in run["error"]
 
 
 async def test_failed_calls_are_repeated_and_count_in_full(
@@ -281,7 +281,7 @@ async def test_retries_cannot_pass_the_budget(
     fake.highest, fake.answer = Decimal("0.05"), answer
     run = await start_run(client, await add_event(client), "judge", budget_usd="0.12")
     run = await finished(client, app, run)
-    assert "budget" in run["error"]
+    assert "limit of" in run["error"]
     assert Decimal(run["spent_usd"]) == Decimal("0.10")
 
 

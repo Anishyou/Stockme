@@ -6,15 +6,15 @@
   display: flex;
   flex-direction: column;
   gap: 36px;
-  max-width: 1320px;
+  max-width: var(--widest);
   margin: 0 auto;
-  padding: 40px clamp(16px, 4vw, 48px) 64px;
+  padding: 40px var(--side-room) 64px;
 }
 
 .top {
   display: flex;
   flex-wrap: wrap;
-  align-items: flex-end;
+  align-items: flex-start;
   justify-content: space-between;
   gap: 24px;
 }
@@ -25,7 +25,7 @@
 }
 
 .top h1 {
-  font-size: clamp(30px, 3.4vw, 44px);
+  font-size: var(--type-title);
   line-height: 1.1;
   letter-spacing: -0.03em;
 }
@@ -33,14 +33,14 @@
 .lead {
   margin-top: 14px;
   color: var(--text-2);
-  font-size: 17px;
+  font-size: var(--type-body);
   overflow-wrap: anywhere;
 }
 
 .lead + .lead {
   margin-top: 8px;
   color: var(--text-3);
-  font-size: 15px;
+  font-size: var(--type-body);
 }
 
 .notice {
@@ -99,11 +99,11 @@
 .wide {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(420px, 100%), 1fr));
+  align-items: start;
   gap: 24px;
 }
 
 .wide {
-  align-items: start;
   gap: 48px 56px;
 }
 

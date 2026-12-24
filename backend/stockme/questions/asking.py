@@ -34,7 +34,7 @@ async def work_out(
 ) -> PriceQuestion:
     """The question with everything that it would say, not stored. Raises CannotAsk."""
     exchange = EXCHANGES[Country(company.country)]
-    last = await _last_close(session, closes, company, now)
+    last = check_close(company, await closes.latest_close(session, company), now)
     last_close = last.close.quantize(PLACES)
     level = last_close if wish.level is None else wish.level.quantize(PLACES)
     kind = LevelKind.LAST_CLOSE if level == last_close else LevelKind.CHOSEN
@@ -78,11 +78,9 @@ async def refuse_the_same(session: AsyncSession, question: PriceQuestion) -> Non
         )
 
 
-async def _last_close(
-    session: AsyncSession, closes: Closes, company: Company, now: datetime
-) -> ClosingPrice:
+def check_close(company: Company, last: ClosingPrice | None, now: datetime) -> ClosingPrice:
+    """The last close that is known, if a question can start from it. Raises CannotAsk."""
     exchange = EXCHANGES[Country(company.country)]
-    last = await closes.latest_close(session, company)
     if last is None:
         raise CannotAsk(
             Refusal.NO_CLOSE,

@@ -4,7 +4,7 @@ import type { DraftCheck } from "./useDraftCheck";
 
 /** What keeps a draft from starting. */
 export interface Hurdle {
-  kind: "document" | "budget" | "refused" | "typing" | "checking" | "unchecked" | "repeat";
+  kind: "document" | "budget" | "key" | "refused" | "typing" | "checking" | "unchecked" | "repeat";
   /** In plain words */
   text: string;
 }
@@ -18,8 +18,8 @@ interface Draft {
   check: DraftCheck;
   /** The name of a model is only half written */
   typing: boolean;
-  /** About a price question. Its agents read only what is stored. */
-  price: boolean;
+  /** Which agents these are. The service names those of a new draft. */
+  knowsTeam: boolean;
   /** The words about a run that will not be scored, once the user wants it all the same */
   confirmed: string | null;
 }
@@ -31,10 +31,6 @@ const NOTHING_TO_READ = {
     "Nothing recent is stored about this company, so the agents have nothing to read. Add a document by hand.",
   all_too_long: "The stored documents are all too long for a run. Add a shorter one by hand.",
 };
-
-const ALL_TOO_LONG = "The stored documents of this company are all too long for a run.";
-const NOTHING_STORED =
-  "The agents have nothing to read: no recent news of this company is stored. Collect some first, below.";
 
 /** The service names addresses of its own API in these cases, which help nobody here. */
 const REPORTED =
@@ -78,7 +74,8 @@ export function countingOf(check: DraftCheck, hurdles: Hurdle[]): string | null 
 
 /** All that is in the way of a start, the first step first. */
 export function hurdlesOf(draft: Draft): Hurdle[] {
-  const { agents, documents, budget, check, typing, price, confirmed } = draft;
+  const { agents, documents, budget, check, typing, knowsTeam, confirmed } = draft;
+  if (!knowsTeam) return [{ kind: "checking", text: "Loading the agents" }];
   const hurdles: Hurdle[] = [];
   const add = (kind: Hurdle["kind"], text: string) => hurdles.push({ kind, text });
   const free = isFree(agents);
@@ -91,10 +88,9 @@ export function hurdlesOf(draft: Draft): Hurdle[] {
   if (word === "report_time_passed" || word === "deadline_passed") return [{ kind: "refused", text: why }];
 
   const problem = documents.length === 0 ? readingOf(check)?.problem : null;
-  if (problem && price) add("refused", problem === "nothing_stored" ? NOTHING_STORED : ALL_TOO_LONG);
-  else if (problem) add("document", NOTHING_TO_READ[problem]);
+  if (problem) add("document", NOTHING_TO_READ[problem]);
   if (word === "no_budget") add("budget", noBudget(budget));
-  else if (refusal) add(word === "budget_too_low" ? "budget" : "refused", why);
+  else if (refusal) add(word === "budget_too_low" ? "budget" : word === "no_key" ? "key" : "refused", why);
   if (typing) add("typing", "The model is not finished yet. Use it, or go back to the list.");
 
   // What costs money waits until its price is on the screen, and stored documents until it is

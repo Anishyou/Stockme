@@ -1,30 +1,8 @@
-.estimate {
+.assumed ul {
   display: flex;
   flex-direction: column;
   gap: 4px;
-  color: var(--text-3);
-  overflow-wrap: anywhere;
-}
-
-.estimate strong {
-  color: var(--cream);
-  font-weight: 600;
-}
-
-.warning {
-  color: var(--cream);
-}
-
-.estimate summary {
-  width: fit-content;
-  padding: 6px 0;
-  cursor: pointer;
-}
-
-.estimate ul {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
+  margin-top: 4px;
   padding-left: 18px;
   list-style: disc;
 }

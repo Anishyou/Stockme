@@ -1,24 +1,34 @@
 from collections.abc import Collection, Sequence
 from datetime import datetime
 from decimal import Decimal
-from typing import Annotated
+from typing import Annotated, Self
 
 from fastapi import APIRouter, Depends, Request
-from pydantic import BaseModel, ConfigDict, Field, field_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 from sqlalchemy import func, select
 
-from stockme.api.schemas import EventOut, LineupAgentIn, LineupIn, Plain
+from stockme.api.same_reading import sizes_of
+from stockme.api.schemas import (
+    DocumentsOfRun,
+    EventOut,
+    LineupAgentIn,
+    LineupIn,
+    Plain,
+    reads_one_or_the_other,
+)
 from stockme.chat.catalogue import Catalogue
 from stockme.chat.desk import Desk
 from stockme.chat.estimate import DocumentSize, Estimate, Papers
 from stockme.chat.lineup import MOST_AGENTS, Defaults
+from stockme.chat.topic import About
 from stockme.config import Settings
-from stockme.db import SessionFactory
+from stockme.db import Session, SessionFactory
 from stockme.forecasting.monthly import foresee_refusal, only_free
 from stockme.forecasting.obstacles import BlockedBy, Obstacle
 from stockme.forecasting.repeats import Counting, CountingWord, find_lineup, foresee_counting
-from stockme.models import EarningsEvent
+from stockme.models import EarningsEvent, Horizon, SubjectKind
 from stockme.providers import Prices, ProviderError, Providers, split_model
+from stockme.questions.closes import Closes
 from stockme.sources.documents import NothingToRead
 from stockme.sources.finnhub_earnings import reported_already
 
@@ -44,6 +54,17 @@ class Draft(BaseModel):
         return lineup
 
 
+class AboutChat(BaseModel):
+    """What the draft is about, in the words of a choice. A question about a share needs no
+    number, since typing stores nothing."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    kind: SubjectKind = SubjectKind.EARNINGS
+    company_id: Annotated[int, Field(ge=1, le=LARGEST_ID)] | None = None
+    horizon: Horizon = Field(default=Horizon.WEEK, description="Only counts for a share")
+
+
 class DocumentSizeIn(BaseModel):
     """As large as the documents of a run can be."""
 
@@ -61,12 +82,23 @@ class ChatIn(BaseModel):
     message: str = Field(
         max_length=2000,
         description="If empty, the draft is only priced again",
-        examples=["Research SAP with 5 judges"],
+        examples=["Research SAP with 5 judges", "SAP in a month with 9 judges"],
     )
     draft: Draft | None = None
+    about: AboutChat = Field(
+        default=AboutChat(),
+        description="What is chosen now. A message that does not say which kind of question it "
+        "means keeps this one. The `event_id` of the draft says more, if there is one",
+    )
     documents: list[DocumentSizeIn] = Field(
         default=[], max_length=100, description="For the estimate. Without them, stored ones count"
     )
+    documents_of_run: DocumentsOfRun | None = None
+
+    @model_validator(mode="after")
+    def check_reading(self) -> Self:
+        reads_one_or_the_other(self.documents, self.documents_of_run)
+        return self
 
 
 class EstimateOut(BaseModel):
@@ -114,12 +146,19 @@ class ChatOut(BaseModel):
         "not understood. Empty if the draft was only priced again"
     )
     draft: Draft
+    about: AboutChat = Field(description="What the draft is about after the message")
+    chosen: bool = Field(
+        description="Whether the message itself named the company, the kind of question or how far "
+        "ahead, and not only agents"
+    )
     event: EventOut | None = Field(description="The one of the draft, to show it")
     estimate: EstimateOut
     reading: ReadingOut | None = Field(
         description="Null if the request has its own documents, or without a company"
     )
-    can_start: bool
+    can_start: bool = Field(
+        description="False for a share: ask its own estimate, since the chat only knows reports"
+    )
     reason: str | None = Field(description="Why the draft cannot be started")
     blocked_by: BlockedBy | None = Field(description="The same as a fixed word")
     counting: CountingOut | None = Field(default=None, description="Null: nothing to say")
@@ -155,7 +194,9 @@ def show_reading(papers: Papers) -> ReadingOut | None:
     )
 
 
-def open_desk(settings: Settings, sessions: SessionFactory, providers: Providers) -> Desk:
+def open_desk(
+    settings: Settings, sessions: SessionFactory, providers: Providers, closes: Closes | None
+) -> Desk:
     """Hands the chat what it may use: a look at the database, and prices."""
 
     async def ask_prices(model: str) -> Prices:
@@ -164,7 +205,7 @@ def open_desk(settings: Settings, sessions: SessionFactory, providers: Providers
             raise ProviderError(f"no API key is set for {provider}", cost_usd=None)
         return await providers[provider].prices(name)
 
-    catalogue = Catalogue(sessions)
+    catalogue = Catalogue(sessions, closes)
 
     async def foresee(event: EarningsEvent, models: Collection[str]) -> Obstacle | None:
         async with catalogue.reading() as session:
@@ -198,23 +239,36 @@ def get_desk(request: Request) -> Desk:
 
 
 @router.post("/chat")
-async def chat(body: ChatIn, desk: Annotated[Desk, Depends(get_desk)]) -> ChatOut:
+async def chat(body: ChatIn, session: Session, desk: Annotated[Desk, Depends(get_desk)]) -> ChatOut:
     """Turns a message into a draft with an estimate. It stores, starts and spends nothing."""
+    sizes = [DocumentSize(size.text_bytes, size.title_bytes) for size in body.documents]
+    if body.documents_of_run is not None:
+        about = body.draft.event_id if body.draft else None
+        sizes = await sizes_of(session, body.documents_of_run, about)
+        await session.rollback()  # The desk looks for itself, and can take its time.
     answer = await desk.answer(
         body.message,
         body.draft.lineup if body.draft else None,
         body.draft.event_id if body.draft else None,
-        [DocumentSize(size.text_bytes, size.title_bytes) for size in body.documents],
+        sizes,
+        About(body.about.kind, body.about.company_id, body.about.horizon),
+        of_a_run=body.documents_of_run is not None,
     )
     price = answer.estimate
     return ChatOut(
         reply=answer.reply,
         changed=answer.changed,
         draft=Draft(event_id=answer.event.id if answer.event else None, lineup=answer.lineup),
+        about=AboutChat(
+            kind=answer.about.kind,
+            company_id=answer.about.company_id,
+            horizon=answer.about.horizon,
+        ),
+        chosen=answer.chosen,
         event=EventOut.model_validate(answer.event) if answer.event else None,
         estimate=show_estimate(price),
         reading=show_reading(answer.papers),
-        can_start=answer.obstacle is None,
+        can_start=answer.obstacle is None and answer.about.kind is SubjectKind.EARNINGS,
         reason=answer.obstacle.text if answer.obstacle else None,
         blocked_by=answer.obstacle.word if answer.obstacle else None,
         counting=show_counting(answer.counting),

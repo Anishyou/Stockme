@@ -1,39 +1,46 @@
 import { useCallback, useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
 import { showBudget } from "../api/budget";
 import { sendChat } from "../api/chat";
-import { listOpenQuestions, showPriceQuestion } from "../api/prices";
+import { askPrice, refusedOf } from "../api/prices";
 import { ApiError, messageOf } from "../api/request";
-import { cancelRun, listCompanies, listEvents, listRuns, showRun, startRun } from "../api/runs";
-import type { Agent, LeftOutDocument, NewDocument, Run, SubjectKind } from "../api/types";
+import { cancelRun, listRuns, saveLineup, showRun, startRun } from "../api/runs";
+import type {
+  Agent,
+  ChatAbout,
+  Company,
+  CompanyListed,
+  EarningsEvent,
+  Horizon,
+  LeftOutDocument,
+  NewDocument,
+  Run,
+  SubjectKind,
+} from "../api/types";
 import { useVisits } from "../lib/browser";
 import { showWhen } from "../lib/dates";
 import { useAnswer } from "../lib/useAnswer";
-import { useHasPassed } from "../lib/useHasPassed";
 import { sentence } from "../lib/words";
 import { readAddress, writeAddress, type Place } from "./address";
 import type { Message } from "./Chat";
 import { hurdlesOf, readingOf, repeatOf } from "./hurdle";
+import { problemOf } from "../prices/words";
 import { describe, inOrder, setCount } from "./lineup";
 import { findLostRun } from "./lostRun";
 import { narrate } from "./progress";
+import { isAlone, useAlone } from "./useAlone";
 import { useDefaultAgents, useDraftCheck } from "./useDraftCheck";
 import { useRun } from "./useRun";
+import { useSubject } from "./useSubject";
 
 const HELLO = "hello";
-const hello = (chosen: boolean): Message => ({
+const hello = (example: string | null): Message => ({
   id: HELLO,
   from: "app",
-  text: chosen
-    ? 'Tell me what to change, such as "use 9 judges". Nothing starts until you press start.'
-    : "Pick a company, or tell me what to research. Nothing starts until you press start.",
+  text: `You can also type it, such as ${example ? `"${example}"` : '"use 9 judges" or "without news"'}. Nothing starts until you press start.`,
 });
 
 const TOO_LATE =
-  "The lineup has changed since you asked, so this answer was not used. Ask again if you still want it.";
-
-/** It would take the page to a report, which is another question than the one on it. */
-const ONLY_REPORTS =
-  "I can only look up earnings reports, so this stays the question about the share price. To change the question, use the list at the top. The lineup is as you asked.";
+  "The team or the question has changed since you asked, so this answer was not used. Ask again if you still want it.";
 
 let messages = 0;
 const message = (from: Message["from"], text: string): Message => ({
@@ -42,8 +49,18 @@ const message = (from: Message["from"], text: string): Message => ({
   text,
 });
 
-const upcomingEvents = () => listEvents(true);
-const allEvents = () => listEvents(false);
+const NOT_ALONE =
+  "This is the usual team again. One model alone was only for the question before.";
+const A_TEAM = "This is a team now and no longer one model alone.";
+const READS_ANEW = "So it reads what is stored now, and not only what the agents have read.";
+const LOST_TEAM = "The answer got lost before anything was asked, so nothing has started. Press start again.";
+const LOST_QUESTION =
+  "The answer got lost, so nothing has started. Press start again: no question is stored twice.";
+const NEW_TERMS =
+  "The question has changed since you looked: a new closing price came in, or time has passed. Nothing was stored or started. Look at it once more, then press start.";
+const ASKED_ELSEWHERE =
+  "This question has just been asked somewhere else, so nothing has started. Look at it once more, then press start.";
+
 const NO_DOCUMENTS: NewDocument[] = [];
 
 const text = new TextEncoder();
@@ -60,6 +77,30 @@ const draftOf = (event: number | null, agents: Agent[]) => ({
 });
 
 /**
+ * Something that can really be typed now: a share with a price, or else the next report. Null if
+ * there is neither.
+ */
+function exampleOf(
+  kind: SubjectKind,
+  company: Company | null,
+  companies: CompanyListed[] | null,
+  ahead: EarningsEvent[] | null,
+): string | null {
+  const ready = (companies ?? []).filter((one) => one.can_ask_share);
+  const share = ready.find((one) => one.id === company?.id) ?? ready[0];
+  const next = ahead?.find((one) => one.company.id === company?.id) ?? ahead?.[0];
+  if (share && (kind === "price" || !next)) return `${share.name} in a month with 9 judges`;
+  return next ? `${next.company.name} earnings with 9 judges` : null;
+}
+
+/** What can change in the row. The rest stays as it is. */
+interface Choice {
+  kind?: SubjectKind;
+  company?: number | null;
+  horizon?: Horizon;
+}
+
+/**
  * Everything the Run screen knows and can do. It shows either a draft, which chat and
  * flow edit together, or a run. An edit after a run turns its lineup into the next draft.
  */
@@ -67,10 +108,15 @@ export function useRunScreen() {
   const [place, setPlace] = useState<Place>(readAddress);
   /** Null until it is changed for the first time */
   const [draft, setDraft] = useState<Agent[] | null>(null);
-  const [papers, setPapers] = useState<Record<number, NewDocument[]>>({});
+  /** Added by hand, for each thing to forecast */
+  const [papers, setPapers] = useState<Record<string, NewDocument[]>>({});
+  /** Those that a run has read already, so they were not added to the draft that comes after it */
+  const [sent, setSent] = useState<Record<string, NewDocument[]>>({});
   /** The service names them only once, in its answer to the start */
   const [leftOut, setLeftOut] = useState<Record<number, LeftOutDocument[]>>({});
-  const [log, setLog] = useState<Message[]>([hello(false)]);
+  const [log, setLog] = useState<Message[]>([hello(null)]);
+  /** Why the team has changed although nobody touched it */
+  const [teamNote, setTeamNote] = useState<string | null>(null);
   /** A start or cancel is on its way. Until it is through, nothing else can change. */
   const [busy, setBusy] = useState(false);
   /** The chat has not answered yet */
@@ -85,10 +131,16 @@ export function useRunScreen() {
   const changes = useRef(0);
   const page = useRef<AbortController | null>(null);
   const following = useRun(place.run);
-  const { run, take } = following;
+  const { take } = following;
+  /** The address names a run of something else than it names itself. */
+  const isStray =
+    following.run !== null &&
+    place.event !== null &&
+    (following.run.event_id !== place.event || following.run.kind !== place.kind);
+  const run = isStray ? null : following.run;
   const running = run?.status === "running";
   /** The address names a run that has not arrived yet */
-  const loading = place.run !== null && !run && !following.missing;
+  const loading = place.run !== null && !following.run && !following.missing;
 
   useEffect(() => {
     writeAddress(place);
@@ -105,35 +157,11 @@ export function useRunScreen() {
   // Another tab may have started a run or changed the budget meanwhile, and a command may
   // have added companies.
   const visits = String(useVisits());
-  const ahead = useAnswer(upcomingEvents, visits);
-  const eventId = run?.event_id ?? place.event;
-  // An address can name only the run. Then the run says what it is about.
-  const kind: SubjectKind = run?.kind ?? place.kind;
+  const subject = useSubject(place, run, visits);
+  const { kind, eventId, event, question, terms, company, isPast, trouble: ofSubject } = subject;
   const isPrice = kind === "price";
-  // A run of the past can be opened by its address, but its event is not ahead any more.
-  const isOut = !isPrice && ahead.data !== null && !ahead.data.some((e) => e.id === eventId);
-  const past = useAnswer(eventId !== null && isOut ? allEvents : null);
-  const event = isPrice
-    ? null
-    : ([...(ahead.data ?? []), ...(past.data ?? [])].find((e) => e.id === eventId) ?? null);
-
+  const chosen = event !== null || question !== null || terms !== null;
   const indexName = event?.company.home_index ?? "index";
-  /** The address names a report that does not exist. */
-  const noReport =
-    // The list holds no more than 500, so with that many it cannot be told.
-    !isPrice && eventId !== null && !event && ahead.data !== null && (past.data?.length ?? 500) < 500;
-
-  // Questions about the share price. Without their list, the reports are still there.
-  const questions = useAnswer(listOpenQuestions, visits);
-  const loadQuestion = useCallback(() => showPriceQuestion(eventId ?? 0), [eventId]);
-  const asked = useAnswer(isPrice && eventId !== null ? loadQuestion : null, visits);
-  const question = asked.data;
-  const isLate = useHasPassed(question?.lock_before, visits, question);
-  const isPast = isPrice ? isLate : isOut;
-
-  // What there is to begin with. The address can also name an event that is gone.
-  const nothing = !isPrice && !event && ahead.data?.length === 0 && (eventId === null || past.data !== null);
-  const companies = useAnswer(nothing ? listCompanies : null, visits);
 
   const version = `${place.run ?? ""} ${run?.status ?? ""} ${visits}`;
   const budget = useAnswer(showBudget, `${version} ${run?.spent_usd ?? ""}`);
@@ -141,55 +169,72 @@ export function useRunScreen() {
 
   // The next start sends these agents and documents, and nothing else. The price is for them.
   const defaults = useDefaultAgents();
-  const agents: Agent[] = run ? run.agents.map(plain) : (draft ?? defaults);
-  const documents = (eventId !== null && papers[eventId]) || NO_DOCUMENTS;
+  const subjectKey = eventId === null ? `${company?.id ?? ""} ${place.horizon}` : `${kind} ${eventId}`;
+  const added = papers[subjectKey] ?? NO_DOCUMENTS;
+  const alone = useAlone({
+    wanted: place.alone,
+    hasRun: run !== null || loading,
+    kind,
+    event: eventId,
+    usual: defaults.agents,
+    draft,
+    hasOwn: added.length > 0 && added !== sent[subjectKey],
+  });
+  /** Until then nothing says whether the agents are real, and nothing can be done with them. */
+  const knowsTeam = run !== null || draft !== null || (defaults.known && alone.known);
+  const agents: Agent[] = run ? run.agents.map(plain) : (draft ?? alone.agents);
+  /** A run whose documents are read again. Nothing can be added to them. */
+  const { reads } = alone;
+  const documents = reads === null ? added : NO_DOCUMENTS;
   const sizes = useMemo(() => documents.map(sizeOf), [documents]);
   const { check, checkAgain, checkNow, isStale, checkedAt } = useDraftCheck(
-    run ? null : draftOf(isPrice ? null : eventId, agents),
-    isPrice ? eventId : null,
+    run || !chosen || !knowsTeam || !alone.known ? null : draftOf(isPrice ? null : eventId, agents),
+    isPrice ? (eventId ?? (company && terms ? { company: company.id, horizon: place.horizon } : null)) : null,
     sizes,
+    reads,
     budget.data?.limit_usd ?? null,
     `${visits} ${budget.data?.left_usd ?? ""}`,
   );
-  const hurdles = hurdlesOf({
-    agents,
-    documents,
-    budget: budget.data,
-    check,
-    typing: unfinished > 0,
-    price: isPrice,
-    confirmed,
-  });
-
   // Asked with every new price as well, so that a run started elsewhere does not stay "on".
   const runs = useAnswer(eventId === null ? null : loadRuns, `${version} ${checkedAt ?? ""}`);
   const elsewhere = running
     ? undefined
     : runs.data?.find((other) => other.status === "running" && other.id !== place.run);
 
+  const hurdles = hurdlesOf({
+    agents,
+    documents,
+    budget: budget.data,
+    check,
+    typing: unfinished > 0,
+    knowsTeam,
+    confirmed,
+  });
+  if (knowsTeam && !alone.known) {
+    hurdles.push({ kind: "checking", text: "Looking up what the agents have read" });
+  }
+  // Somebody who comes back right after the start must not start it once more by mistake.
+  if (!run && eventId !== null && !runs.data && !runs.error) {
+    hurdles.push({ kind: "checking", text: "Looking for a run that is on" });
+  }
+
+  const example = exampleOf(kind, company, subject.companies.data, subject.ahead.data);
+
   const tell = (...news: Message[]) => {
     setLog((before) => [...before, ...news]);
   };
 
-  function report(text: string) {
-    setProblem(text);
-    tell(message("problem", text));
-  }
+  const report = setProblem;
 
-  // Without one of these there is nothing to forecast, and nobody could choose anything else.
   const trouble =
-    (isPrice ? (asked.error?.status === 404 ? null : asked.error) : ahead.error ?? past.error) ??
+    ofSubject ??
     // While it runs, the page says so in its own words.
     (run ? null : following.error);
-  const usable = run !== null || event !== null || question !== null;
-  /** No report is ahead, and there is no question about a share price either. */
-  const isEmpty = !usable && !isPrice && ahead.data?.length === 0 && questions.data?.length === 0;
+  const lists = [subject.companies.data, ...(isPrice ? [] : [subject.ahead.data])];
+  const isEmpty = subject.companies.data?.length === 0;
 
   function retry() {
-    ahead.reload();
-    past.reload();
-    questions.reload();
-    asked.reload();
+    subject.reload();
     budget.reload();
     following.lookAgain();
   }
@@ -198,6 +243,11 @@ export function useRunScreen() {
   function leaveRun(shown: Run | null) {
     if (!shown) return;
     const notes = narrate(shown, true, indexName).map((note): Message => ({ ...note, from: "app" }));
+    // The last note about its agents says "are reading", and nothing here goes on with it.
+    if (shown.status === "running") {
+      const text = "That run goes on, also without this page.";
+      notes.push({ id: `left-${shown.id}`, from: "app", text });
+    }
     setLog((before) => [...before, ...notes.filter((n) => !before.some((m) => m.id === n.id))]);
   }
 
@@ -207,6 +257,7 @@ export function useRunScreen() {
     leaveRun(run);
     setProblem(null);
     setConfirmed(null);
+    setTeamNote(null);
     setDraft(agents);
     setPlace(next);
   }
@@ -225,45 +276,77 @@ export function useRunScreen() {
     };
   }, []);
 
+  /** A draft of one model alone. It is made for this one question. */
+  const hasAlone = place.alone && !run;
+  /** The same thing to forecast, as a draft. After a run it has a number. */
+  const here: Place = run
+    ? { kind, event: eventId, company: null, horizon: place.horizon, alone: false, run: null }
+    : { ...place, alone: false, run: null };
+
+  /** Why a draft that was one model alone does not go on as one, if it was to stand beside others */
+  const teamAgain = (next: Agent[]) =>
+    isAlone(next) || !(hasAlone || reads !== null) ? null : reads === null ? A_TEAM : `${A_TEAM} ${READS_ANEW}`;
+
   function edit(next: Agent[]) {
-    if (!busy && !running) show({ kind, event: eventId, run: null }, next);
+    if (busy || running || !knowsTeam) return;
+    // Another model alone still stands beside the agents, and reads what they read.
+    show({ ...here, alone: hasAlone && isAlone(next) }, next);
+    setTeamNote(teamAgain(next));
   }
 
-  function chooseEvent(kind: SubjectKind, id: number) {
-    if (!busy) show({ kind, event: id, run: null }, agents);
+  /** A share and how far ahead, or a company whose next report it is about. Nothing is stored. */
+  function choose({ kind: next = kind, company: id = company?.id ?? null, horizon = place.horizon }: Choice) {
+    if (busy) return;
+    const report = next === "earnings" ? subject.ahead.data?.find((e) => e.company.id === id) : undefined;
+    const place = { ...here, kind: next, event: report?.id ?? null, company: report ? null : id, horizon };
+    show(place, hasAlone ? null : draft);
+    if (hasAlone) setTeamNote(NOT_ALONE);
   }
 
   function openRun(id: number) {
-    if (!busy) show({ kind, event: eventId, run: id });
+    if (!busy) show({ ...here, event: eventId, company: null, run: id });
   }
 
   const wentWrong = (error: unknown) => `That did not work. ${sentence(messageOf(error))}`;
 
   async function send(text: string) {
-    if (busy || asking || running || loading) return;
+    if (busy || asking || running || loading || !knowsTeam) return;
     const before = changes.current;
     setAsking(true);
     leaveRun(run);
     tell(message("me", text));
     try {
-      const answer = await sendChat(text, draftOf(isPrice ? null : eventId, agents), sizes);
+      // A question that the address names has a span of its own.
+      const span = question?.horizon ?? place.horizon;
+      const about: ChatAbout = { kind, company_id: company?.id ?? null, horizon: span };
+      const answer = await sendChat(text, draftOf(isPrice ? null : eventId, agents), sizes, about, isPrice ? null : reads);
       if (changes.current !== before) {
         tell(message("app", TOO_LATE));
-      } else if (isPrice) {
-        const news = answer.draft.event_id == null ? answer.changed : ONLY_REPORTS;
-        if (news) tell(message("app", news));
-        show({ kind, event: eventId, run: null }, answer.draft.lineup.agents);
       } else {
         // The rest of the reply is what the page itself keeps on show. Without a company it
         // shows none of that.
-        const news = answer.event ? answer.changed : answer.reply;
+        const { about: now } = answer;
+        const news = answer.event || now.kind === "price" ? answer.changed : answer.reply;
         if (news) tell(message("app", news));
-        show({ kind, event: answer.draft.event_id ?? null, run: null }, answer.draft.lineup.agents);
+        const found = answer.draft.event_id ?? null;
+        const there: Place =
+          found !== null
+            ? { ...here, kind: "earnings", event: found, company: null }
+            : !answer.chosen
+              ? here
+              : { ...here, kind: now.kind, event: null, company: now.company_id ?? null, horizon: now.horizon };
+        // Whoever only names another question gets the usual team for it, as with the lists.
+        const same = JSON.stringify(answer.draft.lineup.agents) === JSON.stringify(agents);
+        const goes = hasAlone && same && answer.chosen;
+        const next = answer.draft.lineup.agents;
+        const stays = hasAlone && !answer.chosen && isAlone(next);
+        show({ ...there, alone: stays }, goes ? null : next);
+        setTeamNote(goes ? NOT_ALONE : answer.chosen ? null : teamAgain(next));
       }
     } catch (error) {
       tell(
         error instanceof ApiError && error.unknownAddress
-          ? message("app", "This server has no chat yet. Click a step to change the lineup.")
+          ? message("app", "This server has no chat yet. Click a step to change the team.")
           : message("problem", wentWrong(error)),
       );
     }
@@ -275,8 +358,7 @@ export function useRunScreen() {
    * button, so the chat does not repeat it.
    */
   async function refused(error: ApiError) {
-    if (isPrice) asked.reload();
-    else ahead.reload();
+    subject.reloadFacts();
     budget.reload();
     const now = await checkNow();
     const seen =
@@ -307,35 +389,92 @@ export function useRunScreen() {
       setProblem(null);
       const when = showWhen(found.started_at);
       tell(message("app", `The answer got lost, but this run is there. It started ${when}.`));
-      setPlace({ kind, event, run: found.id });
+      setPlace({ ...here, event, company: null, run: found.id });
     }
   }
 
+  /**
+   * Stores the question that stands on the page, and nothing else: if its terms have changed
+   * meanwhile, it says so. Null if there is no question to start with.
+   */
+  async function askFirst(): Promise<number | null> {
+    if (!company || !terms) return null;
+    try {
+      const question = await askPrice(company.id, { horizon: place.horizon }, terms);
+      subject.setStored(question);
+      return question.id;
+    } catch (error) {
+      const code = refusedOf(error)?.code;
+      if (error instanceof ApiError && error.lost) report(LOST_QUESTION);
+      else if (code === "terms_changed") report(NEW_TERMS);
+      else if (code === "asked_already") report(ASKED_ELSEWHERE);
+      else report(problemOf(error, company.name).text);
+      subject.lookAgain(code === "terms_changed" ? terms : null);
+      return null;
+    }
+  }
+
+  /**
+   * The question has a number now. Whoever comes back to the choice must not find the terms of one
+   * that nobody has asked, and the documents added by hand go along.
+   */
+  function keep(id: number) {
+    if (eventId !== null) return;
+    subject.lookAgain(terms);
+    setPapers((all) => ({ ...all, [`${kind} ${id}`]: documents }));
+  }
+
   async function start() {
-    if (busy || eventId === null || run || hurdles.length > 0) return;
+    if (busy || !chosen || run || hurdles.length > 0) return;
     if (isStale()) {
       checkAgain();
       return;
     }
     const lineup = inOrder(agents);
     const unscored = repeatOf(check) !== null; // Without a yes, it would be a hurdle.
-    const newest = runs.data ? Math.max(0, ...runs.data.map((r) => r.id)) : null;
+    // A question that is only being stored now cannot have a run yet.
+    const newest =
+      eventId === null ? 0 : runs.data ? Math.max(0, ...runs.data.map((r) => r.id)) : null;
     changes.current += 1;
     setBusy(true);
     setProblem(null);
+    // The team first, because a question can never be taken back.
+    let team: number;
     try {
-      const started = await startRun(kind, eventId, describe(lineup), lineup, documents, unscored);
+      team = (await saveLineup(describe(lineup), lineup)).id;
+    } catch (error) {
+      report(error instanceof ApiError && error.lost ? LOST_TEAM : wentWrong(error));
+      setBusy(false);
+      return;
+    }
+    const id = eventId ?? (await askFirst());
+    if (id === null) {
+      setBusy(false);
+      return;
+    }
+    const there: Place = { ...here, event: id, company: null };
+    try {
+      const started = await startRun(kind, id, team, reads === null ? documents : { ofRun: reads }, unscored);
       setDraft(lineup);
       setConfirmed(null);
       setLeftOut((all) => ({ ...all, [started.run.id]: started.leftOut }));
       // The next run gets a price of its own, and this one may have got a newer estimate.
       checkAgain();
-      ahead.reload();
+      subject.reloadFacts();
       take(started.run);
-      setPlace({ kind, event: eventId, run: started.run.id });
+      keep(id);
+      if (documents.length > 0) setSent((all) => ({ ...all, [`${kind} ${id}`]: documents }));
+      setPlace({ ...there, run: started.run.id });
     } catch (error) {
-      if (error instanceof ApiError && error.lost) await recover(eventId, newest);
-      else if (error instanceof ApiError && error.status === 409) await refused(error);
+      // The question is stored now, so the page holds on to it.
+      if (eventId === null) {
+        keep(id);
+        setPlace(there);
+      }
+      if (error instanceof ApiError && error.lost) await recover(id, newest);
+      else if (eventId !== null && error instanceof ApiError && error.status === 409) await refused(error);
+      else if (eventId === null)
+        report(`The question is stored, but the run did not start. ${sentence(messageOf(error))}`);
       else report(wentWrong(error));
     }
     setBusy(false);
@@ -359,46 +498,69 @@ export function useRunScreen() {
   }, []);
 
   const setDocuments = (next: NewDocument[]) => {
-    if (eventId !== null && !busy && !run) setPapers((all) => ({ ...all, [eventId]: next }));
+    if (chosen && !busy && !run) setPapers((all) => ({ ...all, [subjectKey]: next }));
   };
 
   return {
     ...following,
+    run,
     loading,
-    runId: place.run,
+    /** The run that the address names, if there is none, or none about what it names as well */
+    noRun: following.missing || isStray ? place.run : null,
     running,
     kind,
-    events: ahead,
+    companies: subject.companies.data,
+    company,
+    horizon: place.horizon,
+    /** A question or a report with a number was named, not a company and how far ahead */
+    named: run !== null || place.event !== null,
     event,
-    /** Price questions that can still be forecast */
-    questions: questions.data ?? [],
-    /** The one on the screen, or null if it is about a report */
+    /** The one on the screen, or null if it is about a report or not stored yet */
     question,
-    /** Why it is not there */
-    questionError: asked.error,
-    noReport,
+    /** What a new question would say. It is only stored with the press on start. */
+    terms,
+    /** Why there is no question about this share */
+    refusal: subject.refusal,
+    /** Something new was collected */
+    lookAgain: subject.reload,
+    /** Why the question that the address names is not there */
+    questionError: subject.questionError,
+    /** Whether the reports ahead are known */
+    knowsReports: subject.ahead.data !== null,
+    noReport: subject.noReport,
     index: indexName,
     /** Why the page cannot load what it is about, or could not load it again */
     trouble,
     /** Something to choose from, or to look at, is there. Without it no step can be used. */
-    blocked: !usable && ((trouble !== null && (isPrice || ahead.data === null)) || isEmpty),
+    blocked: !run && !chosen && (isEmpty || (trouble !== null && lists.includes(null))),
     retry,
     /** What is to be forecast has arrived, whatever its kind */
-    chosen: event !== null || question !== null,
+    chosen,
     /** The API refuses to forecast a report that is out, or a question after its deadline. */
-    ahead: (isPrice ? question !== null : ahead.data !== null) && !isPast,
+    ahead: chosen && !isPast && (isPrice || subject.ahead.data !== null),
     past: (event !== null || question !== null) && isPast,
-    /** Null unless no report is ahead */
-    companies: companies.data,
+    /** What was asked about has happened, so nothing is probable any more. */
+    over: subject.isOver,
     eventId,
     runs: runs.data ?? [],
     agents,
+    knowsTeam,
+    /** Why a draft of one model alone has this one */
+    aloneNote: alone.note,
+    /** What helps if the page could not look up who has answered alone */
+    retryAlone: alone.retry,
+    aloneSpent: alone.spent,
+    teamNote: run ? null : teamNote,
     /** Those of the draft, or those that the run on the screen has read */
-    documents: run ? run.documents : documents,
+    documents: run ? run.documents : reads === null ? documents : alone.documents,
+    /** The draft reads what the agents have read, and nothing else. */
+    readsTheSame: reads !== null,
     leftOut: (run && leftOut[run.id]) ?? [],
     /** A run of this event that is on, but not on the screen */
     elsewhere: elsewhere?.id ?? null,
-    log: log.map((one) => (one.id === HELLO ? hello(eventId !== null && !noReport) : one)),
+    log: log.map((one) => (one.id === HELLO ? hello(example) : one)),
+    /** Something that can really be typed now, or null if no company has a report ahead */
+    example,
     busy,
     asking,
     problem,
@@ -414,7 +576,7 @@ export function useRunScreen() {
     setJudges: (count: number) => {
       edit(setCount(agents, "judge", count));
     },
-    chooseEvent,
+    choose,
     openRun,
     send,
     start,

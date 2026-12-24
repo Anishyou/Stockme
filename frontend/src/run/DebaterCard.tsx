@@ -40,7 +40,7 @@ export function DebaterCard({
       {claims.length === 0 && (
         <span className={css.job}>
           {absent
-            ? "Not in this lineup"
+            ? "Not in this team"
             : state.done
               ? "Found nothing it could back with a source"
               : `${jobOf(role, kind)}.`}

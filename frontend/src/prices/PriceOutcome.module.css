@@ -15,69 +15,10 @@
 }
 
 .prices dd {
-  font: 600 24px/1.2 var(--display);
+  font: 600 var(--type-section)/1.2 var(--display);
   font-variant-numeric: tabular-nums;
 }
 
 .lab {
   color: var(--ink);
-}
-
-/* From no to yes. Ours stands above it, the outside market's below. */
-.line {
-  position: relative;
-  height: 6px;
-  margin: 58px 0 72px;
-  border-radius: 3px;
-  background: var(--bar-quiet);
-}
-
-.ours,
-.theirs {
-  position: absolute;
-  top: 50%;
-  width: 20px;
-  height: 20px;
-  margin: -10px 0 0 -10px;
-  border: 3px solid var(--ink);
-  border-radius: 50%;
-  background: var(--ink);
-}
-
-.theirs {
-  background: var(--cream);
-}
-
-.ours > span,
-.theirs > span {
-  position: absolute;
-  left: 50%;
-  bottom: 24px;
-  font-weight: 600;
-  white-space: nowrap;
-}
-
-.theirs > span {
-  top: 22px;
-  bottom: auto;
-}
-
-.end {
-  position: absolute;
-  top: 48px;
-  left: 0;
-}
-
-.yes {
-  right: 0;
-  left: auto;
-}
-
-/* The end that came true */
-.true {
-  padding: 1px 10px;
-  border-radius: 12px;
-  background: var(--ink);
-  color: var(--cream);
-  font-weight: 600;
 }

@@ -34,7 +34,7 @@ export function MomentField({ before, value, onChange, hint }: Props) {
   const untouched = before !== null && value.wall === momentFrom(before, value.zone).wall;
   const at = untouched ? new Date(before) : instant(value);
   const own =
-    at && value.zone !== OWN_ZONE ? `In your own time: ${showMoment(at.toISOString())}` : null;
+    at && value.zone !== OWN_ZONE ? `In your time: ${showMoment(at.toISOString())}` : null;
   const twice = !untouched && momentsAt(value.wall, value.zone).length > 1;
   const about =
     isWhole(value.wall) && !at

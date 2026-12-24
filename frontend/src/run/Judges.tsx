@@ -64,7 +64,6 @@ export function Judges({
     reveal.cut > 0 || reveal.met,
   );
   const spoken = group.ran?.map((judge) => judge.state === "done") ?? [];
-  const running = run?.status === "running";
 
   return (
     <section
@@ -95,7 +94,8 @@ export function Judges({
               onChange={onQuestion}
             />
           )}
-          {!running && (
+          {/* After a run, only a new draft can change. */}
+          {!run && (
             <>
               <Button
                 look="round"

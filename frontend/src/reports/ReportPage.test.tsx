@@ -15,14 +15,16 @@ import {
   scoredRun,
   source,
 } from "../test/reports";
-import { EVENT, PRICE, lockedRun } from "../test/samples";
+import { EVENT, lockedRun } from "../test/samples";
 import { later, refuse, serve } from "../test/server";
+import { voices } from "../test/voices";
 import { ReportsPage } from "./ReportsPage";
 
 const REPORT = `GET /events/${EVENT.id}`;
 const RUNS = `GET /events/${EVENT.id}/runs`;
 const RESULTS = `GET /events/${EVENT.id}/results`;
 const STORE = `POST /events/${EVENT.id}/results`;
+const VOICES = `GET /events/${EVENT.id}/who-says-what`;
 const CHANGE = `PATCH /events/${EVENT.id}`;
 
 type Answers = Parameters<typeof serve>[0];
@@ -31,6 +33,7 @@ const open = (answers: Answers = {}) => {
     [REPORT]: OUT,
     [RUNS]: [listed()],
     [RESULTS]: [],
+    [VOICES]: [voices({ question: "eps_beat" }), voices({ question: "beats_index", agents: { chance: "0.55" } })],
     "GET /runs/3": scoredRun(left("result_missing")),
     "GET /sources": [source()],
     ...answers,
@@ -57,14 +60,14 @@ beforeEach(() => {
 });
 
 it("shows the locked forecast, its arguments and what comes next", async () => {
-  const run = lockedRun(PRICE);
+  const run = lockedRun();
   open({ [REPORT]: AHEAD, "GET /runs/3": reportRun({ forecasts: run.forecasts }) });
-  await headline("Example AG will probably beat");
+  await headline("Example AG will probably beat the estimate");
   const forecast = within(screen.getByRole("region", { name: "Forecast" }));
-  expect(forecast.getByText("69%")).toBeVisible();
+  expect(forecast.getAllByText("69%")[0]).toBeVisible();
   expect(forecast.getByText(/estimate of €1.45 per share/)).toBeVisible();
-  expect(forecast.getByText(/55% chance of beating the DAX. Example AG could go either way/)).toBeVisible();
-  expect(forecast.getByText(/Polymarket/)).toBeVisible();
+  expect(screen.getByText(/55% chance of beating the DAX. Example AG could go either way/)).toBeVisible();
+  expect((await forecast.findAllByText("Polymarket"))[0]).toBeVisible();
   expect(screen.getByText("<b>Claim</b> of bull")).toBeVisible();
   expect(screen.getByText(/record here what it said/)).toBeVisible();
   expect(screen.queryByRole("button", { name: /Record/ })).toBeNull();
@@ -86,7 +89,7 @@ it("shows no number of a run that is not locked, and looks again until it is", a
 
   api.set(RUNS, [listed()]);
   await act(() => vi.advanceTimersByTimeAsync(4100));
-  await headline("Example AG will probably beat");
+  await headline("Example AG will probably beat the estimate");
 });
 
 it("says what to do without a forecast", async () => {
@@ -111,8 +114,10 @@ it("judges both questions once the results are there", async () => {
   const happened = within(screen.getByRole("region", { name: "What happened" }));
   expect(happened.getByRole("heading", { name: "It beat, by 7 cents" })).toBeVisible();
   expect(happened.getByRole("heading", { name: "The stock fell behind the DAX, by 1.6 points" })).toBeVisible();
-  expect(happened.getByText("Right call.")).toBeVisible();
-  expect(happened.getByText("Wrong call.")).toBeVisible();
+  // The headline says it already.
+  expect(screen.getAllByText(/Right call/)).toHaveLength(1);
+  // It could go either way before the result, so it is not wrong after it.
+  expect(happened.getByText("Too close to call, 55 points short of a sure no.")).toBeVisible();
 });
 
 it("does not judge a forecast that was too late", async () => {
@@ -551,9 +556,9 @@ it("lets the owner choose between lineups and keeps the choice in the address", 
     "GET /runs/4": { ...other, forecasts },
   });
   await headline("We said 69%. Example AG beat. Right call.");
-  await user.click(screen.getByRole("button", { name: /Lineup 2/ }));
-  await headline("We said 31%. Example AG beat. Wrong call.");
-  expect(screen.getByRole("button", { name: /Lineup 2/ })).toHaveAttribute("aria-pressed", "true");
+  await user.click(screen.getByRole("button", { name: /Team 2/ }));
+  await headline("Team 2 said 31%. Example AG beat. Wrong call.");
+  expect(screen.getByRole("button", { name: /Team 2/ })).toHaveAttribute("aria-pressed", "true");
   expect(new URLSearchParams(window.location.search).get("version")).toBe("2:1");
 });
 
@@ -566,7 +571,7 @@ it("does not say that nobody forecast what another lineup did", async () => {
     "GET /runs/4": reportRun({ id: 4 }),
   });
   const happened = within(await screen.findByRole("region", { name: "What happened" }));
-  expect(happened.getByText(/This lineup gave no forecast for it, but another one above did/)).toBeVisible();
+  expect(happened.getByText(/This team gave no forecast for it, but another one above did/)).toBeVisible();
   expect(happened.queryByText(/Nobody/)).toBeNull();
 });
 
@@ -584,16 +589,16 @@ it("says what each run is worth", async () => {
     ],
     "GET /runs/5": reportRun({ id: 5 }),
   });
-  const runs = within(await screen.findByRole("region", { name: "Runs" }));
-  expect(runs.getAllByText("Locked, the first of its lineup")).toHaveLength(1);
-  expect(runs.getAllByText("Locked, but not the first of its lineup")).toHaveLength(1);
-  expect(runs.getAllByText("Locked, the first of its lineup for the earnings")).toHaveLength(1);
+  const runs = within(await screen.findByRole("region", { name: "Earlier runs" }));
+  expect(runs.getAllByText("Locked, the first of its team")).toHaveLength(1);
+  expect(runs.getAllByText("Locked, but not the first of its team")).toHaveLength(1);
+  expect(runs.getAllByText("Locked, the first of its team for the earnings")).toHaveLength(1);
 });
 
 it("reads the clock again when somebody comes back after a long sleep", async () => {
   vi.useFakeTimers({ shouldAdvanceTime: true });
   open({ [REPORT]: AHEAD });
-  await headline("Example AG will probably beat");
+  await headline("Example AG will probably beat the estimate");
   // Asleep, the clock goes on but no timer does.
   vi.setSystemTime(new Date("2099-05-01T00:00:00Z"));
   comeBack();
@@ -609,7 +614,7 @@ it("believes the service that a report is out, even if the clock here is behind"
 it("never sets a timer that is longer than a browser can count", async () => {
   const timer = vi.spyOn(globalThis, "setTimeout");
   open({ [REPORT]: AHEAD });
-  await headline("Example AG will probably beat");
+  await headline("Example AG will probably beat the estimate");
   await waitFor(() => {
     // Anything longer would fire at once, again and again.
     expect(Math.max(...timer.mock.calls.map(([, ms]) => ms ?? 0))).toBe(2 ** 31 - 1);
@@ -622,9 +627,9 @@ it("turns at the report time, also if that is more than one timer away", async (
   const day = 86_400_000;
   vi.setSystemTime(new Date(AHEAD.report_at).getTime() - 30 * day);
   open({ [REPORT]: AHEAD });
-  await headline("Example AG will probably beat");
+  await headline("Example AG will probably beat the estimate");
   await act(() => vi.advanceTimersByTimeAsync(29 * day));
-  expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("will probably beat");
+  expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("will probably beat the estimate");
   await act(() => vi.advanceTimersByTimeAsync(day));
   await headline(/We said 69%/);
 });
@@ -633,7 +638,32 @@ it("says calmly that there is no such report", async () => {
   window.history.replaceState(null, "", "/reports?event=99");
   open();
   await headline("There is no such report");
-  expect(screen.getByRole("link", { name: "All reports" })).toHaveAttribute("href", "/reports");
+  expect(screen.getByRole("link", { name: "All earnings forecasts" })).toHaveAttribute("href", "/reports");
+});
+
+it.each([true, false])("keeps the band on the page of a report that fake agents forecast: %s", async (fake) => {
+  const run = lockedRun();
+  const agents = fake ? run.agents : run.agents.map((agent) => ({ ...agent, model: "openrouter:v/a" }));
+  open({ [REPORT]: AHEAD, "GET /runs/3": reportRun({ agents }) });
+  await headline("Example AG will probably beat the estimate");
+  if (fake) expect(screen.getByRole("note")).toHaveTextContent("Test mode. These agents are fake");
+  else expect(screen.queryByRole("note")).toBeNull();
+});
+
+it("marks tests in the list of teams and in the list of runs", async () => {
+  const run = lockedRun();
+  const real = run.agents.map((agent) => ({ ...agent, model: "openrouter:v/a" }));
+  open({
+    [RUNS]: [{ ...TWO[0], made_up: true }, listed()],
+    "GET /runs/3": reportRun({ agents: real }),
+    "GET /runs/4": reportRun({ id: 4, version: "2:1" }),
+  });
+  const teams = within(await screen.findByRole("group", { name: "Show the forecast of" })).getAllByRole("button");
+  const runs = within(screen.getByRole("region", { name: "Earlier runs" })).getAllByRole("listitem");
+  const marked = (items: HTMLElement[]) =>
+    items.filter((item) => within(item).queryByText("Test")).map((item) => /Team \d/i.exec(item.textContent)?.[0]);
+  expect(marked(teams)).toEqual(["Team 2"]);
+  expect(marked(runs)).toEqual(["team 2"]);
 });
 
 const earlier = {

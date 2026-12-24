@@ -10,7 +10,8 @@ from dataclasses import dataclass
 PHRASES = {
     "": "please|plz|pls|kindly|thanks|thank you|hi|hello|hey|hi there|hello there|hey there|"
     "good morning|good evening|help|help me|ok|okay|yes|now|also|lets|let us|my|our|i want to|"
-    "we want to|id like to|i would like to|i need to|make a lineup|make me a lineup",
+    "we want to|id like to|i would like to|i need to|make a lineup|make me a lineup|"
+    "make a team|make me a team",
     "K": "actually|sorry|oops",  # Takes back what was said before, so only at the very start.
     "Q": "what|whats|why|how|who|when|where|which|is|are|was|were|am|does|did|should|would|"
     "will|can|could|may|might",
@@ -20,7 +21,8 @@ PHRASES = {
     "y": "research|analyse|analyze|investigate|examine|study|check|look at|look into|forecast|"
     "predict|a forecast for|do a forecast|make a forecast|make me a forecast|set up|"
     "a lineup for|draft a lineup for|make a lineup for|make me a lineup for|"
-    "create a lineup for|set up a lineup for",
+    "create a lineup for|set up a lineup for|a team for|make a team for|make me a team for|"
+    "set up a team for",
     "Y": "what about|how about",
     "k": "earnings|next earnings|report|next report|earnings report|next earnings report|stock|"
     "shares|next quarter|before it reports|before its report|before earnings",
@@ -75,6 +77,25 @@ COUNTED = """
     sixteen seventeen eighteen nineteen twenty
 """
 NUMBERS = {word: n for n, word in enumerate(COUNTED.split())} | {"dozen": 12, "hundred": 100}
+
+# What makes it a question about the share, and what one about the next report. The time spans
+# are in topic.py. "SAP stock" says neither.
+SHARE_SIGNS = ["share price", "stock price", "shares price"]
+# Only beside a company or a span, because a run has a price as well.
+PRICE_SIGNS = ["share", "price", "prices"]
+UP_SIGNS = [
+    *("go up", "goes up", "going up", "go down", "goes down", "going down", "it go up"),
+    *("it goes up", "it go down", "rise", "rises", "it rise", "fall", "falls", "it fall"),
+    *("go higher", "go lower", "close higher", "close lower", "be up", "be higher", "climb"),
+]
+BEAT_SIGNS = [
+    *("beat", "beats", "it beat", "beat estimate", "beat estimates", "beat its estimate"),
+    *("beat its estimates", "beat expectations", "beat its expectations"),
+]
+# Left over beside a time span, one of these is a time that nobody can ask about.
+TIME_WORDS = {
+    *("day", "days", "week", "weeks", "month", "months", "year", "years", "today", "tomorrow"),
+}
 
 # Endings of company names. People leave them out, or write them in another way.
 LEGAL = {
@@ -198,14 +219,20 @@ ROLE_OF = _by_words(ROLES)
 # None of these is taken for a ticker or a company on its own, though many are one:
 # A, ALL, IT, ON, NOW. With a dollar sign they are: $ALL.
 OTHERS = """
-    about after again ai any api back be been before best big budget cheap cost day days de eps eur
-    fast first free from good great had has he her his i if in it its key last live low main man me
-    most much new nice not of off old one open order over own people play price real same see she so
-    some stop sure team than that their them there these they this time today true two up us usd
-    very was way we week well year you your
+    about after again ahead ai any api back be been before best big budget cheap coming cost de
+    during eps eur fast first free from good great had has he her his i if in instead it its key
+    last live low main man me most much new nice not of off old one open order over own people play
+    real same see she so some stop sure team than that their them there these they this time true
+    two up us usd very was way we well whether within you your
 """
 ORDINARY = frozenset(
     {word for phrase in (*LETTER_OF, *ROLE_OF) for word in phrase}
+    | {
+        plain(word)
+        for phrase in (*SHARE_SIGNS, *PRICE_SIGNS, *UP_SIGNS, *BEAT_SIGNS)
+        for word in phrase.split()
+    }
+    | TIME_WORDS
     | {plain(word) for word in OTHERS.split()}
     | NUMBERS.keys()
     | LEGAL.keys()

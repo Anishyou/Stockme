@@ -426,9 +426,31 @@ export interface paths {
         put?: never;
         /**
          * Estimate Price Run
-         * @description With the stored documents that a run would read now. It stores and spends nothing.
+         * @description With what the run would read. It stores and spends nothing.
          */
         post: operations["estimate_price_run_api_price_questions__question_id__estimate_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/companies/{company_id}/price-questions/estimate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Estimate New Price Run
+         * @description The same for a question that nobody has asked yet, so that its cost and all that is in the
+         *     way are known before it is stored for good. It stores and spends nothing. It is refused where
+         *     the preview is.
+         */
+        post: operations["estimate_new_price_run_api_companies__company_id__price_questions_estimate_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -632,6 +654,22 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        /**
+         * AboutChat
+         * @description What the draft is about, in the words of a choice. A question about a share needs no
+         *     number, since typing stores nothing.
+         */
+        AboutChat: {
+            /** @default earnings */
+            kind: components["schemas"]["SubjectKind"];
+            /** Company Id */
+            company_id?: number | null;
+            /**
+             * @description Only counts for a share
+             * @default week
+             */
+            horizon: components["schemas"]["Horizon"];
+        };
         /**
          * AgentState
          * @enum {string}
@@ -915,15 +953,26 @@ export interface components {
              * Message
              * @description If empty, the draft is only priced again
              * @example Research SAP with 5 judges
+             * @example SAP in a month with 9 judges
              */
             message: string;
             draft?: components["schemas"]["Draft"] | null;
+            /**
+             * @description What is chosen now. A message that does not say which kind of question it means keeps this one. The `event_id` of the draft says more, if there is one
+             * @default {
+             *       "kind": "earnings",
+             *       "horizon": "week"
+             *     }
+             */
+            about: components["schemas"]["AboutChat"];
             /**
              * Documents
              * @description For the estimate. Without them, stored ones count
              * @default []
              */
             documents: components["schemas"]["DocumentSizeIn"][];
+            /** Documents Of Run */
+            documents_of_run?: number | null;
         };
         /** ChatOut */
         ChatOut: {
@@ -935,12 +984,22 @@ export interface components {
              */
             changed: string;
             draft: components["schemas"]["Draft"];
+            /** @description What the draft is about after the message */
+            about: components["schemas"]["AboutChat"];
+            /**
+             * Chosen
+             * @description Whether the message itself named the company, the kind of question or how far ahead, and not only agents
+             */
+            chosen: boolean;
             /** @description The one of the draft, to show it */
             event: components["schemas"]["EventOut"] | null;
             estimate: components["schemas"]["stockme__api__chat__EstimateOut"];
             /** @description Null if the request has its own documents, or without a company */
             reading: components["schemas"]["ReadingOut"] | null;
-            /** Can Start */
+            /**
+             * Can Start
+             * @description False for a share: ask its own estimate, since the chat only knows reports
+             */
             can_start: boolean;
             /**
              * Reason
@@ -980,6 +1039,25 @@ export interface components {
             country: components["schemas"]["Country"];
             /** Isin */
             isin?: string | null;
+        };
+        /** CompanyListed */
+        CompanyListed: {
+            /** Id */
+            id: number;
+            /** Name */
+            name: string;
+            /** Ticker */
+            ticker: string;
+            country: components["schemas"]["Country"];
+            /** Isin */
+            isin: string | null;
+            /** Home Index */
+            home_index: string;
+            /**
+             * Can Ask Share
+             * @description Whether a closing price is known that is new enough to ask about its share
+             */
+            can_ask_share: boolean;
         };
         /** CompanyOut */
         CompanyOut: {
@@ -1256,6 +1334,43 @@ export interface components {
             /** Currency */
             currency: string;
         };
+        /** EventListed */
+        EventListed: {
+            /** Id */
+            id: number;
+            company: components["schemas"]["CompanyOut"];
+            /** Period */
+            period: string;
+            /**
+             * Report At
+             * Format: date-time
+             */
+            report_at: string;
+            /** Eps Estimate */
+            eps_estimate: string | null;
+            eps_basis: components["schemas"]["EpsBasis"];
+            /** Currency */
+            currency: string;
+            /**
+             * Report At Follows Source
+             * @description False once the owner has set it
+             */
+            report_at_follows_source: boolean;
+            /**
+             * Eps Estimate Follows Source
+             * @description False once the owner has set it
+             */
+            eps_estimate_follows_source: boolean;
+            /** @description Before the report: no_forecast, running (a run is on, nothing locked yet) or locked (at least one forecast). Once it is out: result_missing, result_incomplete (recorded for one of the two questions) or result_recorded (for both) */
+            state: components["schemas"]["EventState"];
+            /**
+             * Made Up
+             * @description Whether every forecast of it that is locked has a fake agent behind it. False without a forecast
+             */
+            made_up: boolean;
+            /** @description Null until one has locked in time */
+            forecast: components["schemas"]["ReportForecastOut"] | null;
+        };
         /** EventOut */
         EventOut: {
             /** Id */
@@ -1361,41 +1476,6 @@ export interface components {
          * @enum {string}
          */
         EventState: "no_forecast" | "running" | "locked" | "result_missing" | "result_incomplete" | "result_recorded";
-        /** EventWithState */
-        EventWithState: {
-            /** Id */
-            id: number;
-            company: components["schemas"]["CompanyOut"];
-            /** Period */
-            period: string;
-            /**
-             * Report At
-             * Format: date-time
-             */
-            report_at: string;
-            /** Eps Estimate */
-            eps_estimate: string | null;
-            eps_basis: components["schemas"]["EpsBasis"];
-            /** Currency */
-            currency: string;
-            /**
-             * Report At Follows Source
-             * @description False once the owner has set it
-             */
-            report_at_follows_source: boolean;
-            /**
-             * Eps Estimate Follows Source
-             * @description False once the owner has set it
-             */
-            eps_estimate_follows_source: boolean;
-            /** @description Before the report: no_forecast, running (a run is on, nothing locked yet) or locked (at least one forecast). Once it is out: result_missing, result_incomplete (recorded for one of the two questions) or result_recorded (for both) */
-            state: components["schemas"]["EventState"];
-            /**
-             * Made Up
-             * @description Whether every forecast of it that is locked has a fake agent behind it. False without a forecast
-             */
-            made_up: boolean;
-        };
         /** ForecastOut */
         ForecastOut: {
             question: components["schemas"]["Question"];
@@ -1961,6 +2041,11 @@ export interface components {
              */
             can_ask: boolean;
             /**
+             * Would Count
+             * @description Whether that answer could count beside the agents, if the model has not answered this before and its run gets `documents_of_run`. False once the exchange has opened or closed since the agents locked
+             */
+            would_count: boolean;
+            /**
              * Others
              * @description How many other models alone have locked for this question. The Lab shows each
              */
@@ -2205,6 +2290,26 @@ export interface components {
          * @enum {string}
          */
         Refusal: "no_company" | "no_source" | "no_close" | "close_too_old" | "other_currency" | "outside_calendar" | "no_trading_day" | "too_near" | "too_far" | "level_too_far" | "asked_already" | "terms_changed" | "deadline_passed";
+        /**
+         * ReportForecastOut
+         * @description The first forecast of a team of agents, as the page of the report shows it. Chosen by when
+         *     it locked and never by what it says. One model alone only counts here if there is no team,
+         *     and fake agents only if there is nothing real.
+         */
+        ReportForecastOut: {
+            /** @description eps_beat, or beats_index without an estimate */
+            question: components["schemas"]["Question"];
+            /**
+             * Median
+             * @description The chance of a yes
+             */
+            median: string;
+            /**
+             * Made Up
+             * @description Whether at least one agent behind it is a fake one
+             */
+            made_up: boolean;
+        };
         /** ResultOut */
         ResultOut: {
             /** Id */
@@ -2274,6 +2379,43 @@ export interface components {
              * @description As they would be saved. Nothing is stored here
              */
             agents: components["schemas"]["LineupAgentIn"][];
+            /**
+             * Documents
+             * @description For the estimate. Without them, stored ones count
+             * @default []
+             */
+            documents: components["schemas"]["DocumentSizeIn"][];
+            /** Documents Of Run */
+            documents_of_run?: number | null;
+        };
+        /**
+         * RunCostOfNewIn
+         * @description The question that would be asked, and the agents that would answer it
+         */
+        RunCostOfNewIn: {
+            /** @description Takes the usual day: about a week, a month or three months on */
+            horizon?: components["schemas"]["Horizon"] | null;
+            /**
+             * Day
+             * @description A trading day, in place of the horizon. It decides the horizon
+             */
+            day?: string | null;
+            /**
+             * Level
+             * @description Without it, the last known close, so the question is who goes up
+             */
+            level?: number | string | null;
+            /**
+             * Agents
+             * @description As they would be saved. Nothing is stored here
+             */
+            agents: components["schemas"]["LineupAgentIn"][];
+            /**
+             * Documents
+             * @description For the estimate. Without them, stored ones count
+             * @default []
+             */
+            documents: components["schemas"]["DocumentSizeIn"][];
         };
         /**
          * RunCostOut
@@ -2303,6 +2445,8 @@ export interface components {
              * @description Without it, the run gets the stored documents of its company
              */
             documents?: components["schemas"]["DocumentIn"][] | null;
+            /** Documents Of Run */
+            documents_of_run?: number | null;
             /** Budget Usd */
             budget_usd?: number | string | null;
             /**
@@ -2816,7 +2960,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["CompanyOut"][];
+                    "application/json": components["schemas"]["CompanyListed"][];
                 };
             };
             /** @description Validation Error */
@@ -2917,7 +3061,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["EventWithState"][];
+                    "application/json": components["schemas"]["EventListed"][];
                 };
             };
             /** @description Validation Error */
@@ -3733,6 +3877,59 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    estimate_new_price_run_api_companies__company_id__price_questions_estimate_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                company_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RunCostOfNewIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RunCostOut"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AskRefusedOut"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AskRefusedOut"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AskRefusedOut"] | components["schemas"]["BadInputOut"];
                 };
             };
         };

@@ -17,7 +17,7 @@ export function readPlace(): Place {
 }
 
 export const LIST = "/prices";
-export const askLink = (company?: number) => `${LIST}?ask${company === undefined ? "" : `=${company}`}`;
+export const askLink = (company: number | null = null) => `${LIST}?ask${company === null ? "" : `=${company}`}`;
 /** With a version, such as "12:p1", it opens at that forecast. */
 export const questionLink = (question: number, version?: string | null) =>
   `${LIST}?question=${question}${version ? `&${new URLSearchParams({ version }).toString()}` : ""}`;

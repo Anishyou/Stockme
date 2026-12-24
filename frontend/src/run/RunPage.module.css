@@ -1,8 +1,3 @@
-.testing {
-  /* The band that stays at the top. The chat beside the flow begins below it. */
-  --band: 45px;
-}
-
 .page {
   display: flex;
   flex-direction: column;
@@ -31,36 +26,18 @@
   padding: 28px var(--edge) 40px;
 }
 
-.top {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: flex-end;
-  justify-content: space-between;
-  gap: 12px;
-}
-
-.title {
-  flex: 1 1 400px;
-}
-
-.top h1 {
-  font-size: 30px;
+.main h1 {
+  font-size: var(--type-title);
   line-height: 1.15;
   letter-spacing: -0.02em;
   overflow-wrap: anywhere;
+  text-wrap: balance;
 }
 
 .lead {
-  margin-top: 6px;
+  max-width: 660px;
+  margin-top: 10px;
   color: var(--text-3);
-}
-
-.side {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 10px 14px;
-  min-width: 0;
 }
 
 /* The flow, the chosen step and the documents */
@@ -74,21 +51,9 @@
   opacity: 0.4;
 }
 
-.links {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0 18px;
-}
-
-.links a {
-  display: inline-flex;
-  align-items: center;
-  min-height: 44px;
-  color: var(--text-2);
-}
-
-.phone {
-  display: none;
+/* Nobody knows yet who works here. The place is kept, so that the page does not jump. */
+.work.unknown {
+  visibility: hidden;
 }
 
 .offline {
@@ -105,23 +70,10 @@
 
   .chat {
     flex: none;
-    order: 2;
   }
 
   .main {
     flex: none;
     padding-top: 22px;
-  }
-
-  .title {
-    flex-basis: 100%;
-  }
-
-  .phone {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 14px;
-    color: var(--text-3);
   }
 }

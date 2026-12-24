@@ -1,6 +1,7 @@
 import type { Call, Country, EpsBasis, Forecast, Result } from "../api/types";
 import { chanceText, minus, perShare, round, trimmed } from "../lib/decimal";
 import { count } from "../lib/words";
+import { sideOf } from "../run/question";
 
 export const BASIS: Record<EpsBasis, string> = {
   adjusted: "adjusted (non-GAAP)",
@@ -11,11 +12,25 @@ export const BASIS: Record<EpsBasis, string> = {
 /** After "companies from" */
 export const FROM: Record<Country, string> = { US: "the United States", DE: "Germany" };
 
-export const CALL: Record<Call, string> = {
-  right: "Right call.",
-  wrong: "Wrong call.",
-  no_call: "50% takes no side, so this was no call.",
-};
+/**
+ * What came of a forecast. Whoever could go either way before the result was neither right nor
+ * wrong after it, so near the middle it only says how far off it was. The score is the same.
+ */
+export function callText(call: Call, median: string): string {
+  if (sideOf(median) !== "either") return call === "right" ? "Right call." : "Wrong call.";
+  const said = chanceText(median).replace("%", "");
+  // The call is right if the answer was on the side of the forecast.
+  const wasYes = (call === "right") === Number(said) > 50;
+  if (call === "no_call") return "Too close to call, right in the middle.";
+  return `Too close to call, ${shortOf(wasYes ? trimmed(minus("100", said) ?? said) : said, wasYes)}.`;
+}
+
+/**
+ * How far a chance was from the answer. "38 points away" would sound wrong beside a right call,
+ * while nobody is surprised that 62% is short of a sure yes.
+ */
+export const shortOf = (points: number | string, answer: boolean) =>
+  `${points} ${Number(points) === 1 ? "point" : "points"} short of a sure ${answer ? "yes" : "no"}`;
 
 type Facts = Pick<Result, "question" | "reported_eps" | "share_change_pct" | "index_change_pct">;
 
@@ -71,14 +86,15 @@ export function outcome(
   forecast: Forecast,
   result: Result | null,
   index: string,
+  who: string,
 ): string {
-  const said = `We said ${chanceText(forecast.median)}.`;
+  const said = `${who} said ${chanceText(forecast.median)}.`;
   const { call, not_scored_because: why } = forecast.scoring ?? NOT_SCORED;
   if (why === "locked_late") return `${said} It does not count.`;
   if (why === "time_disputed") return `${said} It does not count yet.`;
   if (why === "does_not_match") return `${said} The result cannot be compared.`;
   if (!result || !call) return `${said} The result is still missing.`;
-  return `${said} ${company} ${deed(result, forecast.eps_estimate, index)}. ${CALL[call]}`;
+  return `${said} ${company} ${deed(result, forecast.eps_estimate, index)}. ${callText(call, forecast.median)}`;
 }
 
 /** Why a forecast is not scored although there is one, if that will not change by itself. */

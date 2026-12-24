@@ -1,9 +1,10 @@
-import { isFake, modelsOf, shortModel } from "../run/lineup";
+import { modelName } from "../lib/models";
+import { isFake, modelsOf } from "../run/lineup";
 import { TestMark } from "../ui/TestBand";
 import css from "./ReportPage.module.css";
 import type { Version } from "./versions";
 
-/** Several lineups can forecast the same thing. Each is named by its number and its models. */
+/** Several teams can forecast the same thing. Each is named by its number and its models. */
 export function Versions({
   of,
   versions,
@@ -17,9 +18,9 @@ export function Versions({
 }) {
   const prompts = new Set(versions.map((v) => v.run.lineup_id)).size < versions.length;
   return (
-    <section aria-label="Lineups" className={css.versions}>
+    <section aria-label="Teams" className={css.versions}>
       <p>
-        There are {versions.length} forecasts of this {of}. Of each lineup, the first to lock
+        There are {versions.length} forecasts of this {of}. Of each team, the first to lock
         counts.{prompts && " New prompts make it a new one."} The page begins with the one that locked
         first
         {versions.some((v) => v.fake) && versions.some((v) => !v.fake) ? ", tests aside" : ""}.
@@ -54,5 +55,5 @@ function models({ run }: Version): string {
   const names = modelsOf(run.agents);
   const [first = ""] = names;
   if (names.every(isFake)) return names.length === 1 ? "on a test model" : "on test models";
-  return names.length === 1 ? `on ${shortModel(first)}` : `on ${names.length} models`;
+  return names.length === 1 ? `on ${modelName(first)}` : `on ${names.length} models`;
 }

@@ -1,24 +1,17 @@
-import type { Forecast as Locked, Market, Result } from "../api/types";
+import type { Forecast as Locked, Result } from "../api/types";
 import { chanceText } from "../lib/decimal";
-import { MarketPrice } from "../run/MarketPrice";
 import { callOf, chanceOf } from "../run/question";
 import css from "./Forecast.module.css";
 import { Scale } from "./Scale";
-import { CALL, deed } from "./words";
 
 /** The locked answer, large. The number is only here once there is a lock. */
 export function Answer({
   forecast,
   chanceOf,
-  market,
-  gaveUp,
 }: {
   forecast: Locked;
   /** What the chance is about, right after it: "chance of a beat" */
   chanceOf: string;
-  market: Market | null;
-  /** The market price did not come, and nobody asks for it any more */
-  gaveUp: boolean;
 }) {
   const chance = chanceText(forecast.median);
   // With decimals it would not fit into the sphere at its full size.
@@ -30,11 +23,6 @@ export function Answer({
         <span>{chanceOf}</span>
       </p>
       <Scale forecast={forecast} />
-      {market && (
-        <div className={css.market}>
-          <MarketPrice market={market} gaveUp={gaveUp} />
-        </div>
-      )}
     </div>
   );
 }
@@ -45,21 +33,25 @@ export function SecondAnswer({
   forecast,
   index,
   result,
+  who,
 }: {
   company: string;
   forecast: Locked;
   index: string;
   result: Result | null;
+  /** "We", or the name of another team */
+  who: string;
 }) {
   const chance = chanceText(forecast.median);
   const call = forecast.scoring?.call;
   return (
     <section aria-label="Second question" className={css.second}>
+      <h2>Against the {index}</h2>
       <p>
-        Second question: will the stock beat the {index} in the first session?{" "}
+        The second question: does the share beat the {index} in the first session?{" "}
         <strong>
           {result && call
-            ? `We said ${chance}. It ${deed(result, null, index)}. ${CALL[call]}`
+            ? `${who} said ${chance}. What happened stands above.`
             : `${chance} ${chanceOf("beats_index", index, null)}. ${callOf(company, forecast, index, null)}.`}
         </strong>
       </p>

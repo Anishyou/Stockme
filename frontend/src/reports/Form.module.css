@@ -57,6 +57,20 @@
   gap: 12px;
 }
 
+/* The form is longer than a phone, so what ends it stays in sight, with what went wrong. */
+.footer {
+  position: sticky;
+  /* Over the space at the end of the dialog as well, so that nothing shows below it */
+  bottom: -24px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin: 0 -24px -24px;
+  padding: 14px 24px 18px;
+  border-top: 1px solid var(--line-card);
+  background: var(--card);
+}
+
 .short {
   min-height: 84px;
 }
@@ -95,7 +109,7 @@
 }
 
 .facts strong {
-  font: 600 24px/1.2 var(--display);
+  font: 600 var(--type-section)/1.2 var(--display);
 }
 
 @media (max-width: 480px) {

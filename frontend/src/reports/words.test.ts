@@ -10,7 +10,7 @@ import { change, deed, gapText, outcome } from "./words";
 const eps = locked("eps_beat");
 const headline = (reported: string | null, scoring: Forecast["scoring"], median = "0.69") => {
   const result = reported === null ? null : epsResult({ reported_eps: reported });
-  return outcome("Example AG", { ...eps, median, scoring }, result, "DAX");
+  return outcome("Example AG", { ...eps, median, scoring }, result, "DAX", "We");
 };
 
 it("says missed about the company and right or wrong about us", () => {
@@ -24,19 +24,28 @@ it("has no call where there is none", () => {
   expect(headline(null, left("result_missing"))).toBe("We said 69%. The result is still missing.");
   expect(headline("1.52", left("locked_late"))).toBe("We said 69%. It does not count.");
   expect(headline("1.52", left("does_not_match"))).toBe("We said 69%. The result cannot be compared.");
-  expect(headline("1.52", scored("no_call"), "0.5")).toMatch(/^We said 50%\..*takes no side/);
+  expect(headline("1.52", scored("no_call"), "0.5")).toBe(
+    "We said 50%. Example AG beat. Too close to call, right in the middle.",
+  );
 });
 
-it("shows why a call close to the middle is one", () => {
-  expect(headline("1.40", RIGHT, "0.4960")).toBe("We said 49.6%. Example AG missed. Right call.");
+it.each([
+  ["1.40", RIGHT, "0.4960", "missed. Too close to call, 49.6 points short of a sure no."],
+  ["1.52", WRONG, "0.4960", "beat. Too close to call, 50.4 points short of a sure yes."],
+  ["1.52", RIGHT, "0.55", "beat. Too close to call, 45 points short of a sure yes."],
+  ["1.40", WRONG, "0.55", "missed. Too close to call, 55 points short of a sure no."],
+  ["1.40", WRONG, "0.56", "missed. Wrong call."],
+  ["1.40", RIGHT, "0.44", "missed. Right call."],
+])("takes no side after the result where it took none before: %s, %o, %s", (reported, call, median, text) => {
+  expect(headline(reported, call, median)).toContain(text);
 });
 
 it("leaves the middle open", () => {
   const say = (median: string) => callOf("Example AG", { ...eps, median }, "DAX", null);
-  expect(say("0.56")).toBe("Example AG will probably beat");
+  expect(say("0.56")).toBe("Example AG will probably beat the estimate");
   expect(say("0.55")).toBe("Example AG could go either way");
   expect(say("0.45")).toBe("Example AG could go either way");
-  expect(say("0.44")).toBe("Example AG will probably not beat");
+  expect(say("0.44")).toBe("Example AG will probably not beat the estimate");
 });
 
 it("counts the gap exactly", () => {

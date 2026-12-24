@@ -16,8 +16,8 @@ import { showDay, showMoment, showWeekday } from "../lib/dates";
 import { chanceText, minus, perShare, times } from "../lib/decimal";
 import { placeOf } from "../lib/exchanges";
 import { sentence } from "../lib/words";
-import { CALL } from "../reports/words";
-import { levelOf } from "../run/question";
+import { callText } from "../reports/words";
+import { levelOf, sideOf } from "../run/question";
 
 /** How `minus` writes that there is no difference */
 const NONE = minus("1", "1") ?? "0";
@@ -38,8 +38,12 @@ const atHome = ({ company: { country } }: Asked) =>
 export const ask = (question: Asked) =>
   `Will ${question.company.name} close above ${levelOf(question)}?`;
 
+/** The same with its day, where nothing else names it */
+export const askOn = (question: Asked) =>
+  `Will ${question.company.name} close above ${levelOf(question)} on ${showDay(question.day)}?`;
+
 /** The day, where the price to beat comes from, and until when a forecast can lock */
-export function about(question: PriceQuestion, late: boolean): string {
+export function about(question: Asked, late: boolean): string {
   const { day, level_kind, last_close, last_close_day, currency, lock_before } = question;
   const close = perShare(last_close, currency);
   const from =
@@ -87,10 +91,10 @@ export function gapText(question: PriceQuestion, result: PriceResult): string {
 }
 
 /** The headline once the close is known. Right or wrong is what the API says about us. */
-export function outcome(question: PriceQuestion, forecast: Forecast, result: PriceResult): string {
+export function outcome(question: PriceQuestion, forecast: Forecast, result: PriceResult, who: string): string {
   const call = forecast.scoring?.call;
-  const said = `We said ${chanceText(forecast.median)}. ${question.company.name} ${deed(question, result)}.`;
-  return call ? `${said} ${CALL[call]}` : said;
+  const said = `${who} said ${chanceText(forecast.median)}. ${question.company.name} ${deed(question, result)}.`;
+  return call ? `${said} ${callText(call, forecast.median)}` : said;
 }
 
 /**
@@ -126,7 +130,9 @@ const VERDICTS: Record<Call, string> = { right: "Right", wrong: "Wrong", no_call
 /** What came of a question whose result is there, in a word or two */
 export function verdict({ forecast, result }: Pick<PriceQuestion, "forecast" | "result">): string {
   if (!forecast) return "No forecast";
-  if (forecast.call) return VERDICTS[forecast.call];
+  if (forecast.call) {
+    return sideOf(forecast.median) === "either" ? "Too close to call" : VERDICTS[forecast.call];
+  }
   return result?.answer === null ? "Closed in another currency" : "Not scored";
 }
 

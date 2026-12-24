@@ -19,7 +19,7 @@
   background: var(--cream);
   color: var(--ink);
   font-weight: 600;
-  font-size: 15px;
+  font-size: var(--type-body);
 }
 
 .main:hover:not(:disabled, [aria-disabled="true"]) {
@@ -38,7 +38,7 @@
   border-radius: 22px;
   background: transparent;
   font-weight: 600;
-  font-size: 14px;
+  font-size: var(--type-small);
 }
 
 .outline:hover:not(:disabled, [aria-disabled="true"]),

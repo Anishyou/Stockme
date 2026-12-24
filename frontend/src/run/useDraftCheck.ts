@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useState } from "react";
 import { sendChat } from "../api/chat";
-import { estimatePriceRun } from "../api/prices";
+import { estimateNewPriceRun, estimatePriceRun } from "../api/prices";
 import { ApiError, messageOf } from "../api/request";
-import type { Agent, ChatAnswer, ChatDraft, DocumentSize } from "../api/types";
+import type { ChatAnswer, ChatDraft, DocumentSize, Horizon } from "../api/types";
 import { afterPause, onReturn } from "../lib/browser";
 import { useAnswer } from "../lib/useAnswer";
 import { DEFAULT_AGENTS, inOrder } from "./lineup";
@@ -45,20 +45,32 @@ function read({ estimate, reading, can_start, reason, blocked_by, counting }: Fa
   return { state: "checked", estimate, reading, can_start, reason, blocked_by, counting };
 }
 
-/** What a check is about. `price` is the number of a price question, which the chat does not know. */
+/** A question about a share: its number, or what makes it one that nobody has asked yet */
+export type Price = number | { company: number; horizon: Horizon };
+
+/** What a check is about. Of price questions the chat knows nothing, so they are named apart. */
 interface Asked {
   draft: ChatDraft;
-  price: number | null;
+  price: Price | null;
   sizes: DocumentSize[];
+  /** The run whose documents it would read again */
+  ofRun: number | null;
 }
 
 async function lookUp(asked: string): Promise<DraftCheck> {
-  const { draft, price, sizes } = JSON.parse(asked) as Asked;
+  const { draft, price, sizes, ofRun } = JSON.parse(asked) as Asked;
   try {
     // In the order in which they would be saved, or the service would not know them again.
     const agents = inOrder(draft.lineup.agents);
-    if (price !== null) return read(await estimatePriceRun(price, agents));
-    return read(await sendChat("", { ...draft, lineup: { ...draft.lineup, agents } }, sizes));
+    if (price === null) {
+      const sorted = { ...draft, lineup: { ...draft.lineup, agents } };
+      return read(await sendChat("", sorted, sizes, undefined, ofRun));
+    }
+    return read(
+      typeof price === "number"
+        ? await estimatePriceRun(price, agents, sizes, ofRun)
+        : await estimateNewPriceRun(price.company, { horizon: price.horizon }, agents, sizes),
+    );
   } catch (error) {
     if (error instanceof ApiError && error.unknownAddress) return { state: "none" };
     const reason = `${NO_COST} ${messageOf(error)}`;
@@ -83,14 +95,15 @@ const isOld = ({ check, at }: Found) =>
  */
 export function useDraftCheck(
   draft: ChatDraft | null,
-  price: number | null,
+  price: Price | null,
   sizes: DocumentSize[],
+  ofRun: number | null,
   limit: string | null,
   version: string,
 ) {
   const [found, setFound] = useState<Found | null>(null);
   const [round, setRound] = useState(0);
-  const asked = draft && JSON.stringify({ draft, price, sizes, limit });
+  const asked = draft && JSON.stringify({ draft, price, sizes, ofRun, limit });
   const noChat = found?.check.state === "none";
 
   useEffect(() => {
@@ -164,8 +177,14 @@ export function useDraftCheck(
 
 const newDraft = () => sendChat("", null, []);
 
-/** The lineup of a new draft, with the models from the settings of the service. */
-export function useDefaultAgents(): Agent[] {
-  const { data } = useAnswer(newDraft);
-  return data?.draft.lineup.agents ?? DEFAULT_AGENTS;
+/**
+ * The team of a new draft, with the models from the settings of the service. Until it has
+ * answered nobody knows whether they are real. Only one that has no such answer gets fake ones.
+ */
+export function useDefaultAgents() {
+  const { data, error } = useAnswer(newDraft);
+  return {
+    agents: data?.draft.lineup.agents ?? DEFAULT_AGENTS,
+    known: data !== null || (error !== null && !error.lost),
+  };
 }
