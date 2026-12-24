@@ -10,6 +10,11 @@ export class ApiError extends Error {
     this.status = status;
     this.unknownAddress = unknownAddress;
   }
+
+  /** The service or the way to it broke down. What was asked may have been done all the same. */
+  get lost(): boolean {
+    return this.status === 0 || this.status >= 500;
+  }
 }
 
 const NO_ANSWER = "The service does not answer. Is it running?";

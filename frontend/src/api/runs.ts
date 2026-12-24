@@ -1,6 +1,15 @@
 import { request } from "./request";
 import type { components } from "./schema";
-import type { Agent, EarningsEvent, EventRun, Forecast, Lineup, NewDocument, Run } from "./types";
+import type {
+  Agent,
+  EarningsEvent,
+  EventRun,
+  Forecast,
+  LeftOutDocument,
+  Lineup,
+  NewDocument,
+  Run,
+} from "./types";
 
 type RunAnswer = components["schemas"]["RunOut"];
 
@@ -47,17 +56,25 @@ async function saveLineup(name: string, agents: Agent[]): Promise<Lineup> {
 
 export const listLineups = () => request<Lineup[]>("GET", "/lineups?limit=500");
 
+export interface Started {
+  run: Run;
+  /** Stored documents that this run does not get */
+  leftOut: LeftOutDocument[];
+}
+
 export async function startRun(
   eventId: number,
   name: string,
   agents: Agent[],
   documents: NewDocument[],
-): Promise<Run> {
+): Promise<Started> {
   const lineup = await saveLineup(name, agents);
-  return withoutStatements(
-    await request<RunAnswer>("POST", `/events/${eventId}/runs`, {
-      // An empty list is refused. Without one, the API may use documents it has stored.
-      body: { lineup_id: lineup.id, ...(documents.length > 0 && { documents }) },
-    }),
-  );
+  // Servers before spec 006 do not send what was left out.
+  const { left_out: leftOut = [], ...run } = await request<
+    RunAnswer & { left_out?: LeftOutDocument[] }
+  >("POST", `/events/${eventId}/runs`, {
+    // An empty list is refused. Without one, the API may use documents it has stored.
+    body: { lineup_id: lineup.id, ...(documents.length > 0 && { documents }) },
+  });
+  return { run: withoutStatements(run), leftOut };
 }

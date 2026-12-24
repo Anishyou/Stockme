@@ -1,0 +1,77 @@
+import { fireEvent, render, screen, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import type { Agent, NewDocument } from "../api/types";
+import { DEFAULT_AGENTS } from "../run/lineup";
+import { RunPage } from "../run/RunPage";
+import { EVENT } from "./samples";
+import { chatAnswer } from "./server";
+
+/** What the tests of the Run screen do again and again. */
+export const START = `POST /events/${EVENT.id}/runs`;
+export const RUNS = `GET /events/${EVENT.id}/runs`;
+export const user = userEvent.setup();
+
+export const flowStep = (name: RegExp) => screen.getByRole("button", { name });
+export const step = () => within(screen.getByRole("region", { name: "Selected step" }));
+export const chat = () => within(screen.getByRole("log"));
+
+/** The first of the two that the page has: one in the chat, one for phones. */
+export function button(name: string): HTMLElement {
+  const [first] = screen.getAllByRole("button", { name });
+  if (!first) throw new Error(`No button ${name}`);
+  return first;
+}
+
+export async function pickEvent() {
+  await user.selectOptions(
+    await screen.findByLabelText("Company and report"),
+    String(EVENT.id),
+  );
+}
+
+export const DOCUMENT: NewDocument = {
+  title: "Q4 statement",
+  url: "https://example.com/q4",
+  published_at: new Date("2026-01-30T09:00").toISOString(),
+  text: "Revenue grew.",
+};
+
+export function fillDocument({ url = DOCUMENT.url, date = "2026-01-30T09:00", text = DOCUMENT.text } = {}) {
+  const dialog = within(screen.getByRole("dialog"));
+  const fill = (label: string, value: string) =>
+    fireEvent.change(dialog.getByLabelText(label), { target: { value } });
+  fill("Title", DOCUMENT.title);
+  fill("Address", url);
+  fill("Published", date);
+  fill("Text", text);
+  fireEvent.click(dialog.getByRole("button", { name: "Add" }));
+}
+
+export async function addDocument() {
+  await user.click(button("Add a document"));
+  fillDocument();
+}
+
+/** A draft that only has to be started */
+export async function openReady() {
+  render(<RunPage />);
+  await pickEvent();
+  await addDocument();
+}
+
+export async function ask(text: string) {
+  await user.type(screen.getByPlaceholderText("Tell it what to do"), `${text}{Enter}`);
+}
+
+export const PAID: Agent[] = DEFAULT_AGENTS.map(({ role }) => ({ role, model: "openrouter:vendor/a" }));
+
+export const draftOf = (agents: Agent[], event: number | null = EVENT.id) => ({
+  event_id: event,
+  lineup: { name: "Draft", agents },
+});
+
+/** A service whose new drafts use models that cost money */
+export const paidAnswer: typeof chatAnswer = (change) =>
+  chatAnswer({ draft: draftOf(PAID), ...change });
+
+export const isBlocked = (name: string) => button(name).getAttribute("aria-disabled") === "true";

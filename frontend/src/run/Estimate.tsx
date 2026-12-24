@@ -1,43 +1,51 @@
-import type { Agent, Estimate as Figures } from "../api/types";
-import { usd } from "../lib/decimal";
+import type { Agent } from "../api/types";
+import { isMore, usd, usdUp } from "../lib/decimal";
 import css from "./Estimate.module.css";
+import { isFree } from "./hurdle";
 import { isFake } from "./lineup";
+import type { DraftCheck } from "./useDraftCheck";
 
 interface Props {
   agents: Agent[];
-  figures: Figures | null;
-  /** The figures are on their way */
-  checking: boolean;
+  check: DraftCheck;
 }
 
+const figuresOf = (check: DraftCheck) =>
+  check.state === "checked" || check.state === "failed" ? check.estimate : null;
+
 /** One line, for next to the start button */
-export function costLine({ agents, figures, checking }: Props): string {
-  if (agents.every((agent) => isFake(agent.model))) return "Free, with fake agents";
-  if (figures?.estimated_usd != null) return `Estimated cost ${usd(figures.estimated_usd)}`;
-  return checking ? "Working out the cost" : "The cost is not known";
+export function costLine({ agents, check }: Props): string | null {
+  if (isFree(agents)) return "Free, with fake agents";
+  const cost = figuresOf(check)?.estimated_usd;
+  if (cost != null) return `Estimated cost ${usd(cost)}`;
+  return check.state === "checking" ? "Working out the cost" : null;
 }
 
 /** What the run will cost, and what that number assumes. */
-export function Estimate({ agents, figures, checking }: Props) {
-  // Without a price, the warnings say why. Repeating it above them would not help.
-  const explained = figures?.estimated_usd === null && figures.warnings.length > 0;
+export function Estimate({ agents, check }: Props) {
+  const figures = figuresOf(check);
+  const line = costLine({ agents, check });
   const fake = agents.filter((agent) => isFake(agent.model)).length;
+  const most = fake < agents.length ? figures?.at_most_usd : null;
   return (
     <div className={css.estimate}>
-      <p hidden={explained}>
-        <strong>{costLine({ agents, figures, checking })}</strong>
-        {figures?.at_most_usd != null && fake < agents.length && (
-          <>, at most {usd(figures.at_most_usd)}</>
-        )}
-      </p>
+      {line && (
+        <p>
+          <strong>{line}</strong>
+          {figures && most != null && (
+            <>
+              , at most {usdUp(most)}
+              {isMore(most, figures.budget_usd) &&
+                `. The run stops at its budget of ${usd(figures.budget_usd)}.`}
+            </>
+          )}
+        </p>
+      )}
       {fake > 0 && (
         <p>
           {fake === agents.length ? "Fake agents make" : `${fake} of them are fake and make`} their
           answers up. Good for a test, never a forecast.
         </p>
-      )}
-      {!figures && !checking && fake < agents.length && (
-        <p>A run stops at its budget in any case.</p>
       )}
       {figures?.warnings.map((warning) => (
         <p key={warning} className={css.warning}>

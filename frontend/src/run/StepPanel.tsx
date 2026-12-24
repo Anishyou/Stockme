@@ -5,6 +5,7 @@ import { Findings } from "./Findings";
 import { groupOf } from "./group";
 import { JOBS, MOST_BY_HAND, NAMES, modelsOf, setCount, setModel, shortModel } from "./lineup";
 import { ModelSelect } from "./ModelSelect";
+import { NumberInput } from "./NumberInput";
 import css from "./StepPanel.module.css";
 
 /** More rows than this are easier to set by chat. */
@@ -18,13 +19,16 @@ interface Props {
   known: string[];
   /** Whether the lock scene has ended, so that answers may be shown */
   revealed: boolean;
+  /** A start or cancel is on its way */
+  busy: boolean;
   onChange: (agents: Agent[]) => void;
 }
 
 /** The step that was clicked: its models and number of agents, and what it found. */
-export function StepPanel({ role, draft, run, known, revealed, onChange }: Props) {
+export function StepPanel({ role, draft, run, known, revealed, busy, onChange }: Props) {
   const { agents, ran } = groupOf(role, draft, run);
   const locked = run?.status === "running";
+  const disabled = locked || busy;
   const size = agents.length;
   const models = modelsOf(agents);
   const fewest = role === "judge" ? 1 : 0;
@@ -46,30 +50,27 @@ export function StepPanel({ role, draft, run, known, revealed, onChange }: Props
               <Button
                 look="round"
                 aria-label="One agent fewer"
-                disabled={locked || size <= fewest}
+                disabled={disabled || size <= fewest}
                 onClick={() => {
                   resize(size - 1);
                 }}
               >
                 −
               </Button>
-              <input
+              <NumberInput
+                key={role}
                 {...field}
                 className={`${field.className} ${css.number ?? ""}`}
-                type="number"
-                inputMode="numeric"
                 min={fewest}
                 max={MOST_BY_HAND}
                 value={size}
-                disabled={locked}
-                onChange={(event) => {
-                  if (event.target.value !== "") resize(event.target.valueAsNumber);
-                }}
+                disabled={disabled}
+                onCommit={resize}
               />
               <Button
                 look="round"
                 aria-label="One agent more"
-                disabled={locked || size >= MOST_BY_HAND}
+                disabled={disabled || size >= MOST_BY_HAND}
                 onClick={() => {
                   resize(size + 1);
                 }}
@@ -86,7 +87,7 @@ export function StepPanel({ role, draft, run, known, revealed, onChange }: Props
               label="Model"
               value={models.length === 1 ? (models[0] ?? "") : null}
               known={known}
-              disabled={locked}
+              disabled={disabled}
               onChange={(model) => {
                 onChange(setModel(draft, role, model));
               }}
@@ -104,6 +105,7 @@ export function StepPanel({ role, draft, run, known, revealed, onChange }: Props
                 label={`Agent ${place + 1}`}
                 value={agent.model}
                 known={known}
+                disabled={disabled}
                 onChange={(model) => {
                   onChange(setModel(draft, role, model, place));
                 }}

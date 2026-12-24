@@ -43,7 +43,7 @@ export function JudgeTrack({ layout, spoken, median, reveal, ends }: Props) {
         return (
           <span
             key={i}
-            className={`${css.place ?? ""} ${falling ? (css.falling ?? "") : ""} ${out ? (css.faint ?? "") : ""}`}
+            className={`${css.place ?? ""} ${falling ? (css.falling ?? "") : ""}`}
             style={{
               transform: `translate(${left}%, ${falling ? FALL : -(place?.up ?? 0)}px)`,
             }}

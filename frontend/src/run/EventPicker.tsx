@@ -6,10 +6,12 @@ import css from "./EventPicker.module.css";
 export function EventPicker({
   events,
   event,
+  disabled,
   onChoose,
 }: {
   events: EarningsEvent[];
   event: EarningsEvent | null;
+  disabled: boolean;
   onChoose: (id: number) => void;
 }) {
   const options = event && !events.some((e) => e.id === event.id) ? [event, ...events] : events;
@@ -19,6 +21,7 @@ export function EventPicker({
       className={css.picker}
       aria-label="Company and report"
       value={event?.id ?? ""}
+      disabled={disabled}
       onChange={(change) => {
         onChoose(Number(change.target.value));
       }}

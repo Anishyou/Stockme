@@ -20,6 +20,8 @@ export interface FlowProps {
   selected: Role;
   onSelect: (role: Role) => void;
   onJudges: (count: number) => void;
+  /** A start or cancel is on its way */
+  busy: boolean;
   question: Question;
   onQuestion: (question: Question) => void;
   index: string;
@@ -80,6 +82,7 @@ export function Flow(props: FlowProps) {
         selected={selected === "judge"}
         onSelect={onSelect}
         onCount={props.onJudges}
+        busy={props.busy}
         run={run}
         forecast={forecast}
         onQuestion={props.onQuestion}

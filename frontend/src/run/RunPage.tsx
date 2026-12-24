@@ -1,26 +1,25 @@
-import { useState, type MouseEvent } from "react";
+import { useState } from "react";
 import type { Question, Role } from "../api/types";
 import { useInView, useReducedMotion } from "../lib/browser";
 import { perShare } from "../lib/decimal";
 import { showMoment, showWhen } from "../lib/dates";
-import { Button } from "../ui/Button";
 import { Header } from "../ui/Header";
 import { Chat, type Message } from "./Chat";
 import { DocumentDialog } from "./DocumentDialog";
 import { Documents } from "./Documents";
 import { EarlierRuns } from "./EarlierRuns";
-import { costLine, Estimate } from "./Estimate";
 import { EventPicker } from "./EventPicker";
 import { Flow } from "./Flow";
 import { isFake } from "./lineup";
 import { MonthlyBudget } from "./MonthlyBudget";
+import { NextStep } from "./NextStep";
 import { narrate, stageOf, type Stage } from "./progress";
 import css from "./RunPage.module.css";
 import { Spend } from "./Spend";
 import { StepPanel } from "./StepPanel";
 import { useKnownModels } from "./useKnownModels";
 import { FINISHED, useReveal } from "./useReveal";
-import { useRunScreen } from "./useRunScreen";
+import { useRunScreen, type RunScreen } from "./useRunScreen";
 
 const PHASE: Record<Stage, string> = {
   ready: "Ready to start",
@@ -33,10 +32,10 @@ const PHASE: Record<Stage, string> = {
 
 export function RunPage() {
   const screen = useRunScreen();
-  const { run, live, event, agents, documents } = screen;
+  const { run, live, event, agents, busy } = screen;
   const [selected, setSelected] = useState<Role>("filings");
   const [wanted, setWanted] = useState<Question>("eps_beat");
-  const [adding, setAdding] = useState(false);
+  const [dialog, setDialog] = useState<"document" | "budget" | null>(null);
   const known = useKnownModels(agents);
   const reduced = useReducedMotion();
   const [judgesRef, judgesInView] = useInView(0.35);
@@ -63,7 +62,6 @@ export function RunPage() {
     messages.push({ id: `missing-${screen.runId ?? ""}`, from: "app", text });
   }
 
-  const running = run?.status === "running";
   const stage = stageOf(run);
   const lockedAt = run?.forecasts[0]?.locked_at;
   const phase = screen.loading
@@ -74,50 +72,14 @@ export function RunPage() {
         ? ""
         : PHASE[stage];
   const index = event?.company.home_index ?? "index";
-  const refusal = screen.check?.can_start === false ? screen.check.reason : null;
-  const figures = { agents, figures: screen.check?.estimate ?? null, checking: screen.checking };
 
-  /**
-   * Start and cancel take each other's place. The second half of a double click must not
-   * cancel the run that the first half started, or start one after a cancel.
-   */
-  const once = (act: () => Promise<void>) => (click: MouseEvent) => {
-    if (click.detail < 2) void act();
-  };
-
-  /** The one next step. There is always at most one. */
-  function action(look: "main" | "outline") {
-    if (screen.loading) return null;
-    if (running) {
-      return (
-        <Button disabled={screen.busy} onClick={once(screen.cancel)}>
-          Cancel the run
-        </Button>
-      );
-    }
-    if (!event || !screen.ahead) return null;
-    if (screen.needsDocuments) {
-      return (
-        <Button
-          look={look}
-          onClick={() => {
-            setAdding(true);
-          }}
-        >
-          Add a document
-        </Button>
-      );
-    }
-    return (
-      <Button
-        look={look}
-        disabled={screen.busy || refusal !== null}
-        onClick={once(screen.start)}
-      >
-        {run ? "Run it again" : "Start the run"}
-      </Button>
-    );
-  }
+  const waiting = busy
+    ? "One moment, your click is on its way"
+    : screen.asking
+      ? "Working on it"
+      : screen.loading
+        ? "Loading the run"
+        : null;
 
   function select(role: Role) {
     setSelected(role);
@@ -127,23 +89,40 @@ export function RunPage() {
     });
   }
 
+  const nextStep = {
+    screen,
+    onAddDocument: () => {
+      setDialog("document");
+    },
+    onBudget: () => {
+      setDialog("budget");
+    },
+  };
+  const closeDialog = () => {
+    setDialog(null);
+  };
+
   return (
     <div className={css.page}>
       <Header current="Run">
         {run && <Spend run={run} />}
-        <MonthlyBudget budget={screen.budget.data} onChange={screen.budget.reload} />
+        <MonthlyBudget
+          budget={screen.budget.data}
+          open={dialog === "budget"}
+          onOpen={nextStep.onBudget}
+          onClose={closeDialog}
+          onChange={screen.budget.reload}
+        />
       </Header>
       <div className={css.body}>
         <div className={css.chat}>
-          <Chat messages={messages} locked={running} onSend={(text) => void screen.send(text)}>
-            {event && screen.ahead && !running && !screen.loading && (
-              <>
-                <Estimate {...figures} />
-                {refusal && <p>{refusal}</p>}
-                {screen.needsDocuments && <p>The agents need at least one document to read.</p>}
-              </>
-            )}
-            {action("main")}
+          <Chat
+            messages={messages}
+            locked={screen.running}
+            waiting={waiting}
+            onSend={(text) => void screen.send(text)}
+          >
+            <NextStep {...nextStep} />
           </Chat>
         </div>
         <main className={css.main}>
@@ -158,12 +137,12 @@ export function RunPage() {
             <div className={css.side}>
               {phase && <strong>{phase}</strong>}
               <div className={css.phone}>
-                {action("outline")}
-                {event && screen.ahead && !running && <span>{refusal ?? costLine(figures)}</span>}
+                <NextStep {...nextStep} short />
               </div>
               <EventPicker
                 events={screen.events.data ?? []}
                 event={event}
+                disabled={busy}
                 onChoose={screen.chooseEvent}
               />
             </div>
@@ -182,6 +161,7 @@ export function RunPage() {
                 selected={selected}
                 onSelect={select}
                 onJudges={screen.setJudges}
+                busy={busy}
                 question={question}
                 onQuestion={setWanted}
                 index={index}
@@ -194,44 +174,37 @@ export function RunPage() {
                 run={run}
                 known={known}
                 revealed={reveal.done}
+                busy={busy}
                 onChange={screen.edit}
               />
               {event && (
                 <Documents
-                  documents={run ? run.documents : documents}
-                  onAdd={() => {
-                    setAdding(true);
-                  }}
+                  documents={screen.documents}
+                  leftOut={screen.leftOut}
+                  disabled={busy}
+                  onAdd={nextStep.onAddDocument}
                   onRemove={run ? undefined : screen.removeDocument}
                 />
               )}
             </>
           )}
-          {screen.eventId !== null && (
-            <EarlierRuns
-              key={screen.eventId}
-              event={screen.eventId}
-              shown={run?.id ?? null}
-              version={screen.version}
-              onOpen={screen.openRun}
-            />
-          )}
+          <EarlierRuns
+            runs={screen.runs}
+            shown={run?.id ?? null}
+            disabled={busy}
+            onOpen={screen.openRun}
+          />
         </main>
       </div>
-      {adding && (
-        <DocumentDialog
-          onAdd={screen.addDocument}
-          onClose={() => {
-            setAdding(false);
-          }}
-        />
+      {dialog === "document" && (
+        <DocumentDialog onAdd={screen.addDocument} onClose={closeDialog} />
       )}
     </div>
   );
 }
 
 /** The question in one sentence, or why there is none yet. */
-function lead({ event, events }: ReturnType<typeof useRunScreen>): string {
+function lead({ event, events }: RunScreen): string {
   if (event) {
     const { eps_estimate, currency, report_at, company } = event;
     const ask = eps_estimate

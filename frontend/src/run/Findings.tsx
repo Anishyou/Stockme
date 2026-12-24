@@ -63,7 +63,7 @@ function Claims({ agent, run }: { agent: RunAgent; run: Run }) {
           const source = run.documents.find((document) => document.name === claim.document);
           return (
             <li key={i}>
-              <span>{claim.text}</span>
+              <bdi>{claim.text}</bdi>
               {source && (
                 <span className={css.source}>
                   Source: <ExternalLink address={source.url}>{source.title}</ExternalLink>,{" "}
@@ -85,6 +85,13 @@ function Claims({ agent, run }: { agent: RunAgent; run: Run }) {
 
 /** A reason can name the number, so it waits for the lock as well. */
 function Verdict({ agent, run, revealed }: { agent: RunAgent; run: Run; revealed: boolean }) {
+  if (run.status === "failed" || run.status === "cancelled") {
+    return (
+      agent.state === "done" && (
+        <p className={css.source}>The run never locked, so what this judge said does not count.</p>
+      )
+    );
+  }
   if (!revealed) {
     return <p className={css.source}>What this judge says stays hidden until the lock.</p>;
   }
@@ -97,7 +104,7 @@ function Verdict({ agent, run, revealed }: { agent: RunAgent; run: Run; revealed
     <div className={css.claims}>
       <div>
         <strong>{answers.join(", ")}</strong>
-        {agent.reason && <span className={css.reason}>{agent.reason}</span>}
+        {agent.reason && <bdi className={css.reason}>{agent.reason}</bdi>}
       </div>
     </div>
   );

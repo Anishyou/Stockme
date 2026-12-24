@@ -73,3 +73,46 @@ it("stops when there is no such run", async () => {
   expect(result.current.missing).toBe(true);
   expect(fetchRun).toHaveBeenCalledTimes(1);
 });
+
+it("does not ask again before the last answer is there", async () => {
+  let answer: (response: Response) => void = () => undefined;
+  fetchRun.mockImplementation(
+    () =>
+      new Promise((resolve) => {
+        answer = resolve;
+      }),
+  );
+  renderHook(() => useRun(3));
+  await pass(0);
+  hide(false);
+  window.dispatchEvent(new Event("online"));
+  await pass(5000);
+  expect(fetchRun).toHaveBeenCalledTimes(1);
+  answer(Response.json(sampleRun()));
+  await pass(1000);
+  expect(fetchRun).toHaveBeenCalledTimes(2);
+});
+
+it("stops when the page goes on to something else", async () => {
+  const { unmount } = renderHook(() => useRun(3));
+  await pass(0);
+  unmount();
+  hide(false);
+  await pass(60_000);
+  expect(fetchRun).toHaveBeenCalledTimes(1);
+});
+
+it("never opens a run again that has ended", async () => {
+  const { result } = renderHook(() => useRun(3));
+  await pass(0);
+  const old = result.current.run;
+  act(() => {
+    result.current.take({ ...sampleRun({ status: "cancelled" }), forecasts: [] });
+  });
+  expect(result.current.run?.status).toBe("cancelled");
+  // An answer that was on its way when the run was cancelled
+  act(() => {
+    if (old) result.current.take(old);
+  });
+  expect(result.current.run?.status).toBe("cancelled");
+});

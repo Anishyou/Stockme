@@ -11,6 +11,17 @@ const value = (form: FormData, name: string) => {
   return typeof entry === "string" ? entry.trim() : "";
 };
 
+/** The limits of the API. A field that cuts off a long paste would do so without a word. */
+const LONGEST_TITLE = 300;
+const LONGEST_TEXT = 1_000_000;
+
+/** As the API counts: a character outside the basic plane is one, not two. */
+const length = (text: string) => text.length - (text.match(/[\ud800-\udbff]/g)?.length ?? 0);
+
+const number = new Intl.NumberFormat("en");
+const tooMuch = (text: string, most: number) =>
+  `It has ${number.format(length(text))} characters, and ${number.format(most)} are possible.`;
+
 export function DocumentDialog({
   onAdd,
   onClose,
@@ -23,16 +34,22 @@ export function DocumentDialog({
   function add(form: FormData) {
     const url = webAddress(value(form, "url"));
     const published = new Date(value(form, "published"));
+    const title = value(form, "title");
+    const text = value(form, "text");
     if (url === null) {
       setProblem("The address has to start with https:// or http://.");
     } else if (published > new Date()) {
       setProblem("Agents must not see the future, so the date cannot lie ahead.");
+    } else if (length(title) > LONGEST_TITLE) {
+      setProblem(`This title is too long. ${tooMuch(title, LONGEST_TITLE)}`);
+    } else if (length(text) > LONGEST_TEXT) {
+      setProblem(`This text is too long for one document. ${tooMuch(text, LONGEST_TEXT)}`);
     } else {
       onAdd({
-        title: value(form, "title"),
+        title,
         url,
         published_at: published.toISOString(),
-        text: value(form, "text"),
+        text,
       });
       onClose();
     }
@@ -48,11 +65,11 @@ export function DocumentDialog({
         }}
       >
         <Field label="Title">
-          {(field) => <input {...field} name="title" required maxLength={300} pattern=".*\S.*" />}
+          {(field) => <input {...field} name="title" required pattern=".*\S.*" />}
         </Field>
         <Field label="Address">
           {(field) => (
-            <input {...field} name="url" type="url" required placeholder="https://" maxLength={2000} />
+            <input {...field} name="url" type="url" required placeholder="https://" />
           )}
         </Field>
         <Field label="Published" hint="In your own time zone">
@@ -61,7 +78,7 @@ export function DocumentDialog({
           )}
         </Field>
         <Field label="Text" hint="Paste the text. The agents read it as it stands here.">
-          {(field) => <textarea {...field} name="text" required maxLength={1_000_000} />}
+          {(field) => <textarea {...field} name="text" required />}
         </Field>
         {problem && (
           <p role="alert" className={css.problem}>

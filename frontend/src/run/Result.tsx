@@ -2,6 +2,7 @@ import type { CSSProperties } from "react";
 import type { Forecast, Run } from "../api/types";
 import { showWhen } from "../lib/dates";
 import { percent } from "../lib/decimal";
+import { sentence } from "../lib/words";
 import css from "./Result.module.css";
 import { isFake } from "./lineup";
 
@@ -74,5 +75,3 @@ function Open({ run }: { run: Run | null }) {
   }
   return <p>The middle answer lands here once every judge has spoken.</p>;
 }
-
-const sentence = (text: string) => (/[.!?]$/.test(text) ? text : `${text}.`);

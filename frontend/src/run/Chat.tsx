@@ -11,40 +11,53 @@ interface Props {
   messages: Message[];
   /** A run is on, so the lineup cannot change */
   locked: boolean;
+  /** Something is on its way, so a message has to wait. What was typed stays. */
+  waiting: string | null;
   onSend: (text: string) => void;
   /** The cost and the button to start, below the last message */
   children: ReactNode;
 }
 
-export function Chat({ messages, locked, onSend, children }: Props) {
+export function Chat({ messages, locked, waiting, onSend, children }: Props) {
   const [text, setText] = useState("");
-  const list = useRef<HTMLDivElement>(null);
+  const chat = useRef<HTMLElement>(null);
+  const next = useRef<HTMLDivElement>(null);
   const last = messages.at(-1)?.id;
 
+  // Only for low screens, where the whole chat scrolls: keeps the next step in sight when it
+  // changes. The messages stay at their end by themselves.
   useEffect(() => {
-    if (list.current) list.current.scrollTop = list.current.scrollHeight;
+    if (!next.current) return;
+    const observer = new ResizeObserver(() => {
+      if (chat.current) chat.current.scrollTop = chat.current.scrollHeight;
+    });
+    observer.observe(next.current);
+    return () => {
+      observer.disconnect();
+    };
   }, [last]);
 
   return (
-    <aside className={css.chat}>
-      <div ref={list} className={css.scroll}>
-        <h2>Chat</h2>
-        <div className={css.messages} role="log" aria-label="Messages">
-          {messages.map((message) => (
-            <p key={message.id} className={`${css.message ?? ""} ${css[message.from] ?? ""}`}>
-              {message.from === "problem" && <strong>That did not work. </strong>}
-              {message.text}
-            </p>
-          ))}
+    <aside ref={chat} className={css.chat}>
+      <div className={css.scroll}>
+        <div className={css.talk}>
+          <h2>Chat</h2>
+          <div className={css.messages} role="log" aria-label="Messages">
+            {messages.map((message) => (
+              <p key={message.id} className={`${css.message ?? ""} ${css[message.from] ?? ""}`}>
+                {message.text}
+              </p>
+            ))}
+          </div>
         </div>
       </div>
-      <div className={css.next}>{children}</div>
+      <div ref={next} className={css.next}>{children}</div>
       <form
         className={css.form}
         onSubmit={(event) => {
           event.preventDefault();
           const message = text.trim();
-          if (message === "" || locked) return;
+          if (message === "" || locked || waiting !== null) return;
           setText("");
           onSend(message);
         }}
@@ -52,7 +65,7 @@ export function Chat({ messages, locked, onSend, children }: Props) {
         <label htmlFor="ask">
           {locked
             ? "You can change the lineup when this run has ended"
-            : 'Try "research SAP with 5 judges" or "use 9 judges"'}
+            : (waiting ?? 'Try "research SAP with 5 judges" or "use 9 judges"')}
         </label>
         <div className={css.line}>
           <input
@@ -66,7 +79,7 @@ export function Chat({ messages, locked, onSend, children }: Props) {
               setText(event.target.value);
             }}
           />
-          <button type="submit" aria-label="Send" disabled={locked}>
+          <button type="submit" aria-label="Send" disabled={locked} aria-disabled={waiting !== null}>
             <svg viewBox="0 0 24 24" aria-hidden="true">
               <path d="M12 19V5M6 11l6-6 6 6" />
             </svg>

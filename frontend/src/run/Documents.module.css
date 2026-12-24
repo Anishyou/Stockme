@@ -39,3 +39,10 @@
   font-size: 14px;
   color: var(--text-4);
 }
+
+.leftOut summary {
+  width: fit-content;
+  padding: 10px 0;
+  color: var(--text-3);
+  cursor: pointer;
+}

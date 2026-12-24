@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { percent, perShare, round, share, usd } from "./decimal";
+import { isMore, percent, perShare, round, share, usd, usdUp } from "./decimal";
 
 describe("money", () => {
   it.each([
@@ -41,4 +41,20 @@ it("fills a bar between nothing and all", () => {
   expect(share("0.5", "2.00")).toBe(0.25);
   expect(share("3", "2.00")).toBe(1);
   expect(share("1", "0")).toBe(0);
+});
+
+it.each([
+  ["1.10000000", "$1.10"],
+  ["1.10100000", "$1.11"],
+  ["0.00000001", "$0.01"],
+  ["0.99900001", "$1.00"],
+  ["0", "$0.00"],
+])("never promises less than %s", (amount, text) => {
+  expect(usdUp(amount)).toBe(text);
+});
+
+it("compares amounts exactly", () => {
+  expect(isMore("2.00000001", "2.00")).toBe(true);
+  expect(isMore("2.00000000", "2")).toBe(false);
+  expect(isMore("10", "9.5")).toBe(true);
 });

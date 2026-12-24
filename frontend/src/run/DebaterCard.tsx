@@ -46,7 +46,7 @@ export function DebaterCard({
       )}
       {claims.slice(0, SHOWN).map((claim, i) => (
         <span key={i} className={css.claim}>
-          <span className={css.clamp}>{claim.text}</span>
+          <bdi className={css.clamp}>{claim.text}</bdi>
         </span>
       ))}
       {more > 0 && <span className={css.job}>and {more} more</span>}

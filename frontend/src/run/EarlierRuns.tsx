@@ -1,9 +1,6 @@
-import { useCallback } from "react";
-import { listRuns } from "../api/runs";
-import type { RunStatus } from "../api/types";
+import type { EventRun, RunStatus } from "../api/types";
 import { showMoment } from "../lib/dates";
 import { usd } from "../lib/decimal";
-import { useAnswer } from "../lib/useAnswer";
 import { Button } from "../ui/Button";
 import css from "./EarlierRuns.module.css";
 
@@ -15,19 +12,17 @@ const STATUS: Record<RunStatus, string> = {
 };
 
 interface Props {
-  event: number;
+  /** Empty if there are none, or if this server has no such list */
+  runs: EventRun[];
   /** The run on the screen */
   shown: number | null;
-  /** Changes when a run starts or ends, so that the list is loaded again */
-  version: string;
+  disabled: boolean;
   onOpen: (run: number) => void;
 }
 
-/** The runs of an event. Left out if this server has no such list. */
-export function EarlierRuns({ event, shown, version, onOpen }: Props) {
-  const load = useCallback(() => listRuns(event), [event]);
-  const { data: runs } = useAnswer(load, version);
-  if (!runs || runs.length === 0) return null;
+/** The runs of an event, newest first. */
+export function EarlierRuns({ runs, shown, disabled, onOpen }: Props) {
+  if (runs.length === 0) return null;
   return (
     <section aria-label="Runs of this event" className={css.runs}>
       <h2>Runs of this event</h2>
@@ -45,6 +40,7 @@ export function EarlierRuns({ event, shown, version, onOpen }: Props) {
             ) : (
               <Button
                 look="quiet"
+                disabled={disabled}
                 aria-label={`Show the run of ${showMoment(run.started_at)}`}
                 onClick={() => {
                   onOpen(run.id);

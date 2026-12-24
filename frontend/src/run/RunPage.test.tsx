@@ -1,34 +1,24 @@
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import userEvent from "@testing-library/user-event";
 import { expect, it } from "vitest";
+import {
+  RUNS,
+  START,
+  addDocument,
+  button,
+  chat,
+  fillDocument,
+  flowStep,
+  openReady,
+  paidAnswer,
+  pickEvent,
+  step,
+  user,
+} from "../test/page";
 import { EVENT, lockedRun, sampleRun } from "../test/samples";
+import { preferReducedMotion } from "../test/setup";
 import { chatAnswer, refuse, serve } from "../test/server";
 import { DEFAULT_AGENTS, setCount } from "./lineup";
 import { RunPage } from "./RunPage";
-
-const START = `POST /events/${EVENT.id}/runs`;
-const user = userEvent.setup();
-const flowStep = (name: RegExp) => screen.getByRole("button", { name });
-const chat = () => within(screen.getByRole("log"));
-const button = (name: string) => {
-  const [first] = screen.getAllByRole("button", { name });
-  if (!first) throw new Error(`No button ${name}`);
-  return first;
-};
-
-async function pickEvent() {
-  await user.selectOptions(await screen.findByLabelText("Company and report"), String(EVENT.id));
-}
-
-async function addDocument(url = "https://example.com/q4") {
-  await user.click(button("Add a document"));
-  const dialog = within(screen.getByRole("dialog"));
-  await user.type(dialog.getByLabelText("Title"), "Q4 statement");
-  await user.type(dialog.getByLabelText("Address"), url);
-  fireEvent.change(dialog.getByLabelText("Published"), { target: { value: "2026-01-30T09:00" } });
-  await user.type(dialog.getByLabelText("Text"), "Revenue grew.");
-  await user.click(dialog.getByRole("button", { name: "Add" }));
-}
 
 it("goes from a company to a locked forecast, and starts only on a click", async () => {
   const api = serve({});
@@ -124,7 +114,7 @@ it("does not start what the service says cannot start", async () => {
   await pickEvent();
   await addDocument();
   expect((await screen.findAllByText("No API key is set for openrouter."))[0]).toBeVisible();
-  expect(button("Start the run")).toBeDisabled();
+  expect(button("Start the run")).toHaveAttribute("aria-disabled", "true");
 });
 
 it("says why a run was refused", async () => {
@@ -134,20 +124,7 @@ it("says why a run was refused", async () => {
   await addDocument();
   await user.click(button("Start the run"));
   expect(await chat().findByText(/The month has only \$0.10 left/)).toBeVisible();
-  expect(button("Start the run")).toBeEnabled();
-});
-
-it("warns that a run may have started when the answer got lost", async () => {
-  serve({
-    [START]: () => {
-      throw new TypeError("Failed to fetch");
-    },
-  });
-  render(<RunPage />);
-  await pickEvent();
-  await addDocument();
-  await user.click(button("Start the run"));
-  expect(await chat().findByText(/may have started all the same/)).toBeVisible();
+  expect(button("Start the run")).toHaveAttribute("aria-disabled", "false");
 });
 
 it("takes a double click for one, so that it does not cancel what it started", async () => {
@@ -227,9 +204,137 @@ it("sets the monthly budget", async () => {
   expect(api.sent("PUT /budget")).toEqual([{ limit_usd: "12.50" }]);
 });
 
-it("stays calm without a service", async () => {
-  serve({ "GET /events": new Response("Bad gateway", { status: 502 }) });
+it("stays calm without a service, and comes back with it", async () => {
+  const api = serve({ "GET /events": new Response("Bad gateway", { status: 502 }) });
   render(<RunPage />);
   expect(await screen.findByText(/The service does not answer/)).toBeVisible();
   expect(screen.queryByRole("button", { name: /budget/ })).toBeNull();
+  api.set("GET /events", [EVENT]);
+  expect(await screen.findByLabelText("Company and report", {}, { timeout: 4000 })).toBeVisible();
+});
+
+it("plays the lock scene for a run that locks before the visitor's eyes", async () => {
+  preferReducedMotion(false);
+  window.history.replaceState(null, "", "/?run=3");
+  const api = serve({ "GET /runs/3": sampleRun() });
+  render(<RunPage />);
+  await screen.findAllByRole("button", { name: "Cancel the run" });
+  api.set("GET /runs/3", lockedRun());
+  expect(await screen.findByText("All answers are in", {}, { timeout: 3000 })).toBeVisible();
+  expect(screen.queryByText("69%")).toBeNull();
+  expect(chat().queryByText(/Locked at/)).toBeNull();
+  expect(await screen.findByText(/drop out in pairs/, {}, { timeout: 4000 })).toBeVisible();
+  expect(screen.queryByText("69%")).toBeNull();
+  expect(await screen.findByText("69%", {}, { timeout: 4000 })).toBeVisible();
+}, 15_000);
+
+it("shows a run that had already locked without a scene", async () => {
+  preferReducedMotion(false);
+  window.history.replaceState(null, "", "/?run=3");
+  serve({ "GET /runs/3": lockedRun() });
+  render(<RunPage />);
+  await screen.findByRole("region", { name: "Result" });
+  expect(screen.getByText("69%")).toBeVisible();
+});
+
+it("changes nothing while a run is on, and says when the connection is lost", async () => {
+  window.history.replaceState(null, "", "/?run=3");
+  const api = serve({});
+  render(<RunPage />);
+  await screen.findAllByRole("button", { name: "Cancel the run" });
+  expect(screen.getByPlaceholderText("Tell it what to do")).toBeDisabled();
+  expect(screen.queryByRole("button", { name: "One judge more" })).toBeNull();
+  expect(step().getByRole("button", { name: "One agent more" })).toBeDisabled();
+  expect(step().getByLabelText("Agents")).toBeDisabled();
+  expect(step().getByLabelText("Model")).toBeDisabled();
+  expect(screen.queryByText(/Connection lost/)).toBeNull();
+  api.set("GET /runs/3", new Response("", { status: 502 }));
+  expect(await screen.findByText(/Connection lost/, {}, { timeout: 3000 })).toBeVisible();
+  expect(button("Cancel the run")).toBeVisible();
+}, 10_000);
+
+it("shows what was spent, not what is set aside", async () => {
+  window.history.replaceState(null, "", "/?run=3");
+  serve({ "GET /runs/3": sampleRun({ spent_usd: "0.12", reserved_usd: "0.55" }) });
+  render(<RunPage />);
+  expect(await screen.findByText("Spent $0.12 of $2.00")).toBeVisible();
+});
+
+it("keeps the month and the list of runs up to date", async () => {
+  window.history.replaceState(null, "", "/?run=3");
+  const month = {
+    limit_usd: "20",
+    spent_usd: "1",
+    open_runs_usd: "0",
+    left_usd: "19",
+    month_ends_at: "2027-05-01T00:00:00Z",
+  };
+  const api = serve({ "GET /budget": month, [RUNS]: [] });
+  render(<RunPage />);
+  await screen.findByRole("button", { name: "This month $1.00 of $20.00" });
+  api.set("GET /budget", { ...month, spent_usd: "1.5" });
+  api.set("GET /runs/3", sampleRun({ spent_usd: "0.6" }));
+  await screen.findByRole("button", { name: "This month $1.50 of $20.00" }, { timeout: 3000 });
+
+  // Another tab starts a run.
+  const other = {
+    id: 4,
+    lineup_id: 1,
+    lineup_name: "Other tab",
+    status: "running",
+    error: null,
+    started_at: "2027-04-01T10:00:00Z",
+    finished_at: null,
+    budget_usd: "2",
+    spent_usd: "0",
+  };
+  api.set(RUNS, [other]);
+  document.dispatchEvent(new Event("visibilitychange"));
+  expect(await screen.findByText(/Other tab/)).toBeVisible();
+}, 10_000);
+
+it("rounds the highest cost up, and says that the budget stops a run", async () => {
+  const estimate = { ...chatAnswer().estimate, at_most_usd: "24.25100000" };
+  serve({ "POST /chat": paidAnswer({ estimate }) });
+  await openReady();
+  const cost = (await screen.findAllByText("Estimated cost $0.42"))[0]?.parentElement;
+  expect(cost).toHaveTextContent(
+    "Estimated cost $0.42, at most $24.26. The run stops at its budget of $2.00.",
+  );
+});
+
+it("does not speak of a lock that will not come", async () => {
+  window.history.replaceState(null, "", "/?run=3");
+  const { agents } = lockedRun();
+  serve({ "GET /runs/3": sampleRun({ status: "cancelled", agents }) });
+  render(<RunPage />);
+  await user.click(await screen.findByRole("button", { name: /^3 judges/ }));
+  expect(step().getAllByText(/never locked/)).toHaveLength(3);
+  expect(screen.queryByText(/until the lock/)).toBeNull();
+  expect(screen.queryByText("Reason of fake:one")).toBeNull();
+});
+
+it.each([
+  ["a date ahead", { date: "2999-01-01T00:00" }, /must not see the future/],
+  ["an address that runs code", { url: "javascript:alert(1)" }, /has to start with https/],
+  ["more text than the API takes", { text: "ab".repeat(500_001) }, /1,000,002 characters/],
+])("refuses a document with %s", async (_, change, words) => {
+  serve({});
+  render(<RunPage />);
+  await pickEvent();
+  await user.click(button("Add a document"));
+  fillDocument(change);
+  expect(await screen.findByRole("alert")).toHaveTextContent(words);
+  expect(screen.queryByText("Q4 statement")).toBeNull();
+});
+
+it("says which stored documents were too long for a run", async () => {
+  const left_out = [
+    { title: "Annual report", url: "https://example.com/ar", published_at: "2026-02-01T08:00:00Z" },
+  ];
+  serve({ [START]: { ...sampleRun(), left_out } });
+  await openReady();
+  await user.click(button("Start the run"));
+  expect(await screen.findByText("1 stored document left out, too long for this run")).toBeVisible();
+  expect(screen.getByRole("link", { name: "Annual report" })).toBeInTheDocument();
 });

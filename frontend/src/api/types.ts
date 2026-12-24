@@ -8,6 +8,8 @@ export type Role = Schemas["Role"];
 export type AgentState = Schemas["AgentState"];
 export type Agent = Schemas["LineupAgentIn"];
 export type Lineup = Schemas["LineupOut"];
+/** A stored document that is too long for a run. Spec 006 adds these to the answer of a start. */
+export type LeftOutDocument = Pick<RunDocument, "title" | "url" | "published_at">;
 export type NewDocument = Schemas["DocumentIn"];
 export type RunDocument = Schemas["DocumentOut"];
 export type RunAgent = Schemas["RunAgentOut"];

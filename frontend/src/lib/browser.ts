@@ -1,4 +1,4 @@
-import { useCallback, useState, useSyncExternalStore, type RefCallback } from "react";
+import { useCallback, useEffect, useState, useSyncExternalStore, type RefCallback } from "react";
 
 const REDUCED = "(prefers-reduced-motion: reduce)";
 
@@ -48,4 +48,21 @@ export function useInView(share: number) {
     };
   }, [share]);
   return [ref, inView] as const;
+}
+
+/** Counts how often the visitor came back to this page, for what may have changed meanwhile. */
+export function useVisits(): number {
+  const [visits, setVisits] = useState(0);
+  useEffect(() => {
+    const back = () => {
+      if (!document.hidden) setVisits((n) => n + 1);
+    };
+    document.addEventListener("visibilitychange", back);
+    window.addEventListener("focus", back);
+    return () => {
+      document.removeEventListener("visibilitychange", back);
+      window.removeEventListener("focus", back);
+    };
+  }, []);
+  return visits;
 }

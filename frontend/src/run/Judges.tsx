@@ -7,7 +7,7 @@ import type { Group } from "./group";
 import { layOut } from "./judgeLayout";
 import { JudgeTrack } from "./JudgeTrack";
 import css from "./Judges.module.css";
-import { modelsOf } from "./lineup";
+import { MOST_BY_HAND, modelsOf } from "./lineup";
 import type { Stage } from "./progress";
 import { QuestionSwitch } from "./QuestionSwitch";
 import type { Reveal } from "./useReveal";
@@ -23,6 +23,8 @@ export interface JudgesProps {
   selected: boolean;
   onSelect: (role: Role) => void;
   onCount: (count: number) => void;
+  /** A start or cancel is on its way */
+  busy: boolean;
   run: Run | null;
   forecast: Forecast | null;
   onQuestion: (question: Question) => void;
@@ -38,6 +40,7 @@ export function Judges({
   selected,
   onSelect,
   onCount,
+  busy,
   run,
   forecast,
   onQuestion,
@@ -90,7 +93,7 @@ export function Judges({
               <Button
                 look="round"
                 aria-label="One judge fewer"
-                disabled={size <= 1}
+                disabled={busy || size <= 1}
                 onClick={() => {
                   onCount(size - 1);
                 }}
@@ -100,6 +103,7 @@ export function Judges({
               <Button
                 look="round"
                 aria-label="One judge more"
+                disabled={busy || size >= MOST_BY_HAND}
                 onClick={() => {
                   onCount(size + 1);
                 }}

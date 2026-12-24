@@ -12,20 +12,23 @@ import css from "./MonthlyBudget.module.css";
 /** What models may cost in a month. Left out if this server has no such limit. */
 export function MonthlyBudget({
   budget,
+  open,
+  onOpen,
+  onClose,
   onChange,
 }: {
   budget: Budget | null;
+  open: boolean;
+  onOpen: () => void;
+  onClose: () => void;
   onChange: () => void;
 }) {
-  const [open, setOpen] = useState(false);
   if (!budget) return null;
   return (
     <>
       <Button
         look="quiet"
-        onClick={() => {
-          setOpen(true);
-        }}
+        onClick={onOpen}
       >
         {budget.limit_usd === null
           ? "Set a monthly budget"
@@ -35,9 +38,7 @@ export function MonthlyBudget({
         <BudgetDialog
           budget={budget}
           onSaved={onChange}
-          onClose={() => {
-            setOpen(false);
-          }}
+          onClose={onClose}
         />
       )}
     </>

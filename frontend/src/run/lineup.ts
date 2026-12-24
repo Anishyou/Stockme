@@ -62,7 +62,9 @@ const withRole = (agents: Agent[], role: Role, models: string[]) =>
 export function setCount(agents: Agent[], role: Role, wanted: number): Agent[] {
   const models = agentsOf(agents, role).map((agent) => agent.model);
   const rota = models.length > 0 ? distinct(models) : FREE_MODELS[role];
-  const size = Math.min(MOST_BY_HAND, Math.max(role === "judge" ? 1 : 0, Math.trunc(wanted)));
+  // A group that the chat made larger can still lose one.
+  const most = Math.max(MOST_BY_HAND, models.length);
+  const size = Math.min(most, Math.max(role === "judge" ? 1 : 0, Math.trunc(wanted)));
   const next = Array.from({ length: size }, (_, i) => models[i] ?? rota[i % rota.length] ?? "");
   return withRole(agents, role, next);
 }
