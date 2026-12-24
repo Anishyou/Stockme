@@ -13,7 +13,7 @@ from stockme.lab.beside import Beside, NoAnswer, Reason, Who, set_beside, why
 from stockme.lab.market import NoPrice
 from stockme.lab.reading import compared_runs
 from stockme.lab.records import Asked, KnownResult, LockedForecast, Records, Version
-from stockme.lab.summaries import compare_versions
+from stockme.lab.summaries import compare_versions, scoreboard
 from stockme.markets import MarketPrice, MarketStatus
 from stockme.models import Question
 from stockme.questions.price_only import NoChance
@@ -242,7 +242,12 @@ def test_enough_results_give_a_verdict_with_the_maths_of_003(
 
     forecasts = [locked(TEAM, n, chance(yes, 0.0)) for n, yes in outcomes.items()]
     prices = {n: market(f"{chance(yes, market_knows):.4f}") for n, yes in outcomes.items()}
-    _, polymarket = beside(Records([TEAM], forecasts, results(outcomes)), prices)
+    records = Records([TEAM], forecasts, results(outcomes))
+    base, polymarket = beside(records, prices)
+    # The first box and the list of all versions say the same about this version.
+    [row] = scoreboard(records)
+    assert row.base_rate is not None
+    assert row.base_rate.comparison == base.comparison
     assert polymarket.comparison.clusters == 12
     assert polymarket.comparison.interval is not None
     if verdict:

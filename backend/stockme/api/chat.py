@@ -7,14 +7,15 @@ from fastapi import APIRouter, Depends, Request
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 from sqlalchemy import func, select
 
-from stockme.api.schemas import EventOut, LineupAgentIn, LineupIn, Plain
+from stockme.api.same_reading import sizes_of
+from stockme.api.schemas import DocumentsOfRun, EventOut, LineupAgentIn, LineupIn, Plain
 from stockme.chat.catalogue import Catalogue
 from stockme.chat.desk import Desk
 from stockme.chat.estimate import DocumentSize, Estimate, Papers
 from stockme.chat.lineup import MOST_AGENTS, Defaults
 from stockme.chat.topic import About
 from stockme.config import Settings
-from stockme.db import SessionFactory
+from stockme.db import Session, SessionFactory
 from stockme.forecasting.monthly import foresee_refusal, only_free
 from stockme.forecasting.obstacles import BlockedBy, Obstacle
 from stockme.forecasting.repeats import Counting, CountingWord, find_lineup, foresee_counting
@@ -84,6 +85,7 @@ class ChatIn(BaseModel):
     documents: list[DocumentSizeIn] = Field(
         default=[], max_length=100, description="For the estimate. Without them, stored ones count"
     )
+    documents_of_run: DocumentsOfRun | None = None
 
 
 class EstimateOut(BaseModel):
@@ -222,14 +224,20 @@ def get_desk(request: Request) -> Desk:
 
 
 @router.post("/chat")
-async def chat(body: ChatIn, desk: Annotated[Desk, Depends(get_desk)]) -> ChatOut:
+async def chat(body: ChatIn, session: Session, desk: Annotated[Desk, Depends(get_desk)]) -> ChatOut:
     """Turns a message into a draft with an estimate. It stores, starts and spends nothing."""
+    sizes = [DocumentSize(size.text_bytes, size.title_bytes) for size in body.documents]
+    if body.documents_of_run is not None:
+        about = body.draft.event_id if body.draft else None
+        sizes = await sizes_of(session, body.documents_of_run, about)
+        await session.rollback()  # The desk looks for itself, and can take its time.
     answer = await desk.answer(
         body.message,
         body.draft.lineup if body.draft else None,
         body.draft.event_id if body.draft else None,
-        [DocumentSize(size.text_bytes, size.title_bytes) for size in body.documents],
+        sizes,
         About(body.about.kind, body.about.company_id, body.about.horizon),
+        of_a_run=body.documents_of_run is not None,
     )
     price = answer.estimate
     return ChatOut(

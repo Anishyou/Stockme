@@ -457,7 +457,7 @@ async def test_from_the_first_lock_to_who_was_closer(
         "counts": False,
         "note": "No model has answered this alone. It can still be asked. The first answer after "
         "the agents keeps this place. It only counts if it reads the same documents as the agents, "
-        "so it is best asked right after them.",
+        "and asked from this page it does.",
         "off_by": None,
         "status": "none",
         "model": None,
@@ -465,6 +465,7 @@ async def test_from_the_first_lock_to_who_was_closer(
         "version": None,
         "locked_at": None,
         "can_ask": True,
+        "would_count": True,
         "others": 0,
         "answered": [],
     }
@@ -564,12 +565,14 @@ async def test_an_offer_says_if_the_answer_would_no_longer_count(
     question = await ask_price(client, await add_microsoft(client), horizon="week")
     run = await forecast_price(client, app, question["id"], await add_lineup(client, *TEAM))
     path = f"price-questions/{question['id']}/who-says-what"
-    assert (await get(client, path))["one_model"]["note"].endswith("right after them.")
+    offered = (await get(client, path))["one_model"]
+    assert offered["note"].endswith("asked from this page it does.")
+    assert offered["would_count"] is True
     # As if a whole session lay between that lock and now. No test can wait for one.
     next_close = NEW_YORK.closing(next(NEW_YORK.sessions_after(LAST_DAY)))
     await move_lock(app, run["id"], next_close + timedelta(minutes=1))
     offered = (await get(client, path))["one_model"]
-    assert offered["can_ask"] is True
+    assert (offered["can_ask"], offered["would_count"]) == (True, False)
     assert "So its answer would keep this place, be shown and not count" in offered["note"]
     await let_the_day_end(app, question["id"], lock_ago=60)
     offered = (await get(client, path))["one_model"]
@@ -895,8 +898,8 @@ async def test_a_model_that_was_too_early_leaves_one_try_after_the_agents(
     assert (alone["run_id"], alone["counts"], alone["can_ask"]) == (early["id"], False, True)
     assert alone["note"].endswith(
         "It does not count. Another model can still be asked. The first answer after the agents "
-        "keeps this place. It only counts if it reads the same documents as the agents, so it is "
-        "best asked right after them. A model that has answered this alone before cannot count "
+        "keeps this place. It only counts if it reads the same documents as the agents, and "
+        "asked from this page it does. A model that has answered this alone before cannot count "
         "any more."
     )
 
@@ -986,6 +989,110 @@ async def test_a_model_asked_right_after_the_agents_reads_the_same_stored_docume
     await collect(3)
     assert len(await run(path, "judge")) == 4
     assert await counts(path) is False
+
+
+async def test_a_model_can_read_what_the_agents_read_whatever_is_stored_since(
+    client: AsyncClient, app: FastAPI, fake: ScriptedFake
+) -> None:
+    company_id = await add_microsoft(client)
+    closes = every_day_one_percent(LAST_DAY, 420)
+    await store_prices(app, same(closes), company_id=company_id)
+    question = await ask_price(client, company_id, horizon="week")
+    event_id, other = await add_event(client, ticker="A"), await add_event(client, ticker="B")
+    judge, team = await add_lineup(client, "judge"), await add_lineup(client, *TEAM)
+
+    async def run(path: str, lineup_id: int, status: int = 202, **body: Any) -> dict[str, Any]:
+        sent = {"lineup_id": lineup_id, **body}
+        started = await client.post(f"/api/{path}/runs", json=sent)
+        assert started.status_code == status, started.text
+        answer: dict[str, Any] = started.json()
+        if status == 202:
+            await app.state.runner.wait(answer["id"])
+        return answer
+
+    async def read_by(run_id: int) -> list[Any]:
+        query = "SELECT name, title, url, published_at, text FROM run_documents "
+        async with app.state.sessions() as session:
+            rows = await session.execute(text(f"{query} WHERE run_id = {run_id} ORDER BY id"))
+            return list(rows.all())
+
+    for path in (f"price-questions/{question['id']}", f"events/{event_id}"):
+        # Two that somebody added by hand, so no run finds them among the stored ones.
+        first = await run(path, team, documents=[A, B])
+        news = Document(
+            *(path, Kind.NEWS, "Story", "https://example.com/story"),
+            *("Later news.", datetime.now(UTC)),
+        )
+        assert await store_document(app.state.sessions, company_id, "test", news)
+        alone = await run(path, judge, documents_of_run=first["id"])
+        assert await read_by(alone["id"]) == await read_by(first["id"])
+        found = await get(client, f"{path}/who-says-what")
+        assert (found[1] if isinstance(found, list) else found)["one_model"]["counts"] is True
+
+        # What it costs is worked out from the same documents.
+        agents = [{"role": "judge", "model": "fake:steady"}]
+        if path.startswith("price"):
+            body: dict[str, Any] = {"agents": agents, "documents_of_run": first["id"]}
+            sizes = await client.post(f"/api/{path}/estimate", json=body)
+            assert len(await read_by(first["id"])) == 3  # With the past share prices.
+        else:
+            draft = {"event_id": event_id, "lineup": {"name": "One", "agents": agents}}
+            body = {"message": "", "draft": draft, "documents_of_run": first["id"]}
+            sizes = await client.post("/api/chat", json=body)
+        assert sizes.status_code == 200, sizes.text
+        assert sizes.json()["reading"] is None
+        said = f"The agents get {len(await read_by(first['id']))} documents with "
+        assert sizes.json()["estimate"]["assumptions"][0].startswith(said)
+
+    # Documents of one's own are priced as well, also before the question is stored.
+    own = {"agents": agents, "documents": [{"text_bytes": 9000, "title_bytes": 5}]}
+    for path in (f"price-questions/{question['id']}", f"companies/{company_id}/price-questions"):
+        body = own if path.startswith("price") else {**own, "horizon": "month"}
+        costs = await client.post(f"/api/{path}/estimate", json=body)
+        assert costs.status_code == 200, costs.text
+        assert costs.json()["estimate"]["assumptions"][0] == (
+            "The agents get 1 document with about 3 pages of text, and the past share prices of "
+            "the company."
+        )
+
+    await report_is_out(app, event_id)
+    await add_result(client, event_id, INDEX_RESULT)
+    topic = {"question": "beats_index"}
+    pair = {"first": first["version"], "second": alone["version"]}
+    *_, lab = (await get(client, "lab/beside", **topic, version=first["version"]))["beside"]
+    duel = await get(client, "lab/compare", **topic, **pair)
+    assert lab["comparison"]["shared_events"] == duel["comparison"]["shared_events"] == 1
+    assert (lab["left_out"], duel["different_documents"]) == ([], 0)
+
+    # Only of a run that is about the same and has locked, and never beside others.
+    path = f"events/{other}"
+    fake.answer = lambda _, __: "{}"
+    failed = await run(path, team, documents=[A])
+    for run_id in (first["id"], failed["id"], 999):
+        await run(path, judge, 409, documents_of_run=run_id)
+    await run(path, judge, 422, documents_of_run=failed["id"], documents=[A])
+
+
+async def test_a_model_alone_that_locked_too_late_is_not_passed_over(
+    client: AsyncClient, app: FastAPI
+) -> None:
+    """The report turned out to be earlier, between the locks of the agents and of the model."""
+    event_id = await add_event(client)
+    for roles in (TEAM, ("judge",)):
+        body = {"lineup_id": await add_lineup(client, *roles), "documents": [A]}
+        run = (await client.post(f"/api/events/{event_id}/runs", json=body)).json()
+        await app.state.runner.wait(run["id"])
+    [locked, _] = (await get(client, f"runs/{run['id']}"))["forecasts"]
+    async with app.state.sessions.begin() as session:
+        at = {"at": datetime.fromisoformat(locked["locked_at"]), "id": event_id}
+        await session.execute(text("UPDATE earnings_events SET report_at = :at WHERE id = :id"), at)
+    for said in await get(client, f"events/{event_id}/who-says-what"):
+        assert said["agents"]["chance"] is not None
+        assert (said["one_model"]["status"], said["one_model"]["note"]) == (
+            "none",
+            "One model has answered this alone, but it locked too late to count. "
+            "Now it is too late to ask.",
+        )
 
 
 @pytest.mark.parametrize("disputed", ["agents", "one_model"])

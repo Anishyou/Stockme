@@ -12,6 +12,7 @@ from sqlalchemy.orm import defer, joinedload, selectinload
 
 from stockme.api.chat import get_desk
 from stockme.api.market_schemas import show_market
+from stockme.api.same_reading import documents_of
 from stockme.api.schemas import (
     AskedCloseOut,
     DocumentIn,
@@ -26,6 +27,7 @@ from stockme.api.schemas import (
 from stockme.api.source_schemas import LeftOutDocument, RunStarted
 from stockme.chat.desk import Desk
 from stockme.chat.estimate import AskPrices, DocumentSize, Estimate, estimate, named_papers
+from stockme.chat.phrases import exact
 from stockme.config import Settings
 from stockme.db import Session, one_moment
 from stockme.forecasting.monthly import only_free, refuse_run
@@ -60,6 +62,8 @@ from stockme.sources.models import SourceDocument
 from stockme.sources.price_history import PastPrices, price_history
 
 router = APIRouter(tags=["runs"])
+
+Readable = DocumentIn | SourceDocument | PastPrices | RunDocument
 
 
 def get_settings_in_use(request: Request) -> Settings:
@@ -139,7 +143,9 @@ async def check_request(
     budget = settings.run_budget_usd if body.budget_usd is None else body.budget_usd
     if budget > settings.run_budget_usd:
         raise HTTPException(
-            422, f"A run may spend at most ${settings.run_budget_usd}, see RUN_BUDGET_USD"
+            422,
+            f"A run may spend at most {exact(settings.run_budget_usd)}, the limit per run in the "
+            "settings",
         )
     needed = {split_model(agent.model)[0] for agent in lineup.agents}
     if missing := sorted(needed - runner.tools.providers.keys()):
@@ -158,9 +164,14 @@ async def begin(
 ) -> RunStarted:
     """The same for every kind of question: documents, whether the money would be well spent, the
     monthly budget, and off it goes. `run` says which prompts its agents get."""
-    documents, left_out = await gather_documents(
-        session, body.documents, subject.company_id, run.started_at
-    )
+    documents: Sequence[Readable]
+    left_out: list[LeftOutDocument] = []
+    if body.documents_of_run is not None:
+        documents = await documents_of(session, body.documents_of_run, subject.id)
+    else:
+        documents, left_out = await gather_documents(
+            session, body.documents, subject.company_id, run.started_at
+        )
     models = {agent.model for agent in ready.lineup.agents}
     free = only_free(models, runner.tools.providers)
     # Worked out before it is this start's turn, because a price list can be slow.
@@ -193,7 +204,7 @@ async def begin(
 async def foresee_cost(
     ready: Ready,
     subject: EarningsEvent | PriceQuestion,
-    documents: Sequence[DocumentIn | SourceDocument | PastPrices],
+    documents: Sequence[Readable],
     ask_prices: AskPrices,
 ) -> Estimate:
     sizes = [
@@ -229,7 +240,7 @@ async def refuse_waste(
 
 async def gather_documents(
     session: AsyncSession, given: list[DocumentIn] | None, company_id: int, now: datetime
-) -> tuple[Sequence[DocumentIn | SourceDocument | PastPrices], list[LeftOutDocument]]:
+) -> tuple[Sequence[Readable], list[LeftOutDocument]]:
     """Those of the request, or else the stored ones, with those that did not fit. Both with how
     the share price moved, so that all runs know the same about it."""
     if given is not None:

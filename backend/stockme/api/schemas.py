@@ -1,6 +1,6 @@
 from datetime import date, datetime
 from decimal import Decimal
-from typing import Annotated
+from typing import Annotated, Self
 
 from pydantic import (
     AfterValidator,
@@ -13,6 +13,7 @@ from pydantic import (
     PlainSerializer,
     StringConstraints,
     field_validator,
+    model_validator,
 )
 
 from stockme.api.market_schemas import MarketOut
@@ -229,6 +230,18 @@ class DocumentIn(BaseModel):
     ]
 
 
+DocumentsOfRun = Annotated[
+    int,
+    Field(
+        ge=1,
+        le=2**31 - 1,
+        description="The number of a run about the same report or price question that has locked. "
+        "This one then reads exactly what that one read, and nothing that came later. For one "
+        "model alone, which counts beside the agents only if it knew the same",
+    ),
+]
+
+
 class RunIn(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
@@ -239,12 +252,19 @@ class RunIn(BaseModel):
         max_length=100,
         description="Without it, the run gets the stored documents of its company",
     )
+    documents_of_run: DocumentsOfRun | None = None
     budget_usd: Annotated[Decimal, Field(gt=0, max_digits=14, decimal_places=8)] | None = None
     confirm_unscored: bool = Field(
         default=False,
         description="Needed for a run that costs money and will not be scored, because this "
         "lineup has already locked a forecast there or is at work on one",
     )
+
+    @model_validator(mode="after")
+    def reads_one_or_the_other(self) -> Self:
+        if self.documents is not None and self.documents_of_run is not None:
+            raise ValueError("a run gets its own documents or those of another run, not both")
+        return self
 
 
 class DocumentOut(BaseModel):

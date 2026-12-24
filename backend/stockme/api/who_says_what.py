@@ -87,6 +87,11 @@ class OneModelSaysOut(SayingOut):
         "if one has answered before the agents and cannot be compared. Such a run has a single "
         "judge and nobody else. It costs money, so it never starts by itself"
     )
+    would_count: bool = Field(
+        description="Whether that answer could count beside the agents, if the model has not "
+        "answered this before and its run gets `documents_of_run`. False once the exchange has "
+        "opened or closed since the agents locked"
+    )
     others: int = Field(
         description="How many other models alone have locked for this question. The Lab shows each"
     )
@@ -258,6 +263,7 @@ def _as_answer(
             status=said.model_status,
             model=alone.one_model if alone else None,
             can_ask=said.can_ask,
+            would_count=said.would_count,
             others=said.others,
             answered=list(chosen.answered),
         ),
