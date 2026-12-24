@@ -13,6 +13,7 @@ from stockme.evaluation import Comparison, Forecast, version_score
 from stockme.evaluation.events import ForecastsByEvent
 from stockme.lab.counting import Counted, count_forecasts
 from stockme.lab.market import NoPrice, price_that_counts, why_no_price
+from stockme.lab.reading import read_the_same
 from stockme.lab.records import LockedForecast, Records, Version
 from stockme.lab.summaries import (
     FurtherResults,
@@ -68,8 +69,7 @@ def unequal(ours: LockedForecast, alone: LockedForecast) -> NoAnswer | None:
         return NoAnswer.DIFFERENT_ESTIMATES
     if ours.bells != alone.bells:
         return NoAnswer.DIFFERENT_SESSIONS
-    # Not known is not the same.
-    if ours.read is None or ours.read != alone.read:
+    if not read_the_same(ours, alone):
         return NoAnswer.DIFFERENT_DOCUMENTS
     return None
 
@@ -96,13 +96,24 @@ class Beside:
     left_out: Counter[Reason] = field(default_factory=Counter)
 
 
+def models_beside(records: Records, version: Version) -> list[Version]:
+    """Each other version that is one model alone. Answers that a fake model made up are no measure
+    for a real one."""
+    return [
+        other
+        for other in records.versions
+        if other.one_model and other.key != version.key and other.made_up <= version.made_up
+    ]
+
+
 def set_beside(
     records: Records,
     question: Question,
     version: Version,
     markets: Mapping[int, MarketPrice],
 ) -> tuple[VersionSummary, Sequence[Beside]]:
-    """`markets` has the saved prices of the forecasts of this version, by forecast."""
+    """`markets` has the saved prices of the forecasts of this version, by forecast. The records
+    need to say what was read."""
     counted = count_forecasts(records)
     own = counted.get(version.key, Counted())
     summary = VersionSummary(version, len(own.scored), own.left_out)
@@ -123,12 +134,10 @@ def _everybody(
     priced, unpriced = _market(question, own, markets)
     yield _pair(Who.POLYMARKET, None, own, priced, unpriced)
 
-    for other in records.versions:
-        # Answers that a fake model made up are no measure for a real one.
-        if other.one_model and other.key != version.key and other.made_up <= version.made_up:
-            theirs = counted.get(other.key, Counted())
-            summary = VersionSummary(other, len(theirs.scored), theirs.left_out)
-            yield _pair(Who.ONE_MODEL, summary, own, *_one_model(own, theirs))
+    for other in models_beside(records, version):
+        theirs = counted.get(other.key, Counted())
+        summary = VersionSummary(other, len(theirs.scored), theirs.left_out)
+        yield _pair(Who.ONE_MODEL, summary, own, *_one_model(own, theirs))
 
 
 def _market(

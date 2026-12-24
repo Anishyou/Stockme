@@ -45,8 +45,11 @@ class Chosen:
     agents: LockedForecast | None
     agent_versions: int
     one_model: LockedForecast | None
-    # One model alone has locked, but was asked something else than the agents.
+    # The model that has the place was asked something else than the agents.
     asked_otherwise: bool
+    again: bool  # It is no first answer of its version, so it cannot count.
+    place_open: bool  # Another model alone could still take the place.
+    models: int  # How many versions of one model alone have locked.
     made_up: bool
 
     @property
@@ -68,16 +71,38 @@ def choose(forecasts: Sequence[LockedForecast]) -> Chosen:
     teams = [f for f in answered if not f.one_model]
     alone = [f for f in answered if f.one_model]
     agents = teams[0] if teams else None
-    same = [f for f in alone if agents is None or f.asked == agents.asked]
-    # Better a later one that can be compared than the first, which is then only shown.
-    fair = [f for f in same if agents is None or unequal(agents, f) is None]
+    made_up = bool(answered) and not real
+    # Repeated ones as well, or somebody could look at many answers before the one that is shown.
+    ever = [f for f in forecasts if f.one_model and f.locked_in_time and f.made_up <= made_up]
+    placed, place_open = _place(agents, ever)
+    otherwise = bool(agents and placed and placed.asked != agents.asked)
     return Chosen(
         agents=agents,
         agent_versions=len(teams),
-        one_model=next(iter(fair or same), None),
-        asked_otherwise=bool(alone) and not same,
-        made_up=bool(answered) and not real,
+        one_model=None if otherwise else placed,
+        asked_otherwise=otherwise,
+        again=placed is not None and placed.id not in first,
+        place_open=place_open,
+        models=len(alone),
+        made_up=made_up,
     )
+
+
+def _place(
+    agents: LockedForecast | None, alone: Sequence[LockedForecast]
+) -> tuple[LockedForecast | None, bool]:
+    """Who stands beside the agents as one model alone, and whether another one still could.
+
+    Once the number of the agents is known, there is one try only. Otherwise one could ask until a
+    model gives the answer that looks best beside theirs.
+    """
+    if not alone:
+        return None, True
+    if agents is None or unequal(agents, alone[0]) is None:
+        return alone[0], False
+    locked = (agents.locked_at, agents.id)
+    after = next((f for f in alone if (f.locked_at, f.id) > locked), None)
+    return after or alone[0], after is None
 
 
 @dataclass(frozen=True, slots=True)
@@ -97,7 +122,8 @@ class WhoSaysWhat:
     chosen: Chosen
     sayings: Mapping[Voice, Saying]
     model_status: ModelStatus
-    can_ask: bool  # One model alone, and nobody has yet.
+    can_ask: bool  # One model alone, which would then take the place.
+    others: int  # Models alone that have locked as well, and do not have the place.
     answer: bool | None
     closest: Sequence[Voice]
     text: str
@@ -122,11 +148,14 @@ class Chance(StrEnum):
     TOO_LATE = "too_late"
 
 
+AGAIN = "Only the first answer of a lineup can count, and this is a later one. It does not count."
+NOT_AGAIN = "A lineup that has answered this before cannot count any more."
 CHANCE_NOTES = {
-    Chance.FAIR: "It can still be asked. Its answer only counts if it reads the same documents as "
-    "the agents, so it is best asked right after them.",
-    Chance.LATER: "It can still be asked, but the exchange has opened or closed since the agents "
-    "locked. So its answer would be shown and not count.",
+    Chance.FAIR: "{who} can still be asked. The first answer after the agents keeps this place. It "
+    "only counts if it reads the same documents as the agents, so it is best asked right after "
+    "them.",
+    Chance.LATER: "{who} can still be asked, but the exchange has opened or closed since the "
+    "agents locked. So its answer would keep this place, be shown and not count.",
     Chance.CHANGED: "It can no longer be asked the same, because the estimate or the index has "
     "changed since the agents locked.",
     Chance.TOO_LATE: "Now it is too late to ask.",
@@ -153,22 +182,22 @@ def who_says_what(
         else Saying(note="No team of agents has locked a forecast yet."),
         Voice.POLYMARKET: _market(question, main, market, looking),
     }
-    if alone:
-        status = ModelStatus.LOCKED
+    status = _status(chosen, model_running)
+    is_open = chosen.place_open and status is not ModelStatus.RUNNING
+    can_ask = is_open and chance in (Chance.FAIR, Chance.LATER)
+    offer = ""
+    if status is ModelStatus.NONE:
+        offer = CHANCE_NOTES[chance].format(who="It")
+    elif can_ask:
+        offer = f"{CHANCE_NOTES[chance].format(who='Another model')} {NOT_AGAIN}"
+    if alone and status is ModelStatus.LOCKED:
         why = unequal(ours, alone) if ours else None
-        note = f"{WHY[why]}. It does not count." if why else None
-        says[Voice.ONE_MODEL] = Saying(_chance(alone), not why, note)
+        note = AGAIN if chosen.again else f"{WHY[why]}. It does not count." if why else ""
+        says[Voice.ONE_MODEL] = Saying(_chance(alone), not note, _joined(note, offer))
     else:
-        status = (
-            ModelStatus.RUNNING
-            if model_running
-            else ModelStatus.OTHER_QUESTION
-            if chosen.asked_otherwise
-            else ModelStatus.NONE
-        )
-        offer = f" {CHANCE_NOTES[chance]}" if status is ModelStatus.NONE else ""
-        says[Voice.ONE_MODEL] = Saying(note=f"{MODEL_NOTES[status]}{offer}")
-    can_ask = status is ModelStatus.NONE and chance in (Chance.FAIR, Chance.LATER)
+        says[Voice.ONE_MODEL] = Saying(note=_joined(MODEL_NOTES[status], offer))
+    has_place = status in (ModelStatus.LOCKED, ModelStatus.OTHER_QUESTION)
+    others = chosen.models - has_place
 
     judged = next((j for f, j in judge_forecasts(records) if main and f.id == main.id), None)
     if isinstance(judged, Scored):
@@ -176,11 +205,23 @@ def who_says_what(
         says = {voice: _with_distance(saying, answer) for voice, saying in says.items()}
         closest = _closest(says)
         text = _say_closest(says, closest)
-        return WhoSaysWhat(chosen, says, status, can_ask, answer, closest, text)
+        return WhoSaysWhat(chosen, says, status, can_ask, others, answer, closest, text)
     text = _say_difference(says)
     if len(_heard(says)) > 1:
         text = f"{text} {_say_when(judged, known_on)}"
-    return WhoSaysWhat(chosen, says, status, can_ask, None, [], text)
+    return WhoSaysWhat(chosen, says, status, can_ask, others, None, [], text)
+
+
+def _status(chosen: Chosen, model_running: bool) -> ModelStatus:
+    if chosen.place_open and model_running:
+        return ModelStatus.RUNNING  # Its answer will take the place.
+    if chosen.asked_otherwise:
+        return ModelStatus.OTHER_QUESTION
+    return ModelStatus.LOCKED if chosen.one_model else ModelStatus.NONE
+
+
+def _joined(*parts: str) -> str | None:
+    return " ".join(part for part in parts if part) or None
 
 
 def _chance(forecast: LockedForecast) -> Decimal:

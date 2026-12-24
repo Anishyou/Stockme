@@ -19,9 +19,10 @@ from stockme.api.lab_schemas import (
 )
 from stockme.db import Session, one_moment
 from stockme.lab import summaries
-from stockme.lab.beside import Beside, set_beside, why
+from stockme.lab.beside import Beside, models_beside, set_beside, why
 from stockme.lab.counting import LeftOut
 from stockme.lab.market import load_market_prices
+from stockme.lab.reading import compared_runs, with_readings
 from stockme.lab.records import Records, Version, load_answers, load_records, with_prices
 from stockme.lab.topics import Topic
 from stockme.models import Forecast, Horizon, LevelKind, Question, Run, SubjectKind
@@ -90,13 +91,14 @@ async def compare_two_versions(
 ) -> DuelOut:
     if first == second:
         raise HTTPException(422, "Choose two different versions")
-    records = await read_records(session, topic)
-    duel = await asyncio.to_thread(
-        summaries.compare_versions,
-        records,
-        find_version(records, first),
-        find_version(records, second),
-    )
+    await one_moment(session)
+    records = await load_records(session, topic)
+    one, two = find_version(records, first), find_version(records, second)
+    if summaries.is_team_against_model(one, two):
+        runs = compared_runs(records, first, [second])
+        [records] = await with_readings(session, [records], runs)
+    await session.close()
+    duel = await asyncio.to_thread(summaries.compare_versions, records, one, two)
     return DuelOut.model_validate(
         {
             **shown_topic(topic),
@@ -104,6 +106,7 @@ async def compare_two_versions(
             "second": version_fields(duel.second),
             "different_estimates": duel.different_estimates,
             "different_sessions": only_for_prices(topic, duel.different_sessions),
+            "different_documents": duel.different_documents,
             "comparison": duel.comparison,
             "further_results": duel.further_results,
         }
@@ -117,8 +120,11 @@ async def set_beside_others(
     """Is it better than the base rate, Polymarket and one model alone? Each on the events that
     both answered."""
     await one_moment(session)
-    records = await load_records(session, topic, what_was_read=True)
+    records = await load_records(session, topic)
     chosen = find_version(records, version)
+    others = [other.key for other in models_beside(records, chosen)]
+    runs = compared_runs(records, version, others)
+    [records] = await with_readings(session, [records], runs)
     if topic.kind is SubjectKind.PRICE:
         records = await with_prices(session, records, request.app.state.closes)
     markets = await load_market_prices(

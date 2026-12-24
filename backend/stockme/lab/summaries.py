@@ -30,6 +30,7 @@ from stockme.evaluation.comparison import (
 )
 from stockme.evaluation.events import ForecastsByEvent, shared_events
 from stockme.lab.counting import Counted, LeftOut, Scored, count_forecasts, reported_event
+from stockme.lab.reading import read_the_same
 from stockme.lab.records import JudgeAnswer, KnownResult, Prices, Records, Version
 from stockme.questions.calendar import EXCHANGES
 from stockme.questions.price_only import NoChance, PriceHistory
@@ -88,6 +89,8 @@ class Duel:
     second: VersionSummary
     different_estimates: int
     different_sessions: int
+    # Only between a team and one model alone, see docs/specs/034-comparison.md.
+    different_documents: int | None
     comparison: Comparison
     further_results: FurtherResults | None
 
@@ -197,7 +200,12 @@ def _row(version: Version, own: Counted, against: Opponent) -> ScoreboardRow:
     )
 
 
+def is_team_against_model(first: Version, second: Version) -> bool:
+    return (first.one_model is None) != (second.one_model is None)
+
+
 def compare_versions(records: Records, first: Version, second: Version) -> Duel:
+    """Of a team and one model alone, the records need to say what was read."""
     counted = count_forecasts(records)
     one = counted.get(first.key, Counted())
     two = counted.get(second.key, Counted())
@@ -214,12 +222,21 @@ def compare_versions(records: Records, first: Version, second: Version) -> Duel:
         if one.scored[event_id].forecast.bells != two.scored[event_id].forecast.bells
     }
     unequal = different | later
+    otherwise_read = None
+    if is_team_against_model(first, second):
+        otherwise_read = {
+            event_id
+            for event_id in (one.scored.keys() & two.scored.keys()) - unequal
+            if not read_the_same(one.scored[event_id].forecast, two.scored[event_id].forecast)
+        }
+        unequal |= otherwise_read
     comparison = compare_shared(_without(one.medians, unequal), _without(two.medians, unequal))
     return Duel(
         first=VersionSummary(first, len(one.scored), one.left_out),
         second=VersionSummary(second, len(two.scored), two.left_out),
         different_estimates=len(different),
         different_sessions=len(later),
+        different_documents=None if otherwise_read is None else len(otherwise_read),
         comparison=comparison,
         further_results=further_results_for(comparison),
     )

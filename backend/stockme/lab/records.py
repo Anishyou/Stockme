@@ -7,20 +7,8 @@ from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
 from typing import Any
 
-from sqlalchemy import (
-    ColumnElement,
-    Date,
-    Row,
-    String,
-    case,
-    false,
-    func,
-    literal,
-    null,
-    select,
-    type_coerce,
-)
-from sqlalchemy.dialects.postgresql import JSONB, aggregate_order_by, distinct_on
+from sqlalchemy import ColumnElement, Row, String, case, false, func, select, type_coerce
+from sqlalchemy.dialects.postgresql import JSONB, distinct_on
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from stockme.lab.topics import Topic, period_of
@@ -41,7 +29,6 @@ from stockme.models import (
     Result,
     Role,
     Run,
-    RunDocument,
     Subject,
     SubjectKind,
     Vote,
@@ -100,7 +87,7 @@ class LockedForecast:
     bells: int | None = None
     one_model: str | None = None  # The model, if its lineup is one judge and nobody else.
     made_up: bool = False  # At least one agent of its lineup is a fake one.
-    # A fingerprint of the documents of its run, as an agent reads them. Only if asked for.
+    # A fingerprint of the documents of its run. Only filled in to compare, see reading.py.
     read: str | None = None
 
 
@@ -181,23 +168,6 @@ LINEUPS = (
     .group_by(LineupAgent.lineup_id)
     .subquery()
 )
-# What a prompt shows of each document, whatever its place in the list: also the past share prices,
-# which are one of them. The names D1, D2 and so on are left out, because they only tell the place.
-_ONE_DOCUMENT = func.md5(
-    func.concat_ws(
-        func.chr(31),
-        RunDocument.title,
-        RunDocument.url,
-        func.timezone("UTC", RunDocument.published_at).cast(Date),
-        RunDocument.text,
-    )
-)
-WHAT_WAS_READ = (
-    select(func.md5(func.string_agg(_ONE_DOCUMENT, aggregate_order_by(literal(""), _ONE_DOCUMENT))))
-    .where(RunDocument.run_id == Run.id)
-    .correlate(Run)
-    .scalar_subquery()
-)
 ANSWER_COSTS = (
     select(
         AgentCall.run_id,
@@ -214,21 +184,19 @@ ANSWER_COSTS = (
 )
 
 
-async def load_records(
-    session: AsyncSession, topic: Topic, *, what_was_read: bool = False
-) -> Records:
+async def load_records(session: AsyncSession, topic: Topic) -> Records:
     question, about = topic.question, Forecast.question == topic.question
     if topic.kind is SubjectKind.PRICE:
         alike = (PriceQuestion.horizon == topic.horizon) & (PriceQuestion.level_kind == topic.level)
         of_these = Run.event_id.in_(select(PriceQuestion.id).where(alike))
         return Records(
             versions=await _versions(session, of_these),
-            forecasts=(await load_forecasts(session, about & alike, what_was_read))[question],
+            forecasts=(await load_forecasts(session, about & alike))[question],
             results=known_only(await load_price_results(session, alike)),
         )
     return Records(
         versions=await _versions(session, Subject.kind == topic.kind),
-        forecasts=(await load_forecasts(session, about, what_was_read))[question],
+        forecasts=(await load_forecasts(session, about))[question],
         results=(await _results(session, Result.question == question))[question],
     )
 
@@ -252,12 +220,10 @@ async def with_prices(session: AsyncSession, records: Records, closes: Closes | 
     return replace(records, prices=Prices(questions, countries, found))
 
 
-async def load_event(
-    session: AsyncSession, event_id: int, *, what_was_read: bool = False
-) -> list[Records]:
+async def load_event(session: AsyncSession, event_id: int) -> list[Records]:
     """All forecasts and results of one event or price question, for each question about it.
     The versions stay empty."""
-    forecasts = await load_forecasts(session, Forecast.event_id == event_id, what_was_read)
+    forecasts = await load_forecasts(session, Forecast.event_id == event_id)
     if closes := forecasts[Question.CLOSES_ABOVE]:
         found = await load_price_results(session, PriceQuestion.id == event_id)
         return [Records((), closes, known_only(found))]
@@ -295,10 +261,9 @@ async def _versions(session: AsyncSession, chosen: ColumnElement[bool]) -> list[
 
 
 async def load_forecasts(
-    session: AsyncSession, chosen: ColumnElement[bool], what_was_read: bool = False
+    session: AsyncSession, chosen: ColumnElement[bool]
 ) -> dict[Question, list[LockedForecast]]:
-    """In the order in which they were locked. `what_was_read` goes through all their documents,
-    so it is only for those who compare it."""
+    """In the order in which they were locked."""
     query = (
         select(
             Forecast.id,
@@ -332,7 +297,6 @@ async def load_forecasts(
             ).label("index_name"),
             LINEUPS.c.one_model,
             LINEUPS.c.made_up,
-            (WHAT_WAS_READ if what_was_read else null()).label("what_was_read"),
         )
         .join(Run, Run.id == Forecast.run_id)
         .join(LINEUPS, LINEUPS.c.lineup_id == Run.lineup_id)
@@ -361,7 +325,6 @@ async def load_forecasts(
                 bells=_bells(row),
                 one_model=row.one_model,
                 made_up=row.made_up,
-                read=row.what_was_read,
             )
         )
     return forecasts
