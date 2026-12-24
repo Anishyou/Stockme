@@ -1,7 +1,7 @@
 .intro {
   display: flex;
   flex-direction: column;
-  min-height: max(520px, calc(74svh - var(--top)));
+  min-height: clamp(520px, 74svh - var(--top), 860px);
 }
 
 .gap {

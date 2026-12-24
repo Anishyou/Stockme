@@ -1,8 +1,9 @@
 .hero {
   display: flex;
   flex-direction: column;
-  /* The whole panel with its buttons fits into the window. A very low window scrolls. */
-  min-height: max(600px, calc(100svh - var(--top) - 14px));
+  /* The whole panel with its buttons fits into the window. A very low window scrolls, and a very
+     high one shows what comes next. */
+  min-height: clamp(600px, 100svh - var(--top) - 14px, 1080px);
 }
 
 /* The room for the picture, which lies behind all of it */
@@ -221,7 +222,7 @@
 @keyframes bounce {
   0% {
     opacity: 0;
-    transform: translate(calc(-50% + var(--away)), -260px) rotate(14deg);
+    transform: translate(calc(-50% + var(--start)), -260px) rotate(14deg);
     animation-timing-function: var(--ease-fall);
   }
 
@@ -231,19 +232,19 @@
 
   36% {
     opacity: 1;
-    transform: translate(-50%, -52px) rotate(-3deg);
+    transform: translate(calc(-50% + var(--hit)), -46px) rotate(-3deg);
     animation-timing-function: cubic-bezier(0.2, 0.6, 0.6, 1);
   }
 
   62% {
     opacity: 1;
-    transform: translate(calc(-50% + var(--away) * -0.55), -120px) rotate(-24deg);
+    transform: translate(calc(-50% + var(--back)), -112px) rotate(-24deg);
     animation-timing-function: cubic-bezier(0.5, 0, 0.9, 0.7);
   }
 
   100% {
     opacity: 0;
-    transform: translate(calc(-50% + var(--away) * -1.1), 90px) rotate(-52deg);
+    transform: translate(calc(-50% + var(--gone)), 90px) rotate(-52deg);
   }
 }
 
@@ -291,10 +292,24 @@
   --up: -100%;
   --over: -100%;
 
+  display: grid;
+  grid-template-columns: auto auto;
+  align-items: center;
+  justify-content: space-between;
+  column-gap: 8px;
   width: max-content;
-  min-width: 126px;
-  padding: 8px 12px 9px;
+  padding: 3px 12px 6px;
   border-radius: 14px;
+}
+
+/* Lower than in a wide panel: the lock stands beside the number. */
+.narrow .locked {
+  order: 1;
+}
+
+.narrow .what {
+  grid-column: 1 / -1;
+  order: 2;
 }
 
 .narrow .falls {
@@ -308,7 +323,7 @@
 
 .narrow .number {
   margin-top: 0;
-  font-size: 36px;
+  font-size: 32px;
 }
 
 .narrow .gap {
@@ -322,7 +337,7 @@
 
 @media (max-width: 700px) {
   .hero {
-    min-height: max(620px, calc(100svh - var(--top) - 14px));
+    min-height: clamp(620px, 100svh - var(--top) - 14px, 1080px);
   }
 
   .bar {
