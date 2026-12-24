@@ -21,7 +21,7 @@ been called and no real season has begun.** Each part has a spec with the same n
 | 008 Run screen, 016 Reports, 017 Lab | Merged |
 | 019 Landing page and Coming next | Merged. Not online |
 | 021 News and closing prices from EODHD | Merged. First used with a real key on 24 December 2026 |
-| 030 German news, after the first real answers | On `factory/030-german-news` |
+| 030 German news, after the first real answers | Merged |
 | 022 Questions about the share price | Merged. Its screens are 025 |
 | 023 Invest preview | Merged. Play money only, not published |
 | 025 Screens for price questions | Merged. Under Reports, "Share prices" |
