@@ -14,7 +14,7 @@ from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime
 from decimal import Decimal
 
-from stockme.chat.phrases import count, dollars
+from stockme.chat.phrases import apart, count, dollars
 from stockme.forecasting.budget import usd
 from stockme.forecasting.pipeline import ANALYSTS, DEBATERS
 from stockme.forecasting.plan import Case, Claim, Document, PriceCase, price_case
@@ -22,6 +22,7 @@ from stockme.forecasting.prompts import MAX_OUTPUT_TOKENS, build_prompt, gather_
 from stockme.models import HOME_INDEX, Country, EarningsEvent, PriceQuestion, Role
 from stockme.providers import Prices, ProviderError
 from stockme.sources.documents import SHARES, Choice
+from stockme.sources.price_history import PastPrices
 
 AskPrices = Callable[[str], Awaitable[Prices]]
 STAGES = (ANALYSTS, DEBATERS, (Role.JUDGE,))
@@ -66,30 +67,42 @@ def _amount(sizes: Sequence[DocumentSize]) -> str:
 
 # As much as a run takes of stored documents, so that it cannot be more later.
 _ASSUMED_SIZES = (DocumentSize(sum(SHARES.values()) // 5),) * 5
-ASSUMED = Papers(
-    _ASSUMED_SIZES,
+_ASSUMED = (
     f"It is not known yet what the agents will read. Assumed are {_amount(_ASSUMED_SIZES)}, the "
-    "most that a run takes of stored ones. A short table of past share prices can come on top.",
+    "most that a run takes of stored ones"
 )
+ASSUMED = Papers(_ASSUMED_SIZES, f"{_ASSUMED}. A short table of past share prices can come on top.")
 
 
-def named_papers(sizes: Sequence[DocumentSize]) -> Papers:
-    return Papers(sizes, f"The agents get {_amount(sizes)}.")
+def named_papers(sizes: Sequence[DocumentSize], history: PastPrices | None = None) -> Papers:
+    amount = _amount(sizes)
+    sizes, more = _with_history(sizes, history)
+    return Papers(sizes, f"The agents get {amount}{more}.")
+
+
+def _with_history(
+    sizes: Sequence[DocumentSize], history: PastPrices | None
+) -> tuple[Sequence[DocumentSize], str]:
+    """Every run gets it if there is one, whatever else its agents read."""
+    if history is None:
+        return sizes, ""
+    parts = (history.text, history.title, history.url)
+    table = DocumentSize(*(len(part.encode()) for part in parts))
+    return [*sizes, table], ", and the past share prices of the company"
 
 
 def stored_papers(choice: Choice) -> Papers:
     """Those that a run would take if it started now."""
     if choice.refusal:
-        return Papers(ASSUMED.sizes, ASSUMED.source, f"{choice.refusal}.", choice)
-    sizes = [DocumentSize(d.text_bytes, d.title_bytes, d.url_bytes) for d in choice.taken]
-    amount = _amount(sizes)
-    if history := choice.history:
-        parts = (history.text, history.title, history.url)
-        sizes.append(DocumentSize(*(len(part.encode()) for part in parts)))
-        amount += ", and its past share prices"
+        sizes, more = _with_history(ASSUMED.sizes, choice.history)
+        source = f"{_ASSUMED}{more}." if more else ASSUMED.source
+        return Papers(sizes, source, f"{choice.refusal}.", choice)
+    stored = [DocumentSize(d.text_bytes, d.title_bytes, d.url_bytes) for d in choice.taken]
+    sizes, more = _with_history(stored, choice.history)
     return Papers(
         sizes,
-        f"No documents are named, so the agents get what is stored of this company now: {amount}.",
+        "No documents are named, so the agents get what is stored of this company now: "
+        f"{_amount(stored)}{more}.",
         stored=choice,
     )
 
@@ -112,6 +125,8 @@ async def estimate(
     papers: Papers,
     ask_prices: AskPrices,
     budget_usd: Decimal,
+    *,
+    own_budget: bool = False,  # The request itself set a lower one than RUN_BUDGET_USD.
 ) -> Estimate:
     missing = [papers.warning] if papers.warning else []
     try:
@@ -152,7 +167,11 @@ async def estimate(
         at_most_usd,
         _assumptions(papers, prices),
         _compare(needed, at_most_usd, budget_usd) + missing if usual_usd <= budget_usd else missing,
-        too_dear=_too_dear(usual_usd, budget_usd) if usual_usd > budget_usd else None,
+        too_dear=(
+            _too_dear(usual_usd, budget_usd, judges=numbers[Role.JUDGE], own_budget=own_budget)
+            if usual_usd > budget_usd
+            else None
+        ),
     )
 
 
@@ -284,11 +303,19 @@ def _assumptions(papers: Papers, prices: Mapping[str, Prices]) -> list[str]:
     ]
 
 
-def _too_dear(usual: Decimal, budget: Decimal) -> str:
+def _too_dear(usual: Decimal, budget: Decimal, *, judges: int, own_budget: bool) -> str:
+    cost, limit = apart(usual, budget)
+    who = "this request lets it" if own_budget else "one run may"
+    helps = [
+        *(["fewer judges"] if judges > 1 else []),
+        "cheaper models",
+        "fewer documents",
+        f"or a higher {'budget_usd in the request' if own_budget else 'RUN_BUDGET_USD'}",
+    ]
     return (
-        f"This run usually costs about {dollars(usual)}, but one run may spend {dollars(budget)} "
-        "at most. So it would probably be stopped with the money spent and without a forecast. "
-        "What helps: fewer judges, cheaper models, fewer documents, or a higher RUN_BUDGET_USD"
+        f"This run usually costs about {cost}, but {who} spend {limit} at most. So it would "
+        "probably be stopped with the money spent and without a forecast. What helps: "
+        f"{', '.join(helps)}"
     )
 
 

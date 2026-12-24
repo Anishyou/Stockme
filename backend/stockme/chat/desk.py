@@ -110,7 +110,8 @@ class Desk:
             refusal = reason
 
         if documents:
-            papers = named_papers(documents)
+            history = await self.catalogue.price_history(event.company_id) if event else None
+            papers = named_papers(documents, history)
         elif event:
             papers = stored_papers(await self.catalogue.stored_documents(event.company_id))
         else:
@@ -135,7 +136,7 @@ class Desk:
             about = f"This draft is about {_describe_report(event)}."
             (state if event.id == event_id else said).append(about)
         state += [_describe_agents(after), *_describe_cost(price)]
-        if counting:
+        if counting and not obstacle:  # What cannot start will not be scored either.
             state.append(counting.text)
         end = ["I only draft and cannot start a run."] if wishes.wants_start else []
         if obstacle:

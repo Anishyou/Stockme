@@ -122,6 +122,7 @@ class Ready:
 
     lineup: Lineup
     budget: Decimal
+    own_budget: bool  # Lower than RUN_BUDGET_USD, as the request wants it.
 
 
 async def database_clock(session: AsyncSession) -> datetime:
@@ -143,7 +144,7 @@ async def check_request(
     needed = {split_model(agent.model)[0] for agent in lineup.agents}
     if missing := sorted(needed - runner.tools.providers.keys()):
         raise HTTPException(409, f"No API key is set for: {', '.join(missing)}")
-    return Ready(lineup, budget)
+    return Ready(lineup, budget, own_budget=budget < settings.run_budget_usd)
 
 
 async def begin(
@@ -192,7 +193,7 @@ async def begin(
 async def foresee_cost(
     ready: Ready,
     subject: EarningsEvent | PriceQuestion,
-    documents: Sequence[DocumentIn | SourceDocument],
+    documents: Sequence[DocumentIn | SourceDocument | PastPrices],
     ask_prices: AskPrices,
 ) -> Estimate:
     sizes = [
@@ -200,7 +201,14 @@ async def foresee_cost(
         for d in documents
     ]
     agents = Counter((Role(agent.role), agent.model) for agent in ready.lineup.agents)
-    return await estimate(agents, subject, named_papers(sizes), ask_prices, ready.budget)
+    return await estimate(
+        agents,
+        subject,
+        named_papers(sizes),
+        ask_prices,
+        ready.budget,
+        own_budget=ready.own_budget,
+    )
 
 
 async def refuse_waste(
