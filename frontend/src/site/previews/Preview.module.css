@@ -1,12 +1,21 @@
 /* The stage of each preview, and what several of them use */
 .stage {
   position: relative;
-  height: 340px;
   border: 1px solid var(--edge-line);
   border-radius: 22px;
   background: var(--surface);
   box-shadow: var(--shadow-picture);
   overflow: hidden;
+}
+
+/* As high as what it holds. Beside the words all five are at least equally high. */
+.inside {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 26px;
+  min-height: 340px;
+  padding: 26px 30px;
 }
 
 .sample {
@@ -20,7 +29,6 @@
   display: flex;
   justify-content: space-between;
   gap: 12px;
-  padding: 20px 26px 0;
   color: var(--text-quiet);
   font-size: 15px;
 }
@@ -30,11 +38,17 @@
   font-variant-numeric: tabular-nums;
 }
 
+/* Four rows. Each model takes the row of its place. */
+.models {
+  position: relative;
+  height: 246px;
+}
+
 .model {
   position: absolute;
-  top: 64px;
-  right: 26px;
-  left: 26px;
+  top: 0;
+  right: 0;
+  left: 0;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -71,10 +85,7 @@
 .changes {
   display: flex;
   flex-direction: column;
-  justify-content: center;
   gap: 22px;
-  height: 100%;
-  padding: 0 32px;
   font-size: 20px;
   line-height: 1.45;
 }
@@ -113,15 +124,16 @@
 .chip,
 .idea,
 .order {
-  opacity: 0;
+  border-radius: 14px;
   transition:
-    opacity 260ms,
+    background 300ms,
+    color 300ms,
+    box-shadow 300ms,
     transform 460ms var(--ease-out);
 }
 
 .after {
   font-weight: 600;
-  transform: translateY(18px);
 }
 
 .tag {
@@ -132,24 +144,31 @@
   color: var(--bear-text);
   font-weight: 600;
   font-size: 15px;
-  transform: translateX(-30px);
 }
 
-:is(.after, .tag, .chip, .idea, .order).on {
-  opacity: 1;
-  transform: none;
+/* What is still to come keeps its place as a quiet ground, so that no card has a hole. */
+:is(.after, .tag, .chip, .idea, .order):not(.on) {
+  border-color: transparent;
+  background: var(--surface-2);
+  box-shadow: none;
+  color: transparent;
+  transform: scale(0.97);
+}
+
+:is(.idea, .order):not(.on) * {
+  background: none;
+  color: transparent;
 }
 
 /* After a wrong call */
 .error {
-  padding: 46px 60px 0;
+  padding: 0 30px;
 }
 
 .chips {
   display: flex;
   flex-wrap: wrap;
   gap: 10px;
-  padding: 28px 32px 0;
 }
 
 .chip {
@@ -158,12 +177,10 @@
   background: var(--surface-2);
   font-weight: 600;
   font-size: 15px;
-  transform: translateY(16px);
   transition:
-    opacity 260ms var(--wait),
     transform 420ms var(--ease-out) var(--wait),
-    background 300ms,
-    color 300ms;
+    background 300ms var(--wait),
+    color 300ms var(--wait);
 }
 
 .chip.other {
@@ -177,14 +194,9 @@
 }
 
 .idea {
-  position: absolute;
-  right: 32px;
-  bottom: 26px;
-  left: 32px;
   padding: 14px 18px;
   border-radius: 14px;
   background: var(--tint);
-  transform: translateY(60px);
 }
 
 .idea strong {
@@ -194,17 +206,15 @@
 
 /* Coverage */
 .field {
-  position: absolute;
-  top: 28px;
-  left: 28px;
+  position: relative;
   width: calc(40 * var(--dot-step));
   height: calc(10 * var(--dot-step));
 
-  --dot-step: min(14px, (100cqw - 56px) / 40);
+  --dot-step: min(14px, 100cqw / 40);
 }
 
-.stage:has(.field) {
-  container-type: size;
+.wide {
+  container-type: inline-size;
 }
 
 .dots {
@@ -221,10 +231,6 @@
 }
 
 .stocks {
-  position: absolute;
-  right: 28px;
-  bottom: 26px;
-  left: 28px;
   color: var(--text-quiet);
 }
 
@@ -242,7 +248,6 @@
   display: flex;
   flex-direction: column;
   gap: 9px;
-  padding: 26px 30px 0;
   color: var(--text-quiet);
   font-size: 16px;
   transition: opacity 300ms;
@@ -283,10 +288,6 @@
 }
 
 .order {
-  position: absolute;
-  right: 30px;
-  bottom: 24px;
-  left: 30px;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -297,7 +298,6 @@
   background: var(--surface);
   box-shadow: var(--shadow-high);
   line-height: 1.35;
-  transform: translateY(70px);
 }
 
 .order strong {
@@ -327,30 +327,39 @@
   color: var(--good);
 }
 
-@media (max-width: 480px) {
-  .stage {
-    height: 368px;
+@media (max-width: 700px) {
+  .inside {
+    gap: 20px;
+    min-height: 0;
+    padding: 22px 20px;
   }
 
   .error {
-    padding: 32px 40px 0;
+    padding: 0 22px;
   }
 
   .changes {
-    gap: 18px;
-    padding: 0 22px;
+    gap: 16px;
     font-size: 18px;
   }
 
-  .chips,
-  .checks {
-    padding-right: 20px;
-    padding-left: 20px;
+  /* Always two lines, so that nothing below moves when the words change */
+  .changes p {
+    min-height: 2.9em;
   }
 
-  .idea,
+  .stocks {
+    min-height: 113px;
+  }
+
   .order {
-    right: 16px;
-    left: 16px;
+    gap: 10px;
+    padding: 14px;
+  }
+
+  .approve {
+    min-width: 98px;
+    padding: 11px 8px;
+    text-align: center;
   }
 }

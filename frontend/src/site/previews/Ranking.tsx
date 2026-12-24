@@ -26,24 +26,26 @@ export function Ranking() {
         <span>{ranked.length > 0 ? "Average error, lower is better" : "Too early to rank"}</span>
         <strong>{results} results</strong>
       </p>
-      {["A", "B", "C", "D"].map((name, i) => {
-        const error = errors[i];
-        const place = error === undefined ? i : ranked.indexOf(error);
-        return (
-          <div
-            key={name}
-            className={cx(
-              css.model,
-              error === undefined && css.waiting,
-              error !== undefined && place === 0 && css.first,
-            )}
-            style={vars({ "--place": place })}
-          >
-            <span>Model {name}</span>
-            <span>{error?.toFixed(3) ?? "waiting"}</span>
-          </div>
-        );
-      })}
+      <div className={css.models}>
+        {["A", "B", "C", "D"].map((name, i) => {
+          const error = errors[i];
+          const place = error === undefined ? i : ranked.indexOf(error);
+          return (
+            <div
+              key={name}
+              className={cx(
+                css.model,
+                error === undefined && css.waiting,
+                error !== undefined && place === 0 && css.first,
+              )}
+              style={vars({ "--place": place })}
+            >
+              <span>Model {name}</span>
+              <span>{error?.toFixed(3) ?? "waiting"}</span>
+            </div>
+          );
+        })}
+      </div>
     </Preview>
   );
 }

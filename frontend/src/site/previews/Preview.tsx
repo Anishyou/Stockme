@@ -18,7 +18,7 @@ export function Preview({
   return (
     <figure ref={area}>
       <div role="img" aria-label={shows} className={cx(css.stage, site.rise)}>
-        {children}
+        <div className={css.inside}>{children}</div>
       </div>
       <figcaption className={css.sample}>{caption}</figcaption>
     </figure>
