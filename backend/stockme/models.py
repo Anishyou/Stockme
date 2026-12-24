@@ -14,6 +14,7 @@ from sqlalchemy import (
     String,
     Text,
     UniqueConstraint,
+    false,
     func,
     text,
 )
@@ -99,6 +100,8 @@ class EarningsEvent(Base):
     __table_args__ = (
         UniqueConstraint("company_id", "period", name="uq_earnings_events_company_period"),
         CheckConstraint("eps_basis IN ('gaap', 'ifrs', 'adjusted')", name="eps_basis"),
+        # Postgres stores NaN in any numeric column, but nothing can be compared with it.
+        CheckConstraint("eps_estimate <> 'NaN'", name="eps_estimate"),
         Index("ix_earnings_events_report_at", "report_at"),
     )
 
@@ -109,6 +112,9 @@ class EarningsEvent(Base):
     eps_estimate: Mapped[Decimal | None] = mapped_column(Numeric(14, 4))
     eps_basis: Mapped[str] = mapped_column(String(10))
     currency: Mapped[str] = mapped_column(String(3))
+    # Whether a data source may change the value. False as soon as the owner sets it.
+    report_at_follows_source: Mapped[bool] = mapped_column(server_default=false())
+    eps_estimate_follows_source: Mapped[bool] = mapped_column(server_default=false())
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
     company: Mapped[Company] = relationship(back_populates="events")

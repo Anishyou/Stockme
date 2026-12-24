@@ -25,8 +25,9 @@ from stockme.chat.words import Token, tokenize
 from stockme.models import EarningsEvent
 from stockme.providers import Fake, split_model
 
-# Why a run of these models could not start now, by the monthly budget.
-ForeseeRefusal = Callable[[Collection[str]], Awaitable[str | None]]
+# Why a run of these models on this event could not start now: the report is already out, or
+# the monthly budget does not allow it.
+ForeseeRefusal = Callable[[EarningsEvent, Collection[str]], Awaitable[str | None]]
 
 EXAMPLES = (
     'You can write "research SAP with 5 judges", "without news", "a single agent", '
@@ -48,8 +49,8 @@ class Answer:
 
 
 class Desk:
-    """All that the chat can reach: a read-only catalogue, prices and what the monthly budget
-    allows. Not the runner, not the providers, no way to write."""
+    """All that the chat can reach: a read-only catalogue, prices and why a run would be
+    refused. Not the runner, not the providers, no way to write."""
 
     def __init__(
         self,
@@ -172,7 +173,7 @@ class Desk:
             return f"This cannot start, because no API key is set for {listed(missing)}."
         if price.refused:
             return f"This cannot start: {price.refused}."
-        if refusal := await self.foresee_refusal({agent.model for agent in lineup.agents}):
+        if refusal := await self.foresee_refusal(event, {a.model for a in lineup.agents}):
             return f"This cannot start. {refusal}."
         return None
 

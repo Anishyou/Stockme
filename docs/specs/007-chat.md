@@ -123,8 +123,8 @@ for the owner to confirm.
   call before it is made, and one that would only be stopped if the agents write far more
   than usual.
 - **`can_start` is false** without a report ahead, without a key for a model, if the
-  provider refuses a model for good, or if the monthly budget (010) has no room for a run with
-  `RUN_BUDGET_USD`. The last one is the answer that a start would give at that moment, from the
+  provider refuses a model for good, if a data source says that the report is out (012), or if
+  the monthly budget (010) has no room for a run with `RUN_BUDGET_USD`. The last two are the answer that a start would give at that moment, from the
   same code, but without waiting for other starts. If only the price list is away, the cost is
   unknown but the draft can still be started.
 - **No stored documents** are a warning, in the words of the refused run, since documents can
