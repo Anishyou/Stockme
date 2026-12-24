@@ -33,7 +33,8 @@ SYMBOL = re.compile(r"[A-Z0-9]+(\.[A-Z]+)?")
 # Their odds are a market price for the very question that the judges answer, and judges
 # must never see one.
 PREDICTION_MARKET = re.compile(
-    r"polymarket|kalshi|predictit|(prediction|betting)[\s-]+market", re.IGNORECASE
+    r"polymarket|kalshi|predictit|(prediction|betting)([\s_\-\u2010\u2011]|%20)*market",
+    re.IGNORECASE,
 )
 
 

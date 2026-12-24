@@ -214,6 +214,10 @@ async def test_the_publisher_is_plain_text_and_short() -> None:
         {"summary": "Poly<b>market</b>: 82%."},
         # Business news, which is the price of the rule.
         {"headline": "JPMorgan weighs clearing for Kalshi"},
+        {"summary": "PredictionMarkets see 82%."},
+        {"summary": "Prediction\u2011market traders see 82%."},
+        {"url": "https://news.example/prediction_market/82"},
+        {"url": "https://news.example/betting%20market/82"},
     ],
 )
 async def test_what_names_a_prediction_market_is_left_out(
@@ -348,11 +352,21 @@ async def test_a_repeated_collection_with_copies_stores_nothing_new(enter: Enter
         world.items.append(copy(4, datetime=ago(hours=10)))
         assert await world.collected() == 0
         next(item for item in world.items if item["id"] == 1)["summary"] = "Edited."
-        await world.collected()
+        # Its copies are none any more, so the oldest of them comes with it, once.
+        assert [await world.collected(), await world.collected()] == [2, 0]
         rows = await world.rows(
             "SELECT text FROM source_documents WHERE source_id = '1' ORDER BY id"
         )
         assert [row.text.split("\n")[0] for row in rows] == ["Sales of medicine 1 rose.", "Edited."]
+
+
+async def test_the_same_words_days_before_a_stored_item_are_no_copy(enter: Enter) -> None:  # noqa: F811
+    async with enter(FinnhubNews, **SWITCHED_ON) as world:
+        await add_us_event(world)
+        world.items.append(copy(1, datetime=ago(hours=9)))
+        assert await world.collected() == 1
+        world.items.append(copy(2, datetime=ago(days=2, hours=9)))
+        assert await world.collected() == 1
 
 
 async def test_an_item_from_the_future_waits_for_its_time(enter: Enter) -> None:  # noqa: F811

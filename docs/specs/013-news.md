@@ -47,13 +47,15 @@ built on the shared layer of spec 006.
   - true copies: the same publisher, headline and text within 24 hours. The oldest copy
     stays. A new text or another publisher makes another item, and without a publisher
     nothing is a copy. What is stored already always stays, so that its edits arrive.
+    Once it is edited, the oldest copy left out before is stored too, with the old text.
   - a second item with the same id in one answer. The later one counts, or by a fixed order
     if both have the same time, so that a repeated collection stores nothing new.
 
   When in doubt, an item stays.
 - **Nothing usable is an error.** If every item of an answer is unusable or about other
   companies, such as after a change of the format, the collection fails and is tried again,
-  instead of looking like a day without news.
+  instead of looking like a day without news. For a small company whose few items all
+  carry other symbols, this means a try every hour until a usable one appears.
 - **Items that name a prediction market are left out,** because judges must never see a
   market price for their question. Title, address and text are searched, the publisher
   included, for Polymarket, Kalshi, PredictIt, "prediction market" and "betting market".
@@ -61,7 +63,8 @@ built on the shared layer of spec 006.
   - Still gets through: odds without such a name, such as "Bettors give Pfizer an 82%
     chance", or event contracts that are not named as any of these.
   - Wrongly dropped: business news about these markets, such as "JPMorgan weighs clearing
-    for Kalshi", and long items that mention one in passing.
+    for Kalshi", long items that mention one in passing, and sentences such as "Investors
+    betting market has bottomed".
   - A stored item that names one later keeps its clean version. One that was left out at
     first and is clean after an edit is stored with its original date, since nothing tells
     us about the edit.
