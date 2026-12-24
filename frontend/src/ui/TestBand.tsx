@@ -1,4 +1,4 @@
-import type { ReactNode, Ref } from "react";
+import type { Ref } from "react";
 import type { Agent } from "../api/types";
 import { isFake } from "../run/lineup";
 import css from "./TestBand.module.css";
@@ -23,11 +23,9 @@ export function testText(agents: Agent[]): string | null {
 export function TestBand({
   text,
   ref,
-  children,
 }: {
   text: string | null;
   ref?: Ref<HTMLDivElement>;
-  children?: ReactNode;
 }) {
   if (text === null) return null;
   return (
@@ -35,7 +33,6 @@ export function TestBand({
       <p>
         <strong>Test mode.</strong> {text}
       </p>
-      {children}
     </div>
   );
 }

@@ -77,8 +77,9 @@
   /* Pages that are one column of bands */
   --side-room: clamp(16px, 4vw, 48px);
   --widest: 1320px;
-  /* From the edge of the window to the content, the same for the header and what is below it */
-  --frame: max(var(--side-room), calc((100% - var(--widest)) / 2 + var(--side-room)));
+  /* From the edge of the window to the name in the header, the same on every page, so that nothing
+     jumps from one to the next. On phones the content begins there too. */
+  --frame: clamp(16px, 3vw, 24px);
   --radius-field: 12px;
   --radius-card: 18px;
 

@@ -9,14 +9,15 @@ export function Switch<T extends string>({
   onChange,
 }: {
   label: string;
-  options: { value: T; name: string }[];
+  /** What it asks can stand behind the name, where there is room. */
+  options: { value: T; name: string; asks?: string }[];
   current: T;
   disabled?: boolean;
   onChange: (value: T) => void;
 }) {
   return (
     <div role="group" aria-label={label} className={css.switch}>
-      {options.map(({ value, name }) => (
+      {options.map(({ value, name, asks }) => (
         <button
           key={value}
           type="button"
@@ -27,6 +28,7 @@ export function Switch<T extends string>({
           }}
         >
           {name}
+          {asks && <span className={css.asks}>: {asks}</span>}
         </button>
       ))}
     </div>

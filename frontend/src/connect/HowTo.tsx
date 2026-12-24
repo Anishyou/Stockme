@@ -72,6 +72,7 @@ export function HowTo({ topics, children = "How to connect it" }: { topics: Topi
           }}
         >
           <div className={css.topics}>
+            <p>This is a one-time setup step on the computer that runs Stockme.</p>
             {topics.map((topic) => (
               <Steps key={topic} topic={topic} alone={topics.length === 1} />
             ))}

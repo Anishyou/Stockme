@@ -10,17 +10,22 @@ import {
 
 const REDUCED = "(prefers-reduced-motion: reduce)";
 
-function onMotionChange(changed: () => void) {
-  const query = window.matchMedia(REDUCED);
-  query.addEventListener("change", changed);
-  return () => {
-    query.removeEventListener("change", changed);
-  };
+/** Whether a media query of the style sheets holds, kept up to date */
+export function useMedia(query: string): boolean {
+  const follow = useCallback(
+    (changed: () => void) => {
+      const media = window.matchMedia(query);
+      media.addEventListener("change", changed);
+      return () => {
+        media.removeEventListener("change", changed);
+      };
+    },
+    [query],
+  );
+  return useSyncExternalStore(follow, () => window.matchMedia(query).matches);
 }
 
-export function useReducedMotion(): boolean {
-  return useSyncExternalStore(onMotionChange, () => window.matchMedia(REDUCED).matches);
-}
+export const useReducedMotion = () => useMedia(REDUCED);
 
 /** The width of an element, kept up to date. Put the first value on the element as its ref. */
 export function useWidth(before = 960) {

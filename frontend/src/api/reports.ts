@@ -4,6 +4,7 @@ import { runsOf } from "./runs";
 import type {
   Collected,
   Company,
+  CompanyListed,
   EarningsEvent,
   EventRun,
   NewCompany,
@@ -44,7 +45,7 @@ export const listReports = () => all<Report>("/events");
 export const showReport = (id: number) => request<ReportDetail>("GET", `/events/${id}`);
 
 /** By name */
-export const listAllCompanies = async () => (await all<Company>("/companies")).sort(byName);
+export const listAllCompanies = async () => (await all<CompanyListed>("/companies")).sort(byName);
 
 /** Newest first */
 export const listAllRuns = (kind: SubjectKind, id: number) => all<EventRun>(runsOf(kind, id));

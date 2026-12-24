@@ -426,7 +426,7 @@ export interface paths {
         put?: never;
         /**
          * Estimate Price Run
-         * @description With the stored documents that a run would read now. It stores and spends nothing.
+         * @description With what the run would read. It stores and spends nothing.
          */
         post: operations["estimate_price_run_api_price_questions__question_id__estimate_post"];
         delete?: never;
@@ -971,6 +971,8 @@ export interface components {
              * @default []
              */
             documents: components["schemas"]["DocumentSizeIn"][];
+            /** Documents Of Run */
+            documents_of_run?: number | null;
         };
         /** ChatOut */
         ChatOut: {
@@ -1332,6 +1334,43 @@ export interface components {
             /** Currency */
             currency: string;
         };
+        /** EventListed */
+        EventListed: {
+            /** Id */
+            id: number;
+            company: components["schemas"]["CompanyOut"];
+            /** Period */
+            period: string;
+            /**
+             * Report At
+             * Format: date-time
+             */
+            report_at: string;
+            /** Eps Estimate */
+            eps_estimate: string | null;
+            eps_basis: components["schemas"]["EpsBasis"];
+            /** Currency */
+            currency: string;
+            /**
+             * Report At Follows Source
+             * @description False once the owner has set it
+             */
+            report_at_follows_source: boolean;
+            /**
+             * Eps Estimate Follows Source
+             * @description False once the owner has set it
+             */
+            eps_estimate_follows_source: boolean;
+            /** @description Before the report: no_forecast, running (a run is on, nothing locked yet) or locked (at least one forecast). Once it is out: result_missing, result_incomplete (recorded for one of the two questions) or result_recorded (for both) */
+            state: components["schemas"]["EventState"];
+            /**
+             * Made Up
+             * @description Whether every forecast of it that is locked has a fake agent behind it. False without a forecast
+             */
+            made_up: boolean;
+            /** @description Null until one has locked in time */
+            forecast: components["schemas"]["ReportForecastOut"] | null;
+        };
         /** EventOut */
         EventOut: {
             /** Id */
@@ -1437,41 +1476,6 @@ export interface components {
          * @enum {string}
          */
         EventState: "no_forecast" | "running" | "locked" | "result_missing" | "result_incomplete" | "result_recorded";
-        /** EventWithState */
-        EventWithState: {
-            /** Id */
-            id: number;
-            company: components["schemas"]["CompanyOut"];
-            /** Period */
-            period: string;
-            /**
-             * Report At
-             * Format: date-time
-             */
-            report_at: string;
-            /** Eps Estimate */
-            eps_estimate: string | null;
-            eps_basis: components["schemas"]["EpsBasis"];
-            /** Currency */
-            currency: string;
-            /**
-             * Report At Follows Source
-             * @description False once the owner has set it
-             */
-            report_at_follows_source: boolean;
-            /**
-             * Eps Estimate Follows Source
-             * @description False once the owner has set it
-             */
-            eps_estimate_follows_source: boolean;
-            /** @description Before the report: no_forecast, running (a run is on, nothing locked yet) or locked (at least one forecast). Once it is out: result_missing, result_incomplete (recorded for one of the two questions) or result_recorded (for both) */
-            state: components["schemas"]["EventState"];
-            /**
-             * Made Up
-             * @description Whether every forecast of it that is locked has a fake agent behind it. False without a forecast
-             */
-            made_up: boolean;
-        };
         /** ForecastOut */
         ForecastOut: {
             question: components["schemas"]["Question"];
@@ -2037,6 +2041,11 @@ export interface components {
              */
             can_ask: boolean;
             /**
+             * Would Count
+             * @description Whether that answer could count beside the agents, if the model has not answered this before and its run gets `documents_of_run`. False once the exchange has opened or closed since the agents locked
+             */
+            would_count: boolean;
+            /**
              * Others
              * @description How many other models alone have locked for this question. The Lab shows each
              */
@@ -2281,6 +2290,26 @@ export interface components {
          * @enum {string}
          */
         Refusal: "no_company" | "no_source" | "no_close" | "close_too_old" | "other_currency" | "outside_calendar" | "no_trading_day" | "too_near" | "too_far" | "level_too_far" | "asked_already" | "terms_changed" | "deadline_passed";
+        /**
+         * ReportForecastOut
+         * @description The first forecast of a team of agents, as the page of the report shows it. Chosen by when
+         *     it locked and never by what it says. One model alone only counts here if there is no team,
+         *     and fake agents only if there is nothing real.
+         */
+        ReportForecastOut: {
+            /** @description eps_beat, or beats_index without an estimate */
+            question: components["schemas"]["Question"];
+            /**
+             * Median
+             * @description The chance of a yes
+             */
+            median: string;
+            /**
+             * Made Up
+             * @description Whether at least one agent behind it is a fake one
+             */
+            made_up: boolean;
+        };
         /** ResultOut */
         ResultOut: {
             /** Id */
@@ -2350,6 +2379,14 @@ export interface components {
              * @description As they would be saved. Nothing is stored here
              */
             agents: components["schemas"]["LineupAgentIn"][];
+            /**
+             * Documents
+             * @description For the estimate. Without them, stored ones count
+             * @default []
+             */
+            documents: components["schemas"]["DocumentSizeIn"][];
+            /** Documents Of Run */
+            documents_of_run?: number | null;
         };
         /**
          * RunCostOfNewIn
@@ -2373,6 +2410,12 @@ export interface components {
              * @description As they would be saved. Nothing is stored here
              */
             agents: components["schemas"]["LineupAgentIn"][];
+            /**
+             * Documents
+             * @description For the estimate. Without them, stored ones count
+             * @default []
+             */
+            documents: components["schemas"]["DocumentSizeIn"][];
         };
         /**
          * RunCostOut
@@ -2402,6 +2445,8 @@ export interface components {
              * @description Without it, the run gets the stored documents of its company
              */
             documents?: components["schemas"]["DocumentIn"][] | null;
+            /** Documents Of Run */
+            documents_of_run?: number | null;
             /** Budget Usd */
             budget_usd?: number | string | null;
             /**
@@ -3016,7 +3061,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["EventWithState"][];
+                    "application/json": components["schemas"]["EventListed"][];
                 };
             };
             /** @description Validation Error */

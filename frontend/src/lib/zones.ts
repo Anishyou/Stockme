@@ -14,8 +14,8 @@ export function zonesToChoose(own = ownZone()): Zone[] {
     { id: "Europe/Berlin", label: "Berlin" },
     { id: "America/New_York", label: "New York" },
   ];
-  const name = exchanges.find((zone) => zone.id === own)?.label ?? own.replaceAll("_", " ");
-  return [{ id: own, label: `${name}, your own` }, ...exchanges.filter((zone) => zone.id !== own)];
+  const name = exchanges.find((zone) => zone.id === own)?.label ?? own.replace(/^.*\//, "").replaceAll("_", " ");
+  return [{ id: own, label: `Your time (${name})` }, ...exchanges.filter((zone) => zone.id !== own)];
 }
 
 /** As a field for date and time wants it: "2027-04-22T07:00" */
