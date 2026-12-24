@@ -10,25 +10,33 @@ the approved pictures are built on it.
 - **One model alone** is a run of a lineup that has a single judge and nobody else. It costs money, so
   it never starts by itself. The answer says whether there is one, who gave it, and whether it can
   still be asked.
-- **Always the same events for both.** Whatever only one of two has answered is left out and counted,
-  with the reason.
+- **Always the same events for both.** An event that the version has answered and the other one has
+  not is left out and counted, with the reason. An event that only the other one has answered plays no
+  part in that line, and is not counted there.
+- **Always the same documents for both.** Our agents and one model alone count against each other only
+  if both runs read the same.
 - The maths is that of 003: Brier score, clusters, intervals, and no interval with too few results.
   The error of a market price is the Brier score of the price as a chance.
 - No agent sees any of it, and nothing that is locked or saved changes. No migration.
 
 ## Which forecast counts
-Fixed here, before any result is known. Only who locked, when, and what was asked can decide. What a
-forecast says, and how it turned out, cannot.
+Fixed here, before any result is known. Only who locked, when, what was asked and what was read can
+decide. What a forecast says, and how it turned out, cannot.
 1. Of each version only its first forecast, and none that locked late (005).
-2. If any real one has locked, those with a fake agent are ignored.
+2. If any real one has locked in time, those with a fake agent are ignored. A real one that locked late
+   does not hide them.
 3. **Our agents:** the first to lock of all lineups with more than one agent.
-4. **One model alone:** the first to lock that was asked exactly the same as the agents, meaning the
-   same estimate, basis and currency, or the same index. A second model that is asked later changes
-   nothing on the page. In the Lab each of them has its own line, so nobody has to choose.
+4. **One model alone:** it has to be asked exactly the same as the agents, meaning the same estimate,
+   basis and currency, or the same index. Of those, the first to lock that can be compared with the
+   agents (see below), or else the first to lock, which is then shown and does not count. So one that
+   was asked too early does not block a later one that read the same as the agents. Once one counts,
+   no further one changes anything on the page. In the Lab each of them has its own line, so nobody
+   has to choose.
 
-The list of price questions (027) now follows the same rule: one model alone is only shown as the
-forecast of a question if no team has locked. Otherwise the large number of a page and the line "Our
-agents" could differ.
+The list of price questions (027) and the pages of a question and of a report follow the same rule:
+one model alone is only their forecast if no team has locked. Otherwise the large number and the line
+"Our agents" could differ. The pages load the runs themselves, so `choose` in
+`frontend/src/reports/versions.ts` repeats the rule, with a test.
 
 ## What does not count
 It is shown, but takes no part in who was closer, and is not scored beside the agents in the Lab.
@@ -38,6 +46,24 @@ It is shown, but takes no part in who was closer, and is not scored beside the a
   `markets/prices.py` stays the only place for them. The Lab says how many were left out as `thin`.
 - **One model that locked at another stage of trading.** If the exchange opened or closed between the
   two locks, one of them could know more (022). The offer to ask one model says so beforehand.
+- **One model that read other documents than the agents,** whoever was first, for reports and price
+  questions alike. Somebody who reads the guidance of yesterday beats somebody who was asked three
+  weeks before, and that is no skill. If it were counted, it would mostly flatter our agents, and the
+  decision in PRODUCT.md rests on this number.
+  - Compared is what a prompt shows of each document: title, address, day and the whole text. The
+    past share prices of 033 are one of the documents. Their order does not matter.
+  - It comes from `run_documents`, which are kept with each run and never change.
+  - The Lab counts these as `different_documents`. If the exchange has also opened or closed in
+    between, only `different_sessions` is named, as on the page.
+
+**When one model gets the same documents.** A run does not collect anything, so a model that is asked
+right after the agents gets the same stored documents, and a test holds that. It gets others if, since
+the *start* of the run of the agents,
+- a source was collected (every day by itself, or by hand) and found something new or an edit,
+- a session has ended and its close is stored, or an older close was corrected,
+- a stored document has become current, because it is dated later than the start of the first run,
+- the oldest document fell out of the time window of 120 days, or another report of the company came out,
+- or one of the two requests names its documents itself, and the other does not name the same.
 
 Polymarket needs no such rule: its price is fetched within minutes of the lock, so both could know
 the same, also during trading.
@@ -49,7 +75,8 @@ they got. With 033 it also reads how the share moved, since that is one more doc
 
 ## API
 - `GET /api/price-questions/{id}/who-says-what`: one answer
-- `GET /api/events/{id}/who-says-what`: a list, one for `eps_beat` and one for `beats_index`
+- `GET /api/events/{id}/who-says-what`: a list, one for `eps_beat` and one for `beats_index`. Without an
+  estimate there is only the one for `beats_index`, unless `eps_beat` was forecast before
   - `agents`, `polymarket` and `one_model` each have `chance`, `counts`, `note` (why there is no chance
     or why it does not count) and, after the result, `off_by`: the points of 100 between it and the
     answer.
@@ -63,8 +90,10 @@ they got. With 033 it also reads how the share moved, since that is one more doc
   questions. It is null for a team.
 
 ## Decided while building
-- **Whole points.** `off_by`, `closest` and the sentence use the whole percent that a page shows. Two
-  that both read 62% are equally close, although one of them was 62.3%. The Lab uses the exact
+- **The percent of the page.** `off_by`, `closest` and the sentence use what a page shows, which is
+  whole percent. Two that both read 62% are equally close, although one of them was 62.3%. Near 50% a
+  page shows more digits, such as 49.6% and 50.4%, because these are two answers. So the sentence says
+  "0.8 points" there, `off_by` is 50.4 and 49.6, and nobody calls them equal. The Lab uses the exact
   numbers.
 - **"More confident"** is only said if both are at 50% or above. Below that, a lower chance is more
   confidence in a no, so the sentence says "put the chance 15 points lower".
@@ -77,7 +106,9 @@ they got. With 033 it also reads how the share moved, since that is one more doc
 - **Fake models** only stand beside versions with fake agents.
 - **`beats_index`** has no market at all. The Lab counts this as `never_asked_there`.
 - **A test follows the imports** of everything that builds prompts or collects documents. None of it
-  leads to the market prices or to the Lab.
+  leads to the market prices or to the Lab. The chat takes the shape of a lineup from
+  `api/schemas.py`, where the shapes of all answers are. The test allows those three names only, and
+  no other way.
 
 ## Done when
 - Tests go from a question to three voices, a result and who was closer, for prices and reports
@@ -89,9 +120,18 @@ they got. With 033 it also reads how the share moved, since that is one more doc
 - **Polymarket will be missing most of the time.** It has no German companies, and of our US companies
   only Microsoft has had questions about closes (022). Its markets about earnings open 6 to 13 days
   before the report (014). So its line in the Lab is about few and special events.
-- For reports, a model that is asked days after the agents may know more news. The Lab has no rule
-  against that, for any two versions. Asking right after the agents avoids it.
-- If the first model alone was asked about another estimate, `can_ask` stays false, although a second
-  model could still answer the right one. Asking it works.
+- **The older comparison of two versions in the Lab (`/api/lab/compare`) has the same weakness.** It
+  leaves out events with different estimates or with a bell in between, but not those for which the two
+  read different documents. So of two teams, the one that was asked later can look better only for
+  that reason. This is not changed here.
+- Once one model alone has locked, `can_ask` is false, also if its answer does not count. Another one
+  can still be asked by hand, but it has to be another lineup: of each version only its first forecast
+  counts.
+- Whether an answer would count is only known once the model has locked. `can_ask` does not look
+  whether something new was stored since the agents ran.
+- The same documents do not mean the same prompts. After a new prompt version, a model on the new one
+  still counts against agents on the old one.
+- The page of a report shows one version for both questions, and the comparison chooses for each
+  question. They differ if the first team had no estimate to forecast yet and got one later.
 - One model alone does not say whether agents help or a better model does. That needs a model that
   also sits in the team.

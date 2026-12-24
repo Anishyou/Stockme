@@ -49,9 +49,10 @@ class SayingOut(BaseModel):
         "still shown, together with its note"
     )
     note: str | None = Field(description="Why there is no chance, or why it does not count")
-    off_by: int | None = Field(
+    off_by: float | None = Field(
         description="Once the answer is known: how many points of 100 it was away from it, by "
-        "the whole percent that a page shows"
+        "the percent that a page shows. It is whole, but for a chance that a page shows with more "
+        "digits, such as 49.6%"
     )
 
 
@@ -86,8 +87,9 @@ class OneModelSaysOut(SayingOut):
 
 
 class WhoSaysWhatOut(BaseModel):
-    """The first forecast that locked counts, for the agents and for one model alone. Neither
-    what it says nor the result can change which one that is."""
+    """The first team that locked, and beside it the first model alone that was asked and read the
+    same. If there is none, the first model that locked is shown, and does not count. Neither what
+    they say nor the result can change which ones that are."""
 
     question: Question
     made_up: bool = Field(description="Whether only fake agents have answered so far")
@@ -166,8 +168,9 @@ async def _show(
 ) -> list[WhoSaysWhatOut]:
     prices = await load_market_prices(session, Forecast.event_id == subject_id)
     at_work = await _models_at_work(session, subject_id)
+    records_of_all = await load_event(session, subject_id, what_was_read=True)
     shown = []
-    for about, records in zip(abouts, await load_event(session, subject_id), strict=False):
+    for about, records in zip(abouts, records_of_all, strict=False):
         if about.asked is None and not records.forecasts:
             continue
         chosen = choose(records.forecasts)

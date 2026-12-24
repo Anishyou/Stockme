@@ -74,4 +74,4 @@ leave out its price-only forecast. Forecasts about a report do not have the fiel
 ## Known gaps
 - On a day with half a session, trading counts as going on until the usual close, as in the Lab.
 - If the first real forecast locks after one of fake agents, the list changes from the one to the
-  other.
+  other. The same happens if the first team locks after one model alone (034).
