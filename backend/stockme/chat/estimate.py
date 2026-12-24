@@ -55,7 +55,8 @@ class Papers:
 
     sizes: Sequence[DocumentSize]
     source: str  # As the assumptions put it.
-    missing: str | None = None  # Why a run could not start without documents of its own.
+    warning: str | None = None  # Why a run could not start without documents of its own.
+    stored: Choice | None = None  # If the sizes are not those of the request.
 
 
 def _amount(sizes: Sequence[DocumentSize]) -> str:
@@ -79,12 +80,13 @@ def named_papers(sizes: Sequence[DocumentSize]) -> Papers:
 def stored_papers(choice: Choice) -> Papers:
     """Those that a run would take if it started now."""
     if choice.refusal:
-        return Papers(ASSUMED.sizes, ASSUMED.source, choice.refusal)
+        return Papers(ASSUMED.sizes, ASSUMED.source, f"{choice.refusal}.", choice)
     sizes = [DocumentSize(d.text_bytes, d.title_bytes, d.url_bytes) for d in choice.taken]
     return Papers(
         sizes,
         f"No documents are named, so the agents get what is stored of this company now: "
         f"{_amount(sizes)}.",
+        stored=choice,
     )
 
 
@@ -106,7 +108,7 @@ async def estimate(
     ask_prices: AskPrices,
     budget_usd: Decimal,
 ) -> Estimate:
-    missing = [f"{papers.missing}."] if papers.missing else []
+    missing = [papers.warning] if papers.warning else []
     try:
         prices = await _read_prices({model for _, model in agents}, ask_prices)
     except ProviderError as error:
