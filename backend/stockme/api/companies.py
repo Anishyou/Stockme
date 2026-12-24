@@ -81,7 +81,7 @@ async def change_event(event_id: int, body: EventPatch, session: Session) -> Eve
             raise
         raise HTTPException(
             409,
-            "The report time has passed and agents have worked on this event, "
+            "The report time has passed and this event has runs or results, "
             "so it cannot move into the future",
         ) from error
     return EventOut.model_validate(event)

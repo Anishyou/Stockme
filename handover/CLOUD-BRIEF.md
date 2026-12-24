@@ -33,10 +33,10 @@ Continue building Stockme in this repository. Read `CLAUDE.md`, then
 
 Steps 3, 4 and 5 can run at the same time.
 
-## Ask the owner
-- Do the mockups have your approval, and what should change?
-- Which 10 US and 10 German companies come first?
-- What is the monthly budget for models and data?
+## Answered by the owner on 23 December 2026
+- The mockups are approved for now.
+- The builder chooses the first 20 companies: `docs/specs/009-companies.md`.
+- The monthly budget is set in the interface.
 
 ## Stop and ask before
 Spending money, publishing forecasts, connecting a broker account, changing the

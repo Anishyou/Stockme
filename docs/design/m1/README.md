@@ -1,6 +1,6 @@
 # Mockups, milestone 1
 
-**Status: waiting for the owner's approval.** No frontend code is written before that.
+**Status: approved by the owner on 23 December 2026, for now.** Changes may still follow.
 
 | File | Screen |
 |---|---|

@@ -303,6 +303,7 @@ async def test_a_whole_run_through_openrouter(settings: Settings) -> None:
             transport=httpx.ASGITransport(app), base_url="http://localhost"
         ) as client,
     ):
+        await client.put("/api/budget", json={"limit_usd": "10"})
         event_id = await add_event(client)
         model = f"openrouter:{MODEL}"
         shown = []

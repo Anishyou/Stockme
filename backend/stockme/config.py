@@ -38,6 +38,10 @@ class Settings(BaseSettings):
         default=["fake:one", "fake:two", "fake:three", "fake:four", "fake:five"], min_length=1
     )
 
+    # Off unless switched on, so that no test and no second copy of the service
+    # starts to use the network by itself. Docker Compose switches it on.
+    collect_daily: bool = False
+
     def sqlalchemy_url(self) -> URL:
         if self.database_url is not None:
             return make_url(self.database_url.get_secret_value())

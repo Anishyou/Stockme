@@ -99,6 +99,8 @@ class Provider(ABC):
     """Sends one request at a time. Retries, time limits and budgets are the caller's work."""
 
     name: ClassVar[str]
+    # True only if no call can ever cost anything. Then the monthly budget does not apply.
+    free: ClassVar[bool] = False
 
     @classmethod
     @abstractmethod
