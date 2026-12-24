@@ -1,11 +1,11 @@
 """News from EODHD with the whole article, for German companies and, without Finnhub, US ones.
 
-Built with real answers for US companies. None for a German one has been seen yet, because
-that takes a key. See docs/specs/021-eodhd.md.
+See docs/specs/021-eodhd.md, and 030-german-news.md for what came back with a real key.
 """
 
 import hashlib
 import logging
+import re
 from collections.abc import AsyncIterator, Sequence
 from datetime import UTC, datetime, time, timedelta
 from typing import Any, Self
@@ -20,7 +20,7 @@ from stockme.sources.allowance import NOTHING_TODAY, Share, Subject, something_a
 from stockme.sources.base import Allowance, filled
 from stockme.sources.client import Http, Site, SourceError
 from stockme.sources.documents import SHARES, Document, DocumentSource, tidy
-from stockme.sources.eodhd import HOST, MARKETS, NEEDS, news_share, open_site, symbol_for
+from stockme.sources.eodhd import HOST, MARKETS, NEEDS, news_share, news_symbol_for, open_site
 from stockme.sources.html import plain_text
 from stockme.sources.models import Kind
 from stockme.sources.news import NewsItem, names_prediction_market, without_copies
@@ -38,6 +38,12 @@ CUT = "\n[The rest of this article is left out: it is too long]"
 # With more US symbols than this, an item is a list such as "Most active stocks". It costs
 # a run much room and says next to nothing about one company.
 MOST_SYMBOLS = 10
+# What sellers of market studies write in their advertising, and nobody else does. Words such as
+# "market forecast" are no sign: news about a company has them as well.
+STUDY_ADDED = re.compile(r"has been added to\s+ResearchAndMarkets")
+STUDY_SELLER = re.compile(r"^[ \t]*About Precedence Research\b", re.MULTILINE)
+# The seller at the end of the title, after a dash or a bar.
+STUDY_IN_TITLE = re.compile(r"\bMarket\b.*[—|][^—|]*\b(MarketsandMarkets|DelveInsight)\W*$")
 # Parts of a link that say where a reader came from, not which article it is.
 TRACKING = ("utm_", "feed_item_type")
 
@@ -72,7 +78,7 @@ class EodhdNews(DocumentSource):
         async with sessions() as session:
             if company.id in (await self._share.past(session)).refused:
                 raise SourceError(NOTHING_TODAY)
-        async with self._share.request(sessions, symbol_for(company), company, self._calls):
+        async with self._share.request(sessions, news_symbol_for(company), company, self._calls):
             return await super().collect(company, sessions)
 
     async def next_up(
@@ -126,7 +132,7 @@ class EodhdNews(DocumentSource):
         answer = await self._site.json(
             f"https://{HOST}/api/news",
             {
-                "s": symbol_for(company),
+                "s": news_symbol_for(company),
                 "from": f"{since.astimezone(UTC):%Y-%m-%d}",
                 "to": f"{now:%Y-%m-%d}",
                 "limit": str(MOST_ITEMS),
@@ -137,13 +143,15 @@ class EodhdNews(DocumentSource):
             raise SourceError(f"{HOST} sent something other than a list of news", 200)
 
         found: list[NewsItem] = []
-        unusable = lists = betting = future = 0
+        unusable = lists = studies = betting = future = 0
         for raw in answer:
             document = await _read(raw)
             if document is None or self._site.repeats_key(*_texts(raw, document)):
                 unusable += 1
             elif _is_list(raw.get("symbols")):
                 lists += 1
+            elif _sells_a_study(document.title, raw.get("content")):
+                studies += 1
             elif names_prediction_market(document):
                 betting += 1
             elif document.published_at > now:
@@ -153,12 +161,13 @@ class EodhdNews(DocumentSource):
                 found.append(NewsItem(document, HOST))
         documents = without_copies(found, known)
         repeated = len(found) - len(documents)
-        if unusable or lists or betting or future or repeated:
+        if unusable or lists or studies or betting or future or repeated:
             log.warning(
                 "%s, company %s: %d items, of which left out: %d not usable, %d lists of many "
-                "companies, %d naming a prediction market, %d dated in the future, %d repeated",
+                "companies, %d selling a market study, %d naming a prediction market, %d dated in "
+                "the future, %d repeated",
                 *(self.name, company.id, len(answer)),
-                *(unusable, lists, betting, future, repeated),
+                *(unusable, lists, studies, betting, future, repeated),
             )
         if answer and unusable == len(answer):
             raise SourceError(f"{HOST} sent news, but none that is usable", 200)
@@ -225,6 +234,20 @@ def _is_list(symbols: Any) -> bool:
         return False
     # Counted in one country only, because each company comes with all its listings.
     return len({s for s in symbols if isinstance(s, str) and s.endswith(".US")}) > MOST_SYMBOLS
+
+
+def _sells_a_study(title: str, content: Any) -> bool:
+    """Looks at the text as it came, because a long one is cut and the seller is named last."""
+    if STUDY_IN_TITLE.search(title):
+        return True
+    if not isinstance(content, str):
+        return False
+    # Advertising begins with it, within the first 9% of all 252 seen. Further on, it can be a
+    # quote in a real article.
+    added = STUDY_ADDED.search(content)
+    if added and added.start() < len(content) / 5:
+        return True
+    return STUDY_SELLER.search(content) is not None
 
 
 def _texts(raw: dict[str, Any], document: Document) -> list[str]:

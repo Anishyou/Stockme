@@ -78,8 +78,9 @@ built on the shared layer of spec 006.
   be gone. The price for a company with 50 items a day: a run sees about the last two days
   if summaries have 450 characters, and between half a day and a day if they are as long as
   those in the documentation's sample (up to 1,700). If that proves too short, the
-  choice for a run should be spread over the weeks, in `choose_documents`. Everything
-  needed for that is stored.
+  choice for a run should be spread over the weeks, in `choose_documents`. Since spec 030, a
+  third goes to the newest there, and then news with the company in the title come first.
+  Everything needed for that is stored.
 
 ## Built without a key
 The owner decided on 24 December 2026 to build this before there is a Finnhub key. The

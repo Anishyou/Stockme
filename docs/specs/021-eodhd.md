@@ -6,7 +6,8 @@ layer of spec 006.
 
 ## Rules
 - **News** are documents of kind `news`: the whole article, its time in UTC, and its link as
-  address. Tickers are `SAP.XETRA` and `VZ.US`.
+  address. Tickers are `BAS.XETRA` and `VZ.US`. SAP and Deutsche Bank are the exception, see
+  spec 030.
 - **If Finnhub is switched on as well,** US news come from there and EODHD only covers
   Germany. The same article never takes the room of a run twice.
 - **Prices** go to a table of their own, `daily_prices`: company or index, trading day, close,
@@ -78,6 +79,7 @@ invented, because the articles belong to their publishers and this repository is
   - items without a title, a link or a time with its time zone, or that contain the key
   - lists: items with more than 10 different US symbols, such as "Most active stocks". They
     were 11% of Amazon's news, and half of them named Amazon only once.
+  - advertising for market studies, see spec 030
   - items that name a prediction market, items dated in the future, and the same words within
     24 hours, all as in spec 013
 - **An article longer than 15,000 bytes** is cut there and says so. That is a quarter of what a
@@ -100,11 +102,9 @@ invented, because the articles belong to their publishers and this repository is
 ### The daily allowance
 - `EODHD_DAILY_CALLS` is what the plan has (20). Half is for prices, half for news, and neither
   may touch the other's half. With 2 or 3, one is for prices.
-  `EODHD_NEWS_CALLS` is what one request for news counts. EODHD's documentation says 5 in its
-  table and 10 in its example, so it is 10 until somebody has looked at the dashboard.
-- **On the free plan that means:** one company gets news each day, or two if it is 5. And
-  10 prices a day for 20 companies and 2 indices, so a close arrives up to three days late, but
-  none is ever missed.
+  `EODHD_NEWS_CALLS` is what one request for news counts: 5, as seen with a real key.
+- **On the free plan that means:** two companies get news each day. And 10 prices a day for
+  20 companies and 2 indices, so a close arrives up to three days late, but none is ever missed.
 - **Who comes first for prices:** whoever had no turn for the longest time. Companies and
   indices stand in one line, and a report ahead makes no difference.
 - **Who comes first for news:** companies that never had a turn or had none for 14 days, then
@@ -113,13 +113,13 @@ invented, because the articles belong to their publishers and this repository is
 - **The longest wait for news** on the free plan, if every request succeeds. Simulated for every
   number of companies with a report ahead:
 
-  | Companies | A request counts 10 | A request counts 5 |
+  | Companies | A request counts 5 | If it ever counts 10 |
   |---|---|---|
-  | 20 (without Finnhub) | 20 days | 14 days, with a report ahead 10 |
-  | 10 (German ones, US news from Finnhub) | 14 days, with a report ahead 10 | 14 days, with a report ahead 5 |
+  | 20 (without Finnhub) | 14 days, with a report ahead 10 | 20 days |
+  | 10 (German ones, US news from Finnhub) | 14 days, with a report ahead 5 | 14 days, with a report ahead 10 |
 
-  With 20 companies and 10 calls, all have waited for 14 days by their turn, so a report ahead
-  no longer helps. More companies wait longer: one day more for each, or for each two.
+  More companies wait longer: one day more for each two. With 10 calls it would be one day for
+  each, and with 20 companies a report ahead would no longer help.
 - **A failed request counts as a turn,** or a company that always fails would hold up all others.
   An index that fails is asked again an hour later, not with every company.
 - **"Collect now" jumps the line,** but not the limit. A price that was asked for today is not
@@ -140,12 +140,16 @@ invented, because the articles belong to their publishers and this repository is
 - `GET /api/sources` has `allowance` for each source: calls a day, spent, calls for one
   request, and the names that are waiting because of it, the next one first.
 
-## Unproven without a real key
-- whether there is enough news on each German company, in which language, and whether they
-  come under `SAP.XETRA` and not only under a US symbol
-- all German prices, their symbols (such as `DHL.XETRA`) and both indices
-- what a request for news counts, and what refusals count
-- whether the free plan accepts 360 days, and what it answers when nothing is left
+## Known since the first real key
+Used on 24 December 2026, on the free plan:
+- One request for news counts 5 calls, one for prices 1.
+- 360 days of prices are accepted, for `SAP.XETRA` and for its home index.
+- German companies have between 37 and 102 items in three months, in English, under `.XETRA`. SAP
+  and Deutsche Bank have theirs under `SAP.US` and `DB.US`. See spec 030 for all numbers.
+
+## Still unproven
+- the prices of the other German companies, and the S&P 500 (`GSPC.INDX`)
+- what refusals count, and what EODHD answers when nothing is left
 - whether holidays are filled as described, also for an index with a volume
 - how soon do adjusted closes follow a split? Spec 022 waits five sessions after a jump before it
   takes it for real

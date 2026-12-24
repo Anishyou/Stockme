@@ -20,7 +20,8 @@ been called and no real season has begun.** Each part has a spec with the same n
 | 010 Monthly budget | Merged. Set in the interface |
 | 008 Run screen, 016 Reports, 017 Lab | Merged |
 | 019 Landing page and Coming next | Merged. Not online |
-| 021 News and closing prices from EODHD | Merged, built without a real key |
+| 021 News and closing prices from EODHD | Merged. First used with a real key on 24 December 2026 |
+| 030 German news, after the first real answers | Merged |
 | 022 Questions about the share price | Merged. Its screens are 025 |
 | 023 Invest preview | Merged. Play money only, not published |
 | 025 Screens for price questions | Merged. Under Reports, "Share prices" |
@@ -32,11 +33,11 @@ been called and no real season has begun.** Each part has a spec with the same n
 ## Before the first season
 1. **Finnhub key.** Free, set as `FINNHUB_API_KEY`. Then go through "Built without a key" in
    spec 012 and the same part of 013. Until then, dates and estimates are typed by hand.
-2. **EODHD key.** Free, set as `EODHD_API_KEY`. Then go through "Unproven without a real key"
-   in spec 021.
+2. **EODHD key.** Works on the free plan, set as `EODHD_API_KEY`. News arrive for all ten German
+   companies, and prices for SAP and its home index. Then go through "Still unproven" in spec 021.
 3. **German companies.** Check that each has a quarterly EPS estimate, and on which basis.
-   Finnhub's free plan has no news on them, and nothing collects their reports yet. See
-   `GERMAN-SOURCES.md`.
+   Finnhub's free plan has no news on them, so theirs come from EODHD. Nothing collects their
+   reports yet. See `GERMAN-SOURCES.md`.
 4. **SEC filings.** The SEC refuses automated requests that name no contact. The owner has to
    choose a name and an address for `SEC_USER_AGENT`. Then compare the figures of at least
    three real filings, review and merge. It would also cover SAP and Deutsche Bank, which
@@ -70,8 +71,9 @@ been called and no real season has begun.** Each part has a spec with the same n
   beyond three months.
 
 ## What comes next
-1. **With an EODHD key:** see how much news and which prices really arrive for the German
-   companies, then decide whether a paid plan (about $20 a month) is worth it.
+1. **EODHD:** the news of the German companies are counted in spec 030. See whether the prices of
+   the other nine arrive as well, then decide whether a paid plan (about $20 a month) is worth
+   it. The free one has news for two companies a day.
 2. **SEC filings** (011), as soon as there is a contact. After that form 6-K for SAP and Deutsche
    Bank, and the filings of companies that go public (S-1).
 3. **Kalshi as a second market to compare with.** Prepared, but without open markets on 24 December
