@@ -199,7 +199,6 @@ h2 + .lead {
   }
 
   .card {
-  composes: card from "../ui/Box.module.css";
     padding: 22px 18px;
   }
 }

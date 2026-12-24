@@ -50,7 +50,6 @@
 
 @media (max-width: 1000px) {
   .gate {
-  composes: card from "../ui/Box.module.css";
     grid-template-columns: minmax(0, 1fr);
   }
 }

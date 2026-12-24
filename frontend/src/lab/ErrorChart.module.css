@@ -203,7 +203,6 @@
 
 @media (max-width: 900px) {
   .card {
-  composes: card from "../ui/Box.module.css";
     padding: 22px 18px;
   }
 }

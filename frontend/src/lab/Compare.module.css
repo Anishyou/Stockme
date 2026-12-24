@@ -78,7 +78,6 @@
 
 @media (max-width: 900px) {
   .card {
-  composes: card from "../ui/Box.module.css";
     grid-template-columns: minmax(0, 1fr);
     padding: 22px 18px;
   }
