@@ -62,20 +62,21 @@ NEXT_WEEK = usual_day(NEW_YORK, LAST_DAY, Horizon.WEEK)
 
 
 class Market:
-    """Polymarket asks about 420 and 430 dollars on the day of our weekly question."""
+    """Polymarket asks about 420 and 430 dollars usually on the day of our weekly question."""
 
     def __init__(self) -> None:
         self.requests: list[httpx.Request] = []
         self.answer: httpx.Response | None = None
+        self.day = NEXT_WEEK
 
     def __call__(self, request: httpx.Request) -> httpx.Response:
         self.requests.append(request)
         if self.answer:
             return self.answer
-        named = f"{NEXT_WEEK:%B} {NEXT_WEEK.day}"
+        named = f"{self.day:%B} {self.day.day}"
         rules = (
             'This market will resolve to "Yes" if the Close price for Microsoft Corporation '
-            f"(MSFT) on {named}, {NEXT_WEEK.year} is higher than the listed price. Otherwise, "
+            f"(MSFT) on {named}, {self.day.year} is higher than the listed price. Otherwise, "
             'this market will resolve to "No."\n\nIf the two specified prices are exactly equal, '
             'this market will resolve to "No".\n\nClosing prices will be used exactly.'
         )
@@ -99,7 +100,7 @@ class Market:
         page = {
             "slug": "msft-close-above",
             "title": f"Microsoft (MSFT) closes above ___ on {named}?",
-            "endDate": f"{NEW_YORK.closing(NEXT_WEEK):%Y-%m-%dT%H:%M:%SZ}",
+            "endDate": f"{NEW_YORK.closing(self.day):%Y-%m-%dT%H:%M:%SZ}",
             "markets": markets,
         }
         return httpx.Response(200, json={"events": [page]})
@@ -417,6 +418,15 @@ async def test_the_market_price_stays_hidden_until_the_lock(
         datetime.fromisoformat(at) for at in (saved["fetched_at"], forecast["locked_at"])
     )
     assert fetched_at > locked_at
+
+
+async def test_a_market_that_is_too_near_says_so_in_a_fixed_word(
+    client: AsyncClient, market: Market
+) -> None:
+    market.day = next(NEW_YORK.sessions_after(LAST_DAY))
+    company_id = await add_microsoft(client)
+    listed = await get(client, f"companies/{company_id}/market-questions")
+    assert [(q["can_ask"], q["code"]) for q in listed["questions"]] == [(False, "too_near")] * 2
 
 
 async def test_german_shares_have_no_market(client: AsyncClient, market: Market) -> None:

@@ -23,7 +23,7 @@ has begun.** Each part has a spec with the same number in `docs/specs/`.
 | 022 Questions about the share price | Merged. Backend only |
 | 023 Invest preview | Merged. Play money only, not published |
 | 025 Screen for price questions | Being built |
-| 027 Facts for the price screens | Built, waits for review. Backend only |
+| 027 Facts for the price screens | Merged. Backend only |
 | 011 SEC filings | On `factory/011-edgar`, not reviewed and not merged |
 | What changed since last quarter, post-mortem | Not started. In the mockups, not on the screens |
 

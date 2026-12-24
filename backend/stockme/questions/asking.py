@@ -17,6 +17,7 @@ from stockme.questions.terms import CannotAsk, Refusal, is_fresh, set_terms, usu
 
 # A level ten times as high is a slip of the hand, or prices from before a split.
 FURTHEST_LEVEL = 10
+PLACES = Decimal("0.0001")  # As a price is stored.
 
 
 @dataclass(frozen=True)
@@ -34,8 +35,8 @@ async def work_out(
     """The question with everything that it would say, not stored. Raises CannotAsk."""
     exchange = EXCHANGES[Country(company.country)]
     last = await _last_close(session, closes, company, now)
-    last_close = last.close.quantize(Decimal("0.0001"))
-    level = last_close if wish.level is None else wish.level
+    last_close = last.close.quantize(PLACES)
+    level = last_close if wish.level is None else wish.level.quantize(PLACES)
     kind = LevelKind.LAST_CLOSE if level == last_close else LevelKind.CHOSEN
     day = usual_day(exchange, last.day, wish.horizon) if wish.horizon else wish.day
     assert day is not None  # noqa: S101  (a wish names one of the two)

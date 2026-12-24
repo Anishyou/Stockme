@@ -2,7 +2,7 @@
 
 import asyncio
 import json
-from collections.abc import AsyncIterator, Callable
+from collections.abc import AsyncIterator, Callable, Collection
 from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
 from itertools import islice
@@ -13,8 +13,11 @@ import pytest
 from fastapi import FastAPI
 from httpx import ASGITransport, AsyncClient
 from sqlalchemy import text
+from sqlalchemy.ext.asyncio import AsyncSession
 
+from stockme.api import price_questions
 from stockme.config import Settings
+from stockme.lab.glance import Glance, glance_at
 from stockme.main import create_app
 from stockme.models import Country
 from stockme.questions.calendar import EXCHANGES
@@ -104,6 +107,14 @@ async def test_the_preview_is_what_will_be_asked(
 
     question = await ask_price(client, company_id, **wish, seen=seen)
     assert {key: question[key] for key in seen} == seen
+
+
+async def test_a_level_is_shown_as_it_will_be_stored(client: AsyncClient) -> None:
+    company_id = await add_microsoft(client)
+    seen = (await preview(client, company_id, horizon="week", level="5e2")).json()
+    question = await ask_price(client, company_id, horizon="week", level="5e2", seen=seen)
+    [row] = await listed(client)
+    assert (seen["level"], question["level"], row["level"]) == ("500.0000",) * 3
 
 
 async def with_another_close(app: FastAPI, client: AsyncClient, closes: FakeCloses) -> None:
@@ -317,6 +328,22 @@ async def test_a_late_forecast_is_not_in_the_list(client: AsyncClient, app: Fast
     await let_the_day_end(app, question["id"])
     await move_lock(app, run["id"], datetime.now(UTC) + timedelta(hours=1))
     assert (await listed(client))[0]["forecast"] is None
+
+
+async def test_a_list_shows_one_moment(
+    client: AsyncClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A result that is recorded between two of its queries is not half in it."""
+    seen: list[str] = []
+
+    async def look(session: AsyncSession, ids: Collection[int]) -> dict[int, Glance]:
+        seen.append(str(await session.scalar(text("SHOW transaction_isolation"))))
+        return await glance_at(session, ids)
+
+    await ask_price(client, await add_microsoft(client), horizon="week")
+    monkeypatch.setattr(price_questions, "glance_at", look)
+    assert len(await listed(client)) == 1
+    assert seen == ["repeatable read"]
 
 
 async def test_a_long_list_takes_no_more_queries(
