@@ -634,6 +634,7 @@ async def test_the_list_says_why_a_source_is_off(enter: Enter) -> None:
                 "problem": "Set OPENROUTER_API_KEY to use this source",
                 "daily": False,
                 "countries": ["DE", "US"],
+                "allowance": None,
             },
             {
                 "name": "only-us",
@@ -641,6 +642,7 @@ async def test_the_list_says_why_a_source_is_off(enter: Enter) -> None:
                 "problem": None,
                 "daily": False,
                 "countries": ["US"],
+                "allowance": None,
             },
         ]
         await add_event(world.client)

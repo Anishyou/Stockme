@@ -375,6 +375,29 @@ export interface components {
          * @enum {string}
          */
         AgentState: "waiting" | "working" | "done" | "failed" | "stopped";
+        /**
+         * AllowanceOut
+         * @description Calls to the source, which allows only so many each day (UTC).
+         */
+        AllowanceOut: {
+            /**
+             * Calls Per Day
+             * @description Set aside for this source
+             */
+            calls_per_day: number;
+            /**
+             * Spent
+             * @description Today. All of them if the source itself says so
+             */
+            spent: number;
+            /** Calls Per Request */
+            calls_per_request: number;
+            /**
+             * Waiting
+             * @description Companies and indices for which nothing is left today, the next one first
+             */
+            waiting: string[];
+        };
         /** BaseRateOut */
         BaseRateOut: {
             /**
@@ -1425,6 +1448,8 @@ export interface components {
             daily: boolean;
             /** Countries */
             countries: components["schemas"]["Country"][];
+            /** @description Null if nothing limits the calls of a day */
+            allowance: components["schemas"]["AllowanceOut"] | null;
         };
         /**
          * Standing

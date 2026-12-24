@@ -19,22 +19,25 @@ has begun.** Each part has a spec with the same number in `docs/specs/`.
 | 010 Monthly budget | Merged. Set in the interface |
 | 008 Run screen, 016 Reports, 017 Lab | Merged |
 | 019 Landing page and Coming next | Merged. Not online |
+| 021 News and closing prices from EODHD | On `factory/021-eodhd`, built without a real key |
 | 011 SEC filings | On `factory/011-edgar`, not reviewed and not merged |
 | What changed since last quarter, post-mortem | Not started. In the mockups, not on the screens |
 
 ## Before the first season
 1. **Finnhub key.** Free, set as `FINNHUB_API_KEY`. Then go through "Built without a key" in
    spec 012 and the same part of 013. Until then, dates and estimates are typed by hand.
-2. **German companies.** Check that each has a quarterly EPS estimate, and on which basis.
+2. **EODHD key.** Free, set as `EODHD_API_KEY`. Then go through "Unproven without a real key"
+   in spec 021.
+3. **German companies.** Check that each has a quarterly EPS estimate, and on which basis.
    Finnhub's free plan has no news on them, and nothing collects their reports yet. See
    `GERMAN-SOURCES.md`.
-3. **SEC filings.** The SEC refuses automated requests that name no contact. The owner has to
+4. **SEC filings.** The SEC refuses automated requests that name no contact. The owner has to
    choose a name and an address for `SEC_USER_AGENT`. Then compare the figures of at least
    three real filings, review and merge. It would also cover SAP and Deutsche Bank, which
    file their quarterly reports there as form 6-K. The connector does not read that form yet.
-4. **OpenRouter.** Set the key and a monthly limit, ask the owner, then start one cheap run
+5. **OpenRouter.** Set the key and a monthly limit, ask the owner, then start one cheap run
    and compare its cost with the OpenRouter dashboard.
-5. **Companies.** Look once more for splits, mergers and takeovers, see spec 009.
+6. **Companies.** Look once more for splits, mergers and takeovers, see spec 009.
 
 ## Decided by the owner
 - One user, no login. The part that starts runs stays on the owner's machine; only
@@ -68,7 +71,7 @@ has begun.** Each part has a spec with the same number in `docs/specs/`.
 - The default network access reaches Docker Hub and the package registries. Data
   sources and models need these added to the environment's allowed domains:
   `openrouter.ai`, `www.sec.gov`, `data.sec.gov`, `finnhub.io`,
-  `gamma-api.polymarket.com`.
+  `gamma-api.polymarket.com`, `eodhd.com`.
 - Keys belong in the cloud environment's settings, never in the repository or the chat.
 - If `gh pr create` fails because GraphQL is blocked, use
   `gh api repos/Anishyou/Stockme/pulls`.

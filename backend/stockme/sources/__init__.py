@@ -8,12 +8,19 @@ from stockme.sources.base import Source, filled
 from stockme.sources.client import Http, Site, SourceError
 from stockme.sources.collector import Collector, Outcome
 from stockme.sources.documents import Document, DocumentSource, end_of_day
+from stockme.sources.eodhd_news import EodhdNews
+from stockme.sources.eodhd_prices import EodhdPrices
 from stockme.sources.finnhub_earnings import FinnhubEarnings
 from stockme.sources.finnhub_news import FinnhubNews
 from stockme.sources.html import plain_text
 from stockme.sources.models import Kind
 
-SOURCES: tuple[type[Source], ...] = (FinnhubEarnings, FinnhubNews)
+SOURCES: tuple[type[Source], ...] = (
+    FinnhubEarnings,
+    FinnhubNews,
+    EodhdNews,
+    EodhdPrices,
+)
 
 
 def usable_sources(kinds: Sequence[type[Source]], settings: Settings, http: Http) -> list[Source]:
@@ -27,6 +34,8 @@ __all__ = [
     "Collector",
     "Document",
     "DocumentSource",
+    "EodhdNews",
+    "EodhdPrices",
     "FinnhubEarnings",
     "Http",
     "Kind",

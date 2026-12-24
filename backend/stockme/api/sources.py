@@ -5,7 +5,7 @@ from sqlalchemy import select
 
 from stockme.api.companies import Limit, Offset
 from stockme.api.runs import refuse_other_websites
-from stockme.api.source_schemas import CollectedOut, EstimateOut, SourceOut
+from stockme.api.source_schemas import AllowanceOut, CollectedOut, EstimateOut, SourceOut
 from stockme.db import Session
 from stockme.models import Company
 from stockme.sources import Collector
@@ -24,14 +24,18 @@ CurrentCollector = Annotated[Collector, Depends(get_collector)]
 
 @router.get("/sources")
 async def list_sources(request: Request, collector: CurrentCollector) -> list[SourceOut]:
-    usable = {source.name for source in collector.sources}
+    usable = {source.name: source for source in collector.sources}
+    allowances = await collector.allowances()
     return [
         SourceOut(
             name=kind.name,
             usable=kind.name in usable,
             problem=None if kind.name in usable else f"Set {kind.needs} to use this source",
             daily=kind.daily and request.app.state.settings.collect_daily,
-            countries=sorted(kind.countries),
+            countries=sorted(usable.get(kind.name, kind).countries),
+            allowance=AllowanceOut.model_validate(allowance)
+            if (allowance := allowances.get(kind.name))
+            else None,
         )
         for kind in request.app.state.source_kinds
     ]

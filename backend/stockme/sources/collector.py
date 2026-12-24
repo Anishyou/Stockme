@@ -11,7 +11,7 @@ from sqlalchemy.dialects.postgresql import insert
 
 from stockme.db import SessionFactory
 from stockme.models import Company, EarningsEvent
-from stockme.sources.base import Source
+from stockme.sources.base import Allowance, RoundOverError, Source
 from stockme.sources.client import SourceError
 from stockme.sources.models import CollectedDay
 
@@ -32,6 +32,7 @@ class Outcome:
     source: str
     new: int | None = None
     error: str | None = None
+    round_over: bool = False  # The others need not be tried now.
 
 
 class Collector:
@@ -68,8 +69,15 @@ class Collector:
         covering = [s for s in self.sources if company.country in s.countries]
         return await asyncio.gather(*(self._collect(source, company) for source in covering))
 
+    async def allowances(self) -> dict[str, Allowance | None]:
+        return {
+            source.name: await source.allowance(await self._missing_today(source), self._sessions)
+            for source in self.sources
+        }
+
     async def _collect(self, source: Source, company: Company) -> Outcome:
         """Never fails, whatever the source does, so that others are not affected."""
+        round_over = False
         try:
             # One at a time for each source and company. Otherwise the slower of two
             # collections could store its older text on top of the newer one.
@@ -85,13 +93,14 @@ class Collector:
             return Outcome(source.name, new=new)
         except SourceError as problem:
             error = str(problem)
+            round_over = isinstance(problem, RoundOverError)
         except TimeoutError:
             error = f"Not finished within {self.time_limit:.0f} seconds. What was stored stays"
         except Exception as fault:
             _log_without_message(f"Collecting {source.name} for company {company.id}", fault)
             error = "Something went wrong inside the service. Its log says more"
         log.warning("%s, company %s: %s", source.name, company.id, error)
-        return Outcome(source.name, error=error)
+        return Outcome(source.name, error=error, round_over=round_over)
 
     async def _remember(self, source: Source, company: Company, day: date) -> None:
         done = insert(CollectedDay).values(source=source.name, company_id=company.id, day=day)
@@ -106,8 +115,13 @@ class Collector:
 
     async def _catch_up(self, source: Source) -> None:
         try:
-            for company in await self._missing_today(source):
-                await self._collect(source, company)
+            missing = await self._missing_today(source)
+            await source.start_round(missing, self._sessions)
+            for company in await source.next_up(missing, self._sessions):
+                if (await self._collect(source, company)).round_over:
+                    break
+        except RoundOverError as problem:
+            log.warning("%s: %s", source.name, problem)
         except Exception as fault:  # Such as a database that is away.
             _log_without_message(f"The daily collection of {source.name}", fault)
 

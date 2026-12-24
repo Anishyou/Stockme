@@ -13,7 +13,7 @@ No free source was found that covers all ten.
 | filings.xbrl.org | Nothing from Germany | No |
 | ESAP of the EU | Is to open to the public by July 2027 | Look again then |
 | Finnhub, free plan | News only for North America, calendar only for the US | No |
-| EODHD | News with full text and time in UTC, by ticker such as `SAP.XETRA`. In the free plan 20 calls a day, and a news request costs at least 5. Its package for calendar and news, about $20 a month, adds earnings dates and estimates. Personal use only: its texts may not be shown to others | Most promising, not tested |
+| EODHD | News with full text and time in UTC, by ticker such as `SAP.XETRA`. In the free plan 20 calls a day, and a news request costs at least 5. Its package for calendar and news, about $20 a month, adds earnings dates and estimates. Personal use only: its texts may not be shown to others | Built, see spec 021. Not tested for German companies |
 | Marketaux | News from many countries, 100 requests a day for free. No full text confirmed | Second choice |
 | GDELT | Headlines and links, no exact time of publication | No |
 
