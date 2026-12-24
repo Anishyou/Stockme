@@ -5,14 +5,36 @@
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta name="color-scheme" content="light" />
     <meta name="theme-color" content="#ffffff" />
-    <meta name="description" content="AI agents argue about whether a company will beat expectations. Their answer is locked before the report and scored afterwards. A research project, not investment advice." />
+    <meta
+      name="description"
+      content="AI agents argue about whether a company will beat expectations. Their answer is locked before the report and scored afterwards. A research project, not investment advice."
+    />
     <link rel="icon" href="/icon.svg" type="image/svg+xml" />
     <!-- Early, so that the headline does not change its font while it is read -->
-    <link rel="preload" href="/node_modules/@fontsource-variable/inter/files/inter-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin />
+    <link
+      rel="preload"
+      href="/node_modules/@fontsource-variable/inter/files/inter-latin-wght-normal.woff2"
+      as="font"
+      type="font/woff2"
+      crossorigin
+    />
     <title>Stockme: watch AI argue about earnings</title>
   </head>
   <body>
     <div id="root"></div>
+    <!-- Its looks are in src/site/plain.css -->
+    <noscript>
+      <main class="plain">
+        <strong>Stockme</strong>
+        <h1>Watch AI argue about earnings</h1>
+        <p>
+          AI agents argue about whether a company will beat expectations, and their answer is locked
+          before the report.
+        </p>
+        <p>A research project, not investment advice. The rest of this page needs JavaScript.</p>
+        <p><a href="https://github.com/Anishyou/Stockme">Code on GitHub</a></p>
+      </main>
+    </noscript>
     <script type="module" src="/src/site/welcome-page.tsx"></script>
   </body>
 </html>
