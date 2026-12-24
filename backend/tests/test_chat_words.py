@@ -2,7 +2,7 @@
 
 import asyncio
 import time
-from collections.abc import Sequence
+from collections.abc import Collection, Sequence
 from datetime import UTC, datetime
 from decimal import Decimal
 from itertools import groupby
@@ -20,6 +20,7 @@ from stockme.chat.words import ORDINARY, tokenize
 from stockme.config import Settings
 from stockme.models import Company, Country, EarningsEvent, Role
 from stockme.providers import Prices, Rate
+from stockme.sources.documents import Choice
 
 COMPANIES = [
     CompanyEntry(number, *company)
@@ -113,9 +114,16 @@ class Shelf:
     async def report(self, event_id: int) -> Report:
         return Report(await self.next_report(event_id), ahead=True)
 
+    async def stored_documents(self, company_id: int) -> Choice:
+        return Choice(company_id, datetime(2026, 11, 1, tzinfo=UTC), [], [])
+
 
 async def ask_prices(model: str) -> Prices:
     return Prices(Rate(Decimal(0), Decimal(0)), Rate(Decimal(0), Decimal(0)))
+
+
+async def no_refusal(_: Collection[str]) -> None:
+    """As if the monthly budget had room for everything."""
 
 
 def say(
@@ -125,6 +133,7 @@ def say(
     desk = Desk(
         Shelf(companies),  # type: ignore[arg-type]
         ask_prices,
+        no_refusal,
         {"fake", "openrouter"},
         DEFAULTS,
         Decimal(2),
@@ -253,6 +262,17 @@ def test_what_is_written_alike_stays_open() -> None:
     assert named("SAP and Siemens") == [["SAP DE"], ["SIE DE"]]
 
 
+def test_a_name_counts_more_than_a_ticker_at_its_beginning() -> None:
+    listed = [
+        CompanyEntry(1, "adidas", "ADS", "DE"),
+        CompanyEntry(2, "ADS Environmental Works", "WMS", "US"),
+    ]
+    for message, number in (("ADS Environmental Works", 2), ("ADS", 1)):
+        event = say(message, companies=listed).event
+        assert event is not None
+        assert event.company_id == number
+
+
 def test_a_name_that_only_begins_like_a_known_one_is_asked_about() -> None:
     for message, close in (
         ("Research General Electric", "General Motors (GM, US)"),
@@ -296,7 +316,19 @@ def test_the_reply_says_what_is_different() -> None:
     ("message", "words"),
     [
         ("double the judges", '"double"'),
-        ("all but the bear", '"all"'),
+        ("all but the bear", 'whom "but" leaves out'),
+        ("use fake:a for all but 2 judges", 'whom "but" leaves out'),
+        ("add a bull, 7 judges", 'Write "use 7 judges" or "add 7 judges".'),
+        ("remove news 2 judges", 'Write "use 2 judges" or "remove 2 judges".'),
+        ("and a bear", 'Write "use a bear" or "add a bear".'),
+        ("only 3 judges", 'Write "3 judges" if the others stay, or "3 judges and nobody else"'),
+        ("just one judge", 'Write "one judge" if the others stay, or "one judge and nobody else"'),
+        ("without bull, bear", 'Write "with bear" or "no bear", and in a list put "and"'),
+        ("2 bulls bears", 'put "and" between the roles'),
+        ("add a bear, the rest on fake:b", "or the other bears as well?"),
+        ("remove all judges", 'You can write "remove 4 judges"'),
+        ("do not add a bear", 'To leave a role out, write "no bear".'),
+        ("judges on anthropic/claude-sonnet-4.5", '"openrouter:vendor/model"'),
         ("research Unknown Corp", '"Unknown"'),
         ("judges 7 bears 2", '"judges 7 bears 2"'),
         ("a\u202eb\x07c", '"abc"'),  # Nothing that could garble the reply.
@@ -305,6 +337,7 @@ def test_the_reply_says_what_is_different() -> None:
         (f"{'9' * 1900} judges", "up to 1,000 agents, not a million or more"),
         ("600 bulls and 600 bears", "up to 1,000 agents, not 1,208"),
         ("999 judges", "up to 1,000 agents, not 1,004"),
+        ("5000 judges", "up to 1,000 agents, not 5,000"),
         ("remove 9 judges", "cannot remove 9 of 5 judges"),
         ("two analysts", "three kinds of analysts"),
         ("bull on fake:a and fake:b", "1 bull cannot use 2 models"),
@@ -319,7 +352,40 @@ def test_a_refusal_names_what_is_in_the_way(message: str, words: str) -> None:
     refusal, _, rest = reply.partition(UNCHANGED)
     assert words in refusal
     assert "You can write" in rest
-    assert len(refusal) < 250
+    assert len(refusal) < 260
+    # What is in the way comes first, and what has not changed is not told again.
+    assert reply.startswith(refusal)
+    assert "The lineup has" not in rest
+    assert "costs nothing" not in rest
+
+
+def test_both_ways_out_of_a_refusal_work() -> None:
+    for refused, first, second in (
+        ("add a bull, 7 judges", "1,1,1,1,1,7", "1,1,1,1,1,12"),
+        ("remove the bear 2 judges", "1,1,1,1,1,2", "1,1,1,1,1,3"),
+        ("and a bear", "1,1,1,1,1,5", "1,1,1,1,2,5"),
+        ("only 3 judges", "1,1,1,1,1,3", "0,0,0,0,0,3"),
+        ("without a bull, a bear", "1,1,1,1,1,5", "1,1,1,1,0,5"),
+        ("remove all judges", "1,1,1,1,1,1", "1,1,1,1,1,1"),
+    ):
+        reply = say("SAP", refused).reply
+        assert UNCHANGED in reply
+        ways = reply[reply.index("rite ") :].split('"')[1:4:2]
+        assert [counts(say("SAP", way)) for way in ways] == [first, second]
+
+
+def test_a_draft_says_that_nothing_starts() -> None:
+    for message in ("run SAP", "run a forecast for SAP", "start SAP"):
+        assert "I only draft and cannot start a run." in say(message).reply
+    assert "Nothing starts until you confirm the draft." in say("do SAP").reply
+
+
+def test_fake_agents_are_counted_in_plain_words() -> None:
+    one, two = "openrouter:a/b for the judges, fake:a for the rest", "1 bull, 5 judges, nobody else"
+    assert " It is fake: free" in say("a single agent").reply
+    assert " All of them are fake: free" in say("SAP").reply
+    assert " 1 of them is fake: free" in say(two, one).reply
+    assert " 5 of them are fake: free" in say(one).reply
 
 
 @pytest.mark.parametrize("message", ["hello", "help", "Thanks!"])

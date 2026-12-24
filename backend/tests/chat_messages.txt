@@ -297,10 +297,10 @@ SAP with 5 jugdes => no
 SAP with 5 juges => no
 SAP with 5 judge => SAP 1,1,1,1,1,5
 SAP with five judges. => SAP 1,1,1,1,1,5
-SAP with 5judges => no
+SAP with 5judges => SAP 1,1,1,1,1,5
 SAP with 5x judges => no
 SAP with 5 x judges => no
-SAP w/ 5 judges => no
+SAP w/ 5 judges => SAP 1,1,1,1,1,5
 SAP with judges x5 => no
 SAP with judges x 5 => no
 SAP with 5 (five) judges => no
@@ -336,12 +336,12 @@ SAP excluding news => SAP 1,0,1,1,1,5
 SAP skip the bear and use 3 judges => SAP 1,1,1,1,0,3
 SAP skip the bear, 3 judges => SAP 1,1,1,1,0,3
 SAP drop the bear and use 3 judges => SAP 1,1,1,1,0,3
-SAP drop the bear, 3 judges => SAP 1,1,1,1,0,3
+SAP drop the bear, 3 judges => no
 SAP remove news and 3 judges => no
-SAP remove the bear, 7 judges => SAP 1,1,1,1,0,7
+SAP remove the bear, 7 judges => no
 SAP remove news, add 2 judges => SAP 1,0,1,1,1,7
 SAP remove news, add 2 judges and a bull => SAP 1,0,1,2,1,7
-SAP add a bull, 3 judges => SAP 1,1,1,2,1,3
+SAP add a bull, 3 judges => no
 SAP, 3 analysts => SAP 1,1,1,1,1,5
 SAP, one analyst => no
 SAP, just one analyst and one judge => no
@@ -416,7 +416,7 @@ SAP >> remove a bear, a bull and a judge => no
 SAP >> remove the bear and add 2 bulls => SAP 1,1,1,3,0,5
 SAP >> remove the bear and 7 judges => no
 SAP >> remove the bear and make it 7 judges => SAP 1,1,1,1,0,7
-SAP >> remove the bear, then 7 judges => SAP 1,1,1,1,0,7
+SAP >> remove the bear, then 7 judges => no
 SAP >> add 2 judges and 1 bear => SAP 1,1,1,1,2,7
 SAP >> add 2 judges, no bear => SAP 1,1,1,1,0,7
 SAP >> add 2 judges but no bear => SAP 1,1,1,1,0,7
@@ -661,7 +661,7 @@ SAP without the bear, 3 judges, bull on fake:x => SAP 1,1,1,1,0,3 bull=fake:x
 SAP >> add a bear, judges on fake:x => SAP 1,1,1,1,2,5 judge=fake:x*5
 SAP >> add a bear, bull on fake:x => SAP 1,1,1,1,2,5 bull=fake:x
 SAP >> remove a judge, bear on fake:x => SAP 1,1,1,1,1,4 bear=fake:x
-SAP >> drop the bear, 3 judges => SAP 1,1,1,1,0,3
+SAP >> drop the bear, 3 judges => no
 SAP >> leave one judge out => SAP 1,1,1,1,1,4
 SAP >> 2 judges on fake:a and 3 judges on fake:x => SAP 1,1,1,1,1,5 judge=fake:a*2+fake:x*3
 SAP >> no news but bull and bear => no
@@ -744,8 +744,8 @@ SAP >> judges on fake:x and bull on fake:y => SAP 1,1,1,1,1,5 bull=fake:y judge=
 SAP, two judges on fake:a and two judges on fake:b and a bear on fake:c => SAP 1,1,1,1,1,4 bear=fake:c judge=fake:a*2+fake:b*2
 SAP >> bear and bull, no judges but one => no
 SAP >> 2 judges, 2 bears and 2 bulls => SAP 1,1,1,2,2,2
-SAP >> 2 judges no bears 2 bulls => no
-SAP >> no bulls 2 bears => no
+SAP >> 2 judges no bears 2 bulls => SAP 1,1,1,2,0,2
+SAP >> no bulls 2 bears => SAP 1,1,1,0,2,5
 SAP >> no bull 2 bears and news on fake:x => no
 SAP >> no more than one bear => no
 SAP >> without bull and 2 bears => SAP 1,1,1,0,2,5
@@ -789,8 +789,8 @@ SAP >> add news on fake:x => no
 SAP >> add a judge with fake:x and remove the bear => SAP 1,1,1,1,0,6 judge=fake:one+fake:two+fake:three+fake:four+fake:five+fake:x
 SAP >> add a judge, remove the bear => SAP 1,1,1,1,0,6
 SAP >> add a judge, a bear => no
-SAP >> add a judge, 2 bears => SAP 1,1,1,1,2,6
-SAP >> remove a judge, 2 bears => SAP 1,1,1,1,2,4
+SAP >> add a judge, 2 bears => no
+SAP >> remove a judge, 2 bears => no
 SAP >> remove 2 judges, 3 bears => no
 SAP >> add judge => no
 SAP >> add bull => no
@@ -824,7 +824,7 @@ SAP >> start with DHL => no
 SAP >> start DHL => DHL 1,1,1,1,1,5
 SAP >> start for DHL => DHL 1,1,1,1,1,5
 SAP >> DHL and 3 judges and no bear => DHL 1,1,1,1,0,3
-SAP >> DHL no bear 3 judges => no
+SAP >> DHL no bear 3 judges => DHL 1,1,1,1,0,3
 SAP >> DHL's judges => no
 SAP >> 3 judges on DHL => DHL 1,1,1,1,1,3
 SAP >> 3 judges for DHL => DHL 1,1,1,1,1,3
@@ -953,3 +953,158 @@ SAP >> 3 judges and => no
 SAP >> no bear and, 3 judges => no
 SAP >> DHL and => no
 SAP with 2 judges on fake:a, fake:b, fake:c => no
+# "All ... but" leaves somebody out, and nobody knows whom.
+SAP >> use fake:a for all but 2 judges => no
+use fake:a for all but 2 judges => no
+use fake:a for everyone but 3 judges => no
+SAP >> everyone on fake:a but 2 judges => no
+SAP >> fake:a for all agents but one judge => no
+SAP >> all on fake:a, but 2 judges => no
+SAP >> all on fake:a. But 2 judges => no
+SAP >> all on fake:a, no news, but 2 judges => no
+SAP >> all on fake:a but, 2 judges => no
+SAP >> all on fake:a but no news and 2 judges => no
+SAP >> all judges on fake:a but one judge => no
+SAP >> all analysts on fake:a but one news analyst => no
+SAP >> everybody uses fake:a but one judge => no
+SAP >> everyone on fake:a but a bear on fake:b => no
+SAP >> all on fake:a but the judges => no
+SAP >> everyone but 2 judges on fake:a => no
+SAP >> all judges but 2 => no
+SAP >> everyone on fake:a, but judges on fake:b => SAP 1,1,1,1,1,5 filings=fake:a news=fake:a numbers=fake:a bull=fake:a bear=fake:a judge=fake:b*5
+SAP >> everyone on fake:a but no news => SAP 1,0,1,1,1,5 filings=fake:a numbers=fake:a bull=fake:a bear=fake:a judge=fake:a*5
+SAP >> everyone on fake:a but make it 7 judges => SAP 1,1,1,1,1,7 filings=fake:a news=fake:a numbers=fake:a bull=fake:a bear=fake:a judge=fake:a*7
+SAP with 3 judges but 2 bulls => SAP 1,1,1,2,1,3
+# "The rest" beside a role that a step has changed: the others of it as well?
+SAP >> remove 2 judges and use fake:b for the rest => no
+SAP >> remove 2 judges, the rest on fake:b => no
+SAP >> remove 1 judge, use fake:b for all others => no
+SAP >> add a judge on fake:a, the rest on fake:b => no
+SAP >> add a judge on fake:a, all others on fake:b => no
+SAP >> add 2 judges on fake:a and the others on fake:b => no
+SAP >> add a bear, the rest on fake:b => no
+SAP >> add a bull on fake:a, everyone else on fake:b => no
+SAP >> drop a judge and put the others on fake:a => no
+SAP >> 3 more judges, the rest on fake:b => no
+SAP >> the rest on fake:b, remove 2 judges => no
+SAP >> cut the judges by 2, the rest on fake:b => no
+SAP >> 2 bears >> one bear less, rest on fake:a => no
+SAP with an extra judge, the rest on fake:b => no
+SAP >> drop the bear, others on fake:b => SAP 1,1,1,1,0,5 filings=fake:b news=fake:b numbers=fake:b bull=fake:b judge=fake:b*5
+SAP >> drop the bear, use fake:b for all others => SAP 1,1,1,1,0,5 filings=fake:b news=fake:b numbers=fake:b bull=fake:b judge=fake:b*5
+SAP >> 7 judges, the rest on fake:b => SAP 1,1,1,1,1,7 filings=fake:b news=fake:b numbers=fake:b bull=fake:b bear=fake:b
+SAP >> 7 judges on fake:a, the rest on fake:b => SAP 1,1,1,1,1,7 filings=fake:b news=fake:b numbers=fake:b bull=fake:b bear=fake:b judge=fake:a*7
+SAP >> no news, the rest on fake:b => SAP 1,0,1,1,1,5 filings=fake:b numbers=fake:b bull=fake:b bear=fake:b judge=fake:b*5
+# A number behind a step, without a verb of its own.
+SAP >> add a bull 7 judges => no
+SAP >> add a bull, 7 judges => no
+SAP >> remove bull, 2 judges => no
+SAP >> add another bull, 2 judges => no
+SAP >> add a bull and a bear, 3 judges => no
+SAP >> add a bull, no news, 7 judges => no
+SAP >> add a bull, make it 7 judges, 2 bears => no
+SAP >> add a bull, and 7 judges => no
+SAP >> add a bull; 7 judges => no
+SAP >> add a bull but 7 judges => no
+SAP >> add a judge 2 bulls => no
+SAP >> remove a judge a bull => no
+SAP >> remove one judge one bull => no
+SAP >> remove news 2 judges => no
+SAP >> 2 more judges, 2 bulls => no
+SAP >> 2 more judges and 2 bulls => no
+SAP >> increase judges by 2, 3 bulls => no
+SAP >> reduce judges by 2, 3 bulls => no
+SAP >> remove filings and news, 3 judges => no
+SAP, add a bear 3 judges => no
+SAP, 1 bull, add 1 judge, 1 bear => no
+SAP >> without a bull, a bear => no
+SAP >> without a bull, 2 bears => SAP 1,1,1,0,2,5
+SAP >> add 2 judges. 2 bulls => SAP 1,1,1,2,1,7
+SAP >> add a bull. 7 judges => SAP 1,1,1,2,1,7
+SAP >> add a bull and 2 judges => SAP 1,1,1,2,1,7
+SAP >> add 2 bulls and 3 bears => SAP 1,1,1,3,4,5
+SAP >> add a bull, make it 7 judges => SAP 1,1,1,2,1,7
+SAP >> add a bull, use 7 judges and 2 bears => SAP 1,1,1,2,2,7
+SAP >> add a bull, judges to 7 => SAP 1,1,1,2,1,7
+SAP >> 7 judges, add a bull => SAP 1,1,1,2,1,7
+SAP >> add a bull, one more bear => SAP 1,1,1,2,2,5
+# A comma before "and", and "and" at the start.
+SAP with 3 judges, 2 bulls, and 2 bears => SAP 1,1,1,2,2,3
+SAP with 5 judges, no news, and no bear => SAP 1,0,1,1,0,5
+SAP with 5 judges, and no news => SAP 1,0,1,1,1,5
+SAP >> 5 judges, and no news => SAP 1,0,1,1,1,5
+Research SAP, and use 7 judges => SAP 1,1,1,1,1,7
+SAP >> add a bear, and drop the news => SAP 1,0,1,1,2,5
+SAP >> a bull, a bear, and 3 judges, nobody else => SAP 0,0,0,1,1,3
+SAP, 2 bulls, and 2 bears on fake:b => no
+SAP, 3 judges, and => no
+SAP >> and no news => SAP 1,0,1,1,1,5
+SAP >> and make it 7 judges => SAP 1,1,1,1,1,7
+SAP >> and 2 more judges => SAP 1,1,1,1,1,7
+SAP >> and add a bear => SAP 1,1,1,1,2,5
+SAP >> and judges on fake:a => SAP 1,1,1,1,1,5 judge=fake:a*5
+SAP >> and a bear => no
+SAP >> and 3 judges => no
+SAP >> and DHL => no
+SAP >> and bayer? => no
+SAP >> and => no
+# Other ways to say it.
+SAP no news 3 judges => SAP 1,0,1,1,1,3
+SAP no news 3 judges 2 bulls => SAP 1,0,1,2,1,3
+SAP without news with 3 judges => SAP 1,0,1,1,1,3
+SAP without news 3 judges => SAP 1,0,1,1,1,3
+SAP without bull and bear with 3 judges => SAP 1,1,1,0,0,3
+SAP without news with fake:a => no
+SAP >> no news 3 judges on fake:a => no
+SAP >> no news 3 => no
+SAP >> with bulls 2 bears 3 judges => no
+run SAP => SAP 1,1,1,1,1,5
+run SAP with 3 judges => SAP 1,1,1,1,1,3
+run a forecast for SAP => SAP 1,1,1,1,1,5
+SAP >> run judges on fake:a => no
+SAP >> dont run => no
+SAP forecast => SAP 1,1,1,1,1,5
+SAP forecast with 3 judges => SAP 1,1,1,1,1,3
+make me a lineup for Pfizer => PFE 1,1,1,1,1,5
+set up a lineup for Pfizer => PFE 1,1,1,1,1,5
+I want a forecast for Microsoft => MSFT 1,1,1,1,1,5
+do Bayer => BAYN 1,1,1,1,1,5
+let's do SAP => SAP 1,1,1,1,1,5
+lets do adidas with 3 judges => ADS 1,1,1,1,1,3
+SAP >> let's do 7 judges => SAP 1,1,1,1,1,7
+do DHL? => no
+do the judges talk to each other => no
+Can I have 5 judges on SAP? => SAP 1,1,1,1,1,5
+can i get 3 judges for SAP => SAP 1,1,1,1,1,3
+SAP >> can I add a bear? => no
+research SAP using 5 judges and 2 bulls => SAP 1,1,1,2,1,5
+infineon using fake:a => IFX 1,1,1,1,1,5 filings=fake:a news=fake:a numbers=fake:a bull=fake:a bear=fake:a judge=fake:a*5
+SAP w/3 judges => SAP 1,1,1,1,1,3
+SAP w/ 3 judges w/o bear => SAP 1,1,1,1,0,3
+pfizer w/o news => PFE 1,0,1,1,1,5
+SAP with 7judges => SAP 1,1,1,1,1,7
+SAP 3judges, 2bulls => SAP 1,1,1,2,1,3
+SAP with 1.5judges => no
+SAP with 1,5judges => no
+SAP with -3judges => no
+Hi there, research SAP => SAP 1,1,1,1,1,5
+SAP >> actually 7 judges => SAP 1,1,1,1,1,7
+SAP >> actually, make it 7 judges => SAP 1,1,1,1,1,7
+SAP >> actually, no, 7 judges => SAP 1,1,1,1,1,7
+SAP >> actually bayer => BAYN 1,1,1,1,1,5
+SAP >> sorry, 3 judges => SAP 1,1,1,1,1,3
+SAP >> sorry no news => SAP 1,0,1,1,1,5
+SAP >> sorry, no => no
+SAP >> 7 bulls, sorry, 7 judges => no
+SAP >> 7 bulls. Sorry, 7 judges => no
+SAP >> 7 judges actually => no
+SAP >> another judge on fake:a => SAP 1,1,1,1,1,6 judge=fake:one+fake:two+fake:three+fake:four+fake:five+fake:a
+SAP >> add another judge on fake:a => SAP 1,1,1,1,1,6 judge=fake:one+fake:two+fake:three+fake:four+fake:five+fake:a
+SAP >> 2 more judges on fake:a => SAP 1,1,1,1,1,7 judge=fake:one+fake:two+fake:three+fake:four+fake:five+fake:a*2
+SAP >> 2 more bulls and 2 more bears on fake:a => no
+SAP >> only one judge => no
+SAP >> just one judge => no
+SAP >> do not add a bear => no
+SAP >> don't add news, 3 judges => no
+SAP >> judges on anthropic/claude-sonnet-4.5 => no
+SAP >> 600 judges, no news => SAP 1,0,1,1,1,600

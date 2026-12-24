@@ -10,6 +10,7 @@ from sqlalchemy.orm import joinedload
 
 from stockme.db import SessionFactory
 from stockme.models import Company, EarningsEvent
+from stockme.sources.documents import Choice, choose_documents
 
 
 @dataclass(frozen=True)
@@ -35,7 +36,7 @@ class Catalogue:
 
     async def companies(self) -> Sequence[CompanyEntry]:
         columns = (Company.id, Company.name, Company.ticker, Company.country)
-        async with self._reading() as session:
+        async with self.reading() as session:
             rows = await session.execute(select(*columns).order_by(Company.name, Company.id))
             return [CompanyEntry(*row) for row in rows]
 
@@ -51,7 +52,7 @@ class Catalogue:
             .order_by(EarningsEvent.report_at, EarningsEvent.id)
             .limit(1)
         )
-        async with self._reading() as session:
+        async with self.reading() as session:
             return await session.scalar(query)
 
     async def report(self, event_id: int) -> Report | None:
@@ -60,12 +61,18 @@ class Catalogue:
             .options(joinedload(EarningsEvent.company))
             .where(EarningsEvent.id == event_id)
         )
-        async with self._reading() as session:
+        async with self.reading() as session:
             row = (await session.execute(query)).one_or_none()
         return None if row is None else Report(row[0], row[1])
 
+    async def stored_documents(self, company_id: int) -> Choice:
+        """What a run without documents of its own would get now, without the texts."""
+        async with self.reading() as session:
+            now = (await session.scalars(select(func.clock_timestamp()))).one()
+            return await choose_documents(session, company_id, now)
+
     @asynccontextmanager
-    async def _reading(self) -> AsyncIterator[AsyncSession]:
+    async def reading(self) -> AsyncIterator[AsyncSession]:
         async with self._sessions() as session:
             await session.execute(text("SET TRANSACTION READ ONLY"))
             yield session

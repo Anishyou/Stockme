@@ -8,24 +8,29 @@ from dataclasses import dataclass
 # of understand.py. A word that is missing here stops the whole message, so only add one
 # that cannot turn the meaning of a sentence around.
 PHRASES = {
-    "": "please|plz|pls|kindly|thanks|thank you|hi|hello|hey|good morning|good evening|"
-    "help|help me|ok|okay|yes|now|also|lets|let us|my|our|i want to|we want to|id like to|"
-    "i would like to|i need to",
-    "Q": "what|whats|why|how|who|when|where|which|is|are|was|were|am|do|does|did|should|would|"
+    "": "please|plz|pls|kindly|thanks|thank you|hi|hello|hey|hi there|hello there|hey there|"
+    "good morning|good evening|help|help me|ok|okay|yes|now|also|lets|let us|my|our|i want to|"
+    "we want to|id like to|i would like to|i need to",
+    "K": "actually|sorry|oops",  # Takes back what was said before, so only at the very start.
+    "Q": "what|whats|why|how|who|when|where|which|is|are|was|were|am|does|did|should|would|"
     "will|can|could|may|might",
-    "P": "can you|could you|would you|will you|can we|could we",
+    "D": "do",  # "Do SAP" is a request, all else that begins with it a question.
+    "P": "can you|could you|would you|will you|can we|could we|can i have|can i get|"
+    "could i have|could i get",
     "y": "research|analyse|analyze|investigate|examine|study|check|look at|look into|forecast|"
-    "predict|a lineup for|draft a lineup for|make a lineup for|create a lineup for",
+    "predict|a forecast for|do a forecast|a lineup for|draft a lineup for|make a lineup for|"
+    "make me a lineup for|create a lineup for|set up a lineup for",
     "Y": "what about|how about",
     "k": "earnings|next earnings|report|next report|earnings report|next earnings report|stock|"
     "shares|next quarter|before it reports|before its report|before earnings",
     "=": "use|with|have|want|i want|need|i need|id like|i would like|include|make it|give me|"
-    "go with|try",
+    "go with|try|using|lets do|let us do",
     "s": "set|change|switch|move|put|bring|upgrade",
     "+": "add|plus",
     "-": "remove|delete|drop|cut|get rid of|take out|take away",
     "x": "without|no|skip|exclude|excluding|omit|leave out|neither|dont use|do not use|dont want|"
     "i dont want|do not want|i do not want|dont need|i dont need|dont include|do not include",
+    "Z": "dont|do not",  # Not known what is left then, so no shape has it.
     "L": "leave|take",
     "O": "out|away",
     "u": "raise|increase",
@@ -36,7 +41,7 @@ PHRASES = {
     "t": "to|down to",
     "b": "by",
     "f": "for|as",
-    "n": "on|using|uses|run on|runs on|running on|should use|should run on",
+    "n": "on|uses|run on|runs on|running on|should use|should run on",
     ":": "should be",
     "w": "model|models",
     "v": "all|everyone|everybody|all agents|every agent|all roles|all of them",
@@ -45,11 +50,13 @@ PHRASES = {
     "z": "nobody else|noone else|no one else|nothing else",
     "g": "single agent|a single agent|one agent|1 agent|just one agent|only one agent|"
     "just a single agent|only a single agent",
-    "!": "start|start it|start run|start a run|launch|launch it|go|go ahead|run it|save it|confirm",
+    "!": "start|start it|start run|start a run|launch|launch it|go|go ahead|run|run it|"
+    "run a forecast|run forecast|save it|confirm",
     "A": "a|an",
     "&": "and",
     "|": "or|nor",
-    ";": "but|then",  # Starts something new. Unlike a comma, it never goes on with a list.
+    "B": "but",
+    ";": "then",  # Starts something new. Unlike a comma, it never goes on with a list.
 }
 ROLES = {
     "filings": "filings|filing|filings analyst|filings analysts|filing analyst|filing analysts",
@@ -80,6 +87,11 @@ COUNTRIES = {"german": "DE", "germany": "DE", "american": "US", "america": "US",
 # A number like 1,000 stays in one piece. Otherwise commas separate.
 PIECE = re.compile(r"\d{1,3}(?:,\d{3})+(?![\w,])|[^\s,;]+|[,;]")
 JOINT = re.compile(r"[-/\u2010-\u2015]|\.(?=com$)", re.IGNORECASE)
+SHORTHANDS = {
+    re.compile(r"(?<!\S)w/o(?!\S)", re.IGNORECASE): "without",
+    re.compile(r"(?<!\S)w/(?=\s|\d)", re.IGNORECASE): "with ",
+    re.compile(r"(?<!\S)(\d+)(?=(?:judge|bull|bear)s?\b)", re.IGNORECASE): r"\1 ",
+}
 OPENING, CLOSING = (
     "\"'([{*_`\u201c\u2018\u201e\u00ab",
     "\"')]}*_`\u201d\u2019\u201c\u00bb.!?:\u2026",
@@ -115,6 +127,8 @@ def plain(word: str) -> str:
 def tokenize(text: str) -> list[Token]:
     """Words, and as tokens of their own: , ; : ? and the end of a sentence."""
     text = text.strip().replace("\n", " ; ")
+    for shorthand, words in SHORTHANDS.items():
+        text = shorthand.sub(words, text)
     tokens: list[Token] = []
     for piece in PIECE.findall(unicodedata.normalize("NFKC", text).replace("=", " : ")):
         bare = piece.lstrip(OPENING).rstrip(CLOSING)

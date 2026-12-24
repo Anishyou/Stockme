@@ -1,3 +1,4 @@
+from collections.abc import Collection
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, Request
@@ -10,6 +11,7 @@ from stockme.chat.estimate import DocumentSize
 from stockme.chat.lineup import MOST_AGENTS, Defaults
 from stockme.config import Settings
 from stockme.db import SessionFactory
+from stockme.forecasting.monthly import foresee_refusal
 from stockme.providers import Prices, ProviderError, Providers, split_model
 
 router = APIRouter(tags=["chat"])
@@ -55,7 +57,7 @@ class ChatIn(BaseModel):
     )
     draft: Draft | None = None
     documents: list[DocumentSizeIn] = Field(
-        default=[], max_length=100, description="For the estimate. Without them, sizes are assumed"
+        default=[], max_length=100, description="For the estimate. Without them, stored ones count"
     )
 
 
@@ -85,9 +87,16 @@ def open_desk(settings: Settings, sessions: SessionFactory, providers: Providers
             raise ProviderError(f"no API key is set for {provider}", cost_usd=None)
         return await providers[provider].prices(name)
 
+    catalogue = Catalogue(sessions)
+
+    async def foresee(models: Collection[str]) -> str | None:
+        async with catalogue.reading() as session:
+            return await foresee_refusal(session, models, settings.run_budget_usd, providers)
+
     return Desk(
-        Catalogue(sessions),
+        catalogue,
         ask_prices,
+        foresee,
         frozenset(providers),
         Defaults(settings),
         settings.run_budget_usd,

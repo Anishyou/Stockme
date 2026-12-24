@@ -22,6 +22,13 @@ HUGE = 1_000_000_000  # Larger numbers are read as this one.
 LONGEST_PHRASE = max(map(len, LETTER_OF))
 
 
+ALL_BUT = (
+    'I am not sure whom "but" leaves out here. Please name each role or number, such as '
+    '"no bear", "judges on fake:one, the rest on fake:two" or '
+    '"2 judges on fake:one and 3 judges on fake:two".'
+)
+
+
 class Refused(Exception):
     """The message changes nothing. The text says why."""
 
@@ -71,19 +78,18 @@ class Symbol:
 
 
 ITEM = "[NA]R(?:[n=]M)?"  # "2 judges", "2 judges on fake:a".
-ITEMS = f"{ITEM}(?:&?{ITEM})*"
 ROLES = "[RS]"
 SHAPES = {
-    "company": "[yY=]?s?[tfn]?Ck*:?",
+    "company": "=?[yYD]?s?[tfn]?C[ky]*:?",
     "start": "!(?:[fn]?Ck*)?",
-    "set": f"=?{ITEMS}",
+    "set": f"=?{ITEM}(?:&?{ITEM})*",
     "present": f"={ROLES}",
     # "Set the judges to 7", "judges: 7", "cut to 7 judges". With "to" it is never a step.
     "set to": f"[sud]?{ROLES}[t:]N|[+-]R[t:]N|[su+d-]?tNR",
     "step up": f"u{ROLES}bN",
     "step down": f"(?:d{ROLES}|-R)bN",
-    "add": f"\\+(?:{ITEMS}|{ROLES})|=?\\+?(?:[NA]eR|oR)|NRe",
-    "remove": "-(?:[NA]R(?:&?[NA]R)*|[RS])|-?NlR|[NA]Rl|L(?:[NA]R|[RS])O",
+    "add": f"\\+(?:{ITEM}(?:&{ITEM})*|{ROLES})|=?\\+?(?:[NA]e|o)R(?:[n=]M)?|NRe",
+    "remove": "-(?:[NA]R(?:&[NA]R)*|[RS])|-?NlR|[NA]Rl|L(?:[NA]R|[RS])O",
     "without": f"=?x(?:{ROLES}|AR(?:[&|]AR)*)",
     "only": f"=?j{ROLES}|{ROLES}j",
     "nobody else": "z",
@@ -92,29 +98,47 @@ SHAPES = {
 }
 STEPS = {"set to", "step up", "step down", "add", "remove", "without"}
 PATTERNS = {name: re.compile(shape) for name, shape in SHAPES.items()}
-# Where one clause can end and the next begin. People leave out the "and" around a company
-# and before "without".
-CUTS = re.compile("&|(?<=[Ck])(?=[^k&:])|(?<=[Ck]:)(?=.)|(?<=[^&=])(?=x)|(?<=[RSMOegjlz])(?=[fn]C)")
+# Where one clause can end and the next begin. People leave out the "and" around a company,
+# before "without", and behind it as in "no news 3 judges" and "no news with 3 judges".
+CUTS = re.compile(
+    "&|(?<=[Cky])(?=[^ky&:])|(?<=[Ck]:)(?=.)|(?<=[^&=])(?=x)|(?<=[RSMOegjlz])(?=[fn]C)"
+    "|(?<=[^=j][RS])(?=[NA])|(?<=x[RS])(?==)"
+)
+# What a number means behind one of these, only its writer knows. The verb is for the question.
+STEP_VERBS = {"add": "add", "step up": "add", "remove": "remove", "step down": "remove"}
 
 
 def understand(tokens: Sequence[Token], mentions: Sequence[Mention], countries: set[int]) -> Wishes:
-    symbols = _join_lists(_to_symbols(tokens, mentions, countries))
+    found = _to_symbols(tokens, mentions, countries)
+    all_but = re.search("v[^.E]*B", _letters(found)) is not None
+    symbols = _join_lists(found)
     letters = _letters(symbols)
-    if re.match("x[,;]", letters):  # "No, make it 7 judges."
-        symbols, letters = symbols[2:], letters[2:]
+    # "No, make it 7 judges." and "Sorry, 3 judges."
+    if opening := re.match("K,?(?:x[,;])?|x[,;]", letters):
+        symbols, letters = symbols[opening.end() :], letters[opening.end() :]
     sentences = list(re.finditer("[^.E]+E?", letters))
-    if any(s[0][0] == "Q" or (s[0][-1] == "E" and s[0][0] not in "PY") for s in sentences):
+    if any(re.match("&?(?:Q|D(?!C)|(?![PY]).*E$)", s[0]) for s in sentences):
         raise Refused("I cannot answer questions, I only change the draft.")
     if unknown := [_quote(tokens, [symbol]) for symbol in symbols if symbol.letter == "?"]:
         raise UnknownWords(f"I did not understand {some(unknown)}.")
     if len(symbols) > MOST_SYMBOLS:
         raise Refused("That is too much at once. Please say it in several messages.")
-    reading = _Reading(tokens)
+    # "2 bulls and 2 bears on fake:a".
+    if unclear := re.search("[NAo]?[el]?[RS][el]?(?:,?&)?[NAo]?[el]?[RS][n=]M", letters):
+        words = _quote(tokens, symbols[unclear.start() : unclear.end()])
+        raise Refused(f"For whom is the model in {words}?")
+    reading = _Reading(tokens, all_but=all_but)
     for sentence in sentences:
-        reading.steps = 0
-        begin = sentence.start() + (sentence[0][0] == "P")
-        for part in re.compile("[^,;E]+").finditer(letters, begin, sentence.end()):
-            reading.read_part(symbols[part.start() : part.end()])
+        # "And a bear" goes on from the message before, so it can be one more or the only one.
+        # "And DHL" could be a second company, so that is not read at all.
+        begins_with_and = re.match("&(?![tfn]?C|[,;BE]|$)", sentence[0]) is not None
+        reading.step = "add" if begins_with_and else None
+        begin = sentence.start() + begins_with_and
+        begin += letters.startswith("P", begin)
+        # In "3 judges, and no news", the comma has said it already.
+        for part in re.compile("(?:(?<=,)&)?([^,;BE]+)").finditer(letters, begin, sentence.end()):
+            reading.behind_but = "B" in letters[sentence.start() : part.start()]
+            reading.read_part(symbols[part.start(1) : part.end()])
     return reading.finish()
 
 
@@ -198,59 +222,51 @@ def _end_of_roles(letters: str, at: int) -> int:
 
 
 class _Reading:
-    def __init__(self, tokens: Sequence[Token]) -> None:
+    def __init__(self, tokens: Sequence[Token], *, all_but: bool) -> None:
         self.tokens = tokens
+        self.all_but = all_but  # "All ... but ..." somewhere, to explain what is not understood.
         self.wishes = Wishes()
-        # Behind "add 2 bulls", it is not clear whether "3 judges" are to be added as well.
-        # Only behind "add a bull" or "drop the bear", one single number after a comma starts
-        # something new. This is 1 behind such a step, and 2 where no number may follow.
-        self.steps = 0
+        self.step: str | None = None  # The verb of a step earlier in the sentence.
+        self.behind_but = False
         self.shapes: set[str] = set()
 
     def read_part(self, part: list[Symbol]) -> None:
         """Cuts it into clauses. The longest shape wins."""
         letters = _letters(part)
-        if re.search("[RS]&?[NA]?[RS][n=]M", letters):  # "2 bulls and 2 bears on fake:a".
-            raise Refused(f"For whom is the model in {_quote(self.tokens, part)}?")
         cuts = [cut.span() for cut in CUTS.finditer(letters) if cut.end() < len(letters)]
         cuts.append((len(letters), len(letters)))
         start = 0
         while start < len(letters):
             for end, following in reversed(cuts):
                 if shape := _shape(letters[start:end]):
-                    self._read_clause(shape, part[start:end], joined=start > 0)
+                    self._read_clause(shape, part[start:end])
                     start = following
                     break
             else:
-                raise Refused(f"I did not understand {_quote(self.tokens, part)}.")
+                raise Refused(self._explain(part, letters))
 
-    def _read_clause(self, shape: str, clause: list[Symbol], *, joined: bool) -> None:
+    def _read_clause(self, shape: str, clause: list[Symbol]) -> None:
         letters = _letters(clause)
         named = [roles for symbol in clause for roles in symbol.named]
         number = next((symbol.number for symbol in clause if symbol.letter == "N"), None)
         models = next((symbol.models for symbol in clause if symbol.letter == "M"), ())
         wishes = self.wishes
+        if shape == "set" and letters[0] != "=":
+            self._check_bare(clause, letters)
         self.shapes.add(shape)
+        self.step = STEP_VERBS.get(shape, self.step)
+        if shape == "without" and "A" in letters and not self.step:
+            self.step = "leave out"
 
-        if shape != "set" or letters[0] == "=":
-            self.steps = (1 + ("N" in letters)) if shape in ("add", "remove") else 0
-        elif self.steps:
-            self.steps += 1
-            if self.steps > 2 or letters != "NR" or number == 1 or joined:
-                raise Refused(
-                    f"I am not sure about {_quote(self.tokens, clause)}: is that the number you "
-                    "want, or a change to it? Please say it in a message of its own."
-                )
-
-        if shape in ("set", "add", "remove") and re.search("[NA]", letters):
-            for item in re.finditer("([NA])[el]?R(?:[n=](M))?", letters):
+        if shape in ("set", "add", "remove") and re.search("[NAo]", letters):
+            for item in re.finditer("([NAo])[el]?R(?:[n=](M))?", letters):
                 count, last = clause[item.start()], clause[item.end() - 1]
                 roles = clause[item.end() - (3 if item[2] else 1)].named[0]
-                article = item[1] == "A"
+                article = item[1] in "Ao"
                 given = None if article else count.number
                 wishes.changes.append(Change(roles, How(shape), given, last.models, article))
-        elif shape in ("add", "remove"):  # "Another judge" and "add the bear".
-            wishes.changes += [Change(r, How(shape), article="o" in letters) for r in named]
+        elif shape in ("add", "remove"):  # "Add the bear".
+            wishes.changes += [Change(roles, How(shape)) for roles in named]
         elif shape in ("present", "only"):
             how = How.PRESENT if shape == "present" else How.ALONE
             wishes.changes += [Change(roles, how) for roles in named]
@@ -269,6 +285,48 @@ class _Reading:
             wishes.nobody_else = True
         elif shape == "start":
             wishes.wants_start = True
+
+    def _check_bare(self, clause: list[Symbol], letters: str) -> None:
+        """A number without a verb of its own. Raises Refused where it can mean two things."""
+        words = self._words(clause)
+        if self.behind_but and "models" in self.shapes:  # "All on fake:a but 2 judges".
+            raise Refused(ALL_BUT)
+        if self.step == "leave out" and "A" not in letters:
+            return  # "Without a bull, 2 bears" is clear, "without a bull, a bear" is not.
+        if self.step:
+            raise Refused(
+                f"Is {quote(words)} what you want in the end, or a change? Write "
+                f"{quote(f'use {words}')} or {quote(f'{self.step} {words}')}."
+            )
+
+    def _explain(self, part: list[Symbol], letters: str) -> str:
+        """Why a part is refused, and how to say it, if it is one of the usual ways to put it."""
+        words = self._words(part)
+        if self.all_but:
+            return ALL_BUT
+        if "Z" in letters:
+            return (
+                f"I am not sure what to do about {quote(words)}, as I only follow what should "
+                'change. To leave a role out, write "no bear". What you do not name stays.'
+            )
+        if only := re.search("j([NA]R)(?![elnt=:])|(?<![=n])([NA]R)j", letters):
+            at = only.start(only.lastindex or 0)
+            number = self._words(part[at : at + 2])
+            return (
+                f"I am not sure about {quote(words)}. Write {quote(number)} if the others stay, or "
+                f"{quote(f'{number} and nobody else')} if not."
+            )
+        if re.fullmatch("[RS]", letters):
+            return (
+                f"I am not sure what to do about {quote(words)}. Write {quote(f'with {words}')} or "
+                f'{quote(f"no {words}")}, and in a list put "and" before the last.'
+            )
+        if re.search("[RS]A?[RS]", letters):
+            return f'I am not sure how to read {quote(words)}. Please put "and" between the roles.'
+        return f"I did not understand {quote(words)}."
+
+    def _words(self, symbols: Sequence[Symbol]) -> str:
+        return _text(self.tokens, symbols)
 
     def finish(self) -> Wishes:
         wishes = self.wishes
@@ -292,4 +350,9 @@ def _shape(letters: str) -> str | None:
 
 
 def _quote(tokens: Sequence[Token], symbols: Sequence[Symbol]) -> str:
-    return quote(" ".join(token.raw for token in tokens[symbols[0].start : symbols[-1].end]))
+    return quote(_text(tokens, symbols))
+
+
+def _text(tokens: Sequence[Token], symbols: Sequence[Symbol]) -> str:
+    words = " ".join(token.raw for token in tokens[symbols[0].start : symbols[-1].end])
+    return words.replace(" ,", ",")

@@ -5,6 +5,7 @@ import json
 from collections import Counter
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
+from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 from typing import Any
@@ -19,9 +20,21 @@ from sqlalchemy.exc import DBAPIError
 
 from stockme.chat import estimate as estimates
 from stockme.config import Settings
+from stockme.forecasting.monthly import wait_for_turn
 from stockme.main import create_app
 from stockme.models import Role
-from stockme.providers import Offer, OpenRouter, Prices, Prompt, ProviderError, Providers, Rate
+from stockme.providers import (
+    Fake,
+    Offer,
+    OpenRouter,
+    Prices,
+    Prompt,
+    ProviderError,
+    Providers,
+    Rate,
+)
+from stockme.sources import Document, Kind
+from stockme.sources.documents import store
 from tests.helpers import ScriptedFake, document
 
 PRICES = Prices(
@@ -43,6 +56,10 @@ class PricedFake(ScriptedFake):
 
     async def offer(self, model: str, prompt: Prompt) -> Offer:
         return Offer(PRICES.ceiling(prompt.size, prompt.max_output_tokens))
+
+
+class PaidPricedFake(PricedFake):
+    free = False
 
 
 @asynccontextmanager
@@ -80,6 +97,11 @@ async def add_period(client: AsyncClient, company_id: int, days: int) -> int:
         "id"
     ]
     return event_id
+
+
+async def set_limit(client: AsyncClient, limit: str) -> None:
+    response = await client.put("/api/budget", json={"limit_usd": limit})
+    assert response.status_code == 200, response.text
 
 
 async def say(client: AsyncClient, message: str, **more: Any) -> dict[str, Any]:
@@ -174,7 +196,7 @@ async def test_no_message_leaves_a_trace_or_calls_a_model(
 
 
 async def test_the_look_at_the_database_cannot_write(app: FastAPI) -> None:
-    async with app.state.desk.catalogue._reading() as session:
+    async with app.state.desk.catalogue.reading() as session:
         with pytest.raises(DBAPIError, match="read-only"):
             await session.execute(text("INSERT INTO lineups (name) VALUES ('x')"))
 
@@ -236,6 +258,68 @@ async def test_a_missing_key_is_the_reason_not_to_start(client: AsyncClient) -> 
     assert answer["estimate"]["estimated_usd"] is None
     assert answer["estimate"]["at_most_usd"] is None
     assert "cost is not known" in answer["reply"]
+
+
+async def start(client: AsyncClient, answer: dict[str, Any], **body: Any) -> httpx.Response:
+    """Confirms a draft, as the interface does."""
+    lineup = (await client.post("/api/lineups", json=answer["draft"]["lineup"])).json()
+    path = f"/api/events/{answer['draft']['event_id']}/runs"
+    return await client.post(path, json={"lineup_id": lineup["id"], **body})
+
+
+async def test_the_monthly_budget_is_the_same_reason_as_for_a_run(settings: Settings) -> None:
+    paid = PaidPricedFake()
+    async with serving(settings, {"fake": Fake(), "openrouter": paid}) as client:
+        await add_report(client)
+        message = "SAP with 3 judges, openrouter:vendor/model for the bull"
+
+        async def refused() -> str:
+            answer = await say(client, message)
+            run = await start(client, answer, documents=[document()])
+            assert run.status_code == 409
+            assert answer["reason"] == f"This cannot start. {run.json()['detail']}."
+            assert answer["reason"] in answer["reply"]
+            # Free models need no budget.
+            assert (await say(client, "SAP with 3 judges"))["can_start"]
+            return str(answer["reason"])
+
+        assert "There is no monthly budget" in await refused()
+        await set_limit(client, "1.99")
+        assert "only $1.9900 of the monthly budget of $1.99 is left" in await refused()
+        await set_limit(client, "2.00")
+        answer = await say(client, message)
+        assert answer["can_start"]
+        assert (await start(client, answer, documents=[document()])).status_code == 202
+
+
+async def test_the_look_at_the_budget_does_not_wait_for_a_start(settings: Settings) -> None:
+    async with serving(settings, {"openrouter": PaidPricedFake()}) as client:
+        await add_report(client)
+        await set_limit(client, "2")
+        async with client.app.state.sessions() as session, asyncio.timeout(5):  # type: ignore[attr-defined]
+            await wait_for_turn(session)
+            answer = await say(client, "SAP, a single agent on openrouter:vendor/model")
+        assert answer["can_start"]
+
+
+async def test_without_stored_documents_it_warns_with_the_words_of_the_run(
+    client: AsyncClient,
+) -> None:
+    await add_report(client)
+    answer = await say(client, "SAP")
+    run = await start(client, answer)
+    assert run.status_code == 409
+    assert "No stored document of this company" in run.json()["detail"]
+    assert answer["estimate"]["warnings"] == [f"{run.json()['detail']}."]
+    assert run.json()["detail"] in answer["reply"]
+    assert "5 documents with 300,000 bytes" in answer["estimate"]["assumptions"][0]
+    # They can still be sent with the run.
+    assert answer["can_start"]
+    assert (await start(client, answer, documents=[document()])).status_code == 202
+    named = await say(client, "SAP", documents=[{"text_bytes": 100}])
+    assert named["estimate"]["warnings"] == []
+    # Without a company, nobody can know.
+    assert (await say(client, "3 judges"))["estimate"]["warnings"] == []
 
 
 @pytest.mark.parametrize(
@@ -313,21 +397,26 @@ async def run_draft(
     client: AsyncClient, message: str, documents: list[Any], sizes: list[Any]
 ) -> tuple[dict[str, Any], dict[str, Any], dict[str, Any]]:
     """Drafts, starts the draft, and returns what its calls had set aside in total."""
-    app: FastAPI = client.app  # type: ignore[attr-defined]
     await add_report(client)
     answer = await say(client, message, documents=sizes)
     draft = answer["draft"]
     lineup = (await client.post("/api/lineups", json=draft["lineup"])).json()
     body = {"lineup_id": lineup["id"], "documents": documents}
     run = (await client.post(f"/api/events/{draft['event_id']}/runs", json=body)).json()
-    await app.state.runner.wait(run["id"])
-    run = (await client.get(f"/api/runs/{run['id']}")).json()
+    return draft, answer["estimate"], await finish(client, run["id"])
+
+
+async def finish(client: AsyncClient, run_id: int) -> dict[str, Any]:
+    """What the calls of the run had set aside in total."""
+    app: FastAPI = client.app  # type: ignore[attr-defined]
+    await app.state.runner.wait(run_id)
+    run = (await client.get(f"/api/runs/{run_id}")).json()
     assert run["status"] == "done", run["error"]
     async with app.state.sessions() as session:
         row = await session.execute(
             text("SELECT sum(reserved_usd) AS reserved, count(*) AS calls FROM agent_calls")
         )
-    return draft, answer["estimate"], dict(row.mappings().one())
+    return dict(row.mappings().one())
 
 
 @pytest.mark.parametrize("message", ["", "a single agent", "no analysts", "no bull, no bear"])
@@ -346,13 +435,61 @@ async def test_the_usual_estimate_is_what_a_usual_run_costs(
     assert float(price["estimated_usd"]) == pytest.approx(float(cost), rel=0.01)
 
 
+async def keep(client: AsyncClient, number: int, kind: Kind, size: int, **changes: Any) -> None:
+    """Stores a document of the first company, as a source does."""
+    found = Document(
+        source_id=str(number),
+        kind=kind,
+        title=f"Paper {number}",
+        url="https://example.com/a",
+        text="x" * size,
+        published_at=datetime.now(UTC) - timedelta(days=1),
+    )
+    sessions = client.app.state.sessions  # type: ignore[attr-defined]
+    assert await store(sessions, 1, "made-up", replace(found, **changes))
+
+
+# Nearly all that a run takes, and one more. Or the longest titles and addresses.
+LARGE = [*[(Kind.FILING, 34_000, {})] * 7, *[(Kind.NEWS, 29_500, {})] * 3]
+SMALL = [(Kind.NEWS, 10, {"title": "ä" * 300, "url": "https://x.example/" + "ä" * 1982})] * 14
+
+
+@pytest.mark.parametrize(("stored", "taken"), [(LARGE, 9), (SMALL, 13)])
+@pytest.mark.parametrize(
+    ("agents", "answer"),
+    [("a single agent", NOTHING), ("all", NOTHING), ("all", ONE_LONG), ("all", MANY_TINY)],
+)
+async def test_a_run_with_stored_documents_reserves_no_more_than_at_most(
+    settings: Settings, stored: list[Any], taken: int, agents: str, answer: str
+) -> None:
+    paid = PaidPricedFake()
+    paid.answer = lambda prompt, _: None if prompt.schema_name == "verdict" else answer
+    message = f"{agents} on openrouter:vendor/model"
+    async with serving(settings, {"openrouter": paid}) as client:
+        await add_report(client)
+        await set_limit(client, "2")
+        for number, (kind, size, changes) in enumerate(stored):
+            await keep(client, number, kind, size, **changes)
+        draft = await say(client, f"SAP, {message}")
+        assert draft["can_start"], draft["reason"]
+        assert f"{taken} documents with" in draft["estimate"]["assumptions"][0]
+        run = await start(client, draft)
+        assert run.status_code == 202, run.text
+        assert len(run.json()["documents"]) == taken
+        spent = await finish(client, run.json()["id"])
+        assert spent["reserved"] <= Decimal(draft["estimate"]["at_most_usd"])
+        # Without a company, as much counts as any run takes of stored documents.
+        anybody = await say(client, message)
+        assert spent["reserved"] <= Decimal(anybody["estimate"]["at_most_usd"])
+
+
 async def test_the_estimate_names_its_assumptions_and_warns(settings: Settings) -> None:
     fake = PricedFake()
     async with serving(settings, {"fake": fake}) as client:
         await add_report(client)
         small = (await say(client, "SAP, a single agent"))["estimate"]
-        assert "5 documents of 40,000 bytes" in small["assumptions"][0]
-        assert small["warnings"] == []
+        assert "5 documents with 300,000 bytes" in small["assumptions"][0]
+        assert [w for w in small["warnings"] if "stored" not in w] == []
         assert Decimal(small["estimated_usd"]) < Decimal(small["at_most_usd"]) < 2
 
         some = (await say(client, "SAP with 20 judges"))["estimate"]
@@ -428,7 +565,7 @@ async def test_a_model_that_never_works_matters_more_than_a_busy_price_list() ->
         raise ProviderError(f"no {model}", cost_usd=Decimal(0), retry=model == "fake:a")
 
     agents = Counter({(Role.BULL, "fake:a"): 1, (Role.JUDGE, "fake:b"): 1})
-    answer = await estimates.estimate(agents, None, [], ask_prices, Decimal(1))
+    answer = await estimates.estimate(agents, None, estimates.ASSUMED, ask_prices, Decimal(1))
     assert answer.refused == "no fake:b"
 
 
@@ -461,11 +598,12 @@ def openrouter(status: int = 200, **changes: Any) -> OpenRouter:
 async def test_the_estimate_uses_the_price_list_of_openrouter(settings: Settings) -> None:
     async with serving(settings, {"openrouter": openrouter()}) as client:
         await add_report(client)
+        await set_limit(client, "2")
         answer = await say(client, "SAP, a single agent on openrouter:vendor/model")
         estimate = answer["estimate"]
-        # 200,000 bytes and a little more, once as usual tokens and once at one per byte.
-        assert Decimal("0.17") < Decimal(estimate["estimated_usd"]) < Decimal("0.18")
-        assert Decimal("0.87") < Decimal(estimate["at_most_usd"]) < Decimal("1.02")
+        # 300,000 bytes and a little more, once as usual tokens and once at one per byte.
+        assert Decimal("0.24") < Decimal(estimate["estimated_usd"]) < Decimal("0.26")
+        assert Decimal("1.30") < Decimal(estimate["at_most_usd"]) < Decimal("1.45")
         assert answer["can_start"]
         assert "made-up" not in answer["reply"]
 
@@ -479,6 +617,7 @@ async def test_the_estimate_uses_the_price_list_of_openrouter(settings: Settings
 async def test_a_price_list_that_is_away_is_not_a_price_of_zero(settings: Settings) -> None:
     async with serving(settings, {"openrouter": openrouter(500)}) as client:
         await add_report(client)
+        await set_limit(client, "2")
         answer = await say(client, "SAP, a single agent on openrouter:vendor/model")
     assert answer["estimate"]["at_most_usd"] is None
     assert "The cost is not known: OpenRouter did not give its price list." in answer["reply"]

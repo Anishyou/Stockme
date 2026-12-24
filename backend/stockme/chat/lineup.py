@@ -168,6 +168,11 @@ def _number_for(role: Role, change: Change, now: int) -> int:
             raise Refused(f"The draft already has {count(now, name)}. How many do you want to add?")
         return 1
     if now > 1:
+        if role is Role.JUDGE:
+            raise Refused(
+                f"There are {count(now, name)} now, and one has to stay. How many do you want to "
+                f'remove? You can write "remove {now - 1} judges" or "set the judges to 1".'
+            )
         raise Refused(
             f"There are {count(now, name)} now. How many do you want to remove? "
             f'For all of them, write "without {name}s".'
@@ -193,6 +198,21 @@ def _choose_models(models: Models, wishes: Wishes) -> None:
             twice = for_many or (target != "rest" and bool(chosen))
             roles = set(Role) - explicit - (counted if target == "rest" else set())
             for_many = True
+            # "Remove 2 judges, the rest on fake:b": the other judges, or all other roles?
+            stepped = {
+                role
+                for change in wishes.changes
+                if change.how in (How.ADD, How.REMOVE)
+                for role in change.roles
+                if models[role]
+            }
+            if target == "rest" and stepped:
+                unclear = listed(f"{NAMES[role]}s" for role in Role if role in stepped)
+                raise Refused(
+                    'Does "the rest" mean all other roles, or the other '
+                    f"{unclear} as well? Please name the roles, such as "
+                    '"analysts, bulls and bears on fake:one" or "judges on fake:one".'
+                )
             if not any(models[role] for role in roles):
                 raise Refused("There is nobody left for that model.")
         if twice:
@@ -211,7 +231,7 @@ def check(names: Sequence[str]) -> list[str]:
         providers = listed(sorted(provider.name for provider in PROVIDERS))
         raise Refused(
             f"I cannot use {some([quote(name) for name in names])}. A model is written "
-            f"provider:model, and the providers are {providers}."
+            f'provider:model, such as "openrouter:vendor/model", and the providers are {providers}.'
         ) from None
 
 
