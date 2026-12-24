@@ -77,6 +77,7 @@ async def refusal(session: AsyncSession, statement: str, **values: Any) -> str |
         "UPDATE runs SET eps_basis = 'gaap'",
         "UPDATE runs SET currency = 'USD'",
         "UPDATE runs SET budget_usd = 1",
+        "UPDATE runs SET prompt_version = '0'",
         "UPDATE runs SET started_at = started_at - interval '1 day'",
         "UPDATE run_documents SET text = 'Something else'",
         "UPDATE earnings_events SET id = id + 1",

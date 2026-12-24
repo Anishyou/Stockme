@@ -15,6 +15,7 @@ from pydantic import (
     field_validator,
 )
 
+from stockme.api.market_schemas import MarketOut
 from stockme.models import AgentState, Country, EpsBasis, Question, Role, RunStatus
 from stockme.providers import PROVIDERS, split_model
 
@@ -188,7 +189,12 @@ class RunIn(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     lineup_id: int
-    documents: list[DocumentIn] = Field(min_length=1, max_length=100)
+    documents: list[DocumentIn] | None = Field(
+        default=None,
+        min_length=1,
+        max_length=100,
+        description="Without it, the run gets the stored documents of its company",
+    )
     budget_usd: Annotated[Decimal, Field(gt=0, max_digits=14, decimal_places=8)] | None = None
 
 
@@ -240,6 +246,11 @@ class ForecastOut(BaseModel):
     votes: list[VoteOut]
     statement: str = Field(description="Holds the salt, so keep it private until the report")
     digest: str = Field(description="SHA-256 of the statement as UTF-8")
+    market: MarketOut | None = Field(
+        default=None,
+        description="Only for eps_beat. It can still be fetching for some seconds after "
+        "the run is done",
+    )
 
 
 class RunOut(BaseModel):

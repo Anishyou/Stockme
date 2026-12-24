@@ -81,6 +81,18 @@ async def test_a_request_asks_for_the_schema_and_caps_the_price() -> None:
     assert (await provider.offer(MODEL, PROMPT)).ceiling_usd >= lowest
 
 
+async def test_no_endpoint_may_charge_more_than_the_offer_counted_on() -> None:
+    caps = []
+
+    def answer(request: httpx.Request) -> httpx.Response:
+        caps.append(json.loads(request.content)["provider"]["max_price"])
+        return answered()
+
+    model = listed(input_cache_write="0.000004", internal_reasoning="0.00009")
+    await ask(openrouter(answer, model))
+    assert (caps[0]["prompt"], caps[0]["completion"]) == (4.0, 90.0)
+
+
 async def test_the_output_limit_follows_the_model() -> None:
     limits: list[int] = []
 
@@ -291,6 +303,7 @@ async def test_a_whole_run_through_openrouter(settings: Settings) -> None:
             transport=httpx.ASGITransport(app), base_url="http://localhost"
         ) as client,
     ):
+        await client.put("/api/budget", json={"limit_usd": "10"})
         event_id = await add_event(client)
         model = f"openrouter:{MODEL}"
         shown = []

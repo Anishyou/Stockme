@@ -1,0 +1,6 @@
+{
+  "about": "Fetched 2026-12-24 05:54 UTC from GET https://gamma-api.polymarket.com/events/keyset?tag_slug=earnings&title_search=(COLM)&end_date_min=2027-01-20T22:00:00Z&end_date_max=2027-02-17T22:00:00Z&limit=20. Shortened: fields that nobody reads are left out, nothing is changed.",
+  "answer": {
+    "events": []
+  }
+}

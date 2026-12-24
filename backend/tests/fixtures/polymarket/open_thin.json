@@ -1,0 +1,38 @@
+{
+  "about": "Fetched 2026-12-24 05:54 UTC from GET https://gamma-api.polymarket.com/events/keyset?tag_slug=earnings&title_search=(AMD)&end_date_min=2027-01-18T22:00:00Z&end_date_max=2027-02-15T22:00:00Z&limit=20. Shortened: fields that nobody reads are left out, nothing is changed.",
+  "answer": {
+    "events": [
+      {
+        "id": "1460613",
+        "slug": "will-amd-amd-beat-q4-2026-quarterly-earnings",
+        "title": "Will AMD (AMD) beat Q4 2026 quarterly earnings?",
+        "endDate": "2027-02-01T22:00:00Z",
+        "active": true,
+        "closed": false,
+        "archived": false,
+        "markets": [
+          {
+            "id": "7357993",
+            "question": "Will AMD (AMD) beat Q4 2026 quarterly earnings?",
+            "slug": "will-amd-amd-beat-q4-2026-quarterly-earnings",
+            "description": "As of market creation, AMD is estimated to release earnings on February 1, 2027. The Street consensus estimate for AMD’s non-GAAP EPS for the relevant quarter is $2.98 as of market creation. This market will resolve to \"Yes\" if AMD reports non-GAAP EPS greater than $2.98 for the relevant quarter in its next quarterly earnings release. Otherwise, it will resolve to \"No.\" The resolution source will be the non-GAAP EPS listed in the company’s official earnings documents.\n\nIf AMD releases earnings without non-GAAP EPS, then the market will resolve according to the non-GAAP EPS figure reported by SeekingAlpha. If no such figure is published within 96h of market close (4:00:00pm ET) on the day earnings are announced, the market will resolve according to the GAAP EPS listed in the company’s official earnings documents; or, if not published there, according to the GAAP EPS provided by SeekingAlpha. If no GAAP EPS number is available from either source at that time, the market will resolve to “No.” (For the purposes of this market, GAAP EPS refers to diluted GAAP EPS, unless it is not published, in which case it refers to basic GAAP EPS.)\n\nIf the company does not release earnings within 45 calendar days of the estimated earnings date, this market will resolve to “No.”\n\nNote: Subsequent restatements, corrections, or revisions made to the initially announced non-GAAP EPS figure will not qualify for resolution, except in the case of obvious and immediate mistakes (e.g., fat finger errors, as with Lyft's (LYFT) earnings release in February 2024).\nNote: The strike prices used in these markets reflect the selected street consensus estimate for non-GAAP EPS as of market creation.\nNote: All figures will be rounded to the nearest cent using standard rounding.\nNote: For the purposes of this market, IFRS EPS will be treated as GAAP EPS.\nNote: If multiple versions of non-GAAP EPS are published, the market will resolve according to the primary headline non-GAAP EPS number, which is typically presented on a diluted basis. If diluted is not published, then basic non-GAAP EPS will qualify.\nNote: All figures are expressed in USD, unless otherwise indicated.\nNote: For primarily internationally listed companies, this market refers specifically to the shares traded in the United States on U.S. stock exchanges such as the NYSE or Nasdaq. In cases where the company trades in the U.S. through an American Depositary Receipt (ADR) or American Depositary Share (ADS), this market will refer to the ADR/ADS.\n",
+            "endDate": "2027-02-01T22:00:00Z",
+            "outcomes": "[\"Yes\", \"No\"]",
+            "outcomePrices": "[\"0.37\", \"0.63\"]",
+            "bestBid": 0.07,
+            "bestAsk": 0.67,
+            "spread": 0.6,
+            "lastTradePrice": 0.68,
+            "volume": "1488.421284",
+            "liquidity": "121.3569",
+            "active": true,
+            "closed": false,
+            "archived": false,
+            "acceptingOrders": true,
+            "updatedAt": "2026-12-24T05:54:04.619736Z"
+          }
+        ]
+      }
+    ]
+  }
+}

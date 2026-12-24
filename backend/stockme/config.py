@@ -27,9 +27,24 @@ class Settings(BaseSettings):
     frontend_origin: str = "http://localhost:5173"
 
     openrouter_api_key: SecretStr | None = None
+    finnhub_api_key: SecretStr | None = None
     run_budget_usd: Decimal = Field(default=Decimal("2.00"), gt=0, max_digits=8, decimal_places=2)
     # Shared by all runs, because the limits of a provider are shared too.
     max_parallel_calls: int = Field(default=8, ge=1)
+
+    # What the chat puts into a new draft. The judges take the models of their
+    # list in turn. Fake ones cost nothing and make their answers up.
+    default_model: str = "fake:steady"
+    judge_models: list[str] = Field(
+        default=["fake:one", "fake:two", "fake:three", "fake:four", "fake:five"], min_length=1
+    )
+
+    # Off unless switched on, so that no test and no second copy of the service
+    # starts to use the network by itself. Docker Compose switches it on.
+    collect_daily: bool = False
+    # Whether the market price of a question is saved when a forecast locks. Off for the
+    # same reason, and also switched on by Docker Compose.
+    save_market_prices: bool = False
 
     def sqlalchemy_url(self) -> URL:
         if self.database_url is not None:

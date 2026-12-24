@@ -9,8 +9,10 @@ Continuing the work? Start with `handover/CLOUD-BRIEF.md` and `handover/HANDOVER
 ## Setup
 ```bash
 cp .env.example .env
-docker compose up --wait          # App on http://127.0.0.1:8080, API on :8000/docs
+docker compose up --build --wait  # App on http://127.0.0.1:8080, API on :8000/docs
 ```
+
+The first 20 companies: `docker compose exec api python -m stockme.starter`
 
 Backend without Docker: `cd backend && uv sync`, set `DATABASE_URL`, then
 `uv run alembic upgrade head` and `uv run uvicorn stockme.main:app --reload`.

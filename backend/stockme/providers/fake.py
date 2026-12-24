@@ -4,17 +4,21 @@ from decimal import Decimal
 from typing import Any, Self
 
 from stockme.config import Settings
-from stockme.providers.base import Offer, Prompt, Provider, Reply
+from stockme.providers.base import Offer, Prices, Prompt, Provider, Reply
 
 
 class Fake(Provider):
     """Free answers that fit the schema. The same model name always gives the same answer."""
 
     name = "fake"
+    free = True
 
     @classmethod
     def from_settings(cls, settings: Settings) -> Self:
         return cls()
+
+    async def prices(self, model: str) -> Prices:
+        return Prices()
 
     async def offer(self, model: str, prompt: Prompt) -> Offer:
         return Offer(Decimal(0))

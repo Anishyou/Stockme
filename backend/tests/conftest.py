@@ -5,6 +5,7 @@ import uuid
 from collections.abc import AsyncIterator, Iterator
 from pathlib import Path
 
+import httpx
 import pytest
 from alembic import command
 from alembic.config import Config
@@ -20,11 +21,27 @@ from tests.helpers import ScriptedFake
 BACKEND = Path(__file__).parent.parent
 
 
+@pytest.fixture(autouse=True)
+def no_network(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Whatever a test forgets to replace fails instead of reaching the internet."""
+
+    async def refuse(_: httpx.AsyncHTTPTransport, request: httpx.Request) -> httpx.Response:
+        raise AssertionError(f"A test tried to reach {request.url.host}")
+
+    monkeypatch.setattr(httpx.AsyncHTTPTransport, "handle_async_request", refuse)
+
+
 def run_on_server(server: URL, statement: str) -> None:
     engine = create_engine(server, isolation_level="AUTOCOMMIT")
     with engine.connect() as connection:
         connection.execute(text(statement))
     engine.dispose()
+
+
+def migrate(database: URL, revision: str = "head") -> None:
+    config = Config(BACKEND / "alembic.ini")
+    config.attributes.update(url=database, configure_logger=False)
+    command.upgrade(config, revision)
 
 
 @pytest.fixture(scope="session")
@@ -39,9 +56,7 @@ def server() -> URL:
 def template(server: URL) -> Iterator[str]:
     name = f"stockme_template_{uuid.uuid4().hex[:12]}"
     run_on_server(server, f"CREATE DATABASE {name}")
-    config = Config(BACKEND / "alembic.ini")
-    config.attributes.update(url=server.set(database=name), configure_logger=False)
-    command.upgrade(config, "head")
+    migrate(server.set(database=name))
     yield name
     run_on_server(server, f"DROP DATABASE {name} WITH (FORCE)")
 
@@ -56,7 +71,11 @@ def database(server: URL, template: str) -> Iterator[URL]:
 
 @pytest.fixture
 def settings(database: URL) -> Settings:
-    return Settings(database_url=SecretStr(database.render_as_string(hide_password=False)))
+    return Settings(
+        database_url=SecretStr(database.render_as_string(hide_password=False)),
+        collect_daily=False,
+        save_market_prices=False,
+    )
 
 
 @pytest.fixture

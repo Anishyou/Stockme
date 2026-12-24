@@ -1,6 +1,6 @@
 import asyncio
 import json
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Sequence
 from contextlib import asynccontextmanager
 
 from fastapi import APIRouter, FastAPI, Request, Response
@@ -11,11 +11,13 @@ from sqlalchemy.exc import DataError
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
-from stockme.api import companies, health, lineups, runs
+from stockme.api import budget, chat, companies, events, health, lab, lineups, runs, sources
 from stockme.config import Settings, get_settings
 from stockme.forecasting.calls import Tools
 from stockme.forecasting.runner import Runner
+from stockme.markets import Polymarket, PriceSaver
 from stockme.providers import Providers, usable_providers
+from stockme.sources import SOURCES, Collector, Http, Source, usable_sources
 
 
 async def refuse_unstorable_value(_: Request, __: Exception) -> JSONResponse:
@@ -32,35 +34,56 @@ async def explain_bad_input(_: Request, error: Exception) -> Response:
     return Response(json.dumps({"detail": problems}), 422, media_type="application/json")
 
 
-def create_app(settings: Settings | None = None, providers: Providers | None = None) -> FastAPI:
+def create_app(
+    settings: Settings | None = None,
+    providers: Providers | None = None,
+    http: Http | None = None,
+    source_kinds: Sequence[type[Source]] = SOURCES,
+) -> FastAPI:
     settings = settings or get_settings()
-    engine = create_async_engine(settings.sqlalchemy_url(), pool_pre_ping=True)
+    # Whoever waits for a lock must then see what the one before has written. A database
+    # can have a stricter level as its default, which would show the state before the wait.
+    engine = create_async_engine(
+        settings.sqlalchemy_url(), pool_pre_ping=True, isolation_level="READ COMMITTED"
+    )
     sessions = async_sessionmaker(engine, expire_on_commit=False)
+    providers = usable_providers(settings) if providers is None else providers
+    http = http or Http()
+    prices = PriceSaver(sessions, Polymarket(http), providers)
     runner = Runner(
         Tools(
             sessions=sessions,
-            providers=usable_providers(settings) if providers is None else providers,
+            providers=providers,
             slots=asyncio.Semaphore(settings.max_parallel_calls),
-        )
+        ),
+        after_lock=prices.save if settings.save_market_prices else None,
     )
+    collector = Collector(usable_sources(source_kinds, settings, http), sessions)
 
     @asynccontextmanager
     async def lifespan(_: FastAPI) -> AsyncIterator[None]:
         try:
             await runner.recover()
+            if settings.collect_daily:
+                collector.start_daily()
             yield
-            await runner.close()
+            await asyncio.gather(collector.close(), runner.close())
         finally:
+            await http.close()
             await engine.dispose()
 
     app = FastAPI(title="Stockme", version="0.1.0", lifespan=lifespan)
     app.state.settings = settings
     app.state.sessions = sessions
     app.state.runner = runner
+    app.state.desk = chat.open_desk(settings, sessions, providers)
+    app.state.prices = prices
+    app.state.collector = collector
+    app.state.source_kinds = source_kinds
     app.add_middleware(
         CORSMiddleware,
         allow_origins=[settings.frontend_origin],
-        allow_methods=["GET", "POST", "PATCH", "DELETE"],
+        allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE"],
         allow_headers=["content-type"],
     )
     app.add_middleware(TrustedHostMiddleware, allowed_hosts=settings.allowed_hosts)
@@ -73,6 +96,11 @@ def create_app(settings: Settings | None = None, providers: Providers | None = N
     api.include_router(companies.router)
     api.include_router(lineups.router)
     api.include_router(runs.router)
+    api.include_router(chat.router)
+    api.include_router(sources.router)
+    api.include_router(budget.router)
+    api.include_router(events.router)
+    api.include_router(lab.router)
     app.include_router(api)
     return app
 

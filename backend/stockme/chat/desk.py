@@ -1,0 +1,260 @@
+"""Answers one message: reads it, drafts, prices the draft and says all that in plain words."""
+
+import re
+from collections import Counter
+from collections.abc import Awaitable, Callable, Collection, Sequence
+from dataclasses import dataclass
+from decimal import Decimal
+
+from stockme.api.schemas import LineupIn
+from stockme.chat.catalogue import Catalogue, CompanyEntry
+from stockme.chat.companies import Found, Mention, find_companies, similar
+from stockme.chat.estimate import (
+    ASSUMED,
+    AskPrices,
+    DocumentSize,
+    Estimate,
+    estimate,
+    named_papers,
+    stored_papers,
+)
+from stockme.chat.lineup import Defaults, describe, differences, edit, rename
+from stockme.chat.phrases import count, dollars, listed, quote, some
+from stockme.chat.understand import Refused, UnknownWords, Wishes, understand
+from stockme.chat.words import Token, tokenize
+from stockme.models import EarningsEvent
+from stockme.providers import Fake, split_model
+
+# Why a run of these models could not start now, by the monthly budget.
+ForeseeRefusal = Callable[[Collection[str]], Awaitable[str | None]]
+
+EXAMPLES = (
+    'You can write "research SAP with 5 judges", "without news", "a single agent", '
+    '"add 2 judges", "set the judges to 7" or "2 judges on fake:one and 3 judges on fake:two".'
+)
+
+
+# Such as "anthropic/claude-sonnet-4.5".
+BARE_MODEL = re.compile(r"(?<![\w:/.])[A-Za-z][\w.-]*/[\w.]*[-\d]")
+
+
+@dataclass(frozen=True)
+class Answer:
+    reply: str
+    lineup: LineupIn
+    event: EarningsEvent | None
+    estimate: Estimate
+    obstacle: str | None  # Why this draft cannot be started.
+
+
+class Desk:
+    """All that the chat can reach: a read-only catalogue, prices and what the monthly budget
+    allows. Not the runner, not the providers, no way to write."""
+
+    def __init__(
+        self,
+        catalogue: Catalogue,
+        ask_prices: AskPrices,
+        foresee_refusal: ForeseeRefusal,
+        usable: Collection[str],
+        defaults: Defaults,
+        budget_usd: Decimal,
+    ) -> None:
+        self.catalogue = catalogue
+        self.ask_prices = ask_prices
+        self.foresee_refusal = foresee_refusal
+        self.usable = usable
+        self.defaults = defaults
+        self.budget_usd = budget_usd
+
+    async def answer(
+        self,
+        message: str,
+        lineup: LineupIn | None,
+        event_id: int | None,
+        documents: Sequence[DocumentSize],
+    ) -> Answer:
+        event, ahead, said = await self._read_current(event_id)
+        current = rename(lineup) if lineup else self.defaults.lineup()
+        after, wishes = current, Wishes()
+        tokens = tokenize(message)
+        refusal: Refused | None = None
+        try:
+            wishes, named, guess = await self._read(message, tokens, has_company=event is not None)
+            after = edit(lineup and current, wishes, self.defaults)
+            said += guess
+            if named and not (event and event.company_id == named.company_id and ahead):
+                if event and event.company_id != named.company_id:
+                    said.append(
+                        f"This is now about {named.company.name}, not {event.company.name}."
+                    )
+                event, ahead = named, True
+            if named or wishes != Wishes():
+                said += _describe_changes(current, after, first=lineup is None)
+            elif tokens:
+                said.append(EXAMPLES)
+        except Refused as reason:
+            refusal = reason
+
+        if documents:
+            papers = named_papers(documents)
+        elif event:
+            papers = stored_papers(await self.catalogue.stored_documents(event.company_id))
+        else:
+            papers = ASSUMED
+        price = await estimate(
+            Counter((agent.role, agent.model) for agent in after.agents),
+            event,
+            papers,
+            self.ask_prices,
+            self.budget_usd,
+        )
+        obstacle = await self._obstacle(event, ahead, after, price)
+        if refusal:
+            # What is in the way, and not once more what the draft still is.
+            said = [f"{refusal} So nothing has changed.", EXAMPLES, *said]
+            return Answer(" ".join(said), after, event, price, obstacle)
+        if event:
+            said.append(f"This draft is about {_describe_report(event)}.")
+        said += [_describe_agents(after), *_describe_cost(price)]
+        if obstacle:
+            said.append(obstacle)
+        elif wishes.wants_start:
+            said.append("I only draft and cannot start a run. Confirm the draft to start it.")
+        else:
+            said.append("Nothing starts until you confirm the draft.")
+        return Answer(" ".join(said), after, event, price, obstacle)
+
+    async def _read_current(
+        self, event_id: int | None
+    ) -> tuple[EarningsEvent | None, bool, list[str]]:
+        if event_id is None:
+            return None, False, []
+        report = await self.catalogue.report(event_id)
+        if report is None:
+            return None, False, ["The report of this draft no longer exists."]
+        return report.event, report.ahead, []
+
+    async def _read(
+        self, message: str, tokens: list[Token], *, has_company: bool
+    ) -> tuple[Wishes, EarningsEvent | None, list[str]]:
+        """What the message asks for, and the report it is about. Raises Refused."""
+        if not tokens:
+            return Wishes(), None, []
+        companies = await self.catalogue.companies()
+        found = find_companies(tokens, companies)
+        company = _choose(tokens, found.mentions)
+        try:
+            wishes = understand(tokens, found.mentions, found.countries)
+        except UnknownWords as reason:
+            hint = _hint(message, tokens, found, companies)
+            if not (hint or found.mentions or has_company):
+                hint = " I found no company here that I know. It has to be added first."
+            raise Refused(f"{reason}{hint}") from None
+        if company is None:
+            return wishes, None, []
+        event = await self.catalogue.next_report(company.id)
+        if event is None:
+            raise Refused(f"{company} has no report ahead that I know of. Add its next one first.")
+        written = _written(tokens, found.mentions[0])
+        guess = [f"I took {written} for {company}."] if found.mentions[0].guessed else []
+        return wishes, event, guess
+
+    async def _obstacle(
+        self, event: EarningsEvent | None, ahead: bool, lineup: LineupIn, price: Estimate
+    ) -> str | None:
+        if event is None:
+            return "This cannot start yet, because it needs a company with a report ahead."
+        if not ahead:
+            return "This cannot start, because the report time has passed."
+        needed = {split_model(agent.model)[0] for agent in lineup.agents}
+        if missing := sorted(needed - set(self.usable)):
+            return f"This cannot start, because no API key is set for {listed(missing)}."
+        if price.refused:
+            return f"This cannot start: {price.refused}."
+        if refusal := await self.foresee_refusal({agent.model for agent in lineup.agents}):
+            return f"This cannot start. {refusal}."
+        return None
+
+
+def _describe_report(event: EarningsEvent) -> str:
+    company = event.company
+    return (
+        f"{company.name} ({company.ticker}, {company.country}), whose report for {event.period} "
+        f"is expected on {event.report_at:%Y-%m-%d}"
+    )
+
+
+def _choose(tokens: list[Token], mentions: list[Mention]) -> CompanyEntry | None:
+    named: dict[int, CompanyEntry] = {}
+    for mention in mentions:
+        if len(mention.candidates) > 1:
+            written = _written(tokens, mention)
+            options = some([str(company) for company in mention.candidates], "or")
+            countries = {company.country for company in mention.candidates}
+            advice = "Please write the full name or the ticker."
+            if len(countries) == len(mention.candidates):
+                word = " ".join(token.raw for token in tokens[mention.start : mention.end])
+                advice = f"Please write {quote(f'{word} US')} or {quote(f'{word} DE')}."
+            raise Refused(f"{written} could be {options}. {advice}")
+        named[mention.candidates[0].id] = mention.candidates[0]
+    if len(named) > 1:
+        names = some([company.name for company in named.values()])
+        raise Refused(f"You named {names}. A draft is for one company, so which one?")
+    return next(iter(named.values()), None)
+
+
+def _hint(
+    message: str, tokens: list[Token], found: Found, companies: Sequence[CompanyEntry]
+) -> str:
+    """What the words in the way could be about."""
+    if BARE_MODEL.search(message):
+        return ' A model is written with its provider in front: "openrouter:vendor/model".'
+    if found.mentions:
+        # "General Electric" is not General Motors, though it begins like it.
+        close = found.mentions[0].candidates if found.mentions[0].guessed else []
+    else:
+        tickers = {company.ticker for company in companies}
+        for token in tokens:
+            if token.ticker in tickers and len(token.ticker or "") > 1:
+                return f" If you mean the ticker {token.ticker}, write ${token.ticker}."
+        close = similar((token.word for token in tokens), companies)
+    if not close:
+        return ""
+    return f" Did you mean {some([str(company) for company in close], 'or')}?"
+
+
+def _written(tokens: list[Token], mention: Mention) -> str:
+    return quote(" ".join(token.raw for token in tokens[mention.start : mention.end]))
+
+
+def _describe_changes(before: LineupIn, after: LineupIn, *, first: bool) -> list[str]:
+    changed = differences(before, after)
+    if first:
+        if not changed:
+            return ["This is the default lineup."]
+        return [f"Different from the default lineup: {listed(changed)}."]
+    return [f"Changed: {listed(changed)}."] if changed else ["The agents stay as they are."]
+
+
+def _describe_agents(lineup: LineupIn) -> str:
+    said = f"The lineup has {count(len(lineup.agents), 'agent')}: {describe(lineup.agents)}."
+    fakes = sum(split_model(agent.model)[0] == Fake.name for agent in lineup.agents)
+    if fakes:
+        which = f"{fakes:,} of them {'is' if fakes == 1 else 'are'}"
+        if fakes == len(lineup.agents):
+            which = "It is" if fakes == 1 else "All of them are"
+        said += f" {which} fake: free, but with made-up answers, so only good for a test."
+    return said
+
+
+def _describe_cost(price: Estimate) -> list[str]:
+    if price.usual_usd is None or price.at_most_usd is None:
+        return price.warnings
+    if not price.at_most_usd:
+        return ["It costs nothing.", *price.warnings]
+    return [
+        f"It usually costs about {dollars(price.usual_usd)}, and at most "
+        f"{dollars(price.at_most_usd, at_most=True)} if no call has to be repeated.",
+        *price.warnings,
+    ]
