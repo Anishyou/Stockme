@@ -154,18 +154,20 @@ class LineupAgentIn(BaseModel):
     model: Model = Field(examples=["openrouter:vendor/model", "fake:steady"])
 
 
+def has_a_judge(agents: list[LineupAgentIn]) -> list[LineupAgentIn]:
+    if all(agent.role is not Role.JUDGE for agent in agents):
+        raise ValueError("a lineup needs at least one judge")
+    return agents
+
+
+Agents = Annotated[list[LineupAgentIn], AfterValidator(has_a_judge)]
+
+
 class LineupIn(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     name: Name
-    agents: list[LineupAgentIn]
-
-    @field_validator("agents")
-    @classmethod
-    def has_a_judge(cls, agents: list[LineupAgentIn]) -> list[LineupAgentIn]:
-        if all(agent.role is not Role.JUDGE for agent in agents):
-            raise ValueError("a lineup needs at least one judge")
-        return agents
+    agents: Agents
 
 
 class LineupAgentOut(BaseModel):
@@ -211,6 +213,11 @@ class RunIn(BaseModel):
         description="Without it, the run gets the stored documents of its company",
     )
     budget_usd: Annotated[Decimal, Field(gt=0, max_digits=14, decimal_places=8)] | None = None
+    confirm_unscored: bool = Field(
+        default=False,
+        description="Needed for a run that costs money and will not be scored, because this "
+        "lineup has already locked a forecast there or is at work on one",
+    )
 
 
 class DocumentOut(BaseModel):

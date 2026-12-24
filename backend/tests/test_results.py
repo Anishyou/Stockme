@@ -387,7 +387,7 @@ async def test_the_runs_of_an_event_are_listed_newest_first(
     assert (await client.get(url)).json() == []
     assert (await client.get("/api/events/999/runs")).status_code == 404
 
-    runs = [await start_run(client, event_id, "news", "judge") for _ in range(3)]
+    runs = [await start_run(client, event_id, "news", "judge", model=f"fake:{n}") for n in "abc"]
     for run in runs:
         await app.state.runner.wait(run["id"])
     listed = (await client.get(url)).json()

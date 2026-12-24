@@ -38,3 +38,8 @@ def dollars(amount: Decimal, *, at_most: bool = False) -> str:
     if 0 < amount < CENT:
         return "less than $0.01"
     return f"${amount.quantize(CENT, ROUND_UP if at_most else ROUND_HALF_UP):,}"
+
+
+def about(amount: Decimal) -> str:
+    said = dollars(amount)
+    return said if said.startswith("less") else f"about {said}"

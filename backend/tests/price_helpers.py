@@ -84,7 +84,7 @@ async def forecast_price(
     client: AsyncClient, app: FastAPI, question_id: int, lineup_id: int | None = None
 ) -> dict[str, Any]:
     lineup_id = lineup_id or await add_lineup(client, "news", "judge", "judge", "judge")
-    body = {"lineup_id": lineup_id, "documents": [document()]}
+    body = {"lineup_id": lineup_id, "documents": [document()], "confirm_unscored": True}
     response = await client.post(f"/api/price-questions/{question_id}/runs", json=body)
     assert response.status_code == 202, response.text
     await app.state.runner.wait(response.json()["id"])

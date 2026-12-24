@@ -104,7 +104,7 @@ def left_out(reason: str) -> dict[str, Any]:
 async def test_every_forecast_says_what_the_lab_says(
     client: AsyncClient, app: FastAPI, desk: Desk, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    lineup, other = [await add_lineup(client, "judge") for _ in range(2)]
+    lineup, other = [await add_lineup(client, "judge", model=f"fake:{n}") for n in "ab"]
     beat, edge, ahead, overdue, late, basis, currency, moved = [
         await desk.event(**changes)
         for changes in (*[{}] * 5, {"eps_basis": "adjusted"}, {"currency": "USD"}, {})
@@ -170,7 +170,7 @@ async def test_a_run_can_be_the_first_for_one_question_only(
     index_only = await desk.run(event_id, lineup)
     await client.patch(f"/api/events/{event_id}", json={"eps_estimate": "1.45"})
     both, third = [await desk.run(event_id, lineup) for _ in range(2)]
-    other = await desk.run(event_id, await add_lineup(client, "judge"))
+    other = await desk.run(event_id, await add_lineup(client, "judge", model="fake:b"))
 
     url = f"/api/events/{event_id}/runs"
     listed = {run["id"]: run for run in (await client.get(url)).json()}
@@ -293,7 +293,8 @@ async def test_the_list_says_where_each_event_stands_in_one_query(
         complete: "result_recorded",
     }
     for event in listed:
-        assert (await client.get(f"/api/events/{event['id']}")).json() == event
+        alone = (await client.get(f"/api/events/{event['id']}")).json()
+        assert alone == {**event, "earlier_report": None}
 
 
 async def test_an_event_that_is_not_there(client: AsyncClient) -> None:

@@ -6,7 +6,7 @@ from collections.abc import Awaitable, Callable, Collection, Sequence
 from dataclasses import dataclass, replace
 from decimal import Decimal
 
-from stockme.api.schemas import LineupIn
+from stockme.api.schemas import LineupAgentIn, LineupIn
 from stockme.chat.catalogue import Catalogue, CompanyEntry
 from stockme.chat.companies import Found, Mention, find_companies, similar
 from stockme.chat.estimate import (
@@ -20,16 +20,21 @@ from stockme.chat.estimate import (
     stored_papers,
 )
 from stockme.chat.lineup import MODEL_EXAMPLES, Defaults, describe, differences, edit, rename
-from stockme.chat.phrases import count, dollars, listed, quote, some
+from stockme.chat.phrases import about, count, dollars, listed, quote, some
 from stockme.chat.understand import Refused, UnknownWords, Wishes, understand
 from stockme.chat.words import Token, tokenize
 from stockme.forecasting.obstacles import BlockedBy, Obstacle
+from stockme.forecasting.repeats import Counting
 from stockme.models import EarningsEvent
 from stockme.providers import Fake, split_model
 
 # Why a run of these models on this event could not start now: the report is already out, or
 # the monthly budget does not allow it.
 ForeseeRefusal = Callable[[EarningsEvent, Collection[str]], Awaitable[Obstacle | None]]
+# Whether a run of these agents would be scored, with its usual cost.
+ForeseeCounting = Callable[
+    [EarningsEvent, Sequence[LineupAgentIn], Decimal | None], Awaitable[Counting | None]
+]
 
 EXAMPLES = (
     'You can write "research SAP with 5 judges", "without news", "a single agent", '
@@ -50,17 +55,19 @@ class Answer:
     papers: Papers
     estimate: Estimate
     obstacle: Obstacle | None  # Why this draft cannot be started.
+    counting: Counting | None  # Whether its forecast would be scored.
 
 
 class Desk:
-    """All that the chat can reach: a read-only catalogue, prices and why a run would be
-    refused. Not the runner, not the providers, no way to write."""
+    """All that the chat can reach: a read-only catalogue, prices, why a run would be refused
+    and whether it would count. Not the runner, not the providers, no way to write."""
 
     def __init__(
         self,
         catalogue: Catalogue,
         ask_prices: AskPrices,
         foresee_refusal: ForeseeRefusal,
+        foresee_counting: ForeseeCounting,
         usable: Collection[str],
         defaults: Defaults,
         budget_usd: Decimal,
@@ -68,6 +75,7 @@ class Desk:
         self.catalogue = catalogue
         self.ask_prices = ask_prices
         self.foresee_refusal = foresee_refusal
+        self.foresee_counting = foresee_counting
         self.usable = usable
         self.defaults = defaults
         self.budget_usd = budget_usd
@@ -115,15 +123,20 @@ class Desk:
             self.budget_usd,
         )
         obstacle = await self._obstacle(event, ahead, after, price)
+        counting = None
+        if event and ahead:
+            counting = await self.foresee_counting(event, after.agents, price.usual_usd)
         if refusal:
             # What is in the way, and not once more what the draft still is.
             reply = " ".join([f"{refusal} So nothing has changed.", EXAMPLES, *said])
-            return Answer(reply, reply, after, event, papers, price, obstacle)
+            return Answer(reply, reply, after, event, papers, price, obstacle, counting)
         state: list[str] = []  # What the draft is now, whatever the message was.
         if event:
             about = f"This draft is about {_describe_report(event)}."
             (state if event.id == event_id else said).append(about)
         state += [_describe_agents(after), *_describe_cost(price)]
+        if counting:
+            state.append(counting.text)
         end = ["I only draft and cannot start a run."] if wishes.wants_start else []
         if obstacle:
             state.append(obstacle.text)
@@ -132,7 +145,7 @@ class Desk:
         else:
             state.append("Nothing starts until you confirm the draft.")
         reply, changed = " ".join([*said, *state, *end]), " ".join([*said, *end])
-        return Answer(reply, changed, after, event, papers, price, obstacle)
+        return Answer(reply, changed, after, event, papers, price, obstacle, counting)
 
     async def _read_current(
         self, event_id: int | None
@@ -193,6 +206,8 @@ class Desk:
         # Last, because another model would not help against the others.
         if price.refused:
             return Obstacle(BlockedBy.NO_PRICE, f"This cannot start: {price.refused}.")
+        if price.too_dear:
+            return Obstacle(BlockedBy.OVER_RUN_BUDGET, f"This cannot start. {price.too_dear}.")
         return None
 
 
@@ -273,7 +288,7 @@ def _describe_cost(price: Estimate) -> list[str]:
     if not price.at_most_usd:
         return ["It costs nothing.", *price.warnings]
     return [
-        f"It usually costs about {dollars(price.usual_usd)}, and at most "
+        f"It usually costs {about(price.usual_usd)}, and at most "
         f"{dollars(price.at_most_usd, at_most=True)} if no call has to be repeated.",
         *price.warnings,
     ]

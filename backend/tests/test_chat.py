@@ -581,10 +581,11 @@ async def test_the_estimate_names_its_assumptions_and_warns(settings: Settings) 
 
         some = (await say(client, "SAP with 20 judges"))["estimate"]
         assert "should be enough, but" in some["warnings"][0]
+        assert "Its thinking counts" not in " ".join(some["assumptions"])
+        assert "An agent usually writes 1,500 tokens." in some["assumptions"]
         large = await say(client, "SAP with 700 news analysts")
-        assert "usually costs more than the budget of $2.00" in large["reply"]
-        # A warning is not a refusal, as the budget itself stops a run.
-        assert large["can_start"]
+        assert "but one run may spend $2.00 at most" in large["reply"]
+        assert (large["can_start"], large["blocked_by"]) == (False, "over_run_budget")
         one_big = [{"text_bytes": 4_000_000}] * 3
         held = await say(client, "SAP, a single agent", documents=one_big)
         assert "sets aside the highest possible price" in held["reply"]

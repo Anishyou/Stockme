@@ -9,7 +9,7 @@ neither time nor memory. The tests compare it with real runs.
 
 import asyncio
 from collections import Counter
-from collections.abc import Awaitable, Callable, Sequence
+from collections.abc import Awaitable, Callable, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime
 from decimal import Decimal
@@ -99,6 +99,7 @@ class Estimate:
     warnings: list[str] = field(default_factory=list)
     # Why a run with these models would fail for certain.
     refused: str | None = None
+    too_dear: str | None = None  # Why it would probably be stopped without a forecast.
 
 
 async def estimate(
@@ -131,7 +132,7 @@ async def estimate(
     for (role, model), number in agents.items():
         price = prices[model]
         tokens = usual[role] // BYTES_PER_TOKEN
-        cost = price.usual.cost(tokens, price.output_limit(USUAL_OUTPUT_TOKENS))
+        cost = price.usual.cost(tokens, _usual_output(price))
         usual_usd += number * cost
         stage = next(stage for stage in STAGES if role in stage)
         spent[stage] += number * cost
@@ -145,9 +146,14 @@ async def estimate(
         budget_usd,
         usd(usual_usd),
         at_most_usd,
-        _assumptions(papers),
-        _compare(usual_usd, needed, at_most_usd, budget_usd) + missing,
+        _assumptions(papers, prices),
+        _compare(needed, at_most_usd, budget_usd) + missing if usual_usd <= budget_usd else missing,
+        too_dear=_too_dear(usual_usd, budget_usd) if usual_usd > budget_usd else None,
     )
+
+
+def _usual_output(price: Prices) -> int:
+    return price.output_limit(price.thinking_output_tokens or USUAL_OUTPUT_TOKENS)
 
 
 async def _read_prices(models: set[str], ask_prices: AskPrices) -> dict[str, Prices]:
@@ -252,24 +258,37 @@ def _bytes(text: str) -> int:
     return len(text.encode())
 
 
-def _assumptions(papers: Papers) -> list[str]:
-    return [
+def _assumptions(papers: Papers, prices: Mapping[str, Prices]) -> list[str]:
+    said = [
         papers.source,
-        f"Usually {BYTES_PER_TOKEN} bytes make one token, an agent writes "
-        f"{USUAL_OUTPUT_TOKENS:,} tokens, and it makes {USUAL_CLAIMS} claims of "
-        f"{USUAL_CLAIM_BYTES} bytes.",
+        f"Usually {BYTES_PER_TOKEN} bytes make one token, and an agent makes {USUAL_CLAIMS} claims "
+        f"of {USUAL_CLAIM_BYTES} bytes.",
+    ]
+    if any(price.thinking_output_tokens is None for price in prices.values()):
+        said.append(f"An agent usually writes {USUAL_OUTPUT_TOKENS:,} tokens.")
+    for tokens in sorted({p.thinking_output_tokens or 0 for p in prices.values()} - {0}):
+        said.append(
+            f"An agent on a model that thinks usually writes {tokens:,} tokens. Its thinking "
+            "counts, because it is paid like the answer. This is a cautious guess that nobody "
+            "has measured yet."
+        )
+    return [
+        *said,
         f"At most every byte makes one token, every agent writes {MAX_OUTPUT_TOKENS:,} tokens "
         f"of up to {LONGEST_TOKEN_BYTES} bytes, and all prices are the highest listed ones.",
         "Calls that fail and are repeated cost extra.",
     ]
 
 
-def _compare(usual: Decimal, needed: Decimal, at_most: Decimal, budget: Decimal) -> list[str]:
-    if usual > budget:
-        return [
-            f"This usually costs more than the budget of {dollars(budget)}, so the run would "
-            "probably be stopped without a forecast."
-        ]
+def _too_dear(usual: Decimal, budget: Decimal) -> str:
+    return (
+        f"This run usually costs about {dollars(usual)}, but one run may spend {dollars(budget)} "
+        "at most. So it would probably be stopped with the money spent and without a forecast. "
+        "What helps: fewer judges, cheaper models, fewer documents, or a higher RUN_BUDGET_USD"
+    )
+
+
+def _compare(needed: Decimal, at_most: Decimal, budget: Decimal) -> list[str]:
     if needed > budget:
         return [
             "A run sets aside the highest possible price of each call before it makes it. For "

@@ -80,6 +80,7 @@ async def start(
         "lineup_id": lineup.json()["id"],
         "documents": [document()],
         "budget_usd": budget_usd,
+        "confirm_unscored": True,  # These tests are about the money of the month.
     }
     return await client.post(f"/api/events/{event_id}/runs", json=body)
 

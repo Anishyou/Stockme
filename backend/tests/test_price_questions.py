@@ -261,7 +261,7 @@ async def test_two_versions_that_locked_on_different_days_are_no_pair(
     client: AsyncClient, app: FastAPI, closes: FakeCloses
 ) -> None:
     question = await ask_price(client, await add_microsoft(client), horizon="week")
-    lineups = [await add_lineup(client, "judge") for _ in range(2)]
+    lineups = [await add_lineup(client, "judge"), await add_lineup(client, "news", "judge")]
     first, second = [
         await forecast_price(client, app, question["id"], lineup_id) for lineup_id in lineups
     ]
@@ -826,21 +826,30 @@ async def test_the_cost_is_known_before_and_the_monthly_budget_holds(
 ) -> None:
     question = await ask_price(client, await add_microsoft(client), horizon="week")
     path = f"price-questions/{question['id']}/estimate"
-    free = await get(client, path, lineup_id=await add_lineup(client, "news", "judge"))
+
+    async def cost(*agents: tuple[str, str]) -> Any:
+        body = {"agents": [{"role": role, "model": model} for role, model in agents]}
+        response = await client.post(f"/api/{path}", json=body)
+        assert response.status_code == 200, response.text
+        return response.json()
+
+    free = await cost(("news", "fake:steady"), ("judge", "fake:steady"))
     assert (free["can_start"], free["blocked_by"]) == (True, None)
     assert Decimal(free["estimate"]["estimated_usd"]) == 0
 
-    lineup_id = await add_lineup(client, "news", "judge", model=PAID)
-    costly = await get(client, path, lineup_id=lineup_id)
+    costly = await cost(("news", PAID), ("judge", PAID))
     assert (costly["can_start"], costly["blocked_by"]) == (False, "no_budget")
+    assert (await client.get("/api/lineups")).json() == []  # Nothing is saved for a price.
+    lineup_id = await add_lineup(client, "news", "judge", model=PAID)
     body = {"lineup_id": lineup_id, "documents": [document()]}
     response = await client.post(f"/api/price-questions/{question['id']}/runs", json=body)
     assert (response.status_code, "monthly budget" in response.text) == (409, True)
     assert paid.prompts == []
 
     await let_the_day_end(app, question["id"])
-    assert (await get(client, path, lineup_id=lineup_id))["blocked_by"] == "deadline_passed"
-    assert (await client.get(f"/api/{path}?lineup_id=999")).status_code == 404
+    assert (await cost(("judge", PAID)))["blocked_by"] == "deadline_passed"
+    no_judge = {"agents": [{"role": "news", "model": PAID}]}
+    assert (await client.post(f"/api/{path}", json=no_judge)).status_code == 422
 
 
 async def test_news_are_collected_daily_while_a_question_is_open(
