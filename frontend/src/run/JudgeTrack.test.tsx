@@ -35,7 +35,7 @@ it("lets the two middle answers of an even number meet at the median", () => {
   expect(dots.filter((dot) => dot.winner).map((dot) => dot.text)).toEqual(["61"]);
 });
 
-it("keeps the middle answer on the line, in cream and with its number", () => {
+it("keeps the middle answer on the line, in blue and with its number", () => {
   const dots = show([58, 72, 69], 69, FINISHED);
   expect(dots.map((dot) => dot.text)).toEqual(["58", "72", "69"]);
   expect(dots.map((dot) => dot.winner)).toEqual([false, false, true]);

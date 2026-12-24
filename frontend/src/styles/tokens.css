@@ -39,7 +39,7 @@
   --warn-tint: #fbf0dc;
   --bad: #c4281c;
   --bad-dot: #d92d20;
-  --bad-tint: #fce9e7;
+  --bad-tint: #fdeeec;
 
   /* The two sides of the argument: text, line, ground */
   --bull-text: #a04a00;
@@ -50,7 +50,7 @@
   --bear-tint: #f3edff;
 
   /* The locked ball, a blue one with white on it, from the light to the shade */
-  --ball: radial-gradient(circle at 32% 24%, #346ff0 0%, #2563eb 38%, #1b49c6 100%);
+  --ball: radial-gradient(circle at 32% 24%, #306bee 0%, #2563eb 38%, #1b49c6 100%);
 
   --shadow-card: 0 1px 2px rgb(16 24 40 / 0.05);
   --shadow-high: 0 10px 30px rgb(16 24 40 / 0.14);
