@@ -13,3 +13,4 @@ factory/jobs/
 .DS_Store
 .idea/
 .vscode/
+*.tsbuildinfo
