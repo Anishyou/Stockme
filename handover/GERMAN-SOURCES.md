@@ -1,0 +1,22 @@
+# Free sources for the German companies
+
+Searched on 24 December 2026. **Read from search results only:** the pages themselves could
+not be opened from the cloud environment. Read the terms in a browser before building on one.
+No free source was found that covers all ten.
+
+| Source | What it has | Verdict |
+|---|---|---|
+| SEC, form 6-K | Quarterly reports of SAP and Deutsche Bank, with the exact time. SAP files some days late, which is fine for the report before | Build first |
+| Unternehmensregister, open data | Published accounts, by a key that the owner applies for with name and postal address. Unclear whether half-year reports and exact times are in it. Seems to forbid processing outside the EU | Ask first |
+| EQS News | Ad hoc releases. Its terms seem to rule out use with AI without written consent | Only with consent |
+| Company websites | Everything, but the terms differ and some rule out automatic reading | By hand |
+| filings.xbrl.org | Nothing from Germany | No |
+| ESAP of the EU | Is to open to the public by July 2027 | Look again then |
+| Finnhub, free plan | News only for North America, calendar only for the US | No |
+| Marketaux, EODHD | News, perhaps on these companies. Few requests a day | Test with a free key |
+| GDELT | Headlines and links, no exact time of publication | No |
+
+**Estimates:** SAP, Infineon, BASF, Allianz and Deutsche Bank publish a quarterly EPS
+consensus themselves. For Deutsche Telekom it is unclear. None was found for Bayer,
+Mercedes-Benz and adidas. DHL was not looked at. Often it is adjusted EPS, so the result has to
+be the same measure. Save the estimate before the report, because the page may change after it.

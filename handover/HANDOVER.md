@@ -26,11 +26,12 @@ has begun.** Each part has a spec with the same number in `docs/specs/`.
 1. **Finnhub key.** Free, set as `FINNHUB_API_KEY`. Then go through "Built without a key" in
    spec 012 and the same part of 013. Until then, dates and estimates are typed by hand.
 2. **German companies.** Check that each has a quarterly EPS estimate, and on which basis.
-   Nothing collects their reports yet, and Finnhub's free plan covers news only for North
-   American companies.
+   Finnhub's free plan has no news on them, and nothing collects their reports yet. See
+   `GERMAN-SOURCES.md`.
 3. **SEC filings.** The SEC refuses automated requests that name no contact. The owner has to
    choose a name and an address for `SEC_USER_AGENT`. Then compare the figures of at least
-   three real filings, review and merge.
+   three real filings, review and merge. It would also cover SAP and Deutsche Bank, which
+   file their quarterly reports there as form 6-K. The connector does not read that form yet.
 4. **OpenRouter.** Set the key and a monthly limit, ask the owner, then start one cheap run
    and compare its cost with the OpenRouter dashboard.
 5. **Companies.** Look once more for splits, mergers and takeovers, see spec 009.
