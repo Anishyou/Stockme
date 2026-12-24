@@ -14,7 +14,7 @@
   height: 268px;
   border-radius: 50%;
   background: var(--sphere);
-  color: var(--sphere-ink);
+  color: var(--ball-ink);
   text-align: center;
   animation: arrive 520ms var(--ease-out) both;
 }

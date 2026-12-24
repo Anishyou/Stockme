@@ -1,0 +1,292 @@
+.now {
+  margin-top: 14px;
+  color: var(--text-2);
+}
+
+.moves {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(260px, 100%), 1fr));
+  gap: 40px 20px;
+  margin-top: 44px;
+}
+
+.moves h3 {
+  margin-top: 16px;
+  font-size: 21px;
+}
+
+.text {
+  margin-top: 8px;
+  color: var(--text-3);
+}
+
+.picture {
+  position: relative;
+  height: 270px;
+  border-radius: var(--radius-card);
+  background: var(--card);
+  overflow: hidden;
+  transition: background 400ms;
+}
+
+/* The move that has its turn is a little lighter. */
+.current {
+  background: var(--card-done);
+}
+
+.time {
+  height: 3px;
+  margin-top: 16px;
+  background: var(--pill);
+}
+
+.time span {
+  display: block;
+  height: 100%;
+  background: var(--cream);
+  transform: scaleX(var(--share));
+  transform-origin: left;
+  transition: transform 850ms linear;
+}
+
+/* Read */
+.lines {
+  display: flex;
+  flex-direction: column;
+  gap: 11px;
+  padding: 24px 22px;
+}
+
+.lines span {
+  position: relative;
+  height: 8px;
+  background: var(--wire);
+}
+
+.lines .claim {
+  height: 15px;
+}
+
+.claim::after {
+  position: absolute;
+  inset: 0;
+  background: var(--cream);
+  transform: scaleX(0);
+  transform-origin: left;
+  transition: transform 520ms var(--ease-out);
+  content: "";
+}
+
+.claim.on::after {
+  transform: none;
+}
+
+.found {
+  position: absolute;
+  right: 22px;
+  bottom: 22px;
+  left: 22px;
+  padding: 11px 14px;
+  border-radius: var(--radius-field);
+  background: var(--cream);
+  color: var(--ink);
+  font-weight: 600;
+  font-size: 15px;
+  opacity: 0;
+  transform: translateY(26px);
+  transition:
+    opacity 260ms,
+    transform 420ms var(--ease-out);
+}
+
+/* Argue */
+.talk {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 10px;
+  height: 100%;
+  padding: 20px;
+}
+
+.talk span {
+  max-width: 84%;
+  padding: 11px 15px;
+  border-radius: 14px;
+  font-weight: 600;
+  font-size: 15px;
+  line-height: 1.3;
+  opacity: 0;
+  transition:
+    opacity 260ms,
+    transform 440ms var(--ease-out);
+}
+
+.talk .bull {
+  align-self: flex-start;
+  background: var(--bull);
+  color: var(--bull-ink);
+  transform: translateX(-60px);
+}
+
+.talk .bear {
+  align-self: flex-end;
+  background: var(--bear);
+  color: var(--bear-ink);
+  transform: translateX(60px);
+}
+
+.found.on,
+.talk .on,
+.report.on,
+.verdict.on {
+  opacity: 1;
+  transform: none;
+}
+
+/* Lock */
+.judges {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  transition: opacity 300ms;
+}
+
+.judges.on {
+  opacity: 1;
+}
+
+.judges::before {
+  position: absolute;
+  top: 134px;
+  right: 24px;
+  left: 24px;
+  height: 2px;
+  background: var(--line-button);
+  content: "";
+}
+
+.judges span {
+  position: absolute;
+  top: 116px;
+  left: var(--at);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 38px;
+  height: 38px;
+  margin-left: -19px;
+  border-radius: 50%;
+  background: var(--dot);
+  color: var(--bright);
+  font-weight: 600;
+  font-size: 13px;
+  transition:
+    opacity 300ms var(--wait),
+    transform 560ms var(--ease-out) var(--wait),
+    background 260ms,
+    color 260ms;
+}
+
+.judges .above {
+  opacity: 0;
+  transform: translateY(-150px);
+}
+
+.judges .out {
+  opacity: 0.35;
+  transform: scale(0.55);
+}
+
+.judges .middle {
+  background: var(--cream);
+  color: var(--ink);
+  transform: scale(1.35);
+}
+
+.ball {
+  position: absolute;
+  top: 49px;
+  left: calc(50% - 86px);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  width: 172px;
+  height: 172px;
+  border-radius: 50%;
+  background: radial-gradient(
+    circle at 32% 24%,
+    var(--ball-light) 0%,
+    var(--ball-lit) 34%,
+    var(--ball-shade) 68%,
+    var(--ball-dark) 100%
+  );
+  color: var(--ball-ink);
+  font-weight: 600;
+  font-size: 14px;
+  opacity: 0;
+  transform: scale(0.3);
+  transition:
+    opacity 200ms,
+    transform 480ms var(--ease-out);
+}
+
+.ball.on {
+  opacity: 1;
+  transform: none;
+}
+
+.ball strong {
+  font: 600 52px/1 var(--display);
+  letter-spacing: -0.04em;
+}
+
+/* Score */
+.report {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 22px 22px 0;
+  opacity: 0;
+  transform: translateY(-26px);
+  transition:
+    opacity 260ms,
+    transform 440ms var(--ease-out);
+}
+
+.report div {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+}
+
+.report div:first-child {
+  color: var(--text-2);
+}
+
+.report div:last-child {
+  font-weight: 600;
+  font-size: 20px;
+}
+
+.score {
+  position: absolute;
+  top: 124px;
+  right: 40px;
+  left: 40px;
+}
+
+.verdict {
+  position: absolute;
+  right: 22px;
+  bottom: 22px;
+  left: 22px;
+  font: 600 18px/1.25 var(--display);
+  opacity: 0;
+  transform: translateY(16px);
+  transition:
+    opacity 260ms,
+    transform 420ms var(--ease-out);
+}

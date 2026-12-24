@@ -1,0 +1,117 @@
+.hero {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  min-height: clamp(660px, 100svh, 960px);
+  overflow: hidden;
+}
+
+/* The glow is there before the scene, which draws the same one. */
+.picture {
+  position: absolute;
+  inset: 0;
+  container-type: size;
+  background:
+    radial-gradient(circle 60vh at 68% 78%, rgb(255 157 60 / 0.17), transparent),
+    radial-gradient(circle 60vh at 68% 16%, rgb(92 200 255 / 0.14), transparent);
+}
+
+.text {
+  position: relative;
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: flex-end;
+  gap: 22px;
+  max-width: calc(540px + 2 * var(--rim));
+  padding: 24px var(--rim) 56px;
+  pointer-events: none;
+}
+
+.text > * {
+  pointer-events: auto;
+}
+
+.text h1 {
+  font-size: clamp(40px, 5.2vw, 72px);
+  line-height: 1.02;
+  letter-spacing: -0.03em;
+  text-wrap: balance;
+}
+
+.lead {
+  max-width: 450px;
+  color: var(--text-2);
+  font-size: 19px;
+}
+
+.buttons {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px 16px;
+}
+
+/* Both are as wide with either of their texts, so that nothing beside them moves. */
+.wide {
+  min-width: 176px;
+  min-height: 48px;
+  border-radius: 24px;
+  background: rgb(7 8 12 / 0.6);
+}
+
+.late {
+  min-width: 144px;
+  text-align: left;
+}
+
+.status {
+  min-height: 26px;
+  font-size: 16px;
+}
+
+.sample {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 18px;
+  min-height: 44px;
+  margin-top: -20px;
+  color: var(--text-3);
+  font-size: 15px;
+}
+
+/* Here the ball stands above the text, as wide as two fifths of the page. */
+@media (max-width: 899px) {
+  .hero {
+    min-height: 100svh;
+  }
+
+  .picture {
+    --ball: calc(138px + 26vw);
+
+    background:
+      radial-gradient(circle 65vw at 46% calc(var(--ball) + 30vw), rgb(255 157 60 / 0.15), transparent),
+      radial-gradient(circle 65vw at 46% calc(var(--ball) - 30vw), rgb(92 200 255 / 0.12), transparent);
+  }
+
+  .text {
+    gap: 18px;
+    padding-top: calc(66px + 52vw);
+    padding-bottom: 32px;
+  }
+
+  .lead {
+    font-size: 17px;
+  }
+
+  /* Room for two lines, so that a longer status does not push the headline up */
+  .status {
+    min-height: 50px;
+  }
+
+  .sample {
+    margin-top: -10px;
+  }
+}

@@ -22,6 +22,7 @@ export function Header({ current, children }: { current: string; children?: Reac
               {name}
             </a>
           ))}
+          <a href="/welcome">About</a>
         </nav>
       </div>
       <div className={css.right}>{children}</div>
