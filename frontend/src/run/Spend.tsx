@@ -8,7 +8,7 @@ export function Spend({ run }: { run: Run }) {
   return (
     <div className={css.spend}>
       <span className={css.text}>
-        <Short short={`This run ${usd(run.spent_usd)} / ${usd(run.budget_usd)}`}>
+        <Short of="run" amounts={[usd(run.spent_usd), usd(run.budget_usd)]}>
           {`This run: ${usd(run.spent_usd)} of at most ${usd(run.budget_usd)}`}
         </Short>
       </span>

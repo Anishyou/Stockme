@@ -1,11 +1,13 @@
 .spend {
   display: flex;
   align-items: center;
+  min-width: 0;
   gap: 14px;
 }
 
 .text {
   position: relative;
+  min-width: 0;
   font-variant-numeric: tabular-nums;
 }
 
@@ -19,7 +21,7 @@
 }
 
 /* The number says the same, and the header has no room for both. */
-@media (max-width: 1240px) {
+@media (max-width: 1399px) {
   .bar {
     display: none;
   }

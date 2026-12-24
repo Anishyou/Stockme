@@ -50,7 +50,7 @@ export function MonthlyBudget({
             SET_BUDGET
           )
         ) : (
-          <Short short={`This month ${usd(budget.spent_usd)} / ${usd(budget.limit_usd)}`}>
+          <Short of="month" amounts={[usd(budget.spent_usd), usd(budget.limit_usd)]}>
             {`This month ${usd(budget.spent_usd)} of ${usd(budget.limit_usd)}`}
           </Short>
         )}

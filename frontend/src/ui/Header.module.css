@@ -10,6 +10,7 @@
 
 .left {
   display: flex;
+  flex: none;
   align-items: center;
   gap: 28px;
   margin-right: auto;
@@ -85,9 +86,14 @@
   display: flex;
   align-items: center;
   gap: 20px;
+  min-width: 0;
   color: var(--text-quiet);
   font-size: var(--type-small);
   white-space: nowrap;
+}
+
+.costs button {
+  min-width: 0;
 }
 
 .costs:empty {
@@ -96,6 +102,7 @@
 
 .switch {
   display: flex;
+  flex: none;
   align-items: center;
   /* The empty edge of the last button lies outside, so that its icon ends with the page. */
   margin-right: -8px;
@@ -139,7 +146,7 @@
   }
 }
 
-@media (min-width: 901px) and (max-width: 1000px) {
+@media (min-width: 901px) and (max-width: 1060px) {
   .nav a {
     padding: 0 7px;
   }
@@ -155,7 +162,8 @@
   .header {
     flex-wrap: wrap;
     column-gap: 8px;
-    padding-block: 8px;
+    padding-block: 8px 4px;
+    min-height: 57px;
   }
 
   .left {
@@ -166,7 +174,12 @@
     flex: 1 0 100%;
     order: 1;
     justify-content: flex-end;
-    margin-top: -6px;
+    /* Less high than on its own, so that it does not reach into the row above */
+    height: 36px;
+  }
+
+  .costs button {
+    min-height: 36px;
   }
 
   .costs:not(:empty) + .switch::before {
@@ -175,7 +188,7 @@
 }
 
 /* Where it gets tight, the mark goes below its link. */
-@media (max-width: 1000px) {
+@media (max-width: 1060px) {
   .preview {
     position: absolute;
     right: 0;
@@ -221,7 +234,7 @@
 }
 
 /* There is no room for the name beside five screens and the switch, so phones show the sign. */
-@media (max-width: 560px) {
+@media (max-width: 620px) {
   .costs {
     justify-content: space-between;
     font-size: var(--type-axis);
