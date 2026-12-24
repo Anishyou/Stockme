@@ -3,6 +3,7 @@
 import asyncio
 import hashlib
 import json
+import re
 from collections.abc import AsyncIterator
 from dataclasses import replace
 from datetime import UTC, date, datetime, timedelta
@@ -354,7 +355,8 @@ async def test_what_agents_are_told(client: AsyncClient, app: FastAPI, fake: Scr
     for words in second:
         assert "455.0000 USD" in words
         # The last close is stored with the question, but nobody has decided to tell it.
-        assert "420" not in words
+        # The random mark around the material can hold any digits.
+        assert "420" not in re.sub(r"\b[0-9a-f]{16}\b", "", words)
         assert "which is the closing price" not in words
     for words in (*first, *second):
         for trace in ("olymarket", "EPS", "beats_index", "earnings report", "S&P"):

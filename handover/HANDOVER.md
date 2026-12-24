@@ -4,8 +4,9 @@ Everything a new session needs to continue. Update this file when a milestone en
 
 ## State
 Version 1 runs from start to end with free fake agents, for earnings reports and for share
-prices: ask, prepare a run, watch it lock, get the result, compare versions. **No real model has been called and no real season
-has begun.** Each part has a spec with the same number in `docs/specs/`.
+prices: ask, prepare a run, watch it lock, get the result, compare versions. **No real model has
+been called and no real season has begun.** Each part has a spec with the same number in
+`docs/specs/`.
 
 | Part | State |
 |---|---|
