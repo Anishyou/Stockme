@@ -276,7 +276,8 @@ The price itself is fetched after the lock, by the same code and with the same l
   the last close
 - `GET /api/price-questions` (`company_id`, `upcoming`), `GET /api/price-questions/{id}`
 - `POST` and `GET /api/price-questions/{id}/runs`, as for events
-- `GET /api/price-questions/{id}/estimate?lineup_id=`: the cost, and whether a run could start
+- `POST /api/price-questions/{id}/estimate` with the agents: the cost, and whether a run could
+  start. Until 032 it was a `GET` for a saved lineup
 - `GET /api/price-questions/{id}/results`, `POST /api/price-questions/{id}/recheck`
 - `GET /api/companies/{id}/market-questions`
 - A preview, fixed words for refusals and more in the list: `docs/specs/027-price-list.md`

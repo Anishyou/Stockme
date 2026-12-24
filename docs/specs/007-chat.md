@@ -45,7 +45,8 @@ for the owner to confirm.
 - Uses the sizes of the documents if the request names them, or else of the stored ones that
   a run would take now, or else as much as a run can take of stored ones. Every assumption
   is part of the answer.
-- Compares with the budget of a run and warns if the run could be stopped by it.
+- Compares with the budget of a run and warns if the run could be stopped by it. If even the
+  usual cost is above it, the draft cannot start (032).
 - If a price is not known, it says so instead of showing 0.
 - Money is a decimal throughout.
 
