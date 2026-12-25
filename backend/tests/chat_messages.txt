@@ -175,7 +175,7 @@ SAP >> 2 of each => no
 SAP >> two agents per role => no
 SAP >> 2 per role => no
 SAP >> three of everything => no
-SAP >> one news agent => no
+SAP >> one news agent => SAP 1,1,1,1,1,1,5
 SAP >> one more agent => no
 SAP >> remove one agent => no
 SAP >> add an agent => no
@@ -350,6 +350,14 @@ SAP, 4 analysts => SAP 1,1,1,1,1,1,5
 SAP with 12 analysts and 3 judges => SAP 3,3,3,3,1,1,3
 SAP without the changes analyst => SAP 1,1,1,0,1,1,5
 SAP >> no changes analyst => SAP 1,1,1,0,1,1,5
+SAP without the changes agent => SAP 1,1,1,0,1,1,5
+SAP without the news agent => SAP 1,0,1,1,1,1,5
+SAP >> without the filings agent and the numbers agent => SAP 0,1,0,1,1,1,5
+SAP >> 2 news agents and no changes agent => SAP 1,2,1,0,1,1,5
+SAP >> without the change agent >> add the changes agent => SAP 1,1,1,1,1,1,5
+SAP >> news agent on fake:x => SAP 1,1,1,1,1,1,5 news=fake:x
+SAP >> without the agents => no
+SAP >> without the news agents, 3 judges => SAP 1,0,1,1,1,1,3
 SAP >> no changes analyst >> add the changes analyst => SAP 1,1,1,1,1,1,5
 SAP >> changes analyst on fake:x => SAP 1,1,1,1,1,1,5 changes=fake:x
 SAP >> no changes => no

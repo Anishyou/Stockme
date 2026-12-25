@@ -4,13 +4,12 @@ import logging
 from abc import abstractmethod
 from collections import defaultdict
 from collections.abc import AsyncIterator, Sequence
-from dataclasses import dataclass, fields, replace
+from dataclasses import dataclass, replace
 from datetime import UTC, date, datetime, time, timedelta
 from enum import StrEnum
-from typing import Any
 from zoneinfo import ZoneInfo
 
-from sqlalchemy import Row, func, literal, select
+from sqlalchemy import func, literal, select, tuple_
 from sqlalchemy.dialects.postgresql import distinct_on, insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -23,8 +22,11 @@ from stockme.sources.names import names_company
 from stockme.sources.own_reports import (
     FARTHEST,
     NO_ROOM,
+    ONLY_ONE,
+    ONLY_ONE_OF_ITS_KIND,
     SHORTEST,
     OwnReport,
+    continues,
     form_of,
     is_own_statement,
     is_title_of_results,
@@ -207,6 +209,26 @@ class Stored:
     text_bytes: int
 
 
+@dataclass(frozen=True)
+class _Found(Stored):
+    """With what decides whether and how a run gets it."""
+
+    kind: str
+    source: str
+    source_id: str
+    first_published_at: datetime
+
+
+@dataclass(frozen=True)
+class StoredText:
+    """What a run reads of a stored document."""
+
+    title: str
+    url: str
+    published_at: datetime
+    text: str
+
+
 class NothingToRead(StrEnum):
     NOTHING_STORED = "nothing_stored"
     ALL_TOO_LONG = "all_too_long"
@@ -259,9 +281,12 @@ async def choose_documents(session: AsyncSession, company_id: int, now: datetime
     """
     since = await relevant_since(session, company_id, now)
     company = await session.scalar(select(Company.name).where(Company.id == company_id)) or ""
-    stored = await _load_current(session, company_id, now, since - EARLIER_REPORT)
-    reports = await _own_reports(session, stored, company)
+    stored, reports = await _look_up(session, company_id, company, now, since - EARLIER_REPORT)
     two = pick_two(reports, since)
+    if two in (ONLY_ONE, ONLY_ONE_OF_ITS_KIND):
+        # There can be one that is too old to be compared, and then the reason is another.
+        _, ever = await _look_up(session, company_id, company, now, None)
+        two = pick_two(ever, since)
     earlier = frozenset() if isinstance(two, str) else frozenset(two[1].documents)
 
     rows = _once_from_all_sources([row for row in stored if row.published_at > since])
@@ -282,22 +307,46 @@ async def choose_documents(session: AsyncSession, company_id: int, now: datetime
     return Choice(
         company_id,
         since,
-        taken=[_without_text(row) for row in rows if row.id in fits],
-        left_out=[
-            _without_text(row)
-            for row in rows
-            if row.id not in fits and not (paired and row.id in earlier)
-        ],
+        taken=[row for row in rows if row.id in fits],
+        left_out=[row for row in rows if row.id not in fits and not (paired and row.id in earlier)],
         history=await price_history(session, company_id, now),
         newest=frozenset() if isinstance(two, str) else frozenset(two[0].documents),
-        earlier=[_without_text(row) for row in stored if paired and row.id in earlier],
+        earlier=[row for row in stored if paired and row.id in earlier],
         nothing_to_compare=two if isinstance(two, str) else None,
     )
 
 
+async def _look_up(
+    session: AsyncSession, company_id: int, company: str, now: datetime, after: datetime | None
+) -> tuple[list[_Found], list[OwnReport]]:
+    """What is stored, newest first, and which of it the company itself has published."""
+    found = await _load_current(session, company_id, now, after)
+    parts: defaultdict[tuple[str, datetime, str], list[int]] = defaultdict(list)
+    for row in found:
+        if row.kind == Kind.FILING:  # The parts of one share a source and a time.
+            parts[row.source, row.first_published_at, form_of(row.title)].append(row.id)
+    reports = [
+        OwnReport(tuple(numbers), f"{source}: {form}", published_at, is_whole=True)
+        for (source, published_at, form), numbers in parts.items()
+    ]
+    # Only the texts of the few are read that their title points to.
+    likely = [
+        row
+        for row in found
+        if row.kind == Kind.NEWS
+        and row.text_bytes >= SHORTEST
+        and is_title_of_results(row.title, company)
+    ]
+    statements = await _as_published(session, company_id, company, now, likely) if likely else {}
+    for statement, whole in statements.values():
+        reports.append(OwnReport((statement.id,), "statement", statement.published_at, whole))
+    found = [statements[row.id][0] if row.id in statements else row for row in found]
+    return sorted(found, key=lambda row: row.published_at, reverse=True), reports
+
+
 async def _load_current(
-    session: AsyncSession, company_id: int, now: datetime, after: datetime
-) -> Sequence[Row[Any]]:
+    session: AsyncSession, company_id: int, now: datetime, after: datetime | None
+) -> list[_Found]:
     """The newest version of each document as of now, without its text, newest first."""
     d = SourceDocument
     sizes = [func.octet_length(c).label(f"{c.key}_bytes") for c in (d.title, d.url, d.text)]
@@ -307,7 +356,7 @@ async def _load_current(
     # end of its day and so be dated later than an edit from the same day.
     current = (
         select(
-            *(d.id, d.kind, d.source, d.title, d.url, d.published_at),
+            *(d.id, d.kind, d.source, d.source_id, d.title, d.url, d.published_at),
             *(first.label("first_published_at"), *sizes),
         )
         .ext(distinct_on(d.source, d.source_id))
@@ -315,58 +364,66 @@ async def _load_current(
         .order_by(d.source, d.source_id, d.version.desc())
         .subquery()
     )
-    found = await session.execute(
-        select(current)
-        .where(current.c.published_at > literal(after))
-        # The parts of one filing share a time. They were stored from first to last.
-        .order_by(current.c.published_at.desc(), current.c.id)
-    )
-    return found.all()
+    # The parts of one filing share a time. They were stored from first to last.
+    wanted = select(current).order_by(current.c.published_at.desc(), current.c.id)
+    if after is not None:
+        wanted = wanted.where(current.c.published_at > literal(after))
+    return [_Found(**row) for row in (await session.execute(wanted)).mappings()]
 
 
-async def _own_reports(
-    session: AsyncSession, rows: Sequence[Row[Any]], company: str
-) -> list[OwnReport]:
-    """Filings, whose parts share a source and a time, and the company's own statements among
-    the news. Only the few that a title points to are read."""
-    parts: defaultdict[tuple[str, datetime, str], list[int]] = defaultdict(list)
-    likely = []
-    for row in rows:
-        if row.kind == Kind.FILING:
-            parts[row.source, row.first_published_at, form_of(row.title)].append(row.id)
-        elif row.text_bytes >= SHORTEST and is_title_of_results(row.title, company):
-            likely.append(row)
-    reports = [
-        OwnReport(tuple(numbers), f"{source}: {form}", published_at, is_whole=True)
-        for (source, published_at, form), numbers in parts.items()
-    ]
-    if not likely:
-        return reports
-    texts = {
-        number: text
-        for number, text in await session.execute(
-            select(SourceDocument.id, SourceDocument.text).where(
-                SourceDocument.id.in_([row.id for row in likely])
-            )
+async def _as_published(
+    session: AsyncSession, company_id: int, company: str, now: datetime, likely: Sequence[_Found]
+) -> dict[int, tuple[_Found, bool]]:
+    """The company's own statements among these, by the id of their newest version, each with
+    whether all of it is stored.
+
+    A run reads a statement as the company first published it, and with that date. A later version
+    of the same text, which only holds more of what was cut here, takes the place of the cut one.
+    One whose words have changed does not: it would be a later edit that looks old, or an old
+    statement that looks new.
+    """
+    d = SourceDocument
+    versions: defaultdict[tuple[str, str], list[SourceDocument]] = defaultdict(list)
+    for version in await session.scalars(
+        select(d)
+        .where(
+            d.company_id == company_id,
+            d.published_at <= now,
+            tuple_(d.source, d.source_id).in_([(row.source, row.source_id) for row in likely]),
         )
-    }
-    return reports + [
-        OwnReport((row.id,), "statement", row.first_published_at, is_whole(texts[row.id]))
-        for row in likely
-        if is_own_statement(row.title, texts[row.id], company)
-    ]
+        .order_by(d.version)
+    ):
+        versions[version.source, version.source_id].append(version)
+
+    statements = {}
+    for row in likely:
+        all_of_it = versions[row.source, row.source_id]
+        own = [v for v in all_of_it if is_own_statement(v.title, v.text, company)]
+        if not own:
+            continue
+        chosen = own[0]
+        for version in own[1:]:
+            if continues(version.text, chosen.text):
+                chosen = version
+        first = next(v for v in all_of_it if v is chosen or continues(chosen.text, v.text))
+        statement = replace(
+            row,
+            **{name: getattr(chosen, name) for name in ("id", "title", "url")},
+            published_at=first.published_at,
+            first_published_at=first.published_at,
+            title_bytes=len(chosen.title.encode()),
+            url_bytes=len(chosen.url.encode()),
+            text_bytes=len(chosen.text.encode()),
+        )
+        statements[row.id] = statement, is_whole(chosen.text)
+    return statements
 
 
-def _without_text(row: Row[Any]) -> Stored:
-    return Stored(**{field.name: getattr(row, field.name) for field in fields(Stored)})
+def _size(row: Stored) -> int:
+    return row.title_bytes + row.url_bytes + row.text_bytes
 
 
-def _size(row: Row[Any]) -> int:
-    size: int = row.title_bytes + row.url_bytes + row.text_bytes
-    return size
-
-
-def _that_fit(rows: Sequence[Row[Any]], room: int) -> set[int]:
+def _that_fit(rows: Sequence[Stored], room: int) -> set[int]:
     """The ids of those that fit, taken in the order given."""
     fits = set()
     for row in rows:
@@ -378,13 +435,13 @@ def _that_fit(rows: Sequence[Row[Any]], room: int) -> set[int]:
     return fits
 
 
-def _once_from_all_sources(rows: Sequence[Row[Any]]) -> list[Row[Any]]:
+def _once_from_all_sources(rows: Sequence[_Found]) -> list[_Found]:
     """Of an article that two sources have, only the longer text, in the order as before.
 
     They name different addresses for it, so the title and the time have to tell. Within one
     source this is up to its connector, because the same title can be a new story there.
     """
-    told: defaultdict[str, list[Row[Any]]] = defaultdict(list)
+    told: defaultdict[str, list[_Found]] = defaultdict(list)
     for row in sorted(rows, key=lambda row: -row.text_bytes):
         if row.kind != Kind.NEWS:
             continue
@@ -402,21 +459,22 @@ def _once_from_all_sources(rows: Sequence[Row[Any]]) -> list[Row[Any]]:
 
 async def load_documents(
     session: AsyncSession, choice: Choice, *, with_earlier: bool
-) -> list[tuple[SourceDocument | PastPrices, ReportMark | None]]:
+) -> list[tuple[StoredText | PastPrices, ReportMark | None]]:
     """The taken ones in full, in the same order, then how the share price moved, and last the
     earlier report. Each with which of the two compared reports it belongs to."""
-    earlier = [item.id for item in choice.earlier] if with_earlier else []
-    taken = [item.id for item in choice.taken]
-    documents = {
-        document.id: document
-        for document in await session.scalars(
-            select(SourceDocument).where(SourceDocument.id.in_([*taken, *earlier]))
-        )
-    }
+    earlier = choice.earlier if with_earlier else ()
     newest = choice.newest if with_earlier else frozenset()
-    found: list[tuple[SourceDocument | PastPrices, ReportMark | None]] = [
-        (documents[number], ReportMark.NEWEST if number in newest else None) for number in taken
+    d = SourceDocument
+    wanted = [item.id for item in (*choice.taken, *earlier)]
+    rows = await session.execute(select(d.id, d.text).where(d.id.in_(wanted)))
+    texts = {number: text for number, text in rows}
+
+    def read(item: Stored) -> StoredText:
+        return StoredText(item.title, item.url, item.published_at, texts[item.id])
+
+    found: list[tuple[StoredText | PastPrices, ReportMark | None]] = [
+        (read(item), ReportMark.NEWEST if item.id in newest else None) for item in choice.taken
     ]
     if choice.history:
         found.append((choice.history, None))
-    return found + [(documents[number], ReportMark.EARLIER) for number in earlier]
+    return found + [(read(item), ReportMark.EARLIER) for item in earlier]

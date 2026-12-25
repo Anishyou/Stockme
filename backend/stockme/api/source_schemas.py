@@ -1,4 +1,5 @@
 from datetime import date, datetime
+from enum import StrEnum
 
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -38,17 +39,26 @@ class CollectedOut(BaseModel):
     error: str | None
 
 
-class LeftOutDocument(BaseModel):
-    model_config = ConfigDict(from_attributes=True)
+class LeftOutBecause(StrEnum):
+    """Why a run does not get a stored document."""
 
+    TOO_LONG = "too_long"
+    EARLIER_REPORT = "earlier_report"  # Its old figures could be taken for new ones.
+
+
+class LeftOutDocument(BaseModel):
     title: str
     url: str
     published_at: datetime
+    because: LeftOutBecause = Field(
+        description="earlier_report: the report before the newest one, which only an agent that "
+        "compares the two may read"
+    )
 
 
 class RunStarted(RunOut):
     left_out: list[LeftOutDocument] = Field(
-        description="Stored documents that this run does not get, because they are too long for it"
+        description="Stored documents that this run does not get, and why"
     )
 
 

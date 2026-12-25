@@ -92,7 +92,7 @@ def gather_material(
     mark = secrets.token_hex(8)
     sources = {document.name: document for document in documents}
     blocks = [_fence(mark, _describe_document(d)) for d in documents] if full_text else []
-    blocks += [_fence(mark, _describe_claim(claim, sources)) for claim in claims]
+    blocks += [_show_claim(mark, claim, sources) for claim in claims]
     about = price_prompts.describe(case) if isinstance(case, PriceCase) else _describe_case(case)
     text = "\n\n".join([about, *(blocks or ["There is no material."])])
     return Material(case, tuple(sources), mark, text)
@@ -153,41 +153,43 @@ def _describe_case(case: Case) -> str:
 def _describe_document(document: Document) -> str:
     return (
         f"Document {document.name}\n"
-        f"Title: {_one_line(document.title)}\n"
-        f"Address: {_one_line(document.url)}\n"
+        f"Title: {one_line(document.title)}\n"
+        f"Address: {one_line(document.url)}\n"
         f"Published: {_day(document.published_at)}\n"
         f"{EARLIER_REPORT + chr(10) if document.report is ReportMark.EARLIER else ''}\n"
         f"{document.text}"
     )
 
 
-def _describe_claim(claim: Claim, sources: dict[str, Document]) -> str:
+def _show_claim(mark: str, claim: Claim, sources: dict[str, Document]) -> str:
     # Claims are written by agents that read the documents, so they are no more
     # trustworthy than those.
     source = sources[claim.document]
-    said = (
-        claim.text if claim.change is None else _describe_change(claim.text, claim.change, sources)
-    )
-    return (
-        f"Claim by the {claim.role} agent\n"
-        f"Source: document {source.name}, {_one_line(source.title)}\n"
-        f"Published: {_day(source.published_at)}\n\n"
-        f"{said}"
-    )
+    change = claim.change
+    lines = [
+        f"Claim by the {claim.role} agent",
+        f"Source: document {source.name}, {one_line(source.title)}",
+        f"Published: {_day(source.published_at)}",
+        *([f"Kind: {change.kind}. For the company: {change.direction}."] if change else []),
+    ]
+    said = _fence(mark, "\n".join([*lines, "", claim.text]))
+    return said if change is None else "\n".join([said, *_show_passages(mark, change, sources)])
 
 
-def _describe_change(text: str, change: Change, sources: dict[str, Document]) -> str:
-    """With both passages, which plain code has found in the reports."""
-    lines = [text, f"Kind: {change.kind}. For the company: {change.direction}."]
+def _show_passages(mark: str, change: Change, sources: dict[str, Document]) -> list[str]:
+    """What plain code has found in the reports. It says so outside the fences, where no agent
+    and no document can write, so a sentence of the agent cannot pass for a checked quote."""
+    shown = []
     for which, passage in (("earlier", change.before), ("newest", change.after)):
         if passage is None:
-            lines.append(f"The agent did not find this in the {which} report.")
+            shown.append(f"The {which} report: the agent says that this is not in it.")
         else:
             day = _day(sources[passage.document].published_at)
-            lines.append(
-                f"In the {which} report, document {passage.document} of {day}: {passage.text}"
+            shown.append(
+                f"The {which} report, document {passage.document} of {day}. This service, and not "
+                f"an agent, has found these words in it:\n{_fence(mark, passage.text)}"
             )
-    return "\n".join(lines)
+    return shown
 
 
 def _fence(mark: str, content: str) -> str:
@@ -201,7 +203,7 @@ def _day(moment: datetime) -> str:
     return f"{moment.astimezone(UTC):%Y-%m-%d}"
 
 
-def _one_line(text: str) -> str:
+def one_line(text: str) -> str:
     return " ".join(text.split())
 
 

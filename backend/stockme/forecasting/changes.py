@@ -6,7 +6,7 @@ a new version of both. See docs/specs/039-what-changed.md.
 """
 
 import re
-from collections.abc import Sequence
+from collections.abc import Iterable, Sequence
 from typing import Annotated, Any
 
 from pydantic import AfterValidator, BaseModel
@@ -17,6 +17,7 @@ from stockme.forecasting.prompts import (
     MAX_OUTPUT_TOKENS,
     Material,
     json_object,
+    one_line,
     system_text,
 )
 from stockme.models import ChangeKind, Direction, ReportMark, Role
@@ -61,6 +62,24 @@ _DOUBLE_QUOTES = re.compile("[\u201c-\u201f\u00ab\u00bb\u2033\uff02]|''|,,")
 _SINGLE_QUOTES = re.compile("[\u2018-\u201b\u2039\u203a\u02bc\u2032`\u00b4]")
 _DASHES = re.compile(r" ?[-\u2010-\u2015\u2212]+ ?")
 
+# What may not stand right before or after a quote, because it would cut a word or a number.
+# "Non-recurring" is the opposite of "recurring".
+_BETWEEN_WORDS = r"(?!(?<=\w)\w)"
+_BEFORE_WORD = _BETWEEN_WORDS + r"(?<!\bnon-)(?<!\bNon-)"
+_MONEY = "$\u20ac\u00a3"
+# In this order: its first digits or its sign, "1 500", "minus 5", "-$5", and "(5)" for a loss.
+_BEFORE_NUMBER = (
+    rf"(?<![\w.,'-])(?<!\d (?=\d{{3}}(?!\d)))(?<!\bminus )(?<!-[{_MONEY}])"
+    rf"(?<!\((?=[{_MONEY}]?[\d.,]+[^()\d]{{0,9}}\)))"
+)
+# Its last digits, the end of "3-5", or what it counts.
+_AFTER_NUMBER = (
+    r"(?!\w|[.,']?\d| \d{3}(?!\d)|-\d| ?[%\u2030]"
+    r"|[- ](?:percent|per cent|percentage|basis|bps|cents?)\b"
+    r"|[- ](?:thousand|million|billion|trillion|bn|m)\b"
+    r"|[- ](?:Prozent|Tausend|Millionen|Milliarden|Mio|Mrd)\b)"
+)
+
 
 def of_report(documents: Sequence[Document], mark: ReportMark) -> list[Document]:
     return [document for document in documents if document.report is mark]
@@ -86,13 +105,14 @@ def build_changes_prompt(documents: Sequence[Document], material: Material) -> P
 
 
 def _none_is_empty(value: str | None) -> str:
-    return " ".join(storable(value or "").split())
+    return one_line(storable(value or ""))
 
 
 class _Finding(BaseModel):
     kind: ChangeKind
     direction: Direction
-    text: Text
+    # Line breaks could make a part of it look like something else than the agent's sentence.
+    text: Annotated[Text, AfterValidator(one_line)]
     old: Annotated[str | None, AfterValidator(_none_is_empty)] = ""
     new: Annotated[str | None, AfterValidator(_none_is_empty)] = ""
 
@@ -109,7 +129,18 @@ def read_changes(text: str, documents: Sequence[Document]) -> Findings:
     }
     found = parse(_Changes, text).changes
     kept = [claim for finding in found if (claim := _checked(finding, texts)) is not None]
-    return Findings(tuple(kept), dropped=len(found) - len(kept))
+    return Findings(tuple(without_repeats(kept)), dropped=len(found) - len(kept))
+
+
+def without_repeats(claims: Iterable[Claim]) -> list[Claim]:
+    """The same passages once more add nothing, whoever names them. The first one stays."""
+    first: dict[tuple[str, str], Claim] = {}
+    for claim in claims:
+        if claim.change:
+            before, after = claim.change.before, claim.change.after
+            passages = (_bare(before.text if before else ""), _bare(after.text if after else ""))
+            first.setdefault(passages, claim)
+    return list(first.values())
 
 
 def _checked(finding: _Finding, texts: dict[ReportMark, dict[str, str]]) -> Claim | None:
@@ -119,27 +150,42 @@ def _checked(finding: _Finding, texts: dict[ReportMark, dict[str, str]]) -> Clai
     if (old and before is None) or (new and after is None):
         return None  # Not what the report says.
     source = after or before
-    if source is None or _one_shape(old) == _one_shape(new):
+    if source is None or _bare(old) == _bare(new):
         return None
-    if before is None and _find(new, texts[ReportMark.EARLIER]):
-        return None  # Said to be new, but the earlier report has it too.
-    if after is None and _find(old, texts[ReportMark.NEWEST]):
-        return None  # Said to be gone, but it is still there.
+    still_there = not old or _find(old, texts[ReportMark.NEWEST])
+    there_before = not new or _find(new, texts[ReportMark.EARLIER])
+    if still_there and there_before:
+        return None  # Nothing is gone and nothing is new.
     change = Change(finding.kind, finding.direction, before, after)
     return Claim(finding.text, source.document, Role.CHANGES, change)
 
 
 def _find(quote: str, texts: dict[str, str]) -> Passage | None:
-    """Whole words only, or "cannot" would hold a "not"."""
-    wanted = _one_shape(quote).strip("\"' ")  # Some models put marks around a quote.
-    if len(wanted.split()) < FEWEST_WORDS:
+    """Whole words and whole numbers only: "cannot" holds no "not", and "-1.5%" no "5"."""
+    wanted = _bare(quote)
+    if sum(any(map(str.isalnum, word)) for word in wanted.split()) < FEWEST_WORDS:
         return None
-    begin = r"(?<!\w)" if wanted[0].isalnum() else ""
-    end = r"(?!\w)" if wanted[-1].isalnum() else ""
-    pattern = re.compile(begin + re.escape(wanted) + end)
+    pattern = re.compile(_before(wanted) + re.escape(wanted) + _after(wanted))
     return next(
         (Passage(quote, name) for name, text in texts.items() if pattern.search(text)), None
     )
+
+
+def _before(wanted: str) -> str:
+    if re.match(r"-\d", wanted):
+        return r"(?<![\d%])"  # Only a sign if it is not the middle of "3-5".
+    return _BEFORE_NUMBER if re.match(rf"[.,%{_MONEY}]?\d|%", wanted) else _BEFORE_WORD
+
+
+def _after(wanted: str) -> str:
+    if wanted[-1].isdigit():
+        return _AFTER_NUMBER
+    return r"(?!-?\d)" if re.search(r"\d ?[%.,]$", wanted) else _BETWEEN_WORDS
+
+
+def _bare(quote: str) -> str:
+    """Some models put quotation marks around a quote."""
+    return _one_shape(quote).strip("\"' ")
 
 
 def _one_shape(text: str) -> str:

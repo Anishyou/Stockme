@@ -60,14 +60,19 @@ SAME_REPORT = timedelta(days=7)
 CLOSEST = timedelta(days=45)
 FARTHEST = timedelta(days=135)
 
-NONE_STORED = "No new report by the company itself is stored"
-ONLY_ONE = "Only one report by the company itself is stored, so there is none before it"
-NOT_NEIGHBOURS = (
-    "The two newest reports by the company itself that are stored are {} days apart, so they are "
-    "not those of two quarters in a row"
+NONE_STORED = "No new report of this company is stored"
+ONLY_ONE = (
+    "Only one report of this company is stored, so there is no earlier one to compare it with"
 )
-NOT_WHOLE = "One of the two newest reports by the company itself is not stored in full"
-NO_ROOM = "The two newest reports by the company itself are too long to be read together"
+ONLY_ONE_OF_ITS_KIND = (
+    "No earlier report of the same kind as the newest one of this company is stored"
+)
+NOT_NEIGHBOURS = (
+    "The two newest stored reports of this company are {} days apart. That is too {} for two "
+    "quarters in a row"
+)
+NOT_WHOLE = "One of the two newest reports of this company is not stored in full"
+NO_ROOM = "The two newest reports of this company are too long to be read together"
 BY_HAND = "This run read documents that were added by hand. Only stored reports are compared"
 NOT_READ_BY_THEM = "The run whose documents this one read was given no two reports to compare"
 
@@ -99,6 +104,11 @@ def is_whole(text: str) -> bool:
     return not text.endswith(CUT) and _CUT_BY_OTHERS.search(text) is None
 
 
+def continues(longer: str, cut: str) -> bool:
+    """Whether a text is one that was cut here before, and nothing else."""
+    return cut.endswith(CUT) and longer.startswith(cut.removesuffix(CUT)) and longer != cut
+
+
 @dataclass(frozen=True)
 class OwnReport:
     documents: tuple[int, ...]  # The ids of its parts.
@@ -120,7 +130,8 @@ def pick_two(reports: Sequence[OwnReport], since: datetime) -> tuple[OwnReport, 
         if not isinstance(found, str):
             return found
         if problem == NONE_STORED:  # What the newest one lacks says the most.
-            problem = found
+            others = len(reports) > len(alike)
+            problem = ONLY_ONE_OF_ITS_KIND if found == ONLY_ONE and others else found
     return problem
 
 
@@ -131,7 +142,8 @@ def _neighbours(alike: Sequence[OwnReport]) -> tuple[OwnReport, OwnReport] | str
         return ONLY_ONE
     apart = newest.published_at - before[0].published_at
     if not CLOSEST <= apart <= FARTHEST:
-        return NOT_NEIGHBOURS.format(round(apart / timedelta(days=1)))
+        days = round(apart / timedelta(days=1))
+        return NOT_NEIGHBOURS.format(days, "close together" if apart < CLOSEST else "far apart")
     return (newest, before[0]) if newest.is_whole and before[0].is_whole else NOT_WHOLE
 
 

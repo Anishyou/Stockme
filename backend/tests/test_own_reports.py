@@ -9,6 +9,7 @@ from stockme.sources import own_reports
 from stockme.sources.own_reports import (
     CUT,
     OwnReport,
+    continues,
     form_of,
     is_own_statement,
     is_whole,
@@ -94,6 +95,16 @@ def test_a_text_that_was_cut_is_not_whole() -> None:
     assert not is_whole(statement(FIRMER) + "\n\nContinue Reading")
 
 
+def test_only_more_of_the_same_text_continues_it() -> None:
+    whole = statement(FIRMER)
+    cut = whole[:4000].rstrip() + CUT
+    assert continues(whole, cut)
+    assert not continues(whole.replace("pumps", "pipes"), cut)
+    # A text that was not cut has changed if it is longer now.
+    assert not continues(whole + " And more.", whole)
+    assert not continues(cut, cut)
+
+
 def report(number: int, days_ago: float, form: str = "statement", whole: bool = True) -> OwnReport:
     return OwnReport((number,), form, NOW - timedelta(days=days_ago), whole)
 
@@ -115,7 +126,7 @@ def test_like_is_compared_with_like() -> None:
     assert picked(report(1, 5, "a"), report(2, 64, "b"), report(3, 100, "a")) == (1, 3)
     # Of two forms, the one that has two.
     assert picked(report(1, 5, "a"), report(2, 20, "b"), report(3, 110, "b")) == (2, 3)
-    assert picked(report(1, 5, "a"), report(2, 95, "b")) == own_reports.ONLY_ONE
+    assert picked(report(1, 5, "a"), report(2, 95, "b")) == own_reports.ONLY_ONE_OF_ITS_KIND
 
 
 def test_there_is_often_nothing_to_compare() -> None:
@@ -123,8 +134,11 @@ def test_there_is_often_nothing_to_compare() -> None:
     # The newest one is that of the quarter before, so the run is about a later one.
     assert picked(report(1, 70), report(2, 160)) == own_reports.NONE_STORED
     assert picked(report(1, 5)) == own_reports.ONLY_ONE
-    assert "30 days apart" in picked(report(1, 5), report(2, 35), report(3, 95))
-    assert "182 days apart" in picked(report(1, 5), report(2, 187))
+    assert picked(report(1, 5), report(2, 35), report(3, 95)) == (
+        "The two newest stored reports of this company are 30 days apart. That is too close "
+        "together for two quarters in a row"
+    )
+    assert "182 days apart. That is too far apart" in picked(report(1, 5), report(2, 187))
     assert picked(report(1, 5), report(2, 95, whole=False)) == own_reports.NOT_WHOLE
 
 

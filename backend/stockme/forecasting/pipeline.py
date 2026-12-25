@@ -11,6 +11,7 @@ from stockme.forecasting.changes import (
     build_changes_prompt,
     can_compare,
     read_changes,
+    without_repeats,
 )
 from stockme.forecasting.plan import Agent, Claim, Document, Plan
 from stockme.forecasting.prompts import Material, build_prompt, gather_material
@@ -100,7 +101,7 @@ async def _compare(plan: Plan, caller: Caller) -> list[Claim]:
         return findings.claims
 
     found = await _together(compare(agent) for agent in agents)
-    return [claim for claims in found for claim in claims]
+    return without_repeats(claim for claims in found for claim in claims)
 
 
 async def _record(caller: Caller, agent: Agent, claims: Sequence[Claim], dropped: int) -> None:

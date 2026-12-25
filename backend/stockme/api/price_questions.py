@@ -418,7 +418,7 @@ async def _work_out_cost(
         )
     return RunCostOut(
         estimate=show_estimate(price),
-        reading=show_reading(papers),
+        reading=show_reading(papers, {role for role, _ in agents}),
         can_start=obstacle is None,
         reason=obstacle.text if obstacle else None,
         blocked_by=obstacle.word if obstacle else None,

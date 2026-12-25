@@ -24,7 +24,7 @@ from stockme.api.schemas import (
     ScoringOut,
     VoteOut,
 )
-from stockme.api.source_schemas import LeftOutDocument, RunStarted
+from stockme.api.source_schemas import LeftOutBecause, LeftOutDocument, RunStarted
 from stockme.chat.desk import Desk
 from stockme.chat.estimate import AskPrices, DocumentSize, Estimate, estimate, named_papers
 from stockme.chat.phrases import exact
@@ -58,15 +58,14 @@ from stockme.models import (
 )
 from stockme.providers import split_model
 from stockme.questions.calendar import EXCHANGES
-from stockme.sources.documents import choose_documents, load_documents
+from stockme.sources.documents import Stored, StoredText, choose_documents, load_documents
 from stockme.sources.finnhub_earnings import reported_already
-from stockme.sources.models import SourceDocument
 from stockme.sources.own_reports import BY_HAND, NOT_READ_BY_THEM
 from stockme.sources.price_history import PastPrices, price_history
 
 router = APIRouter(tags=["runs"])
 
-Readable = DocumentIn | SourceDocument | PastPrices | RunDocument
+Readable = DocumentIn | StoredText | PastPrices | RunDocument
 
 
 def get_settings_in_use(request: Request) -> Settings:
@@ -263,6 +262,15 @@ async def refuse_waste(
         raise HTTPException(409, f"{counting.text} To start it all the same, send confirm_unscored")
 
 
+def _left_out(document: Stored, because: LeftOutBecause) -> LeftOutDocument:
+    return LeftOutDocument(
+        title=document.title,
+        url=document.url,
+        published_at=document.published_at,
+        because=because,
+    )
+
+
 async def gather_documents(
     session: AsyncSession,
     given: list[DocumentIn] | None,
@@ -287,8 +295,16 @@ async def gather_documents(
     choice = await choose_documents(session, company_id, now)
     if refusal := choice.refusal:
         raise HTTPException(409, refusal)
-    left_out = [LeftOutDocument.model_validate(document) for document in choice.left_out]
-    documents = await load_documents(session, choice, with_earlier=reads_earlier_report(roles))
+    with_earlier = reads_earlier_report(roles)
+    documents = await load_documents(session, choice, with_earlier=with_earlier)
+    too_long = [_left_out(one, LeftOutBecause.TOO_LONG) for one in choice.left_out]
+    not_theirs = [
+        _left_out(one, LeftOutBecause.EARLIER_REPORT)
+        for one in choice.earlier
+        # Nobody expects an older one.
+        if not with_earlier and one.published_at > choice.since
+    ]
+    left_out = [*not_theirs, *too_long]
     return Reading(documents, choice.nothing_to_compare, left_out)
 
 

@@ -150,7 +150,9 @@ async def test_invented_quotes_never_reach_the_page_or_the_others(
     [
         ([], own_reports.NONE_STORED),
         ([(THIRD, 64)], own_reports.ONLY_ONE),
-        ([(THIRD, 10), (SECOND, 30)], "20 days apart"),
+        ([(THIRD, 10), (SECOND, 30)], "20 days apart. That is too close together"),
+        # Out of reach for a run, but it is stored, so nobody may say that there is only one.
+        ([(THIRD, 10), (SECOND, 210)], "200 days apart. That is too far apart"),
         ([("Example shares climb after Q3 results", 64), (SECOND, 155)], own_reports.NONE_STORED),
     ],
 )
@@ -181,8 +183,100 @@ async def test_a_team_without_the_agent_never_sees_the_earlier_report(
     await keep(app, SECOND, EARLIER, 100)
     shown = await run(client, app, "news", "judge")
     assert [(d["title"], d["report"]) for d in shown["documents"]] == [(THIRD, None)]
-    assert shown["left_out"] == []
+    # Its reader could miss it, so it is named with the reason.
+    assert [(d["title"], d["because"]) for d in shown["left_out"]] == [(SECOND, "earlier_report")]
     assert not any(ONLY_EARLIER in prompt.user for prompt in fake.prompts)
+    assert (await run(client, app, *TEAM))["left_out"] == []
+
+
+async def test_an_older_report_was_never_there_to_be_left_out(
+    client: AsyncClient, app: FastAPI
+) -> None:
+    await add_event(client)
+    await keep_two(app)
+    assert (await run(client, app, "news", "judge"))["left_out"] == []
+
+
+def cut(words: str) -> str:
+    """As it was stored when long texts were cut sooner."""
+    return words[:12_000].rstrip() + own_reports.CUT
+
+
+async def test_a_statement_that_is_stored_in_full_later_keeps_its_day(
+    client: AsyncClient, app: FastAPI, fake: ScriptedFake
+) -> None:
+    await add_event(client)
+    await keep(app, "Pumps are in demand", "Everybody wants pumps.", 3)
+    long_new, long_old = (words + "Notes. " * 3000 + "End." for words in (NEWEST, EARLIER))
+    for words_new, words_old in ((cut(long_new), cut(long_old)), (long_new, long_old)):
+        await keep(app, THIRD, words_new, 64)
+        await keep(app, SECOND, words_old, 155)
+    shown = await run(client, app, *TEAM)
+    days = {d["title"]: _days_ago(d["published_at"]) for d in shown["documents"]}
+    assert days == {"Pumps are in demand": 3, THIRD: 64, SECOND: 155}
+    (compared,) = asked(fake, "You compare two reports")
+    assert compared.user.count("End.") == 2
+    assert own_reports.CUT not in compared.user
+    assert len(of(shown, "changes")["claims"]) == 3
+
+    # The old one is not news for those who read no earlier report, although it was stored today.
+    fake.prompts.clear()
+    shown = await run(client, app, "news", "judge")
+    assert [d["title"] for d in shown["documents"]] == ["Pumps are in demand", THIRD]
+    assert not any(SOFTER in prompt.user for prompt in fake.prompts)
+
+
+async def test_a_statement_is_read_as_it_was_first_published(
+    client: AsyncClient, app: FastAPI, fake: ScriptedFake
+) -> None:
+    await add_event(client)
+    await keep_two(app)
+    # An edit is only known since today. It must not look as if it had been there all along.
+    await keep(app, THIRD, NEWEST.replace(FIRMER, "We expect revenue to fall this year."), 64)
+    shown = await run(client, app, *TEAM)
+    newest = next(d for d in shown["documents"] if d["report"] == "newest")
+    assert _days_ago(newest["published_at"]) == 64
+    assert not any("revenue to fall this year" in prompt.user for prompt in fake.prompts)
+    assert any(FIRMER in prompt.user for prompt in fake.prompts)
+
+
+def _days_ago(moment: str) -> int:
+    return (datetime.now(UTC) - datetime.fromisoformat(moment)).days
+
+
+async def test_two_agents_that_find_the_same_say_it_once_to_the_others(
+    client: AsyncClient, app: FastAPI, fake: ScriptedFake
+) -> None:
+    def answer(prompt: Prompt, _: int) -> str | None:
+        same = {"kind": "outlook", "direction": "worse", "text": "Same.", "old": SOFTER}
+        changes = [{**same, "new": FIRMER}] * 3
+        return json.dumps({"changes": changes}) if prompt.schema_name == "changes" else None
+
+    fake.answer = answer
+    await add_event(client)
+    await keep_two(app)
+    shown = await run(client, app, "changes", "changes", "judge")
+    both = [agent for agent in shown["agents"] if agent["role"] == "changes"]
+    # Each keeps what it has found, and a repeat was no mistake.
+    assert [(len(agent["claims"]), agent["claims_dropped"]) for agent in both] == [(1, 0)] * 2
+    assert fake.prompts[-1].user.count("Claim by the changes agent") == 1
+
+
+@pytest.mark.parametrize(
+    ("message", "documents", "earlier"),
+    [("", 2, True), ("no changes analyst", 1, False), ("a single agent", 2, True)],
+)
+async def test_the_chat_counts_what_the_team_will_read(
+    client: AsyncClient, app: FastAPI, message: str, documents: int, earlier: bool
+) -> None:
+    await add_report(client, "Example AG", "EXA")
+    await keep(app, THIRD, NEWEST, 64)
+    await keep(app, SECOND, EARLIER, 155)
+    draft = await say(client, f"EXA, {message}")
+    reading = draft["reading"]
+    assert (reading["documents"], reading["with_earlier_report"]) == (documents, earlier)
+    started = await start(client, draft)
+    assert len(started.json()["documents"]) == documents
 
 
 async def test_agents_that_read_without_analysts_get_it_too(
@@ -274,8 +368,16 @@ def paid(prompt: Prompt, _: int) -> str | None:
         return json.dumps({"claims": [{"text": "x" * 200, "document": "D1"}] * 8})
     found = {"kind": "other", "direction": "worse", "text": "x" * 200}
     lines = prompt.user.split("\n")
-    new, old = (next(line for line in lines if line.startswith(s)) for s in ("New: ", "Old: "))
-    return json.dumps({"changes": [{**found, "old": old, "new": new}] * 6})
+    old, new = ([line for line in lines if line.startswith(s)] for s in ("Old ", "New "))
+    changes = [
+        {**found, "old": before, "new": after} for before, after in zip(old, new, strict=True)
+    ]
+    return json.dumps({"changes": changes})
+
+
+def six(which: str) -> str:
+    """Long passages, each another one."""
+    return "".join(f"\n{which} {number}: {'x' * 240} a b c" for number in range(6)) + "\n"
 
 
 @pytest.mark.parametrize("message", ["", "no changes analyst", "no analysts", "a single agent"])
@@ -285,8 +387,8 @@ async def test_the_estimate_matches_a_run_that_compares(settings: Settings, mess
     async with serving(settings, {"fake": fake}) as client:
         app: FastAPI = client.app  # type: ignore[attr-defined]
         await add_report(client, "Example AG", "EXA")
-        await keep(app, THIRD, NEWEST + "\nNew: " + "n" * 240 + " a b c\n", 64)
-        await keep(app, SECOND, EARLIER + "\nOld: " + "o" * 240 + " a b c\n", 155)
+        await keep(app, THIRD, NEWEST + six("New"), 64)
+        await keep(app, SECOND, EARLIER + six("Old"), 155)
         draft = await say(client, f"EXA, {message}")
         assert draft["can_start"], draft["reason"]
         started = await start(client, draft)
