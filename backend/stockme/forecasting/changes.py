@@ -64,21 +64,30 @@ _DASHES = re.compile(r" ?[-\u2010-\u2015\u2212]+ ?")
 
 # What may not stand right before or after a quote, because it would cut a word or a number.
 # "Non-recurring" is the opposite of "recurring".
-_BETWEEN_WORDS = r"(?!(?<=\w)\w)"
-_BEFORE_WORD = _BETWEEN_WORDS + r"(?<!\bnon-)(?<!\bNon-)"
+_BETWEEN_WORDS = re.compile(r"(?!(?<=\w)\w)")
+_BEFORE_WORD = re.compile(_BETWEEN_WORDS.pattern + r"(?<!(?i:\bnon-))")
 _MONEY = "$\u20ac\u00a3"
-# In this order: its first digits or its sign, "1 500", "minus 5", "-$5", and "(5)" for a loss.
-_BEFORE_NUMBER = (
-    rf"(?<![\w.,'-])(?<!\d (?=\d{{3}}(?!\d)))(?<!\bminus )(?<!-[{_MONEY}])"
-    rf"(?<!\((?=[{_MONEY}]?[\d.,]+[^()\d]{{0,9}}\)))"
+_BEFORE_NUMBER = re.compile(
+    r"(?<![\w.,'-])"  # Its first digits or its sign,
+    r"(?<!\d (?=\d{3}(?!\d)))"  # "1 500",
+    rf"(?<!(?i:\bminus ))(?<!-[{_MONEY}])"  # "minus 5" and "-$5",
+    r"(?<!\d (?i:to) )(?<!\d% (?i:to) )(?<!\d (?i:bis) )(?<!\d% (?i:bis) )"  # "3 to 5",
+    rf"(?<!\((?=[{_MONEY}]?[\d.,]+[^()\d]{{0,9}}\)))"  # or "(5)" for a loss.
 )
-# Its last digits, the end of "3-5", or what it counts.
-_AFTER_NUMBER = (
-    r"(?!\w|[.,']?\d| \d{3}(?!\d)|-\d| ?[%\u2030]"
-    r"|[- ](?:percent|per cent|percentage|basis|bps|cents?)\b"
-    r"|[- ](?:thousand|million|billion|trillion|bn|m)\b"
-    r"|[- ](?:Prozent|Tausend|Millionen|Milliarden|Mio|Mrd)\b)"
+# A minus that belongs to the quote, unless it is the middle of "3-5".
+_BEFORE_MINUS = re.compile(r"(?<![\d%])")
+# The end of a range, such as "3-5" or "3 to 5%".
+_RANGE = r"-\d| (?i:to|bis) [+-]?\d"
+_UNITS = (
+    "percent|per cent|percentage|basis|bps|pp|cents?|k|m|mn|mln|bn|thousand|millions?|billions?|"
+    "trillions?|prozent|prozentpunkte?|teur|tsd|tausend|mio|mrd|millionen|milliarden?"
 )
+_AFTER_NUMBER = re.compile(
+    rf"(?!\w|[.,']?\d| \d{{3}}(?!\d)|{_RANGE}| ?[%\u2030]|[- ](?i:{_UNITS})\b)"
+)
+_AFTER_SIGN = re.compile(rf"(?!\d|{_RANGE})")
+
+type ReportTexts = dict[ReportMark, dict[str, str]]
 
 
 def of_report(documents: Sequence[Document], mark: ReportMark) -> list[Document]:
@@ -121,12 +130,17 @@ class _Changes(BaseModel):
     changes: list[_Finding]
 
 
-def read_changes(text: str, documents: Sequence[Document]) -> Findings:
-    """Without the findings that plain code can disprove, which are counted."""
-    texts = {
+def texts_of(documents: Sequence[Document]) -> ReportTexts:
+    """The texts of both reports as quotes are looked up in them. It takes a while for long ones,
+    so once for all agents is enough."""
+    return {
         mark: {d.name: _one_shape(d.text) for d in of_report(documents, mark)}
         for mark in ReportMark
     }
+
+
+def read_changes(text: str, texts: ReportTexts) -> Findings:
+    """Without the findings that plain code can disprove, which are counted."""
     found = parse(_Changes, text).changes
     kept = [claim for finding in found if (claim := _checked(finding, texts)) is not None]
     return Findings(tuple(without_repeats(kept)), dropped=len(found) - len(kept))
@@ -143,7 +157,7 @@ def without_repeats(claims: Iterable[Claim]) -> list[Claim]:
     return list(first.values())
 
 
-def _checked(finding: _Finding, texts: dict[ReportMark, dict[str, str]]) -> Claim | None:
+def _checked(finding: _Finding, texts: ReportTexts) -> Claim | None:
     old, new = finding.old or "", finding.new or ""
     before = _find(old, texts[ReportMark.EARLIER])
     after = _find(new, texts[ReportMark.NEWEST])
@@ -165,22 +179,32 @@ def _find(quote: str, texts: dict[str, str]) -> Passage | None:
     wanted = _bare(quote)
     if sum(any(map(str.isalnum, word)) for word in wanted.split()) < FEWEST_WORDS:
         return None
-    pattern = re.compile(_before(wanted) + re.escape(wanted) + _after(wanted))
     return next(
-        (Passage(quote, name) for name, text in texts.items() if pattern.search(text)), None
+        (Passage(quote, name) for name, text in texts.items() if _is_in(wanted, text)), None
     )
 
 
-def _before(wanted: str) -> str:
+def _is_in(wanted: str, text: str) -> bool:
+    before, after = _before(wanted), _after(wanted)
+    # Much faster than one pattern for all: there can be 100 quotes and 100,000 characters.
+    place = text.find(wanted)
+    while place >= 0:
+        if before.match(text, place) and after.match(text, place + len(wanted)):
+            return True
+        place = text.find(wanted, place + 1)
+    return False
+
+
+def _before(wanted: str) -> re.Pattern[str]:
     if re.match(r"-\d", wanted):
-        return r"(?<![\d%])"  # Only a sign if it is not the middle of "3-5".
+        return _BEFORE_MINUS
     return _BEFORE_NUMBER if re.match(rf"[.,%{_MONEY}]?\d|%", wanted) else _BEFORE_WORD
 
 
-def _after(wanted: str) -> str:
+def _after(wanted: str) -> re.Pattern[str]:
     if wanted[-1].isdigit():
         return _AFTER_NUMBER
-    return r"(?!-?\d)" if re.search(r"\d ?[%.,]$", wanted) else _BETWEEN_WORDS
+    return _AFTER_SIGN if re.search(r"\d ?[%.,]$", wanted) else _BETWEEN_WORDS
 
 
 def _bare(quote: str) -> str:

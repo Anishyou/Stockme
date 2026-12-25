@@ -95,9 +95,13 @@ function changesText(agents: RunAgent[]): string {
 export const droppedBy = (agents: RunAgent[]) =>
   agents.reduce((sum, agent) => sum + agent.claims_dropped, 0);
 
-/** Why plain code takes a change out: the only two reasons there are. */
+/**
+ * Why plain code takes a change out. The run stores only how many there were, so this names every
+ * reason: a quote of under three words, one that is invented or cuts a word or a number, and two
+ * quotes without a change between them.
+ */
 export const NOT_BORNE_OUT =
-  "a quote is not there word for word, or the other report says the same";
+  "a quote is too short or not there word for word and number for number, or the other report says the same";
 
 /** What plain code took out of the answers of these agents. Null if that was nothing. */
 export function leftOutText(agents: RunAgent[]): string | null {

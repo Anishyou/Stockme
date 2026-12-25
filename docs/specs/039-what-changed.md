@@ -85,11 +85,15 @@ these same items in view, so other ones can do worse.
 **Fetching.** EODHD is still asked once. The first day is 135 days further back, and of that time only
 own statements are kept. They are stored up to 100,000 bytes, since the outlook stands far behind.
 
-**The day of a statement.** A run reads an own statement as it was first published, with that day.
-- A later version whose text only goes on where the stored one was cut takes its place and keeps its day.
-  It is the same text, of which more is stored.
-- A version with other words is not read. With its first day an edit would look old (006), and with
-  the day it was fetched a statement of last quarter would look new.
+**The day of a statement.** A run reads the newest version that is a statement, stored before the run
+started. The first version of the item, whatever was in it, sets the day.
+- That day decides whether the statement is new enough to be read, which two are compared, and what is
+  shown. A statement of last quarter that is stored in full today is not the newest one.
+- A source can send a statement in stages. A version that begins with all that was there before
+  is the same text, of which more is stored.
+- If the words themselves are others now, the title says so: "(changed since it was published, as stored
+  on 3 Nov 2026)". So an edit never looks old (006). The title goes to the agents, to the pages and into the
+  copy that another run gets, so this needs no column of its own.
 - All other documents keep the rule of 006.
 
 **Who reads the earlier report.** It is stored with a run only if somebody reads it: the agent that
@@ -100,7 +104,7 @@ with the reason.
 **Findings that are dropped as well**
 - A quote of fewer than three words, which would be found anywhere. Signs alone are no words.
 - A quote that cuts a word or a number: "5 million" out of "1.5 million", "5 cents" out of "-5 cents",
-  "of 5" out of "of 5%" or of "5-7%". It says something else than the report.
+  "of 5" out of "of 5%", "of 5-7%" or "of 5 to 7%". It says something else than the report.
 - One without a change: the old passage, if any, still stands in the newest report, and the new one, if
   any, stood in the earlier one already
 - Twice the same wording
@@ -125,7 +129,7 @@ new agent keeps its name.
 - The marked words are underlined. One or two shared words between two marks are marked with them. If
   more than 40% of both passages would be marked, none are, since marks would no longer point at anything.
 - The old wording stands on the ground of the page and in the quiet colour of text.
-- Dropped findings are counted in one sentence that names both possible reasons, since the run stores only
+- Dropped findings are counted in one sentence that names every possible reason, since the run stores only
   their number.
 - An agent that was not asked is "Skipped", and not "Done".
 - Before the start, the documents that will be read are counted for this team, with the earlier report.
@@ -142,8 +146,11 @@ and the direction is always unclear.
 - No real model has done this yet. Whether its findings are good, and how many of its quotes fail, is open.
 - EODHD gives at most 1,000 items. For a company with many news, the statement of three months ago can
   be out of reach at first. It is there from the second quarter of use on.
-- If a company corrects its own statement and the source keeps its id, runs go on reading the first
-  version.
+- A correction behind the place where a stored text ended, or added at its end, looks like more of the
+  same text, so the title does not mention it.
+- If a later version no longer looks like a statement, for example under another title, runs read
+  the last one that did.
+- A filing that a source changes is still dated by the rule of 006. No source brings filings yet.
 - A statement that was cut before this change can only be compared once the source has sent it again in full.
 - A list that uses dashes as bullets can have a true quote dropped if the quote begins with a number right
   after the dash. It looks like a minus.

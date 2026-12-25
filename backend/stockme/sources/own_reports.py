@@ -104,9 +104,10 @@ def is_whole(text: str) -> bool:
     return not text.endswith(CUT) and _CUT_BY_OTHERS.search(text) is None
 
 
-def continues(longer: str, cut: str) -> bool:
-    """Whether a text is one that was cut here before, and nothing else."""
-    return cut.endswith(CUT) and longer.startswith(cut.removesuffix(CUT)) and longer != cut
+def continues(text: str, before: str) -> bool:
+    """Whether a text begins with all that was stored before, so that it holds more of the same
+    words and no other ones."""
+    return " ".join(text.split()).startswith(" ".join(before.removesuffix(CUT).split()))
 
 
 @dataclass(frozen=True)

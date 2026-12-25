@@ -90,10 +90,15 @@ class Papers:
 
     sizes: Sequence[DocumentSize]
     source: str  # As the assumptions put it.
+    source_with_earlier: str | None = None  # If a team that reads the earlier report gets more.
     warning: str | None = None  # Why a run could not start without documents of its own.
     stored: Choice | None = None  # If the sizes are not those of the request.
     nothing_to_compare: str | None = None  # Why no two of them are marked as reports.
     is_guess: bool = False  # Nobody knows them yet.
+
+    def source_for(self, roles: Collection[Role]) -> str:
+        reads_all = reads_earlier_report(roles)
+        return self.source_with_earlier if self.source_with_earlier and reads_all else self.source
 
     def of_team(self, roles: Collection[Role]) -> Sequence[DocumentSize]:
         """Without the earlier report if nobody in this team reads it. Whoever reads everything
@@ -154,12 +159,15 @@ def _with_history(
     return [*sizes, table], ", and the past share prices of the company"
 
 
+_STORED = "No documents are named, so the agents get what is stored of this company now: "
+
+
 def stored_papers(choice: Choice) -> Papers:
     """Those that a run would take if it started now."""
     if choice.refusal:
         sizes, more = _with_history(ASSUMED.sizes, choice.history)
         source = f"{_ASSUMED}{more}." if more else ASSUMED.source
-        return Papers(sizes, source, f"{choice.refusal}.", choice, is_guess=True)
+        return Papers(sizes, source, warning=f"{choice.refusal}.", stored=choice, is_guess=True)
     stored = [
         _size_of(document, ReportMark.NEWEST if document.id in choice.newest else None)
         for document in choice.taken
@@ -168,8 +176,8 @@ def stored_papers(choice: Choice) -> Papers:
     earlier = [_size_of(document, ReportMark.EARLIER) for document in choice.earlier]
     return Papers(
         [*sizes, *earlier],
-        "No documents are named, so the agents get what is stored of this company now: "
-        f"{_amount(stored)}{more}.",
+        f"{_STORED}{_amount(stored)}{more}.",
+        f"{_STORED}{_amount([*stored, *earlier])}{more}.",
         stored=choice,
         nothing_to_compare=choice.nothing_to_compare,
     )
@@ -214,7 +222,7 @@ async def estimate(
     for (role, _), number in agents.items():
         numbers[role] += number
     case = _case(subject)
-    sizes = papers.of_team(numbers)
+    sizes, source = papers.of_team(numbers), papers.source_for(numbers)
     compares = any(size.report for size in sizes)
     if not compares:  # Then nobody asks this agent.
         numbers[Role.CHANGES] = 0
@@ -243,7 +251,7 @@ async def estimate(
         budget_usd,
         usd(usual_usd),
         at_most_usd,
-        _assumptions(papers, prices, _comparing(agents, papers, compares=compares)),
+        _assumptions(source, prices, _comparing(agents, papers, compares=compares)),
         _compare(needed, at_most_usd, budget_usd) + missing if usual_usd <= budget_usd else missing,
         too_dear=(
             _too_dear(usual_usd, budget_usd, judges=numbers[Role.JUDGE], own_budget=own_budget)
@@ -403,10 +411,8 @@ def _comparing(
     ]
 
 
-def _assumptions(
-    papers: Papers, prices: Mapping[str, Prices], comparing: Sequence[str]
-) -> list[str]:
-    said = [papers.source, *comparing]
+def _assumptions(source: str, prices: Mapping[str, Prices], comparing: Sequence[str]) -> list[str]:
+    said = [source, *comparing]
     if any(price.thinking_output_tokens is None for price in prices.values()):
         said.append(f"An agent usually writes {_pages(USUAL_OUTPUT_TOKENS * BYTES_PER_TOKEN)}.")
     for tokens in sorted({p.thinking_output_tokens or 0 for p in prices.values()} - {0}):

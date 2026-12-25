@@ -217,6 +217,7 @@ class _Found(Stored):
     source: str
     source_id: str
     first_published_at: datetime
+    changed_at: datetime | None = None  # When other words than the first ones were stored.
 
 
 @dataclass(frozen=True)
@@ -290,6 +291,7 @@ async def choose_documents(session: AsyncSession, company_id: int, now: datetime
     earlier = frozenset() if isinstance(two, str) else frozenset(two[1].documents)
 
     rows = _once_from_all_sources([row for row in stored if row.published_at > since])
+    rows = [_with_note(row) for row in rows]
     own = {number for report in reports for number in report.documents}
     news = [row for row in rows if row.kind == Kind.NEWS and row.id not in own]
     fresh = _that_fit(news, FRESH_NEWS)
@@ -298,9 +300,9 @@ async def choose_documents(session: AsyncSession, company_id: int, now: datetime
     filings = [row for row in rows if row.id in own and row.id not in earlier]
     fits = _that_fit(news, SHARES[Kind.NEWS]) | _that_fit(filings, SHARES[Kind.FILING])
 
+    before = [_with_note(row) for row in stored if row.id in earlier]
     if not isinstance(two, str):
         room = sum(SHARES.values()) - sum(_size(row) for row in rows if row.id in fits)
-        before = [row for row in stored if row.id in earlier]
         if not set(two[0].documents) <= fits or sum(map(_size, before)) > room:
             two = NO_ROOM
     paired = not isinstance(two, str)
@@ -311,7 +313,7 @@ async def choose_documents(session: AsyncSession, company_id: int, now: datetime
         left_out=[row for row in rows if row.id not in fits and not (paired and row.id in earlier)],
         history=await price_history(session, company_id, now),
         newest=frozenset() if isinstance(two, str) else frozenset(two[0].documents),
-        earlier=[row for row in stored if paired and row.id in earlier],
+        earlier=before if paired else [],
         nothing_to_compare=two if isinstance(two, str) else None,
     )
 
@@ -329,15 +331,7 @@ async def _look_up(
         OwnReport(tuple(numbers), f"{source}: {form}", published_at, is_whole=True)
         for (source, published_at, form), numbers in parts.items()
     ]
-    # Only the texts of the few are read that their title points to.
-    likely = [
-        row
-        for row in found
-        if row.kind == Kind.NEWS
-        and row.text_bytes >= SHORTEST
-        and is_title_of_results(row.title, company)
-    ]
-    statements = await _as_published(session, company_id, company, now, likely) if likely else {}
+    statements = await _own_statements(session, company_id, company, now, found)
     for statement, whole in statements.values():
         reports.append(OwnReport((statement.id,), "statement", statement.published_at, whole))
     found = [statements[row.id][0] if row.id in statements else row for row in found]
@@ -371,52 +365,71 @@ async def _load_current(
     return [_Found(**row) for row in (await session.execute(wanted)).mappings()]
 
 
-async def _as_published(
-    session: AsyncSession, company_id: int, company: str, now: datetime, likely: Sequence[_Found]
+async def _own_statements(
+    session: AsyncSession, company_id: int, company: str, now: datetime, found: Sequence[_Found]
 ) -> dict[int, tuple[_Found, bool]]:
     """The company's own statements among these, by the id of their newest version, each with
     whether all of it is stored.
 
-    A run reads a statement as the company first published it, and with that date. A later version
-    of the same text, which only holds more of what was cut here, takes the place of the cut one.
-    One whose words have changed does not: it would be a later edit that looks old, or an old
-    statement that looks new.
+    A run reads the newest version that is a statement, since a source can send one in stages. But
+    the item keeps the day on which it was first published: a statement of last quarter that is
+    stored again today is no news.
     """
     d = SourceDocument
+    stored = d.company_id == company_id, d.published_at <= now
+    titles = await session.execute(
+        select(d.source, d.source_id, d.title)
+        .where(*stored, d.kind == Kind.NEWS, func.octet_length(d.text) >= SHORTEST)
+        .distinct()
+    )
+    # Only the texts of the few are read that a title points to.
+    likely = {(source, key) for source, key, title in titles if is_title_of_results(title, company)}
+    rows = {(row.source, row.source_id): row for row in found if row.kind == Kind.NEWS}
+    wanted = likely & rows.keys()
+    if not wanted:
+        return {}
     versions: defaultdict[tuple[str, str], list[SourceDocument]] = defaultdict(list)
     for version in await session.scalars(
-        select(d)
-        .where(
-            d.company_id == company_id,
-            d.published_at <= now,
-            tuple_(d.source, d.source_id).in_([(row.source, row.source_id) for row in likely]),
-        )
-        .order_by(d.version)
+        select(d).where(*stored, tuple_(d.source, d.source_id).in_(wanted)).order_by(d.version)
     ):
         versions[version.source, version.source_id].append(version)
-
     statements = {}
-    for row in likely:
-        all_of_it = versions[row.source, row.source_id]
+    for key, all_of_it in versions.items():
         own = [v for v in all_of_it if is_own_statement(v.title, v.text, company)]
-        if not own:
-            continue
-        chosen = own[0]
-        for version in own[1:]:
-            if continues(version.text, chosen.text):
-                chosen = version
-        first = next(v for v in all_of_it if v is chosen or continues(chosen.text, v.text))
-        statement = replace(
-            row,
-            **{name: getattr(chosen, name) for name in ("id", "title", "url")},
-            published_at=first.published_at,
-            first_published_at=first.published_at,
-            title_bytes=len(chosen.title.encode()),
-            url_bytes=len(chosen.url.encode()),
-            text_bytes=len(chosen.text.encode()),
-        )
-        statements[row.id] = statement, is_whole(chosen.text)
+        if own:
+            up_to_it = [v for v in all_of_it if v.version <= own[-1].version]
+            statement = _as_statement(rows[key], up_to_it)
+            statements[rows[key].id] = statement, is_whole(own[-1].text)
     return statements
+
+
+def _as_statement(row: _Found, versions: Sequence[SourceDocument]) -> _Found:
+    """The item as the last of these versions has it, with the day of the first one."""
+    version = versions[-1]
+    # Without a text, a source has sent the title alone.
+    has_changed = any(v.text != v.title and not continues(version.text, v.text) for v in versions)
+    return replace(
+        row,
+        id=version.id,
+        title=version.title,
+        url=version.url,
+        published_at=row.first_published_at,
+        title_bytes=len(version.title.encode()),
+        url_bytes=len(version.url.encode()),
+        text_bytes=len(version.text.encode()),
+        changed_at=version.published_at if has_changed else None,
+    )
+
+
+def _with_note(row: _Found) -> _Found:
+    """An edit that carries its first day says so. The title goes wherever the document goes: to
+    the agents, to every page and into the copy that another run gets."""
+    if row.changed_at is None:
+        return row
+    day = f"{row.changed_at.astimezone(UTC):%-d %b %Y}"
+    note = f" (changed since it was published, as stored on {day})"
+    title = row.title[: LONGEST_TITLE - len(note)] + note
+    return replace(row, title=title, title_bytes=len(title.encode()))
 
 
 def _size(row: Stored) -> int:

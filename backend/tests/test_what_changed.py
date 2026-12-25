@@ -17,7 +17,7 @@ from stockme.config import Settings
 from stockme.main import create_app
 from stockme.providers import Prompt
 from stockme.sources import Document, EodhdNews, Kind, own_reports
-from stockme.sources.documents import SHARES, store
+from stockme.sources.documents import SHARES, choose_documents, store
 from stockme.sources.eodhd_news import LONGEST_STATEMENT, LONGEST_TEXT
 from tests.conftest import migrate, run_on_server
 from tests.eodhd import Enter, Eodhd, article, enter  # noqa: F401
@@ -226,18 +226,82 @@ async def test_a_statement_that_is_stored_in_full_later_keeps_its_day(
     assert not any(SOFTER in prompt.user for prompt in fake.prompts)
 
 
-async def test_a_statement_is_read_as_it_was_first_published(
+async def test_a_changed_statement_is_read_with_its_first_day_and_says_so(
     client: AsyncClient, app: FastAPI, fake: ScriptedFake
 ) -> None:
     await add_event(client)
     await keep_two(app)
-    # An edit is only known since today. It must not look as if it had been there all along.
-    await keep(app, THIRD, NEWEST.replace(FIRMER, "We expect revenue to fall this year."), 64)
+    corrected = "We expect revenue to fall this year."
+    await keep(app, THIRD, NEWEST.replace(FIRMER, corrected), 64)
+    # What a source sends later under this address is no statement, so it changes nothing.
+    await keep(app, THIRD, "This page has moved.", 64)
     shown = await run(client, app, *TEAM)
     newest = next(d for d in shown["documents"] if d["report"] == "newest")
     assert _days_ago(newest["published_at"]) == 64
-    assert not any("revenue to fall this year" in prompt.user for prompt in fake.prompts)
-    assert any(FIRMER in prompt.user for prompt in fake.prompts)
+    today = f"{datetime.now(UTC):%-d %b %Y}"
+    title = f"{THIRD} (changed since it was published, as stored on {today})"
+    assert newest["title"] == title
+    assert not any(FIRMER in prompt.user for prompt in fake.prompts)
+    readers = [prompt for prompt in fake.prompts if corrected in prompt.user]
+    assert readers
+    assert all(title in prompt.user for prompt in readers)
+    # Whoever gets a copy of the documents learns the same.
+    copied = await run(client, app, "judge", documents_of_run=shown["id"])
+    assert copied["documents"] == shown["documents"]
+
+
+async def test_a_statement_that_comes_in_stages_is_read_in_full(
+    client: AsyncClient, app: FastAPI, fake: ScriptedFake
+) -> None:
+    await add_event(client)
+    body = statement("Orders were as strong as before.")
+    # The first version passes as a statement, but the outlook is still missing.
+    await keep(app, THIRD, body, 64)
+    await keep(app, THIRD, f"{body}\nOutlook\n{FIRMER}", 64)
+    await keep(app, SECOND, f"{body}\nOutlook\n{SOFTER}", 155)
+    shown = await run(client, app, *TEAM)
+    (claim,) = of(shown, "changes")["claims"]
+    assert claim["change"]["before"]["text"] == SOFTER
+    assert claim["change"]["after"]["text"] == FIRMER
+    # More of the same words is no change of them.
+    assert {THIRD, SECOND} == {d["title"] for d in shown["documents"]}
+
+
+async def test_an_old_statement_that_is_stored_in_full_today_is_not_the_newest(
+    client: AsyncClient, app: FastAPI, fake: ScriptedFake
+) -> None:
+    await add_event(client)
+    await keep(app, "Pumps are in demand", "Everybody wants pumps.", 3)
+    # Without a text, a source has sent the title alone.
+    await keep(app, SECOND, SECOND, 155)
+    await keep(app, SECOND, EARLIER, 155)
+    alone = await run(client, app, *TEAM)
+    assert [d["title"] for d in alone["documents"]] == ["Pumps are in demand"]
+    assert of(alone, "changes")["reason"] == own_reports.NONE_STORED
+
+    await keep(app, THIRD, NEWEST, 64)
+    shown = await run(client, app, *TEAM)
+    assert [
+        (d["title"], d["report"], _days_ago(d["published_at"])) for d in shown["documents"]
+    ] == [
+        ("Pumps are in demand", None, 3),
+        (THIRD, "newest", 64),
+        (SECOND, "earlier", 155),
+    ]
+
+
+async def test_a_change_after_the_start_of_a_run_is_not_known_to_it(
+    client: AsyncClient, app: FastAPI
+) -> None:
+    await add_event(client)
+    await keep_two(app)
+    before = datetime.now(UTC)
+    await keep(app, THIRD, NEWEST.replace(FIRMER, "We expect revenue to fall this year."), 64)
+    async with app.state.sessions() as session:
+        then = await choose_documents(session, 1, before)
+        now = await choose_documents(session, 1, datetime.now(UTC))
+    assert THIRD in [document.title for document in then.taken]
+    assert THIRD not in [document.title for document in now.taken]
 
 
 def _days_ago(moment: str) -> int:
@@ -264,7 +328,12 @@ async def test_two_agents_that_find_the_same_say_it_once_to_the_others(
 
 @pytest.mark.parametrize(
     ("message", "documents", "earlier"),
-    [("", 2, True), ("no changes analyst", 1, False), ("a single agent", 2, True)],
+    [
+        ("", 2, True),
+        ("no changes analyst", 1, False),
+        ("a single agent", 2, True),
+        ("no analysts", 2, True),
+    ],
 )
 async def test_the_chat_counts_what_the_team_will_read(
     client: AsyncClient, app: FastAPI, message: str, documents: int, earlier: bool
@@ -275,6 +344,8 @@ async def test_the_chat_counts_what_the_team_will_read(
     draft = await say(client, f"EXA, {message}")
     reading = draft["reading"]
     assert (reading["documents"], reading["with_earlier_report"]) == (documents, earlier)
+    # The estimate names the same number.
+    assert f" {documents} document" in draft["estimate"]["assumptions"][0]
     started = await start(client, draft)
     assert len(started.json()["documents"]) == documents
 

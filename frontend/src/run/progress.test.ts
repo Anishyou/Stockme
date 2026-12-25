@@ -54,10 +54,10 @@ it("says what the agent that compares two reports has done", () => {
   expect(groupState([{ ...none, state: "working" }]).text).toBe("Reading");
   expect(leftOutText([agent])).toBeNull();
   expect(leftOutText([{ ...agent, claims_dropped: 1 }])).toBe(
-    "1 more change is not shown, because the reports do not bear it out: a quote is not there word for word, or the other report says the same.",
+    "1 more change is not shown, because the reports do not bear it out: a quote is too short or not there word for word and number for number, or the other report says the same.",
   );
   expect(leftOutText([{ ...none, claims_dropped: 2 }])).toBe(
-    "2 changes are not shown, because the reports do not bear them out: a quote is not there word for word, or the other report says the same.",
+    "2 changes are not shown, because the reports do not bear them out: a quote is too short or not there word for word and number for number, or the other report says the same.",
   );
   expect(leftOutText([{ ...agent, role: "news", claims_dropped: 2 }])).toBe(
     "2 claims left out, because no source was named.",

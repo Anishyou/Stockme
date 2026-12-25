@@ -100,9 +100,9 @@ def test_only_more_of_the_same_text_continues_it() -> None:
     cut = whole[:4000].rstrip() + CUT
     assert continues(whole, cut)
     assert not continues(whole.replace("pumps", "pipes"), cut)
-    # A text that was not cut has changed if it is longer now.
-    assert not continues(whole + " And more.", whole)
-    assert not continues(cut, cut)
+    assert continues(whole + " And more.", whole.replace("\n\n", "\n"))
+    # Nothing may be gone.
+    assert not continues(whole, whole + " And more.")
 
 
 def report(number: int, days_ago: float, form: str = "statement", whole: bool = True) -> OwnReport:

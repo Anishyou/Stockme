@@ -11,6 +11,7 @@ from stockme.forecasting.changes import (
     build_changes_prompt,
     can_compare,
     read_changes,
+    texts_of,
     without_repeats,
 )
 from stockme.forecasting.plan import Agent, Claim, Document, Plan
@@ -90,12 +91,13 @@ async def _compare(plan: Plan, caller: Caller) -> list[Claim]:
         return []
     reports = [document for document in plan.documents if document.report]
     material = gather_material(plan.case, reports, (), full_text=True)
+    texts = texts_of(reports)
 
     async def compare(agent: Agent) -> tuple[Claim, ...]:
         findings = await caller.ask(
             agent,
             build_changes_prompt(reports, material),
-            lambda text: read_changes(text, reports),
+            lambda text: read_changes(text, texts),
         )
         await _record(caller, agent, findings.claims, findings.dropped)
         return findings.claims

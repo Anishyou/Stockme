@@ -61,7 +61,7 @@ it("says why there is nothing", () => {
   );
   rerender(<WhatChanged run={withAgent({ claims: [], claims_dropped: 3 })} />);
   expect(section()).toHaveTextContent(
-    "and named 3 changes. The reports do not bear any of them out, so none is shown: a quote is not there word for word, or the other report says the same.",
+    "and named 3 changes. The reports do not bear any of them out, so none is shown: a quote is too short or not there word for word and number for number, or the other report says the same.",
   );
 });
 

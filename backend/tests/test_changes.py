@@ -11,7 +11,7 @@ from typing import Any
 import pytest
 
 from stockme.forecasting.answers import BadAnswer
-from stockme.forecasting.changes import build_changes_prompt, read_changes
+from stockme.forecasting.changes import build_changes_prompt, read_changes, texts_of
 from stockme.forecasting.plan import Change, Claim, Document, Passage
 from stockme.forecasting.prompts import build_prompt, gather_material
 from stockme.models import ChangeKind, Direction, ReportMark, Role
@@ -39,13 +39,13 @@ def finding(old: str | None = SOFTER, new: str | None = FIRMER, **changes: Any) 
 
 
 def read(*findings: dict[str, Any], new: Document = NEW, old: Document = OLD) -> tuple[int, int]:
-    found = read_changes(json.dumps({"changes": findings}), [new, old])
+    found = read_changes(json.dumps({"changes": findings}), texts_of([new, old]))
     return len(found.claims), found.dropped
 
 
 def test_a_finding_becomes_a_claim_with_both_passages() -> None:
     answer = json.dumps({"changes": [finding(), finding(old="", new=RISK, kind="risk")]})
-    changed, added = read_changes(answer, [NEW, OLD]).claims
+    changed, added = read_changes(answer, texts_of([NEW, OLD])).claims
     assert changed == Claim(
         "It is surer of its growth.",
         "D1",
@@ -58,7 +58,7 @@ def test_a_finding_becomes_a_claim_with_both_passages() -> None:
 
 def test_what_is_gone_points_to_the_earlier_report() -> None:
     gone = json.dumps({"changes": [finding(old=PROMISE, new=None, kind="promise")]})
-    (claim,) = read_changes(gone, [NEW, OLD]).claims
+    (claim,) = read_changes(gone, texts_of([NEW, OLD])).claims
     assert claim.document == "D2"
     assert claim.change
     assert claim.change.after is None
@@ -124,6 +124,18 @@ def test_spaces_and_the_shape_of_signs_make_no_difference() -> None:
         ("Growth of 5-7% is expected.", "7% is expected"),
         ("Growth of 5-7% is expected.", "-7% is expected"),
         ("Sales of 5 million were reached.", "Sales of 5"),
+        ("Sales of 5 Million euros came.", "Sales of 5"),
+        ("Sales of 5 mn euros came.", "Sales of 5"),
+        ("Sales of 5 mln euros came.", "Sales of 5"),
+        ("Sales of 5 Milliarden Euro kamen.", "Sales of 5"),
+        ("Sales of 5 K came.", "Sales of 5"),
+        ("Sales of 5 TEUR came.", "Sales of 5"),
+        ("Growth of 5 pp is expected.", "Growth of 5"),
+        ("Growth of 5 to 7% is expected.", "Growth of 5"),
+        ("Growth of 5% to 7% is expected.", "Growth of 5%"),
+        ("Growth of 5 to 7% is expected.", "7% is expected"),
+        ("A result of Minus 5 cents a share.", "5 cents a share"),
+        ("There were NON-recurring costs this year.", "recurring costs this year"),
         ("There were non-recurring costs this year.", "recurring costs this year"),
         ("One . . . two - - - three.", ". . . ."),
         ("One . . . two - - - three.", "One . . . two"),
@@ -182,7 +194,7 @@ def outside(prompt: str) -> str:
 
 
 def prompt_with(*findings: dict[str, Any]) -> Prompt:
-    claims = read_changes(json.dumps({"changes": findings}), [NEW, OLD]).claims
+    claims = read_changes(json.dumps({"changes": findings}), texts_of([NEW, OLD])).claims
     return build_prompt(Role.BULL, gather_material(CASE, [NEW, OLD], claims, full_text=False))
 
 
@@ -227,7 +239,7 @@ async def test_the_fake_quotes_what_is_really_there() -> None:
     documents = [NEW, OLD]
     prompt = prompt_for(*documents)
     reply = await Fake().ask("steady", prompt, Offer(Decimal(0)))
-    found = read_changes(reply.text, documents)
+    found = read_changes(reply.text, texts_of(documents))
     assert found.dropped == 0
     assert {claim.text for claim in found.claims} == {"Written by the fake provider."}
     changes = [claim.change for claim in found.claims if claim.change]
