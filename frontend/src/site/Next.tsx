@@ -41,7 +41,7 @@ function Page() {
         <Feature
           when="Built. Waits for the next reports"
           title="It notices what they stopped saying"
-          text="Each new report is compared with the last one. Softer promises and new risks go straight to the bull and the bear, with both quotes."
+          text="Once two reports of a company are there, the new one is compared with the last. Softer promises and new risks go straight to the bull and the bear, with both quotes."
         >
           <Changes />
         </Feature>
