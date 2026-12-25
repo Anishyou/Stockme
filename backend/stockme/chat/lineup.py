@@ -10,7 +10,7 @@ from stockme.api.schemas import LineupAgentIn, LineupIn, Model
 from stockme.chat.phrases import count, listed, many, quote, some
 from stockme.chat.understand import Change, How, Refused, Wishes
 from stockme.config import Settings
-from stockme.forecasting.pipeline import ANALYSTS
+from stockme.forecasting.pipeline import ANALYSTS, FIRST_STAGE
 from stockme.models import Role
 from stockme.providers import PROVIDERS
 
@@ -18,12 +18,13 @@ from stockme.providers import PROVIDERS
 # cannot make the service build millions of agents.
 MOST_AGENTS = 1000
 MODEL_EXAMPLES = '"anthropic:claude-opus-5-6" or "openrouter:vendor/model"'
-# As in the product brief: ten agents.
+# The ten agents of the product brief, and one that compares two reports.
 DEFAULT_COUNTS = {role: 1 for role in Role} | {Role.JUDGE: 5}
 NAMES = {
     Role.FILINGS: "filings analyst",
     Role.NEWS: "news analyst",
     Role.NUMBERS: "numbers analyst",
+    Role.CHANGES: "changes analyst",
     Role.BULL: "bull",
     Role.BEAR: "bear",
     Role.JUDGE: "judge",
@@ -62,12 +63,15 @@ def build_lineup(models: Models, name: str | None = None) -> LineupIn:
 
 
 def describe(agents: Sequence[LineupAgentIn]) -> str:
-    """Such as '3 analysts, 1 bull, 1 bear, 5 judges'."""
+    """Such as '4 analysts, 1 bull, 1 bear, 5 judges'."""
     counts = Counter(agent.role for agent in agents)
     parts = []
-    if all(counts[role] == 1 for role in ANALYSTS):
-        parts.append("3 analysts")
-        counts = Counter({role: n for role, n in counts.items() if role not in ANALYSTS})
+    # All kinds of them, or those that there were before one could compare reports.
+    for kinds in (FIRST_STAGE, ANALYSTS):
+        if all(counts[role] == 1 for role in kinds):
+            parts.append(f"{len(kinds)} analysts")
+            counts = Counter({role: n for role, n in counts.items() if role not in kinds})
+            break
     parts += [count(counts[role], NAMES[role]) for role in Role if counts[role]]
     return ", ".join(parts)
 
@@ -152,8 +156,8 @@ def _number_for(role: Role, change: Change, now: int) -> int:
     if change.number is not None:
         if change.number % kinds:
             raise Refused(
-                "There are three kinds of analysts: filings, news and numbers. Please say how "
-                "many of each you want."
+                "There are four kinds of analysts: filings, news, numbers and changes. Please "
+                "say how many of each you want."
             )
         return change.number // kinds
     if change.how is How.SET:  # "A judge".
@@ -162,7 +166,7 @@ def _number_for(role: Role, change: Change, now: int) -> int:
         return 1
     if change.article:
         if kinds > 1:
-            raise Refused("Which kind of analyst: filings, news or numbers?")
+            raise Refused("Which kind of analyst: filings, news, numbers or changes?")
         return 1
     if change.how is How.ADD:  # "Add the bear" brings it back.
         if now:

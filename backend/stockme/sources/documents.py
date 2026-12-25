@@ -1,12 +1,10 @@
 """Documents that agents may read: how they come in, and which of them a run gets."""
 
 import logging
-import re
-import unicodedata
 from abc import abstractmethod
 from collections import defaultdict
 from collections.abc import AsyncIterator, Sequence
-from dataclasses import dataclass, replace
+from dataclasses import dataclass, fields, replace
 from datetime import UTC, date, datetime, time, timedelta
 from enum import StrEnum
 from typing import Any
@@ -18,9 +16,21 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from stockme.db import SessionFactory
 from stockme.forecasting.answers import storable
-from stockme.models import Company, EarningsEvent
+from stockme.models import Company, EarningsEvent, ReportMark
 from stockme.sources.base import Source
 from stockme.sources.models import Kind, SourceDocument
+from stockme.sources.names import names_company
+from stockme.sources.own_reports import (
+    FARTHEST,
+    NO_ROOM,
+    SHORTEST,
+    OwnReport,
+    form_of,
+    is_own_statement,
+    is_title_of_results,
+    is_whole,
+    pick_two,
+)
 from stockme.sources.price_history import PastPrices, price_history
 
 log = logging.getLogger(__name__)
@@ -33,10 +43,15 @@ WINDOW_WITHOUT_REPORT = timedelta(days=120)
 # the evening before. It is the most important document until the next one.
 BEFORE_REPORT = timedelta(days=2)
 
+# The report before that one, for the agent that compares the two. Sources that send a company's
+# own reports fetch those from this much earlier, and nothing else from that time.
+EARLIER_REPORT = FARTHEST
+
 # How much a run gets, in bytes of UTF-8 with titles and addresses. The budget
 # reserves one token for each byte, so this fits the default budget at up to about
 # $5 per million tokens. Each kind has its own share, because a large company has
-# enough news in a week to push out every filing.
+# enough news in a week to push out every filing. A company's own statement of its results counts
+# as a filing, whatever it came with. The report before it has to fit into what is left of both.
 SHARES = {Kind.FILING: 240_000, Kind.NEWS: 60_000}
 
 # So much of the news is simply the newest. Without it, a company that is often in titles would
@@ -45,13 +60,6 @@ FRESH_NEWS = SHARES[Kind.NEWS] // 3
 
 # The same words later than this are a new story, such as next quarter's dividend.
 SAME_STORY = timedelta(days=1)
-
-# What titles leave out of a company's name.
-LEGAL_FORM = re.compile(r"(,?\s+(group|ag|se|kgaa|inc|corp|co|ltd|plc)\.?)+$", re.IGNORECASE)
-
-# Signs that every publisher writes in its own way.
-DASHES = re.compile(r"[\s\-\u2010-\u2015\u2212]+")
-APOSTROPHES = re.compile(r"[\u2018\u2019\u02bc]")
 
 LONGEST_ID = 200
 LONGEST_TITLE = 300
@@ -84,8 +92,10 @@ class DocumentSource(Source):
     ) -> AsyncIterator[Document]:
         """Yields the items published after `since`, each as soon as it is complete.
 
-        Nothing older gets into a run. `known` holds the ids that are stored already:
-        skip them if their text can never change, otherwise yield them again.
+        Nothing older gets into a run, except the company's own report before its last one. Those
+        may be up to EARLIER_REPORT older, if that takes no further request. `known` holds the
+        ids that are stored already: skip them if their text can never change, otherwise yield
+        them again.
         """
 
     async def collect(self, company: Company, sessions: SessionFactory) -> int:
@@ -210,6 +220,13 @@ class Choice:
     left_out: Sequence[Stored]  # For lack of room.
     # Beside the others and not counted as something to read: prices alone are no research.
     history: PastPrices | None = None
+    # The company's two newest reports, for the agent that compares them. The newest one is among
+    # those taken. The one before it is not, since old figures could be taken for new ones.
+    newest: frozenset[int] = frozenset()
+    earlier: Sequence[Stored] = ()
+    nothing_to_compare: str | None = (
+        None  # Why there are no two. Set exactly if `earlier` is empty.
+    )
 
     @property
     def problem(self) -> NothingToRead | None:
@@ -241,6 +258,47 @@ async def choose_documents(session: AsyncSession, company_id: int, now: datetime
     the company in their title, then the others.
     """
     since = await relevant_since(session, company_id, now)
+    company = await session.scalar(select(Company.name).where(Company.id == company_id)) or ""
+    stored = await _load_current(session, company_id, now, since - EARLIER_REPORT)
+    reports = await _own_reports(session, stored, company)
+    two = pick_two(reports, since)
+    earlier = frozenset() if isinstance(two, str) else frozenset(two[1].documents)
+
+    rows = _once_from_all_sources([row for row in stored if row.published_at > since])
+    own = {number for report in reports for number in report.documents}
+    news = [row for row in rows if row.kind == Kind.NEWS and row.id not in own]
+    fresh = _that_fit(news, FRESH_NEWS)
+    # The order stays the same within each group.
+    news.sort(key=lambda r: (r.id not in fresh, not names_company(r.title, company)))
+    filings = [row for row in rows if row.id in own and row.id not in earlier]
+    fits = _that_fit(news, SHARES[Kind.NEWS]) | _that_fit(filings, SHARES[Kind.FILING])
+
+    if not isinstance(two, str):
+        room = sum(SHARES.values()) - sum(_size(row) for row in rows if row.id in fits)
+        before = [row for row in stored if row.id in earlier]
+        if not set(two[0].documents) <= fits or sum(map(_size, before)) > room:
+            two = NO_ROOM
+    paired = not isinstance(two, str)
+    return Choice(
+        company_id,
+        since,
+        taken=[_without_text(row) for row in rows if row.id in fits],
+        left_out=[
+            _without_text(row)
+            for row in rows
+            if row.id not in fits and not (paired and row.id in earlier)
+        ],
+        history=await price_history(session, company_id, now),
+        newest=frozenset() if isinstance(two, str) else frozenset(two[0].documents),
+        earlier=[_without_text(row) for row in stored if paired and row.id in earlier],
+        nothing_to_compare=two if isinstance(two, str) else None,
+    )
+
+
+async def _load_current(
+    session: AsyncSession, company_id: int, now: datetime, after: datetime
+) -> Sequence[Row[Any]]:
+    """The newest version of each document as of now, without its text, newest first."""
     d = SourceDocument
     sizes = [func.octet_length(c).label(f"{c.key}_bytes") for c in (d.title, d.url, d.text)]
     # An edit is dated when it was fetched, which can be days after the article.
@@ -259,50 +317,65 @@ async def choose_documents(session: AsyncSession, company_id: int, now: datetime
     )
     found = await session.execute(
         select(current)
-        .where(current.c.published_at > literal(since))
+        .where(current.c.published_at > literal(after))
         # The parts of one filing share a time. They were stored from first to last.
         .order_by(current.c.published_at.desc(), current.c.id)
     )
-    rows = _once_from_all_sources(found.all())
-    company = await session.scalar(select(Company.name).where(Company.id == company_id))
-    news = [row for row in rows if row.kind == Kind.NEWS]
-    fresh = _that_fit(news, FRESH_NEWS)
-    # The order stays the same within each group.
-    news.sort(key=lambda r: (r.id not in fresh, not _names_company(r.title, company or "")))
-    filings = [row for row in rows if row.kind == Kind.FILING]
-    fits = _that_fit(news, SHARES[Kind.NEWS]) | _that_fit(filings, SHARES[Kind.FILING])
-    taken: list[Stored] = []
-    left_out: list[Stored] = []
+    return found.all()
+
+
+async def _own_reports(
+    session: AsyncSession, rows: Sequence[Row[Any]], company: str
+) -> list[OwnReport]:
+    """Filings, whose parts share a source and a time, and the company's own statements among
+    the news. Only the few that a title points to are read."""
+    parts: defaultdict[tuple[str, datetime, str], list[int]] = defaultdict(list)
+    likely = []
     for row in rows:
-        fields = dict(row._mapping)
-        del fields["source"], fields["first_published_at"], fields["kind"]
-        (taken if row.id in fits else left_out).append(Stored(**fields))
-    return Choice(company_id, since, taken, left_out, await price_history(session, company_id, now))
+        if row.kind == Kind.FILING:
+            parts[row.source, row.first_published_at, form_of(row.title)].append(row.id)
+        elif row.text_bytes >= SHORTEST and is_title_of_results(row.title, company):
+            likely.append(row)
+    reports = [
+        OwnReport(tuple(numbers), f"{source}: {form}", published_at, is_whole=True)
+        for (source, published_at, form), numbers in parts.items()
+    ]
+    if not likely:
+        return reports
+    texts = {
+        number: text
+        for number, text in await session.execute(
+            select(SourceDocument.id, SourceDocument.text).where(
+                SourceDocument.id.in_([row.id for row in likely])
+            )
+        )
+    }
+    return reports + [
+        OwnReport((row.id,), "statement", row.first_published_at, is_whole(texts[row.id]))
+        for row in likely
+        if is_own_statement(row.title, texts[row.id], company)
+    ]
+
+
+def _without_text(row: Row[Any]) -> Stored:
+    return Stored(**{field.name: getattr(row, field.name) for field in fields(Stored)})
+
+
+def _size(row: Row[Any]) -> int:
+    size: int = row.title_bytes + row.url_bytes + row.text_bytes
+    return size
 
 
 def _that_fit(rows: Sequence[Row[Any]], room: int) -> set[int]:
     """The ids of those that fit, taken in the order given."""
     fits = set()
     for row in rows:
-        size = row.title_bytes + row.url_bytes + row.text_bytes
+        size = _size(row)
         # One that is too long does not keep out the shorter ones after it.
         if size <= room:
             room -= size
             fits.add(row.id)
     return fits
-
-
-def _names_company(title: str, company: str) -> bool:
-    """Capitals count, or every traveller would be Travelers. But adidas can begin a title."""
-    name = _one_spelling(LEGAL_FORM.sub("", company.strip()))
-    either = "|".join(re.escape(n) for n in (name, name[:1].upper() + name[1:]))
-    return re.search(rf"(?<!\w)({either})(?!\w)", _one_spelling(title)) is not None
-
-
-def _one_spelling(text: str) -> str:
-    """Mercedes-Benz is also written with a space, and an accent can be a sign of its own."""
-    text = unicodedata.normalize("NFC", text)
-    return DASHES.sub(" ", APOSTROPHES.sub("'", text))
 
 
 def _once_from_all_sources(rows: Sequence[Row[Any]]) -> list[Row[Any]]:
@@ -328,15 +401,22 @@ def _once_from_all_sources(rows: Sequence[Row[Any]]) -> list[Row[Any]]:
 
 
 async def load_documents(
-    session: AsyncSession, choice: Choice
-) -> Sequence[SourceDocument | PastPrices]:
-    """The taken ones in full, in the same order, and last how the share price moved."""
+    session: AsyncSession, choice: Choice, *, with_earlier: bool
+) -> list[tuple[SourceDocument | PastPrices, ReportMark | None]]:
+    """The taken ones in full, in the same order, then how the share price moved, and last the
+    earlier report. Each with which of the two compared reports it belongs to."""
+    earlier = [item.id for item in choice.earlier] if with_earlier else []
     taken = [item.id for item in choice.taken]
     documents = {
         document.id: document
         for document in await session.scalars(
-            select(SourceDocument).where(SourceDocument.id.in_(taken))
+            select(SourceDocument).where(SourceDocument.id.in_([*taken, *earlier]))
         )
     }
-    found = [documents[number] for number in taken]
-    return [*found, choice.history] if choice.history else found
+    newest = choice.newest if with_earlier else frozenset()
+    found: list[tuple[SourceDocument | PastPrices, ReportMark | None]] = [
+        (documents[number], ReportMark.NEWEST if number in newest else None) for number in taken
+    ]
+    if choice.history:
+        found.append((choice.history, None))
+    return found + [(documents[number], ReportMark.EARLIER) for number in earlier]

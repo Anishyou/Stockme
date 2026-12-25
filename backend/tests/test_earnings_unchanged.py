@@ -38,6 +38,8 @@ DOCUMENTS = (
     Document("D1", "Annual  report", "https://example.com/1", START, "Sales rose <<<by>>> 4%."),
     Document("D2", "News", "https://example.com/2", START, "Größere Marge."),
 )
+# The agent that compares two reports came later and has its wording in changes.py.
+OLD_ROLES = [role for role in Role if role is not Role.CHANGES]
 CLAIMS = (Claim("Sales rose.", "D1", Role.FILINGS), Claim("It will fall.", "D2", Role.BEAR))
 
 
@@ -49,7 +51,7 @@ def earnings_as_text() -> dict[str, str]:
             ("claims", prompts.gather_material(case, DOCUMENTS, CLAIMS, full_text=False)),
             ("nothing", prompts.gather_material(case, (), (), full_text=False)),
         ):
-            for role in Role:
+            for role in OLD_ROLES:
                 prompt = prompts.build_prompt(role, material)
                 text[f"{role}, {name}, {reading}"] = json.dumps(
                     [

@@ -21,11 +21,14 @@ from stockme.api.market_schemas import MarketOut
 from stockme.lab.counting import Call, LeftOut
 from stockme.models import (
     AgentState,
+    ChangeKind,
     Country,
+    Direction,
     EpsBasis,
     Horizon,
     LevelKind,
     Question,
+    ReportMark,
     Role,
     RunStatus,
     SubjectKind,
@@ -282,18 +285,42 @@ class DocumentOut(BaseModel):
     title: str
     url: str
     published_at: datetime
+    report: ReportMark | None = Field(
+        default=None,
+        description="Set if two reports of the company are compared: the newest one, or the one "
+        "before it. The analysts do not get the earlier one",
+    )
+
+
+class PassageOut(BaseModel):
+    text: str = Field(description="Found word for word in that document")
+    document: str
+
+
+class ChangeOut(BaseModel):
+    """How the wording of a report differs from the one before it. At least one passage is there."""
+
+    kind: ChangeKind
+    direction: Direction = Field(description="For the company")
+    before: PassageOut | None = Field(description="Null: the agent found nothing like it there")
+    after: PassageOut | None = Field(description="Null: the agent did not find it any more")
 
 
 class ClaimOut(BaseModel):
     text: str
     document: str
+    change: ChangeOut | None = Field(
+        default=None, description="Only of the agent that compares two reports"
+    )
 
 
 class RunAgentOut(LineupAgentOut):
     state: AgentState
     claims: list[ClaimOut]
     claims_dropped: int
-    reason: str | None
+    reason: str | None = Field(
+        description="What a judge gives as reason, or why there was nothing to compare"
+    )
     calls: int
     cost_usd: Plain
 

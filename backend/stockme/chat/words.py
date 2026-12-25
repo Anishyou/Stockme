@@ -67,10 +67,12 @@ ROLES = {
     "filings": "filings|filing|filings analyst|filings analysts|filing analyst|filing analysts",
     "news": "news|news analyst|news analysts",
     "numbers": "numbers|numbers analyst|numbers analysts",
+    # Never "changes" alone: "no changes" is not about this agent.
+    "changes": "changes analyst|changes analysts|change analyst|change analysts",
     "bull": "bull|bulls",
     "bear": "bear|bears",
     "judge": "judge|judges",
-    "filings news numbers": "analyst|analysts",
+    "filings news numbers changes": "analyst|analysts",
 }
 COUNTED = """
     zero one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen
