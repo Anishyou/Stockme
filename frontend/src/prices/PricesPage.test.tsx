@@ -367,6 +367,7 @@ it("shows a locked forecast, each model and Polymarket beside it", async () => {
   expect(main()).toHaveTextContent("Waits for 26 Jan 2099. Nothing can change the forecast now.");
   expect(within(screen.getByRole("region", { name: "How the models answered" })).getAllByRole("listitem")).toHaveLength(3);
   expect(await part("Who says what").findByText("57%")).toBeVisible();
+  expect(part("What changed since last quarter").getByText("It is less sure of its growth.")).toBeVisible();
   expect(screen.queryByRole("region", { name: "What happened" })).toBeNull();
   // Before its day has ended there is nothing to look at again.
   expect(screen.queryByRole("button", { name: "Look again" })).toBeNull();

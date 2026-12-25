@@ -41,6 +41,13 @@ it("changes the model of a group or of one agent", () => {
   expect(agentsOf(one, "bull")).toEqual(agentsOf(DEFAULT_AGENTS, "bull"));
 });
 
+it("can leave out the agent that compares two reports", () => {
+  const without = setCount(DEFAULT_AGENTS, "changes", 0);
+  expect(without).toHaveLength(10);
+  expect(describe(without)).toBe("3 analysts, a bull, a bear and 5 judges");
+  expect(setCount(without, "changes", 1)).toEqual(DEFAULT_AGENTS);
+});
+
 it("puts agents into their working order", () => {
   expect(inOrder([...DEFAULT_AGENTS].reverse()).map((a) => a.role)).toEqual(
     DEFAULT_AGENTS.map((a) => a.role),
@@ -48,7 +55,7 @@ it("puts agents into their working order", () => {
 });
 
 it("describes a lineup in words", () => {
-  expect(describe(DEFAULT_AGENTS)).toBe("3 analysts, a bull, a bear and 5 judges");
+  expect(describe(DEFAULT_AGENTS)).toBe("4 analysts, a bull, a bear and 5 judges");
   expect(describe([{ role: "judge", model: "fake:one" }])).toBe("1 judge");
 });
 
@@ -56,12 +63,12 @@ group("what a team does, in one sentence", () => {
   const start = (agents: typeof DEFAULT_AGENTS) => teamAtWork(agents).split(". ")[0];
 
   it("names the number that is really there", () => {
-    expect(start(DEFAULT_AGENTS)).toBe("Ten AI agents read the news, argue for and against, and lock in a probability");
-    expect(start(setCount(DEFAULT_AGENTS, "judge", 9))).toMatch(/^14 AI agents/);
+    expect(start(DEFAULT_AGENTS)).toBe("Eleven AI agents read the news, argue for and against, and lock in a probability");
+    expect(start(setCount(DEFAULT_AGENTS, "judge", 9))).toMatch(/^15 AI agents/);
   });
 
   it("does not speak of an argument that nobody has", () => {
-    expect(start(setCount(DEFAULT_AGENTS, "bear", 0))).toBe("Nine AI agents read the news and lock in a probability");
+    expect(start(setCount(DEFAULT_AGENTS, "bear", 0))).toBe("Ten AI agents read the news and lock in a probability");
     expect(start([{ role: "judge", model: "fake:one" }])).toBe("One AI agent reads the news and locks in a probability");
   });
 });

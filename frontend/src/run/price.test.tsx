@@ -105,7 +105,7 @@ const ready = () =>
 it("shows what a new question would ask, and stores it only with the press on start", async () => {
   const api = open("/", NEW);
   await title("What should the agents forecast?");
-  expect(screen.getByText(/^Ten AI agents read the news/)).toBeVisible();
+  expect(screen.getByText(/^Eleven AI agents read the news/)).toBeVisible();
   expect(await line("Choose a company first.")).toBeVisible();
   expect(isBlocked("Start the run")).toBe(true);
   await choose();
@@ -113,10 +113,10 @@ it("shows what a new question would ask, and stores it only with the press on st
   expect(await line(EXACT)).toBeVisible();
   expect(window.location.search).toBe("?share=2&in=month");
   await ready();
-  expect(asking().getByText(EXACT)).toHaveTextContent(/10 agents, free\.$/);
+  expect(asking().getByText(EXACT)).toHaveTextContent(/11 agents, free\.$/);
   expect(details()).toHaveTextContent(/stores this question for good/);
   // The cost comes without storing anything.
-  expect(api.sent(`POST ${SHARE}/estimate`).at(-1)).toMatchObject({ horizon: "month", agents: { length: 10 } });
+  expect(api.sent(`POST ${SHARE}/estimate`).at(-1)).toMatchObject({ horizon: "month", agents: { length: 11 } });
   expect(api.sent(`POST ${SHARE}`)).toEqual([]);
 
   await user.click(button("Start the run"));

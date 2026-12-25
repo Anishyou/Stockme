@@ -374,7 +374,7 @@ it("takes a number of agents only when it is finished", async () => {
   await user.click(button("Start the run"));
   expect(flowStep(/^3 judges/)).toBeVisible();
   await waitFor(() => {
-    expect(api.sent("POST /lineups")).toMatchObject([{ agents: { length: 8 } }]);
+    expect(api.sent("POST /lineups")).toMatchObject([{ agents: { length: 9 } }]);
   });
 });
 

@@ -32,7 +32,7 @@ from stockme.sources import (
     filled,
     plain_text,
 )
-from stockme.sources.documents import _names_company
+from stockme.sources.names import names_company
 from tests.helpers import ScriptedFake, add_event, add_lineup, document, start_run
 from tests.test_runs import outage
 
@@ -443,7 +443,7 @@ async def test_the_newest_news_stay_whatever_their_title_is(enter: Enter) -> Non
     ],
 )
 def test_a_name_in_a_title(company: str, title: str, named: bool) -> None:
-    assert _names_company(title, company) == named
+    assert names_company(title, company) == named
 
 
 async def test_documents_that_are_all_too_long(enter: Enter) -> None:

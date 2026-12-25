@@ -38,6 +38,9 @@ export interface FlowProps {
   judgesRef: RefCallback<HTMLElement>;
 }
 
+/** In pixels. Below this, four cards in one row would leave no room for their words. */
+const ONE_ROW = 640;
+
 /** Analysts, then bull and bear, then the judges, then the locked answer. */
 export function Flow(props: FlowProps) {
   const { draft, run, selected, onSelect, question, reveal } = props;
@@ -46,12 +49,17 @@ export function Flow(props: FlowProps) {
   const stage = stageOf(run);
   const group = (role: Role) => groupOf(role, draft, run);
   const present = (role: Role) => group(role).agents.length > 0;
+  const columns = width < ONE_ROW ? 2 : ANALYSTS.length;
+  /** Whether anybody works in a column, in either row */
+  const above = Array.from({ length: columns }, (_, column) =>
+    ANALYSTS.some((role, place) => place % columns === column && present(role)),
+  );
   const forecast = run?.forecasts.find((f) => f.question === question) ?? null;
 
   const looks = [css.flow, !inView && css.paused, props.still && css.still];
   return (
     <div ref={viewRef} className={looks.filter(Boolean).join(" ")}>
-      <div ref={widthRef} className={css.analysts}>
+      <div ref={widthRef} className={`${css.analysts ?? ""} ${columns === 2 ? (css.pairs ?? "") : ""}`}>
         {ANALYSTS.map((role) => (
           <AnalystCard
             key={role}
@@ -63,7 +71,7 @@ export function Flow(props: FlowProps) {
       </div>
       <Wires
         width={width}
-        from={ANALYSTS.map(present)}
+        from={above}
         to={DEBATERS.map(present)}
         lit={stage === "argue" ? ["plain", "plain"] : null}
       />

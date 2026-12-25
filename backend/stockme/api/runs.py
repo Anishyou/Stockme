@@ -1,6 +1,6 @@
 from collections import Counter
-from collections.abc import Sequence
-from dataclasses import dataclass
+from collections.abc import Collection, Sequence
+from dataclasses import dataclass, field
 from datetime import datetime
 from decimal import Decimal
 from typing import Annotated
@@ -24,13 +24,14 @@ from stockme.api.schemas import (
     ScoringOut,
     VoteOut,
 )
-from stockme.api.source_schemas import LeftOutDocument, RunStarted
+from stockme.api.source_schemas import LeftOutBecause, LeftOutDocument, RunStarted
 from stockme.chat.desk import Desk
 from stockme.chat.estimate import AskPrices, DocumentSize, Estimate, estimate, named_papers
 from stockme.chat.phrases import exact
 from stockme.config import Settings
 from stockme.db import Session, one_moment
 from stockme.forecasting.monthly import only_free, refuse_run
+from stockme.forecasting.pipeline import reads_earlier_report
 from stockme.forecasting.prompts import PROMPT_VERSION
 from stockme.forecasting.repeats import foresee_counting
 from stockme.forecasting.runner import Runner
@@ -46,6 +47,7 @@ from stockme.models import (
     Lineup,
     PriceQuestion,
     Question,
+    ReportMark,
     Role,
     Run,
     RunAgent,
@@ -56,14 +58,14 @@ from stockme.models import (
 )
 from stockme.providers import split_model
 from stockme.questions.calendar import EXCHANGES
-from stockme.sources.documents import choose_documents, load_documents
+from stockme.sources.documents import Stored, StoredText, choose_documents, load_documents
 from stockme.sources.finnhub_earnings import reported_already
-from stockme.sources.models import SourceDocument
+from stockme.sources.own_reports import BY_HAND, NOT_READ_BY_THEM
 from stockme.sources.price_history import PastPrices, price_history
 
 router = APIRouter(tags=["runs"])
 
-Readable = DocumentIn | SourceDocument | PastPrices | RunDocument
+Readable = DocumentIn | StoredText | PastPrices | RunDocument
 
 
 def get_settings_in_use(request: Request) -> Settings:
@@ -74,6 +76,21 @@ def get_settings_in_use(request: Request) -> Settings:
 def get_runner(request: Request) -> Runner:
     runner: Runner = request.app.state.runner
     return runner
+
+
+@dataclass(frozen=True)
+class Reading:
+    """What a run gets to read."""
+
+    documents: Sequence[tuple[Readable, ReportMark | None]]
+    nothing_to_compare: str | None  # Why no two of them are reports to compare.
+    left_out: list[LeftOutDocument] = field(default_factory=list)
+
+    @classmethod
+    def of_run(cls, copied: Sequence[RunDocument]) -> "Reading":
+        documents = [(d, ReportMark(d.report) if d.report else None) for d in copied]
+        found = any(report for _, report in documents)
+        return cls(documents, None if found else NOT_READ_BY_THEM)
 
 
 SettingsInUse = Annotated[Settings, Depends(get_settings_in_use)]
@@ -164,18 +181,17 @@ async def begin(
 ) -> RunStarted:
     """The same for every kind of question: documents, whether the money would be well spent, the
     monthly budget, and off it goes. `run` says which prompts its agents get."""
-    documents: Sequence[Readable]
-    left_out: list[LeftOutDocument] = []
+    roles = {Role(agent.role) for agent in ready.lineup.agents}
     if body.documents_of_run is not None:
-        documents = await documents_of(session, body.documents_of_run, subject.id)
+        reading = Reading.of_run(await documents_of(session, body.documents_of_run, subject.id))
     else:
-        documents, left_out = await gather_documents(
-            session, body.documents, subject.company_id, run.started_at
+        reading = await gather_documents(
+            session, body.documents, subject.company_id, run.started_at, roles
         )
     models = {agent.model for agent in ready.lineup.agents}
     free = only_free(models, runner.tools.providers)
     # Worked out before it is this start's turn, because a price list can be slow.
-    price = None if free else await foresee_cost(ready, subject, documents, ask_prices)
+    price = None if free else await foresee_cost(ready, subject, reading, ask_prices)
     if refusal := await refuse_run(session, models, ready.budget, runner.tools.providers):
         raise HTTPException(409, refusal)
     if price is not None:
@@ -190,32 +206,40 @@ async def begin(
             url=str(document.url),
             published_at=document.published_at,
             text=document.text,
+            report=report,
         )
-        for number, document in enumerate(documents, start=1)
+        for number, (document, report) in enumerate(reading.documents, start=1)
     ]
-    run.agents = [RunAgent(agent_id=a.id, state=AgentState.WAITING) for a in ready.lineup.agents]
+    run.agents = [
+        RunAgent(
+            agent_id=agent.id,
+            state=AgentState.WAITING,
+            reason=reading.nothing_to_compare if agent.role == Role.CHANGES else None,
+        )
+        for agent in ready.lineup.agents
+    ]
     session.add(run)
     await session.commit()
     runner.start(run.id)
     shown = await read_run(session, run.id)
-    return RunStarted(**dict(shown), left_out=left_out)
+    return RunStarted(**dict(shown), left_out=reading.left_out)
 
 
 async def foresee_cost(
     ready: Ready,
     subject: EarningsEvent | PriceQuestion,
-    documents: Sequence[Readable],
+    reading: Reading,
     ask_prices: AskPrices,
 ) -> Estimate:
     sizes = [
-        DocumentSize(*(len(text.encode()) for text in (d.text, d.title, str(d.url))))
-        for d in documents
+        DocumentSize.of(document.text, document.title, str(document.url), report)
+        for document, report in reading.documents
     ]
     agents = Counter((Role(agent.role), agent.model) for agent in ready.lineup.agents)
     return await estimate(
         agents,
         subject,
-        named_papers(sizes),
+        named_papers(sizes, nothing_to_compare=reading.nothing_to_compare),
         ask_prices,
         ready.budget,
         own_budget=ready.own_budget,
@@ -238,9 +262,22 @@ async def refuse_waste(
         raise HTTPException(409, f"{counting.text} To start it all the same, send confirm_unscored")
 
 
+def _left_out(document: Stored, because: LeftOutBecause) -> LeftOutDocument:
+    return LeftOutDocument(
+        title=document.title,
+        url=document.url,
+        published_at=document.published_at,
+        because=because,
+    )
+
+
 async def gather_documents(
-    session: AsyncSession, given: list[DocumentIn] | None, company_id: int, now: datetime
-) -> tuple[Sequence[Readable], list[LeftOutDocument]]:
+    session: AsyncSession,
+    given: list[DocumentIn] | None,
+    company_id: int,
+    now: datetime,
+    roles: Collection[Role],
+) -> Reading:
     """Those of the request, or else the stored ones, with those that did not fit. Both with how
     the share price moved, so that all runs know the same about it."""
     if given is not None:
@@ -252,13 +289,23 @@ async def gather_documents(
                 f"document {', '.join(late)}",
             )
         history = await price_history(session, company_id, now)
-        return [*given, *([history] if history else [])], []
+        read: list[Readable] = [*given, *([history] if history else [])]
+        return Reading([(document, None) for document in read], BY_HAND)
 
     choice = await choose_documents(session, company_id, now)
     if refusal := choice.refusal:
         raise HTTPException(409, refusal)
-    left_out = [LeftOutDocument.model_validate(document) for document in choice.left_out]
-    return await load_documents(session, choice), left_out
+    with_earlier = reads_earlier_report(roles)
+    documents = await load_documents(session, choice, with_earlier=with_earlier)
+    too_long = [_left_out(one, LeftOutBecause.TOO_LONG) for one in choice.left_out]
+    not_theirs = [
+        _left_out(one, LeftOutBecause.EARLIER_REPORT)
+        for one in choice.earlier
+        # Nobody expects an older one.
+        if not with_earlier and one.published_at > choice.since
+    ]
+    left_out = [*not_theirs, *too_long]
+    return Reading(documents, choice.nothing_to_compare, left_out)
 
 
 @router.get("/runs/{run_id}")

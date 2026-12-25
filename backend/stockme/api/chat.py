@@ -25,8 +25,9 @@ from stockme.config import Settings
 from stockme.db import Session, SessionFactory
 from stockme.forecasting.monthly import foresee_refusal, only_free
 from stockme.forecasting.obstacles import BlockedBy, Obstacle
+from stockme.forecasting.pipeline import reads_earlier_report
 from stockme.forecasting.repeats import Counting, CountingWord, find_lineup, foresee_counting
-from stockme.models import EarningsEvent, Horizon, SubjectKind
+from stockme.models import EarningsEvent, Horizon, Role, SubjectKind
 from stockme.providers import Prices, ProviderError, Providers, split_model
 from stockme.questions.closes import Closes
 from stockme.sources.documents import NothingToRead
@@ -112,7 +113,10 @@ class EstimateOut(BaseModel):
 class ReadingOut(BaseModel):
     """The stored documents that a run without its own would read now."""
 
-    documents: int
+    documents: int = Field(description="All that these agents would read, without the prices")
+    with_earlier_report: bool = Field(
+        description="Whether one of them is the report before the newest one"
+    )
     left_out: int = Field(description="Too long for a run beside the others")
     since: datetime = Field(description="Only those published after it count")
     problem: NothingToRead | None = Field(
@@ -182,11 +186,14 @@ def show_estimate(price: Estimate) -> EstimateOut:
     )
 
 
-def show_reading(papers: Papers) -> ReadingOut | None:
+def show_reading(papers: Papers, roles: Collection[Role]) -> ReadingOut | None:
     if papers.stored is None:
         return None
+    with_earlier = reads_earlier_report(roles)
+    earlier = papers.stored.earlier if with_earlier else ()
     return ReadingOut(
-        documents=len(papers.stored.taken),
+        documents=len(papers.stored.taken) + len(earlier),
+        with_earlier_report=bool(earlier),
         left_out=len(papers.stored.left_out),
         since=papers.stored.since,
         problem=papers.stored.problem,
@@ -267,7 +274,7 @@ async def chat(body: ChatIn, session: Session, desk: Annotated[Desk, Depends(get
         chosen=answer.chosen,
         event=EventOut.model_validate(answer.event) if answer.event else None,
         estimate=show_estimate(price),
-        reading=show_reading(answer.papers),
+        reading=show_reading(answer.papers, {agent.role for agent in answer.lineup.agents}),
         can_start=answer.obstacle is None and answer.about.kind is SubjectKind.EARNINGS,
         reason=answer.obstacle.text if answer.obstacle else None,
         blocked_by=answer.obstacle.word if answer.obstacle else None,

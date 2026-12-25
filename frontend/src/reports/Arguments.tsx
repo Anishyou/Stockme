@@ -14,7 +14,10 @@ import { claimsOf, claimsText } from "../run/progress";
 /** More than this is a list, not an argument. The rest is one click away. */
 const FIRST = 5;
 
-/** Why it could beat and why not, and what the analysts and the judges said. */
+/**
+ * Why it could beat and why not, and what the analysts and the judges said. What changed between
+ * two reports has a part of its own below.
+ */
 export function Arguments({ run }: { run: Run }) {
   const [ref, inView] = useInView(0.15);
   const [seen, setSeen] = useState(false);
@@ -27,7 +30,7 @@ export function Arguments({ run }: { run: Run }) {
         ))}
       </div>
       <div className={css.rest}>
-        {ANALYSTS.filter((role) => agentsOf(run.agents, role).length > 0).map((role) => (
+        {ANALYSTS.filter((role) => role !== "changes" && agentsOf(run.agents, role).length > 0).map((role) => (
           <Behind key={role} role={role} run={run} about={claimsText(agentsOf(run.agents, role))} />
         ))}
         <Behind

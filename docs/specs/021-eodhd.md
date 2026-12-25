@@ -84,7 +84,8 @@ invented, because the articles belong to their publishers and this repository is
   - items that name a prediction market, items dated in the future, and the same words within
     24 hours, all as in spec 013
 - **An article longer than 15,000 bytes** is cut there and says so. That is a quarter of what a
-  run gets of news. Otherwise a single one could take nearly all of it.
+  run gets of news. Otherwise a single one could take nearly all of it. The company's own results
+  statements are kept up to 100,000 bytes, and up to 135 days further back than other items (039).
 - **The id** is a hash of the link without the parts that only track readers. Nothing else in
   the link is changed.
 - **Midnight sharp** in the time zone it is written in is taken for a mere date, so it counts

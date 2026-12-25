@@ -15,11 +15,15 @@ export type Role = Schemas["Role"];
 export type AgentState = Schemas["AgentState"];
 export type Agent = Schemas["LineupAgentIn"];
 export type Lineup = Schemas["LineupOut"];
-/** A stored document that is too long for a run */
+/** A stored document that a run does not get */
 export type LeftOutDocument = Schemas["LeftOutDocument"];
 export type NewDocument = Schemas["DocumentIn"];
 export type RunDocument = Schemas["DocumentOut"];
 export type RunAgent = Schemas["RunAgentOut"];
+/** What an agent found, with the document it comes from */
+export type RunClaim = Schemas["ClaimOut"];
+/** How the wording of a report differs from the one before it */
+export type Change = Schemas["ChangeOut"];
 export type RunStatus = Schemas["RunStatus"];
 export type EventRun = Schemas["EventRunOut"];
 export type Budget = Schemas["BudgetOut"];

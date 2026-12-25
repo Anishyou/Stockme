@@ -18,8 +18,8 @@ import { heightOf, type View } from "./scene/view";
 import site from "./Site.module.css";
 import { WORDS } from "./words";
 
-/** Two analysts of documents, one of numbers, the bull and the bear */
-const TEAM = 5;
+/** Four analysts, the bull and the bear */
+const TEAM = 6;
 const JUDGES = 5;
 export const ARGUE = 6200;
 export const REST = 4500;

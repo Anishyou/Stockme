@@ -30,10 +30,16 @@ interface Props {
 }
 
 /** Why nothing can be changed here. What the agents ran on stands with what they found. */
-const ofRun = (isOn: boolean, size: number) =>
-  isOn
+function ofRun(isOn: boolean, size: number) {
+  if (size === 0) {
+    return isOn
+      ? "Left out of this run."
+      : "Left out of this run. To add it, prepare another run.";
+  }
+  return isOn
     ? "The team can change again when this run has ended."
     : `${count(size, "agent")} in this run. To change the team, prepare another run.`;
+}
 
 /** The step that was clicked: its models and number of agents, and what it found. */
 export function StepPanel(props: Props) {

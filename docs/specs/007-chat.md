@@ -38,7 +38,8 @@ for the owner to confirm.
   - follow-ups on the draft: "make it 7 judges", "add a news analyst", "remove 2 judges",
     "only the judges", "what about DHL"
 - Questions change nothing, except requests such as "can you add a bear?".
-- Starts from the default lineup: three analysts, bull, bear, five judges.
+- Starts from the default lineup: four analysts, bull, bear, five judges. The fourth compares two reports
+  and is called the changes analyst (039). "Agent" works for "analyst" too: "without the news agent".
 - Default models come from settings: one for the other roles, and a list that the
   judges take in turn. Until the owner sets them they are fake models, and the reply says
   plainly that fake agents give made-up answers.
@@ -125,7 +126,7 @@ for the owner to confirm.
   other company and all else in it is understood, and the reply says so. Those that are
   ordinary words, such as ALL, IT or ON, need a dollar sign: `$ALL`.
 - **Two companies** in one message are not a draft. The reply asks for one.
-- **The name of a lineup** describes its agents ("3 analysts, 1 bull, 1 bear, 5 judges") and
+- **The name of a lineup** describes its agents ("4 analysts, 1 bull, 1 bear, 5 judges") and
   follows them, even after changes in the flow. A name that somebody gave stays.
 - **Limits of the chat, not of a lineup:** 1,000 agents in a draft and 2,000 characters in
   a message.

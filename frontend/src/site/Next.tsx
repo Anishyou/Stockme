@@ -39,9 +39,9 @@ function Page() {
           <Ranking />
         </Feature>
         <Feature
-          when="Planned for version 1"
+          when="Built. Waits for the next reports"
           title="It notices what they stopped saying"
-          text="Each new report will be compared with the last one, line by line. Softer promises and new risks will go straight to the bull and the bear."
+          text="Once two reports of a company are there, the new one is compared with the last. Softer promises and new risks go straight to the bull and the bear, with both quotes."
         >
           <Changes />
         </Feature>
@@ -100,7 +100,7 @@ function Intro() {
       <div className={site.words} data-part="words">
         <p className={site.pill}>Coming next</p>
         <h1>What it learns to do next</h1>
-        <p>Five things in the works. Each preview runs on sample data.</p>
+        <p>Five things that are new or in the works. Each preview runs on sample data.</p>
       </div>
       <div className={css.gap} />
     </section>

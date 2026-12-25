@@ -32,9 +32,11 @@ export function AnalystCard({
         onSelect(role);
       }}
     >
-      <span className={css.top}>
-        <span className={css.name}>{NAMES[role]}</span>
-        {tone ? <State tone={tone}>{state.text}</State> : <span className={css.state}>{state.text}</span>}
+      <span className={css.fits}>
+        <span className={css.top}>
+          <span className={css.name}>{NAMES[role]}</span>
+          {tone ? <State tone={tone}>{state.text}</State> : <span className={css.state}>{state.text}</span>}
+        </span>
       </span>
       <span className={css.text}>{text}</span>
       {state.busy && <span className={css.scan} />}

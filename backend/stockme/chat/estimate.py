@@ -1,31 +1,55 @@
 """What a run of a lineup would cost, before anything is spent.
 
-It follows the pipeline: analysts read the documents, bull and bear read the claims of
-the analysts, and judges read those of both. Without analysts, or if they find nothing,
-the documents take the place of their claims. The prompts are the real ones, built with
-empty documents, to which the sizes are added as numbers. So a large estimate takes
-neither time nor memory. The tests compare it with real runs.
+It follows the pipeline: analysts read the documents, one more agent compares two reports, bull
+and bear read the claims of all these, and judges read those of everybody. Without analysts, or
+if they find nothing, the documents take the place of their claims. The prompts are the real
+ones, built with empty documents, to which the sizes are added as numbers. So a large estimate
+takes neither time nor memory. The tests compare it with real runs.
 """
 
 import asyncio
 from collections import Counter
-from collections.abc import Awaitable, Callable, Mapping, Sequence
+from collections.abc import Awaitable, Callable, Collection, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime
 from decimal import Decimal
 
 from stockme.chat.phrases import apart, count, dollars
 from stockme.forecasting.budget import usd
-from stockme.forecasting.pipeline import ANALYSTS, DEBATERS
-from stockme.forecasting.plan import Case, Claim, Document, PriceCase, price_case
+from stockme.forecasting.changes import build_changes_prompt
+from stockme.forecasting.pipeline import (
+    ANALYSTS,
+    DEBATERS,
+    FIRST_STAGE,
+    reads_earlier_report,
+)
+from stockme.forecasting.plan import (
+    Case,
+    Change,
+    Claim,
+    Document,
+    Passage,
+    PriceCase,
+    price_case,
+)
 from stockme.forecasting.prompts import MAX_OUTPUT_TOKENS, build_prompt, gather_material
-from stockme.models import HOME_INDEX, Country, EarningsEvent, PriceQuestion, Role
+from stockme.models import (
+    HOME_INDEX,
+    ChangeKind,
+    Country,
+    Direction,
+    EarningsEvent,
+    PriceQuestion,
+    ReportMark,
+    Role,
+)
 from stockme.providers import Prices, ProviderError
-from stockme.sources.documents import SHARES, Choice
+from stockme.sources.documents import SHARES, Choice, Stored
+from stockme.sources.own_reports import BY_HAND
 from stockme.sources.price_history import PastPrices
 
 AskPrices = Callable[[str], Awaitable[Prices]]
-STAGES = (ANALYSTS, DEBATERS, (Role.JUDGE,))
+STAGES = (FIRST_STAGE, DEBATERS, (Role.JUDGE,))
 TIME_LIMIT = 10.0  # Somebody is waiting for the reply.
 
 # How a run usually goes. Rough, until there are real runs to learn from.
@@ -34,6 +58,8 @@ PAGE_BYTES = 3000
 USUAL_OUTPUT_TOKENS = 1500
 USUAL_CLAIMS = 8
 USUAL_CLAIM_BYTES = 200
+USUAL_CHANGES = 5
+USUAL_CHANGE_BYTES = 600  # A sentence and two passages.
 USUAL_TITLE_BYTES = USUAL_ADDRESS_BYTES = 100
 
 # How far it can go. An answer has room for one long claim or for many tiny ones, and
@@ -49,6 +75,13 @@ class DocumentSize:
     text_bytes: int
     title_bytes: int | None = None  # None: not known, so the longest one counts.
     address_bytes: int | None = None
+    report: ReportMark | None = None  # Of two reports to compare.
+
+    @classmethod
+    def of(
+        cls, text: str, title: str, address: str, report: ReportMark | None = None
+    ) -> "DocumentSize":
+        return cls(len(text.encode()), len(title.encode()), len(address.encode()), report)
 
 
 @dataclass(frozen=True)
@@ -57,8 +90,22 @@ class Papers:
 
     sizes: Sequence[DocumentSize]
     source: str  # As the assumptions put it.
+    source_with_earlier: str | None = None  # If a team that reads the earlier report gets more.
     warning: str | None = None  # Why a run could not start without documents of its own.
     stored: Choice | None = None  # If the sizes are not those of the request.
+    nothing_to_compare: str | None = None  # Why no two of them are marked as reports.
+    is_guess: bool = False  # Nobody knows them yet.
+
+    def source_for(self, roles: Collection[Role]) -> str:
+        reads_all = reads_earlier_report(roles)
+        return self.source_with_earlier if self.source_with_earlier and reads_all else self.source
+
+    def of_team(self, roles: Collection[Role]) -> Sequence[DocumentSize]:
+        """Without the earlier report if nobody in this team reads it. Whoever reads everything
+        gets no more than a run takes in all, and a guess is that much already without it."""
+        if Role.CHANGES in roles or (reads_earlier_report(roles) and not self.is_guess):
+            return self.sizes
+        return [size for size in self.sizes if size.report is not ReportMark.EARLIER]
 
 
 def _amount(sizes: Sequence[DocumentSize]) -> str:
@@ -78,13 +125,28 @@ _ASSUMED = (
     f"It is not known yet what the agents will read. Assumed are {_amount(_ASSUMED_SIZES)}, the "
     "most that a run takes of stored ones"
 )
-ASSUMED = Papers(_ASSUMED_SIZES, f"{_ASSUMED}. A short table of past share prices can come on top.")
+# And two of them could be reports to compare.
+_ASSUMED_WITH_REPORTS = (
+    replace(_ASSUMED_SIZES[0], report=ReportMark.NEWEST),
+    *_ASSUMED_SIZES[1:],
+    replace(_ASSUMED_SIZES[0], report=ReportMark.EARLIER),
+)
+ASSUMED = Papers(
+    _ASSUMED_WITH_REPORTS,
+    f"{_ASSUMED}. A short table of past share prices can come on top.",
+    is_guess=True,
+)
 
 
-def named_papers(sizes: Sequence[DocumentSize], history: PastPrices | None = None) -> Papers:
+def named_papers(
+    sizes: Sequence[DocumentSize],
+    history: PastPrices | None = None,
+    *,
+    nothing_to_compare: str | None = BY_HAND,
+) -> Papers:
     amount = _amount(sizes)
     sizes, more = _with_history(sizes, history)
-    return Papers(sizes, f"The agents get {amount}{more}.")
+    return Papers(sizes, f"The agents get {amount}{more}.", nothing_to_compare=nothing_to_compare)
 
 
 def _with_history(
@@ -93,9 +155,11 @@ def _with_history(
     """Every run gets it if there is one, whatever else its agents read."""
     if history is None:
         return sizes, ""
-    parts = (history.text, history.title, history.url)
-    table = DocumentSize(*(len(part.encode()) for part in parts))
+    table = DocumentSize.of(history.text, history.title, history.url)
     return [*sizes, table], ", and the past share prices of the company"
+
+
+_STORED = "No documents are named, so the agents get what is stored of this company now: "
 
 
 def stored_papers(choice: Choice) -> Papers:
@@ -103,15 +167,24 @@ def stored_papers(choice: Choice) -> Papers:
     if choice.refusal:
         sizes, more = _with_history(ASSUMED.sizes, choice.history)
         source = f"{_ASSUMED}{more}." if more else ASSUMED.source
-        return Papers(sizes, source, f"{choice.refusal}.", choice)
-    stored = [DocumentSize(d.text_bytes, d.title_bytes, d.url_bytes) for d in choice.taken]
+        return Papers(sizes, source, warning=f"{choice.refusal}.", stored=choice, is_guess=True)
+    stored = [
+        _size_of(document, ReportMark.NEWEST if document.id in choice.newest else None)
+        for document in choice.taken
+    ]
     sizes, more = _with_history(stored, choice.history)
+    earlier = [_size_of(document, ReportMark.EARLIER) for document in choice.earlier]
     return Papers(
-        sizes,
-        "No documents are named, so the agents get what is stored of this company now: "
-        f"{_amount(stored)}{more}.",
+        [*sizes, *earlier],
+        f"{_STORED}{_amount(stored)}{more}.",
+        f"{_STORED}{_amount([*stored, *earlier])}{more}.",
         stored=choice,
+        nothing_to_compare=choice.nothing_to_compare,
     )
+
+
+def _size_of(document: Stored, report: ReportMark | None) -> DocumentSize:
+    return DocumentSize(document.text_bytes, document.title_bytes, document.url_bytes, report)
 
 
 @dataclass(frozen=True)
@@ -149,13 +222,19 @@ async def estimate(
     for (role, _), number in agents.items():
         numbers[role] += number
     case = _case(subject)
-    usual = _prompt_sizes(numbers, case, papers.sizes, worst=False)
-    worst = _prompt_sizes(numbers, case, papers.sizes, worst=True)
+    sizes, source = papers.of_team(numbers), papers.source_for(numbers)
+    compares = any(size.report for size in sizes)
+    if not compares:  # Then nobody asks this agent.
+        numbers[Role.CHANGES] = 0
+    usual = _prompt_sizes(numbers, case, sizes, worst=False)
+    worst = _prompt_sizes(numbers, case, sizes, worst=True)
 
     usual_usd = at_most_usd = Decimal(0)
     spent = dict.fromkeys(STAGES, Decimal(0))  # By each stage,
     held = dict.fromkeys(STAGES, Decimal(0))  # and the most set aside beyond the cost of a call.
     for (role, model), number in agents.items():
+        if not numbers[role]:
+            continue
         price = prices[model]
         tokens = usual[role] // BYTES_PER_TOKEN
         cost = price.usual.cost(tokens, _usual_output(price))
@@ -172,7 +251,7 @@ async def estimate(
         budget_usd,
         usd(usual_usd),
         at_most_usd,
-        _assumptions(papers, prices),
+        _assumptions(source, prices, _comparing(agents, papers, compares=compares)),
         _compare(needed, at_most_usd, budget_usd) + missing if usual_usd <= budget_usd else missing,
         too_dear=(
             _too_dear(usual_usd, budget_usd, judges=numbers[Role.JUDGE], own_budget=own_budget)
@@ -222,35 +301,63 @@ def _prompt_sizes(
     titles = [longest_title if s.title_bytes is None else s.title_bytes for s in sizes]
     addresses = [longest_address if s.address_bytes is None else s.address_bytes for s in sizes]
     papers = [
-        Document(f"D{number}", "x" * title, "x" * address, case.started_at, "")
-        for number, (title, address) in enumerate(zip(titles, addresses, strict=True), start=1)
+        Document(f"D{number}", "x" * title, "x" * address, case.started_at, "", size.report)
+        for number, (title, address, size) in enumerate(
+            zip(titles, addresses, sizes, strict=True), start=1
+        )
     ]
     nothing = gather_material(case, papers, (), full_text=False)
-    in_full = gather_material(case, papers, (), full_text=True)
-    documents = _bytes(in_full.text) - _bytes(nothing.text) + sum(s.text_bytes for s in sizes)
+
+    def amount(wanted: Callable[[ReportMark | None], bool]) -> int:
+        some = [paper for paper in papers if wanted(paper.report)]
+        in_full = gather_material(case, some, (), full_text=True)
+        texts = sum(size.text_bytes for size in sizes if wanted(size.report))
+        return _bytes(in_full.text) - _bytes(nothing.text) + texts if some else 0
+
+    documents = amount(lambda report: True)
+    recent = amount(lambda report: report is not ReportMark.EARLIER)
+    compared = amount(lambda report: report is not None)
 
     # What is added to a material by one more claim, without the text of the claim.
     source = replace(papers[-1], title="x" * max(titles))
-    claim = Claim("", source.name, Role.NUMBERS)
-    one, two = (gather_material(case, [source], [claim] * n, full_text=False) for n in (1, 2))
-    frame = _bytes(two.text) - _bytes(one.text)
-    if worst:
-        one_long = frame + MAX_OUTPUT_TOKENS * LONGEST_TOKEN_BYTES
-        many_tiny = MAX_OUTPUT_TOKENS // TOKENS_AROUND_A_CLAIM * (frame + LONGEST_TOKEN_BYTES)
-        claims = max(one_long, many_tiny)
-    else:
-        claims = USUAL_CLAIMS * (frame + USUAL_CLAIM_BYTES)
+    passage = Passage("", source.name)
+    change = Change(ChangeKind.PROMISE, Direction.UNCLEAR, passage, passage)
+
+    def frame(claim: Claim) -> int:
+        one, two = (gather_material(case, [source], [claim] * n, full_text=False) for n in (1, 2))
+        return _bytes(two.text) - _bytes(one.text)
+
+    def written(claim: Claim, usual_number: int, usual_bytes: int) -> int:
+        if not worst:
+            return usual_number * (frame(claim) + usual_bytes)
+        one_long = frame(claim) + MAX_OUTPUT_TOKENS * LONGEST_TOKEN_BYTES
+        most = MAX_OUTPUT_TOKENS // TOKENS_AROUND_A_CLAIM
+        return max(one_long, most * (frame(claim) + LONGEST_TOKEN_BYTES))
+
+    claims = written(Claim("", source.name, Role.NUMBERS), USUAL_CLAIMS, USUAL_CLAIM_BYTES)
+    changes = numbers[Role.CHANGES] * written(
+        Claim("", source.name, Role.CHANGES, change), USUAL_CHANGES, USUAL_CHANGE_BYTES
+    )
 
     facts = claims * sum(numbers[role] for role in ANALYSTS)
     # Analysts that find nothing leave the documents to the others.
-    condensed = max(facts, documents) if worst or not facts else facts
+    condensed = changes + (max(facts, documents) if worst or not facts else facts)
     debate = claims * sum(numbers[role] for role in DEBATERS)
     reads = {
-        **dict.fromkeys(ANALYSTS, documents),
+        **dict.fromkeys(ANALYSTS, recent),
+        Role.CHANGES: compared,
         **dict.fromkeys(DEBATERS, condensed),
         Role.JUDGE: condensed + debate,
     }
-    return {role: build_prompt(role, nothing).size + reads[role] for role in Role}
+    return {
+        role: reads[role]
+        + (
+            build_changes_prompt(papers, nothing)
+            if role is Role.CHANGES
+            else build_prompt(role, nothing)
+        ).size
+        for role in Role
+    }
 
 
 def _case(event: EarningsEvent | PriceQuestion | None) -> Case | PriceCase:
@@ -288,8 +395,24 @@ def _bytes(text: str) -> int:
     return len(text.encode())
 
 
-def _assumptions(papers: Papers, prices: Mapping[str, Prices]) -> list[str]:
-    said = [papers.source]
+def _comparing(
+    agents: Collection[tuple[Role, str]], papers: Papers, *, compares: bool
+) -> list[str]:
+    """What the agent that compares two reports adds, if there is one in the team."""
+    if all(role is not Role.CHANGES for role, _ in agents):
+        return []
+    if compares:
+        earlier = [size for size in papers.sizes if size.report is ReportMark.EARLIER]
+        pages = _pages(sum(size.text_bytes for size in earlier))
+        return [f"The newest report is compared with the one before it, {pages} long."]
+    return [
+        f"{papers.nothing_to_compare}. The agent that compares reports is not asked then and "
+        "costs nothing."
+    ]
+
+
+def _assumptions(source: str, prices: Mapping[str, Prices], comparing: Sequence[str]) -> list[str]:
+    said = [source, *comparing]
     if any(price.thinking_output_tokens is None for price in prices.values()):
         said.append(f"An agent usually writes {_pages(USUAL_OUTPUT_TOKENS * BYTES_PER_TOKEN)}.")
     for tokens in sorted({p.thinking_output_tokens or 0 for p in prices.values()} - {0}):

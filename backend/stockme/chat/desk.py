@@ -29,6 +29,7 @@ from stockme.forecasting.obstacles import BlockedBy, Obstacle
 from stockme.forecasting.repeats import Counting
 from stockme.models import EarningsEvent, SubjectKind
 from stockme.providers import Fake, split_model
+from stockme.sources.own_reports import BY_HAND, NOT_READ_BY_THEM
 
 # Why a run of these models on this event could not start now: the report is already out, or
 # the monthly budget does not allow it.
@@ -148,7 +149,8 @@ class Desk:
             history = None  # One of the documents already, if they are those of another run.
             if event and not of_a_run:
                 history = await self.catalogue.price_history(event.company_id)
-            papers = named_papers(documents, history)
+            why = NOT_READ_BY_THEM if of_a_run else BY_HAND
+            papers = named_papers(documents, history, nothing_to_compare=why)
         elif event:
             papers = stored_papers(await self.catalogue.stored_documents(event.company_id))
         else:

@@ -323,7 +323,9 @@ async def test_from_collection_to_a_run(enter: Enter, fake: ScriptedFake) -> Non
         assert (request.url.host, request.url.path) == (HOST, "/api/news")
         assert dict(request.url.params) == {
             "s": "SAP.US",
-            "from": f"{today - timedelta(days=120):%Y-%m-%d}",
+            # The 120 days of a company without an earlier report here, and room for the report
+            # before its last one.
+            "from": f"{today - timedelta(days=120 + 135):%Y-%m-%d}",
             "to": f"{today:%Y-%m-%d}",
             "limit": "1000",
             "fmt": "json",

@@ -63,14 +63,26 @@ PHRASES = {
     "B": "but",
     ";": "then",  # Starts something new. Unlike a comma, it never goes on with a list.
 }
+
+
+WHO = ("analyst", "analysts", "agent", "agents")
+
+
+def _analysts(*kinds: str) -> str:
+    """Such as "news analyst", which many call "news agent"."""
+    return "|".join(f"{kind} {who}" for kind in kinds for who in WHO)
+
+
 ROLES = {
-    "filings": "filings|filing|filings analyst|filings analysts|filing analyst|filing analysts",
-    "news": "news|news analyst|news analysts",
-    "numbers": "numbers|numbers analyst|numbers analysts",
+    "filings": f"filings|filing|{_analysts('filings', 'filing')}",
+    "news": f"news|{_analysts('news')}",
+    "numbers": f"numbers|{_analysts('numbers')}",
+    # Never "changes" alone: "no changes" is not about this agent.
+    "changes": _analysts("changes", "change"),
     "bull": "bull|bulls",
     "bear": "bear|bears",
     "judge": "judge|judges",
-    "filings news numbers": "analyst|analysts",
+    "filings news numbers changes": "analyst|analysts",
 }
 COUNTED = """
     zero one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen
