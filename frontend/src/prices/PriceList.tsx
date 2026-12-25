@@ -88,7 +88,7 @@ function Row({ question }: { question: PriceQuestion }) {
       </span>
       <span className={css.facts}>
         <span>
-          Above {levelOf(question)}
+          Above {levelOf(question)}{" "}
           <span className={css.small}>
             {level_kind === "last_close"
               ? "the last close"
