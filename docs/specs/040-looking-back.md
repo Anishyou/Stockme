@@ -58,3 +58,68 @@ cause. The Lab shows which causes repeat, with ideas that change nothing without
 - Tests prove: the budget holds with parallel starts, no market price and nothing about the idea reaches a
   prompt of a run, corrections, restarts, one try by itself, nothing locked changes
 - Lint, strict types and all tests pass
+
+## Decided while building
+**Which forecast**
+- **By the button:** the one the page shows. A report has two questions, and each has its own look back,
+  because one can be right while the other is wrong.
+- **By itself:** only the forecast that stands for "our agents" in 034, which is that of the first real
+  team that locked, for each question. So ten teams do not cost ten look backs. One model alone is
+  never looked back on by itself, but the button does it.
+- **What right and wrong mean** is taken from the Lab (005). Near 50% the page says "too close to call",
+  and the Lab still counts the side it was on. So such a forecast can be among the wrong calls.
+- **No call,** exactly 50%, can be looked back on as well. It is no wrong call, so it gives no idea.
+
+**When**
+- **By itself it waits until the day after the result is over,** in the time zone of the exchange, and
+  three hours more. There is only one try, and it should have the news. The day of the result is that of
+  the first session that could react to the report, or the day of the close.
+- **The button works at once.** The page then says that the day after the result was not over yet.
+- **A result that somebody has looked back on already is not taken again by itself,** also after a failure.
+- **Too little budget is no try.** The result stays due, and the Lab says beside the switch why it waits.
+- **A fake model by itself only takes forecasts with fake agents, and a real one only real forecasts.**
+  Otherwise a test would use up the one try of a real result.
+- **Another model does not begin a new time.** Off and on again does: what was recorded in between is
+  not covered.
+- **News of a company goes on being collected for six days after a report or close that was forecast.**
+  Before, the daily collection stopped with the report, so there would have been nothing to read.
+
+**Money**
+- The limit of its own is two answers of the longest kind, the second for one that could not be read,
+  and never more than the budget of a run (`RUN_BUDGET_USD`). If one answer alone could cost more than
+  that, it does not start and says so.
+- Look backs have tables of their own. The month counts both kinds, and what open ones may still spend,
+  in one statement and under the same lock.
+- A failed one shows what it cost, or what it counts with if nobody knows the exact cost.
+
+**What the agent reads**
+- There is room for 30 kB of claims, 20 kB of reasons, 70 kB of documents the team had, and 50 kB from
+  after the lock, filings first and at most 40. What is cut says so.
+- An article from before the lock that was changed after it is left out, since it fits neither side.
+
+**Causes**
+- After a wrong call: not knowable, nothing missed, overlooked in the documents, weighed wrongly, wrong or
+  out of date, not among the documents, too sure, something else. After a right call: the arguments held
+  up, right for another reason, something else.
+- An idea for an agent that the team did not have is dropped.
+
+**What is shown and counted**
+- The newest finished one about the result as it stands now. One by a real model goes before one by a fake
+  one, so that trying it out never hides a real explanation.
+- The Lab counts all questions and versions together, whatever question is chosen at its top, because a
+  single one would hardly ever have five. Tests stand apart: those with a fake agent in the team, or
+  looked back on by a fake model.
+- The switch stands below the causes in the Lab.
+
+## Known gaps
+- **No real model has done this yet.** Whether the explanations are any good, how often a model says "nothing
+  was missed", and what one costs is unproven. What each one usually costs is worked out before there is
+  anything to read, so beside the switch it is only rough.
+- **What happened after the lock comes from what was collected.** The collection runs once a day, so the
+  last hours can be missing, and without a news source there is nothing. The page says how many
+  documents there were. No such collection has run after a real report yet.
+- **Somebody who presses the button early uses up the try by itself.** They can press it again later.
+- **The cause is the opinion of one model.** Only the counting is plain code.
+- Like runs, look backs are only right with one copy of the service running. Two copies would each end what
+  the other has open when they start.
+- If the reported time of a report changes after a look back, its text still speaks of the time before.
