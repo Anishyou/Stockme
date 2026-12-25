@@ -78,14 +78,15 @@ been called and no real season has begun.** Each part has a spec with the same n
 2. **EODHD:** the news of the German companies are counted in spec 030. See whether the prices of
    the other nine arrive as well, then decide whether a paid plan (about $20 a month) is worth
    it. The free one has news for two companies a day.
-3. **Company reports without the SEC.** Look for an official source that needs no personal contact,
-   see `GERMAN-SOURCES.md`.
+3. **Company reports without the SEC.** One free candidate, FinancialFilings, see `REPORT-SOURCES.md`.
+   It waits for the owner: a key, and a written yes to private use.
 4. **Kalshi as a second market to compare with.** Prepared, but without open markets on 24 December
    2026: Microsoft, Texas Instruments, Pfizer, Verizon and JPMorgan. Look again in January. They ask
    about GAAP diluted EPS, so the basis has to match ours. No key is needed.
 5. **What changed (039) needs reports.** Only own results statements among the news are compared, and of
    nine German companies two had one in three months. US companies mostly have none. A source of
    reports without a personal contact (point 3) would help most here.
+6. **Small, known:** the note on which stored documents a run left out is gone after a reload.
 
 ## The owner's direction of 24 December 2026
 - Ask whether a share will go up, let several models predict, compare with Polymarket and other
