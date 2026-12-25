@@ -1,6 +1,24 @@
-# Handover, 24 December 2026
+# Handover, 25 December 2026
 
 Everything a new session needs to continue. Update this file when a milestone ends.
+
+## Paused on 25 December 2026
+The owner asked to pause here. Everything is merged into `main`, no pull request is open, and nothing is
+half built. The branches named `factory/…` are merged and can go, except `factory/011-edgar` (declined).
+
+**Done last:** what changed since last quarter (039), looking back after a result (040), and a look for
+sources of company reports. The app runs on the owner's computer, on ports 8480, 8400 and 5480.
+
+**Left, waiting for the owner**
+- A key for company reports, and a written yes of the provider to private use: `REPORT-SOURCES.md`.
+- The first run with a real model. Ask before it: it costs money and needs a monthly budget.
+- A new Anthropic key, because the present one was pasted into a chat. A Finnhub key, if wanted.
+- The open questions further down.
+
+**Left to build or check,** in the order of "What comes next": the connection for company reports, whether
+EODHD brings the prices of all 20 companies, and Kalshi in January. Not tested: Safari, Firefox, a real phone.
+
+**To go on:** read this file and `CLOUD-BRIEF.md`, then start with "What comes next".
 
 ## State
 Version 1 runs from start to end with free fake agents, for earnings reports and for share
@@ -33,6 +51,7 @@ been called and no real season has begun.** Each part has a spec with the same n
 | 034 Our agents, Polymarket and one model alone | Merged. Its screens are 035 |
 | 035 Redesign: ask in one row, see who says what | Merged |
 | 011 SEC filings | Declined by the owner. The branch `factory/011-edgar` stays unmerged |
+| 036 to 038 README, mocked first run, the light and blue look | Merged |
 | 039 What changed since last quarter | Merged. No real model has done it yet |
 | 040 Looking back after a result | Merged. No real model has done it yet |
 
