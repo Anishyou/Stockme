@@ -14,11 +14,11 @@ export function Answer({
   chanceOf: string;
 }) {
   const chance = chanceText(forecast.median);
-  // With decimals it would not fit into the sphere at its full size.
+  // With decimals it would not fit into the ball at its full size.
   const size = chance.length > 6 ? css.longer : chance.length > 4 ? css.long : undefined;
   return (
     <div className={css.answer}>
-      <p className={css.sphere}>
+      <p className={css.ball}>
         <strong className={size}>{chance}</strong>
         <span>{chanceOf}</span>
       </p>

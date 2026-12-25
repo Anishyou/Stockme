@@ -1,117 +1,378 @@
 .hero {
-  position: relative;
   display: flex;
   flex-direction: column;
-  min-height: clamp(660px, 100svh, 960px);
-  overflow: hidden;
+  /* The whole panel with its buttons fits into the window. A very low window scrolls, and a very
+     high one shows what comes next. */
+  min-height: clamp(600px, 100svh - var(--top) - 14px, 1080px);
 }
 
-/* The glow is there before the scene, which draws the same one. */
-.picture {
-  position: absolute;
-  inset: 0;
-  container-type: size;
-  background:
-    radial-gradient(circle 60vh at 68% 78%, rgb(255 157 60 / 0.17), transparent),
-    radial-gradient(circle 60vh at 68% 16%, rgb(92 200 255 / 0.14), transparent);
+/* The room for the picture, which lies behind all of it */
+.gap {
+  flex: 1 0 auto;
+  min-height: 116px;
 }
 
-.text {
+.bar {
   position: relative;
-  display: flex;
-  flex: 1;
-  flex-direction: column;
-  align-items: flex-start;
-  justify-content: flex-end;
-  gap: 22px;
-  max-width: calc(540px + var(--frame) + var(--rim));
-  padding: 24px var(--rim) 56px var(--frame);
-  pointer-events: none;
-}
-
-.text > * {
-  pointer-events: auto;
-}
-
-.text h1 {
-  font-size: clamp(40px, 5.2vw, 72px);
-  line-height: 1.02;
-  letter-spacing: -0.03em;
-  text-wrap: balance;
-}
-
-.lead {
-  max-width: 450px;
-  color: var(--text-2);
-  font-size: 19px;
-}
-
-.buttons {
+  z-index: 2;
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 12px 16px;
-}
-
-/* Both are as wide with either of their texts, so that nothing beside them moves. */
-.wide {
-  min-width: 176px;
-  min-height: 48px;
-  border-radius: 24px;
-  background: rgb(7 8 12 / 0.6);
-}
-
-.late {
-  min-width: 144px;
-  text-align: left;
+  justify-content: space-between;
+  gap: 12px 24px;
+  margin: 0 calc(var(--frame-inside) - 18px) 16px;
+  padding: 12px 12px 12px 18px;
+  border: 1px solid var(--soft-on-blue);
+  border-radius: 16px;
+  background: var(--blue-press);
 }
 
 .status {
-  min-height: 26px;
+  font-weight: 600;
   font-size: 16px;
+  line-height: 1.4;
 }
 
 .sample {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 0 18px;
-  min-height: 44px;
-  margin-top: -20px;
-  color: var(--text-3);
-  font-size: 15px;
+  color: var(--on-blue-quiet);
+  font-size: 14px;
 }
 
-/* Here the ball stands above the text, as wide as two fifths of the page. */
-@media (max-width: 899px) {
+.acts {
+  display: flex;
+  gap: 10px;
+}
+
+.acts button:first-child {
+  min-width: 172px;
+}
+
+.acts button:last-child {
+  min-width: 162px;
+}
+
+/* What stands beside the lines. The picture says where. */
+.end,
+.say,
+.card,
+.news,
+.shield {
+  /* Which part of it stands at the place */
+  --up: -50%;
+  --over: 0%;
+
+  position: absolute;
+  z-index: 1;
+}
+
+.end {
+  left: var(--x);
+  top: var(--y);
+  padding: 2px 9px;
+  border-radius: 8px;
+  background: var(--blue-press);
+  font-weight: 550;
+  font-size: 13px;
+  white-space: nowrap;
+  transform: translate(-50%, -50%);
+}
+
+/* What the scale measures: words, not a mark on it */
+.title {
+  background: none;
+  color: var(--on-blue-quiet);
+}
+
+.say {
+  left: var(--x);
+  top: var(--y);
+  width: max-content;
+  max-width: 240px;
+  padding: 10px 14px 11px;
+  border-radius: 14px;
+  background: var(--surface);
+  box-shadow: var(--shadow-panel);
+  color: var(--text);
+  font-weight: 550;
+  font-size: 15px;
+  line-height: 1.35;
+  text-wrap: balance;
+  transform: translateY(var(--up));
+  animation: enter 420ms var(--ease-out) var(--from) both;
+  transition: opacity 260ms;
+}
+
+/* The first one of a side makes room for the second. */
+.first {
+  animation:
+    enter 420ms var(--ease-out) var(--from) both,
+    leave 200ms ease-in var(--until) forwards;
+}
+
+.hushed {
+  opacity: 0;
+  animation: none;
+}
+
+.say strong {
+  display: block;
+  font-weight: 700;
+  font-size: 13px;
+}
+
+.bull strong {
+  color: var(--bull-text);
+}
+
+.bear strong {
+  color: var(--bear-text);
+}
+
+@keyframes enter {
+  from {
+    opacity: 0;
+    transform: translateY(calc(var(--up) + 14px)) scale(0.94);
+  }
+}
+
+@keyframes leave {
+  to {
+    opacity: 0;
+    transform: translateY(calc(var(--up) - 12px));
+  }
+}
+
+.held :is(.say, .news, .shield) {
+  animation-play-state: paused;
+}
+
+/* The locked answer */
+.card {
+  left: var(--x);
+  top: var(--y);
+  width: 184px;
+  padding: 14px 18px 16px;
+  border-radius: var(--radius-card);
+  background: var(--surface);
+  box-shadow: var(--shadow-panel);
+  color: var(--text);
+  opacity: 0;
+  transform: translate(var(--over), var(--up)) scale(0.9);
+  transition:
+    opacity 200ms,
+    transform 520ms var(--ease-spring);
+}
+
+.card.shown {
+  opacity: 1;
+  transform: translate(var(--over), var(--up));
+}
+
+.locked {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  color: var(--blue);
+  font-weight: 650;
+  font-size: 14px;
+}
+
+.number {
+  display: block;
+  margin-top: 2px;
+  font-weight: 720;
+  font-size: 58px;
+  line-height: 1.05;
+  letter-spacing: -0.045em;
+  font-variant-numeric: tabular-nums;
+}
+
+.what {
+  display: block;
+  color: var(--text-quiet);
+  font-size: 14px;
+}
+
+/* News that comes too late bounces off. */
+.news {
+  left: var(--x);
+  top: var(--y);
+  padding: 8px 14px;
+  border-radius: 12px;
+  background: var(--surface);
+  box-shadow: var(--shadow-panel);
+  color: var(--text);
+  font-weight: 600;
+  font-size: 14px;
+  white-space: nowrap;
+  animation: bounce 1300ms both;
+}
+
+.shield {
+  left: var(--x);
+  top: var(--y);
+  width: 76px;
+  height: 76px;
+  margin: -38px 0 0 -38px;
+  border: 3px solid var(--on-blue);
+  border-radius: 50%;
+  animation: ripple 700ms ease-out 430ms both;
+}
+
+@keyframes bounce {
+  0% {
+    opacity: 0;
+    transform: translate(calc(-50% + var(--start)), -260px) rotate(14deg);
+    animation-timing-function: var(--ease-fall);
+  }
+
+  12% {
+    opacity: 1;
+  }
+
+  36% {
+    opacity: 1;
+    transform: translate(calc(-50% + var(--hit)), -46px) rotate(-3deg);
+    animation-timing-function: cubic-bezier(0.2, 0.6, 0.6, 1);
+  }
+
+  62% {
+    opacity: 1;
+    transform: translate(calc(-50% + var(--back)), -112px) rotate(-24deg);
+    animation-timing-function: cubic-bezier(0.5, 0, 0.9, 0.7);
+  }
+
+  100% {
+    opacity: 0;
+    transform: translate(calc(-50% + var(--gone)), 90px) rotate(-52deg);
+  }
+}
+
+@keyframes ripple {
+  from {
+    opacity: 0.9;
+    transform: scale(0.3);
+  }
+
+  to {
+    opacity: 0;
+    transform: scale(1.5);
+  }
+}
+
+/*
+ * In a narrow panel the words stand left of the scale. scene/view.ts measures the panel and says
+ * whether it is narrow, so no query for the width of the window belongs here.
+ */
+.narrow .title {
+  transform: translate(calc(-100% - 40px), -50%);
+}
+
+.narrow .say {
+  max-width: 140px;
+  padding: 6px 11px 7px;
+  border-radius: 12px;
+  font-size: 13px;
+  line-height: 1.3;
+}
+
+.narrow .say strong {
+  font-size: 12px;
+}
+
+.narrow .bull {
+  --up: 0%;
+}
+
+.narrow .bear {
+  --up: -100%;
+}
+
+.narrow .card {
+  --up: -100%;
+  --over: -100%;
+
+  display: grid;
+  grid-template-columns: auto auto;
+  align-items: center;
+  justify-content: space-between;
+  column-gap: 8px;
+  width: max-content;
+  padding: 3px 12px 6px;
+  border-radius: 14px;
+}
+
+/* Lower than in a wide panel: the lock stands beside the number. */
+.narrow .locked {
+  order: 1;
+}
+
+.narrow .what {
+  grid-column: 1 / -1;
+  order: 2;
+}
+
+.narrow .falls {
+  --up: 0%;
+}
+
+.narrow :is(.locked, .what) {
+  font-size: 13px;
+  line-height: 1.35;
+}
+
+.narrow .number {
+  margin-top: 0;
+  font-size: 32px;
+}
+
+.narrow .gap {
+  min-height: 214px;
+}
+
+/* The status has a row of its own, so that the panel keeps its height when it changes. */
+.narrow .told {
+  flex-basis: 100%;
+}
+
+@media (max-width: 700px) {
   .hero {
-    min-height: 100svh;
+    min-height: clamp(620px, 100svh - var(--top) - 14px, 1080px);
   }
 
-  .picture {
-    --ball: calc(138px + 26vw);
-
-    background:
-      radial-gradient(circle 65vw at 46% calc(var(--ball) + 30vw), rgb(255 157 60 / 0.15), transparent),
-      radial-gradient(circle 65vw at 46% calc(var(--ball) - 30vw), rgb(92 200 255 / 0.12), transparent);
+  .bar {
+    gap: 8px;
+    margin: 0 8px 8px;
+    padding: 9px 10px 10px;
+    border-radius: 12px;
   }
 
-  .text {
-    gap: 18px;
-    padding-top: calc(66px + 52vw);
-    padding-bottom: 32px;
+  .acts {
+    width: 100%;
+    gap: 8px;
   }
 
-  .lead {
-    font-size: 17px;
+  .acts button:is(:first-child, :last-child) {
+    flex: 1 1 50%;
+    min-width: 0;
+    padding: 0 6px;
+    font-size: 14px;
   }
 
-  /* Room for two lines, so that a longer status does not push the headline up */
+  /* Two lines from the start, so that nothing moves when the words change */
   .status {
-    min-height: 50px;
+    min-height: 40px;
+    font-size: 15px;
+    line-height: 20px;
   }
 
   .sample {
-    margin-top: -10px;
+    font-size: 13px;
+    line-height: 18px;
+  }
+
+  .told {
+    display: flex;
+    flex-direction: column-reverse;
   }
 }

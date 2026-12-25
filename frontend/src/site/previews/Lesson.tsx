@@ -6,7 +6,7 @@ import css from "./Preview.module.css";
 
 const REASONS = ["Prices held up", "Costs came down", "Weak sales in China"];
 const CAUSE = 2;
-const CALL = { name: "Sample Motors", chance: 71, beat: false };
+const CALL = { chance: 71, yes: false };
 
 export function Lesson() {
   const [ref, beat] = useBeats(BEAT, 5);

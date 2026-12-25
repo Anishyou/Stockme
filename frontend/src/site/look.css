@@ -1,0 +1,69 @@
+/*
+ * What the public pages set for the whole window. They are always light. The colours are those
+ * of styles/tokens.css, and the few that only these pages need stand here.
+ */
+:root {
+  /* The two sides on the blue panel, where their usual lines would hardly stand out */
+  --bull-on-blue: #ffd09c;
+  --bear-on-blue: #e2d5ff;
+  /* Lines around buttons and cards on the blue panel */
+  --line-on-blue: rgb(255 255 255 / 0.55);
+  /* Where the haze of the landscape ends: white, but nothing of it */
+  --clear-on-blue: rgb(255 255 255 / 0);
+  --soft-on-blue: rgb(255 255 255 / 0.28);
+  --hover-on-blue: rgb(255 255 255 / 0.16);
+  --shadow-panel: 0 16px 40px rgb(10 30 90 / 0.26);
+  --shadow-picture: 0 20px 52px rgb(16 24 40 / 0.13);
+  --shadow-soft: 0 8px 26px rgb(16 24 40 / 0.07);
+  --shadow-turn: 0 18px 36px -10px rgb(37 99 235 / 0.34);
+  /* A sentence that was marked in a report */
+  --marked: rgb(37 99 235 / 0.28);
+
+  /* Lands a little too far and comes back */
+  --ease-spring: cubic-bezier(0.3, 1.4, 0.5, 1);
+
+  --top: 64px;
+  --radius-panel: 22px;
+  /* From the edge of the window to a blue panel */
+  --panel-gap: 14px;
+}
+
+html {
+  scroll-behavior: smooth;
+  scroll-padding-top: 72px;
+}
+
+body {
+  background: var(--surface);
+  color: var(--text);
+  color-scheme: light;
+}
+
+h1,
+h2,
+h3 {
+  font-family: var(--body);
+}
+
+a,
+a:hover {
+  color: inherit;
+}
+
+:is(a, button, summary, [tabindex]):focus-visible {
+  outline: 3px solid var(--blue);
+  outline-offset: 3px;
+}
+
+@media (max-width: 700px) {
+  :root {
+    --radius-panel: 18px;
+    --panel-gap: 8px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+}

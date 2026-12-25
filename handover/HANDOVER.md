@@ -106,7 +106,8 @@ been called and no real season has begun.** Each part has a spec with the same n
 - Two modes: Ask for forecasting, Lab for testing and improving.
 - Extra features: model leaderboard, what-changed detector, automatic post-mortem.
 - TypeScript frontend, Python backend, Postgres, Docker.
-- Look: dark and cinematic, with motion that explains.
+- Look: light, calm and blue like another project of the owner, with a switch for a dark version,
+  and motion that explains (24 December 2026). It replaces "dark and cinematic". See spec 038.
 - Changes to the approved mockups, with "build it like in the pictures" (24 December 2026): one row
   to ask in, "Who says what" on the result pages, the tabs Ask and Forecasts, a Lab with less text,
   and one scale of type. See spec 035.
@@ -116,7 +117,8 @@ been called and no real season has begun.** Each part has a spec with the same n
 - The Finnhub connectors were built before there is a key.
 - The models may see past share prices, never those of prediction markets (24 December 2026).
 - Reviews: Claude Fable 5.2 at high effort for code, Fable 5.2 for the interface, and Sonnet 5.6
-  for tests in the browser.
+  for tests in the browser. Small changes need only one code review and the automatic tests
+  (24 December 2026). Big changes, and all that touches money or locked forecasts, get all three.
 - The builder may merge frontend pull requests as well, once review and checks are clean.
 
 ## Rules that must hold
@@ -151,7 +153,7 @@ been called and no real season has begun.** Each part has a spec with the same n
   handed back to the source.
 - The monthly limit covers models only, not fixed fees for data.
 - Replays of old quarters need a database of their own, see spec 005.
-- The 3D scene has never run on a real graphics card.
+- The landing page was only tried in Chromium: not yet in Safari or Firefox, and not on a real phone.
 - Web search is off for all models. One that searches without showing it could still
   slip through, so prefer models without built-in search.
 - Only one API process may run: a second would end the first one's runs at start-up.

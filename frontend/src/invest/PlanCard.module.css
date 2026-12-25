@@ -3,7 +3,7 @@
   grid-template-columns: minmax(0, 1fr) minmax(0, 320px);
   gap: 0 28px;
   padding: 15px 0 7px;
-  border-top: 1px solid var(--line-card);
+  border-top: 1px solid var(--edge-line);
 }
 
 .rows > .cash {
@@ -11,12 +11,12 @@
 }
 
 .what h3 {
-  font-size: var(--type-card);
+  font-size: var(--type-body);
 }
 
 .what p {
   margin-top: 2px;
-  color: var(--text-2);
+  color: var(--text-quiet);
 }
 
 /* All bars start at the same place, so their lengths can be compared. */
@@ -39,20 +39,20 @@
 }
 
 .percent {
-  color: var(--text-2);
+  color: var(--text-quiet);
 }
 
 .bar span {
   display: block;
   height: 10px;
   border-radius: 0 4px 4px 0;
-  background: var(--cream);
+  background: var(--edge-strong);
   transition: width 400ms var(--ease-out);
 }
 
 /* Not invested, so it is only an outline. */
 .cash .bar span {
-  border: 1.5px solid var(--text-4);
+  border: 1.5px solid var(--edge-strong);
   background: transparent;
 }
 
@@ -64,17 +64,17 @@
   width: fit-content;
   padding: 9px 0;
   border-radius: 4px;
-  color: var(--text-3);
+  color: var(--text-quiet);
   cursor: pointer;
 }
 
 .behind summary strong {
-  color: var(--cream);
+  color: var(--text);
   font-weight: 600;
 }
 
 .behind summary:hover {
-  color: var(--cream);
+  color: var(--text);
 }
 
 .forecast {
@@ -83,8 +83,7 @@
   gap: 10px;
   margin: 0 0 12px;
   padding-left: 14px;
-  border-left: 2px solid var(--line-outline);
-  color: var(--text-2);
+  border-left: 3px solid var(--edge-line);
 }
 
 .forecast dl {
@@ -103,11 +102,11 @@
 }
 
 .bull {
-  color: var(--bull);
+  color: var(--bull-text);
 }
 
 .bear {
-  color: var(--bear);
+  color: var(--bear-text);
 }
 
 @media (max-width: 700px) {

@@ -78,17 +78,17 @@ export function Results({ event, results, out, onRecord }: Props) {
 function Entry({ result }: { result: Result }) {
   return (
     <>
-      <p className={css.fact}>{factsOf(result)}</p>
+      <p>{factsOf(result)}</p>
       {result.reason && (
-        <p className={css.fact}>
+        <p>
           Corrected, because: <bdi>{result.reason}</bdi>
         </p>
       )}
-      <p className={css.small}>
+      <div className={css.small}>
         <ExternalLink address={result.source_url}>{result.source_url}</ExternalLink>
         <br />
         Recorded {showMoment(result.recorded_at)}
-      </p>
+      </div>
     </>
   );
 }

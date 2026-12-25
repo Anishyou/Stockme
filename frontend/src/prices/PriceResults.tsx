@@ -63,12 +63,12 @@ export function PriceResults({ question, results: [current, ...before], over, ar
 function Entry({ result }: { result: PriceResult }) {
   return (
     <>
-      <p className={css.fact}>
+      <p>
         {perShare(result.close, result.currency)}
         {wasSplit(result) && `, and one share has become ${trimmed(result.shares)} since`}
       </p>
       {result.reason && (
-        <p className={css.fact}>
+        <p>
           Corrected, because: <bdi>{result.reason}</bdi>
         </p>
       )}

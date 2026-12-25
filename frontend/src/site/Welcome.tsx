@@ -1,6 +1,8 @@
-import { SiteFooter } from "./Frame";
+import { AppPicture } from "./AppPicture";
+import { cx } from "./cx";
+import { SiteFooter, SiteHeader } from "./Frame";
 import { Hero } from "./Hero";
-import { MotionSwitch } from "./motion";
+import { MotionSwitch, useMotion } from "./motion";
 import { Moves } from "./Moves";
 import { TrackRecord } from "./TrackRecord";
 import site from "./Site.module.css";
@@ -9,14 +11,23 @@ import site from "./Site.module.css";
 export function Welcome() {
   return (
     <MotionSwitch>
-      <div className={site.page}>
-        <main>
-          <Hero />
-          <Moves />
-          <TrackRecord />
-        </main>
-        <SiteFooter>Research project. Not investment advice.</SiteFooter>
-      </div>
+      <Page />
     </MotionSwitch>
+  );
+}
+
+function Page() {
+  const { paused } = useMotion();
+  return (
+    <div className={cx(site.page, paused && site.paused)}>
+      <SiteHeader page="welcome" />
+      <main>
+        <Hero />
+        <Moves />
+        <AppPicture />
+        <TrackRecord />
+      </main>
+      <SiteFooter page="welcome">Research project. Not investment advice.</SiteFooter>
+    </div>
   );
 }

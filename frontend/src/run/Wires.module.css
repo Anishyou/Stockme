@@ -6,7 +6,8 @@
 }
 
 .line {
-  stroke: var(--wire);
+  stroke: var(--edge-button);
+  stroke-width: 1.5;
 }
 
 .pulse {
@@ -17,16 +18,16 @@
   animation: pulse 900ms linear both;
 }
 
-.white {
-  stroke: var(--bright);
+.plain {
+  stroke: var(--blue);
 }
 
 .bull {
-  stroke: var(--bull);
+  stroke: var(--bull-line);
 }
 
 .bear {
-  stroke: var(--bear);
+  stroke: var(--bear-line);
 }
 
 @keyframes pulse {

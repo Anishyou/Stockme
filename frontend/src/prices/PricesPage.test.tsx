@@ -78,9 +78,9 @@ it("lists open questions by day and past ones after them, each with what it wait
   });
   await screen.findByRole("region", { name: "Open" });
   const [first, second] = part("Open").getAllByRole("link");
-  expect(first).toHaveTextContent("Sample IncSMP, about a monthAbove $418.63the last close26 Jan 2099Waits for 26 Jan 2099");
+  expect(first).toHaveTextContent("Sample IncSMP, about a monthAbove $418.63 the last close26 Jan 2099Waits for 26 Jan 2099");
   expect(first).toHaveAttribute("href", "/prices?question=3");
-  expect(second).toHaveTextContent(/Above \$440\.00last close \$418\.63.*No forecast yetLock before/);
+  expect(second).toHaveTextContent(/Above \$440\.00 last close \$418\.63.*No forecast yetLock before/);
   const past = part("Past").getAllByRole("link");
   expect(past.map((link) => link.getAttribute("href"))).toEqual(["/prices?question=2", "/prices?question=1"]);
   expect(past[0]).toHaveTextContent("Waits for the closing price");

@@ -42,7 +42,7 @@ export function Runs({ kind, id, runs, out }: Props) {
           {out ? `No agents worked on this ${what}.` : `No agents have worked on this ${what} yet.`}
         </p>
       )}
-      <ul className={css.quiet}>
+      <ul>
         {runs.map((run) => (
           <li key={run.id} className={css.item}>
             <div>

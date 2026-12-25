@@ -20,9 +20,9 @@ export function Rows<Item extends { id: number }>({ title, items, row, children 
   const { list, shown, isCut, showAll } = useShowAll(items, FIRST);
   return (
     <section aria-label={title} className={css.section}>
-      <h2>{title}</h2>
+      <h2 className="over">{title}</h2>
       {items.length === 0 && <p className={css.quiet}>{children}</p>}
-      <ul ref={list}>
+      <ul ref={list} className={css.rows}>
         {shown.map((item) => (
           <li key={item.id}>{row(item)}</li>
         ))}

@@ -5,7 +5,5 @@
 }
 
 .problem {
-  padding: 11px 16px;
-  border: 1px solid var(--cream);
-  border-radius: var(--radius-field);
+  composes: bad from "../ui/Box.module.css";
 }

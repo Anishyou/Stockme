@@ -1,0 +1,94 @@
+/* The buttons of the public pages, on white and on the blue panel. Links can look like them. */
+.main,
+.second,
+.white,
+.clear {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  min-height: 48px;
+  padding: 0 22px;
+  border: 1px solid transparent;
+  border-radius: var(--radius-field);
+  font: 600 16px/1.2 var(--body);
+  text-align: center;
+  text-decoration: none;
+  transition:
+    background 180ms,
+    transform 120ms;
+}
+
+:is(.main, .second, .white, .clear):active:not([aria-disabled="true"]) {
+  transform: translateY(1px);
+}
+
+.main,
+.main:hover {
+  background: var(--blue-fill);
+  color: var(--on-blue);
+}
+
+.main:hover {
+  background: var(--blue-press);
+}
+
+.second {
+  border-color: var(--edge-strong);
+  background: var(--surface);
+  color: var(--text);
+}
+
+.second:hover {
+  background: var(--tint);
+}
+
+.white,
+.white:hover {
+  background: var(--surface);
+  color: var(--on-tint);
+}
+
+.white:hover:not([aria-disabled="true"]) {
+  background: var(--tint);
+}
+
+.clear,
+.clear:hover {
+  border-color: var(--line-on-blue);
+  background: transparent;
+  color: var(--on-blue);
+}
+
+.clear:hover:not([aria-disabled="true"]) {
+  background: var(--hover-on-blue);
+}
+
+:is(.white, .clear)[aria-disabled="true"] {
+  border-color: var(--soft-on-blue);
+  background: transparent;
+  color: var(--on-blue-quiet);
+}
+
+.small {
+  min-height: 44px;
+  padding: 0 18px;
+  font-size: 15px;
+}
+
+.icon {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border: 0;
+  border-radius: 11px;
+  background: none;
+  color: inherit;
+}
+
+.icon:hover {
+  background: var(--tint);
+}

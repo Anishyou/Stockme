@@ -1,3 +1,4 @@
+/* Amber, because everything below it was made up */
 .band {
   position: sticky;
   z-index: 5;
@@ -6,12 +7,12 @@
   flex-wrap: wrap;
   align-items: center;
   gap: 0 20px;
-  min-height: 44px;
-  padding: 4px var(--frame);
-  border-bottom: 1px solid var(--line-outline);
-  background: var(--pill);
-  color: var(--cream);
-  font-size: var(--type-body);
+  min-height: 40px;
+  padding: 2px var(--frame);
+  border-bottom: 1px solid var(--edge-line);
+  background: var(--warn-tint);
+  color: var(--text);
+  font-size: var(--type-small);
   line-height: 1.4;
 }
 
@@ -19,24 +20,18 @@
   padding: 6px 0;
 }
 
-/* As high as the band is without it, so that nothing below has to move */
-.band button {
-  min-height: 34px;
+.band strong {
+  color: var(--warn);
 }
 
 .mark {
   display: inline-block;
-  padding: 1px 9px;
-  border: 1px solid var(--line-outline);
+  padding: 1px 8px;
   border-radius: 10px;
-  color: var(--cream);
-  font: 500 var(--type-small)/1.5 var(--body);
-  vertical-align: 2px;
-}
-
-@media (max-width: 900px) {
-  .band {
-    padding-block: 2px;
-    font-size: var(--type-small);
-  }
+  background: var(--warn-tint);
+  color: var(--warn);
+  font: 600 var(--type-group)/1.6 var(--body);
+  letter-spacing: 0;
+  text-transform: none;
+  vertical-align: 1px;
 }

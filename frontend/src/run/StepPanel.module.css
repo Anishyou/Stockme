@@ -1,9 +1,9 @@
 .panel {
+  composes: card from "../ui/Box.module.css";
   display: flex;
   flex-direction: column;
   gap: 20px;
-  padding-top: 22px;
-  border-top: 1px solid var(--line);
+  padding: 22px 24px 24px;
   scroll-margin: 24px;
 }
 
@@ -24,7 +24,7 @@
 
 .about p {
   margin-top: 4px;
-  color: var(--text-3);
+  color: var(--text-quiet);
 }
 
 .stepper {
@@ -51,7 +51,8 @@
 .each summary {
   width: fit-content;
   padding: 10px 0;
-  color: var(--text-2);
+  color: var(--blue);
+  font-weight: 500;
   cursor: pointer;
 }
 
@@ -64,11 +65,17 @@
 
 .rest {
   margin-top: 12px;
-  color: var(--text-3);
+  color: var(--text-quiet);
 }
 
 @media (max-width: 600px) {
   .model {
     flex: 1 1 100%;
+  }
+}
+
+@media (max-width: 600px) {
+  .panel {
+    padding: 18px 16px;
   }
 }

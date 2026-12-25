@@ -3,7 +3,8 @@
   align-items: center;
   min-height: 44px;
   margin-bottom: 6px;
-  color: var(--text-2);
+  font-size: var(--type-small);
+  text-decoration: none;
 }
 
 .form,
@@ -31,7 +32,7 @@
 .group legend {
   margin-bottom: 8px;
   padding: 0;
-  color: var(--text-4);
+  font-weight: 500;
   font-size: var(--type-small);
 }
 
@@ -60,13 +61,13 @@
   justify-content: center;
   min-height: 48px;
   padding: 10px 14px;
-  border: 1px dashed var(--line-field);
+  border: 1px dashed var(--edge-strong);
   border-radius: var(--radius-field);
   font-weight: 600;
 }
 
 .asked span {
-  color: var(--text-3);
+  color: var(--text-quiet);
   font-weight: 400;
   font-size: var(--type-small);
 }
@@ -75,19 +76,29 @@
   display: flex;
   flex-direction: column;
   gap: 6px;
-  color: var(--text-3);
+  color: var(--text-quiet);
 }
 
 .market summary {
   width: fit-content;
   padding: 10px 0;
-  color: var(--text-2);
+  color: var(--blue);
   cursor: pointer;
 }
 
 .note {
   max-width: 620px;
-  color: var(--text-3);
+  color: var(--text-quiet);
+}
+
+.failed,
+.problem {
+  composes: bad from "../ui/Box.module.css";
+}
+
+.notice {
+  composes: card from "../ui/Box.module.css";
+  padding: 18px 20px;
 }
 
 .failed,
@@ -97,24 +108,18 @@
   flex-direction: column;
   align-items: flex-start;
   gap: 12px;
-  padding: 16px 18px;
-  border: 1px solid var(--cream);
-  border-radius: var(--radius-card);
   overflow-wrap: anywhere;
 }
 
 /* As high as the question, so that the button below does not jump about */
 .preview {
+  composes: card from "../ui/Box.module.css";
   min-height: 178px;
-  padding: 20px 22px;
-  border: 1px solid var(--line-card);
-  border-radius: var(--radius-card);
-  background: var(--card);
+  padding: 22px 26px;
 }
 
 .exact h2 {
   font-size: var(--type-section);
-  letter-spacing: -0.02em;
   overflow-wrap: anywhere;
 }
 
@@ -125,25 +130,15 @@
   margin-top: 16px;
 }
 
-.exact dt {
-  color: var(--text-3);
-  font-size: var(--type-small);
-}
-
 .exact dd {
   font-weight: 500;
 }
 
 .exact dd span {
   display: block;
-  color: var(--text-4);
+  color: var(--text-quiet);
   font-weight: 400;
   font-size: var(--type-small);
-}
-
-.notice {
-  border-color: var(--line-card);
-  background: var(--card);
 }
 
 .end {

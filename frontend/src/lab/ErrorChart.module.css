@@ -1,21 +1,20 @@
 .card {
+  composes: card from "../ui/Box.module.css";
   display: flex;
   flex-direction: column;
   gap: 20px;
   min-width: 0;
-  padding: 28px;
-  border-radius: 22px;
-  background: var(--card);
+  padding: 24px 28px 28px;
   container-type: inline-size;
 }
 
 .card h2 {
-  font-size: var(--type-section);
+  font-size: var(--type-card);
 }
 
 .lead {
   margin-top: 4px;
-  color: var(--text-3);
+  color: var(--text-quiet);
 }
 
 /* Name, plot, value. The plot is in the same place in every row. */
@@ -28,7 +27,7 @@
 }
 
 .head {
-  color: var(--text-4);
+  color: var(--text-quiet);
   font-size: var(--type-axis);
 }
 
@@ -99,8 +98,8 @@
   max-width: min(300px, 100%);
   padding: 8px 12px;
   border-radius: 10px;
-  background: var(--pill);
-  color: var(--cream);
+  background: var(--text);
+  color: var(--surface);
   font-size: var(--type-axis);
   line-height: 1.4;
   pointer-events: none;
@@ -119,14 +118,14 @@
 
 /* A low error after a handful of events is luck until shown otherwise. */
 .early {
-  color: var(--text-4);
+  color: var(--text-quiet);
   font-weight: 400;
 }
 
 .about {
   align-self: start;
   padding-bottom: 10px;
-  color: var(--text-4);
+  color: var(--text-quiet);
   font-size: var(--type-axis);
 }
 
@@ -146,7 +145,7 @@
   display: flex;
   flex-direction: column;
   gap: 10px;
-  color: var(--text-3);
+  color: var(--text-quiet);
 }
 
 .working[open] {
@@ -158,7 +157,7 @@
 .working summary {
   width: fit-content;
   padding: 10px 0;
-  color: var(--text-2);
+  color: var(--blue);
   font-size: var(--type-small);
   cursor: pointer;
 }

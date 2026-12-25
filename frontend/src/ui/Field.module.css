@@ -5,25 +5,30 @@
   min-width: 0;
 }
 
-.field label,
-.hint {
+.field label {
+  font-weight: 500;
   font-size: var(--type-small);
-  color: var(--text-4);
+}
+
+.hint {
+  color: var(--text-quiet);
+  font-size: var(--type-small);
 }
 
 .input {
   width: 100%;
   min-height: 46px;
   padding: 0 14px;
-  border: 1px solid var(--line-field);
+  border: 1px solid var(--edge-strong);
   border-radius: var(--radius-field);
-  background: var(--card);
+  background: var(--surface);
   /* Below 16px, phones zoom into the page when a field is chosen. */
-  font: 500 var(--type-body) var(--body);
+  font: 400 var(--type-body) var(--body);
 }
 
 .input:disabled {
-  color: var(--text-4);
+  background: var(--surface-2);
+  color: var(--text-quiet);
 }
 
 textarea.input {

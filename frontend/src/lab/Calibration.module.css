@@ -1,19 +1,18 @@
 .card {
+  composes: card from "../ui/Box.module.css";
   display: flex;
   flex-direction: column;
   gap: 20px;
   min-width: 0;
-  padding: 28px;
-  border-radius: 22px;
-  background: var(--card);
+  padding: 24px 28px 28px;
 }
 
 .card h2 {
-  font-size: var(--type-section);
+  font-size: var(--type-card);
 }
 
 .lead {
-  color: var(--text-3);
+  color: var(--text-quiet);
 }
 
 h2 + .lead {
@@ -42,7 +41,7 @@ h2 + .lead {
   position: relative;
   height: 300px;
   margin: 0 22px 30px 44px;
-  border: solid var(--line-button);
+  border: solid var(--edge-strong);
   border-width: 0 0 1px 1px;
 }
 
@@ -59,11 +58,11 @@ h2 + .lead {
 }
 
 .grid {
-  stroke: var(--line-card);
+  stroke: var(--edge-line);
 }
 
 .honest {
-  stroke: var(--dot-line);
+  stroke: var(--edge-strong);
   stroke-width: 1.5;
   stroke-dasharray: 6 4;
 }
@@ -74,7 +73,7 @@ h2 + .lead {
   width: 2px;
   height: var(--gap);
   margin-left: -1px;
-  background: var(--dot-line);
+  background: var(--edge-strong);
   transition:
     height 600ms var(--ease-out) var(--wait),
     left 500ms var(--ease-out);
@@ -101,9 +100,9 @@ h2 + .lead {
   padding: 0;
   border: 0;
   border-radius: 50%;
-  background: var(--cream);
-  box-shadow: 0 0 0 2px var(--card);
-  color: var(--ink);
+  background: var(--blue-fill);
+  box-shadow: 0 0 0 2px var(--surface);
+  color: var(--on-blue);
   font-weight: 600;
   font-size: var(--type-axis);
   line-height: 1;
@@ -137,8 +136,8 @@ h2 + .lead {
   max-width: 100%;
   padding: 8px 12px;
   border-radius: 10px;
-  background: var(--pill);
-  color: var(--cream);
+  background: var(--text);
+  color: var(--surface);
   font-size: var(--type-axis);
   line-height: 1.4;
   /* As far to the left as its dot is to the right, so it never leaves the chart. */
@@ -161,7 +160,7 @@ h2 + .lead {
 .left,
 .right {
   position: absolute;
-  color: var(--text-4);
+  color: var(--text-quiet);
   font-size: var(--type-axis);
 }
 

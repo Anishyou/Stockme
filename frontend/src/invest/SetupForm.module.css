@@ -1,5 +1,5 @@
 .wrong {
-  border-color: var(--cream);
+  border-color: var(--bad-dot);
 }
 
 .group {
@@ -12,7 +12,7 @@
 .group legend {
   margin-bottom: 8px;
   padding: 0;
-  color: var(--text-4);
+  font-weight: 500;
   font-size: var(--type-small);
 }
 
@@ -33,7 +33,7 @@
 
 .note {
   margin-top: 10px;
-  color: var(--text-4);
+  color: var(--text-quiet);
   font-size: var(--type-small);
 }
 

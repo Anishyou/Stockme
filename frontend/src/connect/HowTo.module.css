@@ -8,16 +8,14 @@
   display: flex;
   flex-direction: column;
   gap: 10px;
-  color: var(--text-2);
 }
 
 .part + .part {
   padding-top: 20px;
-  border-top: 1px solid var(--line-card);
+  border-top: 1px solid var(--edge-line);
 }
 
 .part h3 {
-  color: var(--cream);
   font-size: var(--type-card);
 }
 
@@ -30,12 +28,11 @@
 }
 
 .part li::marker {
-  color: var(--text-4);
+  color: var(--text-quiet);
 }
 
 .code,
 .command {
-  color: var(--cream);
   font: 500 var(--type-small)/1.5 ui-monospace, "SF Mono", Menlo, Consolas, monospace;
   overflow-wrap: anywhere;
 }
@@ -45,8 +42,8 @@
   display: block;
   margin: 8px 0;
   padding: 10px 14px;
-  border: 1px solid var(--line-card);
+  border: 1px solid var(--edge-line);
   border-radius: var(--radius-field);
-  background: var(--night);
+  background: var(--page);
   user-select: all;
 }

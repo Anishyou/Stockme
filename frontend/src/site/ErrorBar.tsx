@@ -8,8 +8,8 @@ export const vars = (values: Record<`--${string}`, string | number>) => values a
 
 /** The dot is what we said, the ring what happened, and the bar between them our error. */
 export function ErrorBar({ call, said, known }: { call: Call; said: boolean; known: boolean }) {
-  const { chance, beat } = call;
-  const end = beat ? 100 : 0;
+  const { chance, yes } = call;
+  const end = yes ? 100 : 0;
   return (
     <div
       className={cx(css.error, said && css.said, known && css.known)}
@@ -18,11 +18,11 @@ export function ErrorBar({ call, said, known }: { call: Call; said: boolean; kno
         "--end": `${end}%`,
         "--left": `${Math.min(chance, end)}%`,
         "--width": `${Math.abs(end - chance)}%`,
-        "--origin": beat ? "left" : "right",
+        "--origin": yes ? "left" : "right",
       })}
     >
       <span className={css.axis} />
-      <span className={cx(css.gap, chance >= 50 !== beat && css.wrong)} />
+      <span className={cx(css.gap, chance >= 50 !== yes && css.wrong)} />
       <span className={css.ring} />
       <span className={css.dot}>{chance}%</span>
     </div>

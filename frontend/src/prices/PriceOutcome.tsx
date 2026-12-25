@@ -1,7 +1,7 @@
 import type { Forecast, PriceQuestion, PriceResult } from "../api/types";
 import { showDay } from "../lib/dates";
 import { perShare, trimmed } from "../lib/decimal";
-import cream from "../reports/Outcome.module.css";
+import outcome from "../reports/Outcome.module.css";
 import { levelOf } from "../run/question";
 import css from "./PriceOutcome.module.css";
 import { counted, deed, gapText, wasSplit } from "./words";
@@ -18,8 +18,8 @@ export function PriceOutcome({ question, result, forecast }: Props) {
   const gap = gapText(question, result);
   const did = deed(question, result);
   return (
-    <section aria-label="What happened" className={cream.outcome}>
-      <div className={cream.inside}>
+    <section aria-label="What happened" className={outcome.outcome}>
+      <div className={outcome.inside}>
         <div>
           {/* The headline of the page says already which way it went, and who was right. */}
           <h2>
@@ -44,7 +44,7 @@ export function PriceOutcome({ question, result, forecast }: Props) {
             )}
           </dl>
           {wasSplit(result) && (
-            <p className={cream.text}>
+            <p className={outcome.text}>
               The shares were split since the question was asked: one has become{" "}
               {trimmed(result.shares)}. So the close is multiplied by that before it is compared.
             </p>
@@ -63,7 +63,7 @@ function Close({ forecast }: { forecast: Forecast | null }) {
     return (
       <div>
         <h2>There was no forecast</h2>
-        <p className={cream.text}>Nobody forecast this, so there is no call of ours to judge.</p>
+        <p className={outcome.text}>Nobody forecast this, so there is no call of ours to judge.</p>
       </div>
     );
   }
@@ -71,7 +71,7 @@ function Close({ forecast }: { forecast: Forecast | null }) {
     return (
       <div>
         <h2>This forecast has no score</h2>
-        <p className={cream.text}>
+        <p className={outcome.text}>
           {forecast.scoring?.not_scored_because === "does_not_match"
             ? "The closing price is in another currency than the forecast."
             : "The result was not there yet when this page looked."}
@@ -82,9 +82,9 @@ function Close({ forecast }: { forecast: Forecast | null }) {
   return (
     <div>
       <h2>One question proves little</h2>
-      <p className={cream.text}>
+      <p className={outcome.text}>
         Even a good forecaster is often wrong, and a bad one often right. The{" "}
-        <a className={css.lab} href="/lab?question=closes_above">
+        <a href="/lab?question=closes_above">
           Lab
         </a>{" "}
         adds up all questions.

@@ -5,18 +5,15 @@
 }
 
 .card {
+  composes: card from "../ui/Box.module.css";
   display: flex;
   flex-direction: column;
   gap: 16px;
-  padding: 28px;
-  border-radius: 22px;
-  background: var(--card);
-  color: var(--text-2);
+  padding: 24px 28px 28px;
 }
 
 .card h2 {
-  color: var(--cream);
-  font-size: var(--type-section);
+  font-size: var(--type-card);
 }
 
 .card :is(ol, ul) {
@@ -30,8 +27,16 @@
   list-style: decimal;
 }
 
+.card li > div {
+  margin-top: 10px;
+}
+
+.card li a {
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+}
+
 .card strong {
-  color: var(--cream);
   font-weight: 600;
 }
 

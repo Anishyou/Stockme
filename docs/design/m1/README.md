@@ -15,7 +15,8 @@ canvas, because they need its `support.js`. Read the source for exact colours, c
 timing and easing. Rebuild the screens in React; the landing scene in React Three Fiber.
 
 ## Decisions behind them
-- Orange is the bull, blue is the bear, cream means locked or the main action.
+- Orange is the bull, blue is the bear, cream means locked or the main action. (Colours since then: see
+  `docs/specs/038-look.md`. What the screens do still counts.)
 - Motion explains something or it goes. The signature moment is the median: judges
   answer, outer answers drop out in pairs, the middle one is locked, everything stops.
 - The number is hidden until the lock. Before it, the scene asks "Will it beat?".

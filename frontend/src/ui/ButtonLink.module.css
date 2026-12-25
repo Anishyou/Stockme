@@ -5,6 +5,8 @@
   flex: none;
   align-items: center;
   justify-content: center;
+  min-height: 44px;
+  border-radius: var(--radius-field);
   font-weight: 600;
   text-decoration: none;
   transition:
@@ -13,30 +15,33 @@
 }
 
 .main {
-  min-height: 48px;
-  padding: 0 26px;
-  border-radius: 24px;
-  background: var(--cream);
-  font-size: var(--type-body);
+  padding: 0 20px;
+  background: var(--blue-fill);
+  font-size: var(--type-small);
 }
 
 .main,
 .main:hover {
-  color: var(--ink);
+  color: var(--on-blue);
 }
 
 .main:hover {
-  background: var(--bright);
+  background: var(--blue-press);
 }
 
 .outline {
-  min-height: 44px;
-  padding: 0 20px;
-  border: 1px solid var(--line-outline);
-  border-radius: 22px;
+  padding: 0 18px;
+  border: 1px solid var(--edge-button);
+  background: var(--surface);
   font-size: var(--type-small);
 }
 
+.outline,
 .outline:hover {
-  border-color: var(--cream);
+  color: var(--text);
+}
+
+.outline:hover {
+  border-color: var(--edge-strong);
+  background: var(--surface-2);
 }

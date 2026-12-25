@@ -104,7 +104,7 @@ export function RunPage() {
   // Without the agents there is no word about whether they are real, and none about their answers.
   const test = screen.loading || !screen.knowsTeam ? null : testText(agents);
   // The band stays at the top, however many lines it has. The chat beside the flow begins below it.
-  const [band, bandHeight] = useHeight(45);
+  const [band, bandHeight] = useHeight(41);
   const stage = stageOf(run);
   const lockedAt = run?.forecasts[0]?.locked_at;
   const phase = screen.loading

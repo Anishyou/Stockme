@@ -1,0 +1,60 @@
+/* Two choices without a box. The chosen one is blue with a bar below it. */
+.themes {
+  display: flex;
+  flex: none;
+}
+
+.themes button {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 44px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-field);
+  background: none;
+  color: var(--text-quiet);
+  transition: color 200ms;
+}
+
+.themes button:hover {
+  color: var(--text);
+}
+
+.themes button[aria-pressed="true"] {
+  color: var(--blue);
+}
+
+.themes button[aria-pressed="true"]::after {
+  position: absolute;
+  right: 8px;
+  bottom: 6px;
+  left: 8px;
+  /* A line and no ground, because browsers with forced colours drop grounds. */
+  border-top: 2px solid;
+  content: "";
+}
+
+/* Narrow enough to stand beside the screens on a phone */
+@media (max-width: 560px) {
+  .themes button {
+    width: 32px;
+  }
+}
+
+.themes svg {
+  width: 20px;
+  height: 20px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.7;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+@media (max-width: 370px) {
+  .themes button {
+    width: 30px;
+  }
+}

@@ -1,0 +1,38 @@
+.short {
+  display: none;
+}
+
+/* If an amount is so large that even this does not fit, it ends in dots. Nothing leaves the header. */
+.full,
+.short {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* The widths at which the header has the least room for its costs */
+@media (min-width: 901px) and (max-width: 1399px), (max-width: 560px) {
+  .full {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+
+  .short {
+    display: block;
+  }
+}
+
+/* Least room of all: beside the screens in one row, and on small phones */
+@media (min-width: 901px) and (max-width: 1000px), (max-width: 440px) {
+  .extra {
+    display: none;
+  }
+
+  .short::first-letter {
+    text-transform: uppercase;
+  }
+}

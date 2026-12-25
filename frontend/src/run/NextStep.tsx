@@ -1,4 +1,4 @@
-import { useEffect, useState, type KeyboardEvent, type RefObject } from "react";
+import { useEffect, useState, type KeyboardEvent, type ReactNode, type RefObject } from "react";
 import { HowTo, keysIn } from "../connect/HowTo";
 import { showMoment } from "../lib/dates";
 import { withModelNames } from "../lib/models";
@@ -11,6 +11,7 @@ import { about, askOn, problemOf } from "../prices/words";
 import { addLink } from "../reports/address";
 import { Button } from "../ui/Button";
 import { ButtonLink } from "../ui/ButtonLink";
+import { State } from "../ui/State";
 import { AskRow } from "./AskRow";
 import { costLine, Estimate } from "./Estimate";
 import { countingOf, figuresOf, warningsOf } from "./hurdle";
@@ -64,9 +65,18 @@ export function NextStep({ screen, phase, revealed, button, phaseRef, onAddDocum
         </p>
       )}
       <div className={`${css.row ?? ""} ${run || screen.loading ? (css.ofRun ?? "") : ""}`}>
-        {run || screen.loading ? <strong ref={phaseRef} tabIndex={-1} className={css.phase}>{phase}</strong> : <AskRow screen={screen} />}
+        {run || screen.loading ? (
+          <div className={css.where}>
+            <strong ref={phaseRef} tabIndex={-1} className={run?.status === "done" ? css.locked : css.phase}>
+              {phase}
+            </strong>
+            {run?.status === "failed" && <State tone="bad">Failed</State>}
+          </div>
+        ) : (
+          <AskRow screen={screen} />
+        )}
         {run?.status === "done" && revealed && (
-          <ButtonLink href={resultLink(run)}>See who says what</ButtonLink>
+          <ButtonLink look="outline" href={resultLink(run)}>See who says what</ButtonLink>
         )}
         {(running || (!screen.past && !screen.loading)) && (
           <MainButton {...{ screen, onAddDocument, button }} />
@@ -76,7 +86,9 @@ export function NextStep({ screen, phase, revealed, button, phaseRef, onAddDocum
         <div role="status" className={css.missing}>
           <Line screen={screen} />
           {/* The line above says already that the cost is being worked out. */}
-          {offered && hurdles.map(({ kind, text }) => kind !== "checking" && <p key={text}>{withModelNames(sentence(text))}</p>)}
+          {offered && hurdles.map(
+            ({ kind, text }) => kind !== "checking" && <Hurdle key={text}>{withModelNames(sentence(text))}</Hurdle>,
+          )}
           {offered && warningsOf(check).map((warning) => <p key={warning}>{withModelNames(sentence(warning))}</p>)}
           {counting && <p>{counting}</p>}
           {offered && screen.knowsTeam && screen.aloneNote && <p>{screen.aloneNote}</p>}
@@ -148,13 +160,27 @@ export function NextStep({ screen, phase, revealed, button, phaseRef, onAddDocum
   );
 }
 
+/** One reason why nothing can start yet */
+function Hurdle({ children }: { children: ReactNode }) {
+  return (
+    <p className={css.hurdle}>
+      <span>{children}</span>
+    </p>
+  );
+}
+
 /** One line: the exact question with its agents and their cost, or why there is none yet. */
 function Line({ screen }: { screen: RunScreen }) {
   const { kind, event, company, terms, question, refusal, agents, knowsTeam, check } = screen;
   if (refusal && company) {
     return (
       <>
-        <Obstacle problem={problemOf(refusal, company.name)} company={company} onCollected={screen.lookAgain} />
+        <Obstacle
+          problem={problemOf(refusal, company.name)}
+          company={company}
+          onCollected={screen.lookAgain}
+          Text={Hurdle}
+        />
         {refusal.lost && <p>This page keeps trying.</p>}
       </>
     );
@@ -162,10 +188,10 @@ function Line({ screen }: { screen: RunScreen }) {
   if (kind === "earnings" && company && !event && screen.knowsReports) {
     return (
       <>
-        <p>
+        <Hurdle>
           No report date of {company.name} is known yet, so there is nothing to forecast.{" "}
           <a href={addLink(company.id)}>Add an earnings date</a>
-        </p>
+        </Hurdle>
         <GetData company={company} missing="dates" onDone={screen.lookAgain} />
       </>
     );

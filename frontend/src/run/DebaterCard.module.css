@@ -1,88 +1,97 @@
 .card {
-  --own: var(--line-card);
-  --dark: var(--card);
-  --on: var(--ink);
   --from: 0;
 
+  composes: card from "../ui/Box.module.css";
+  position: relative;
   display: flex;
   flex-direction: column;
   gap: 10px;
   min-width: 0;
-  min-height: 176px;
-  padding: 16px 18px;
-  border: 2px solid var(--own);
-  border-radius: var(--radius-card);
-  background: var(--dark);
+  min-height: 150px;
+  padding: 16px 18px 16px 21px;
+  overflow: hidden;
   text-align: left;
   font-size: var(--type-small);
   line-height: 1.4;
-  transition:
-    background 250ms,
-    color 250ms;
+  transition: border-color 250ms;
+}
+
+/* The one mark of its side */
+.card::before {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  width: 4px;
+  background: var(--own);
+  content: "";
 }
 
 .bull {
-  --own: var(--bull);
-  --dark: var(--bull-dark);
-  --on: var(--bull-ink);
+  --own: var(--bull-line);
+  --word: var(--bull-text);
   --from: -26px;
 }
 
 .bear {
-  --own: var(--bear);
-  --dark: var(--bear-dark);
-  --on: var(--bear-ink);
+  --own: var(--bear-line);
+  --word: var(--bear-text);
   --from: 26px;
 }
 
-.card[aria-pressed="true"] {
-  border-color: var(--cream);
+.card:hover {
+  border-color: var(--edge-strong);
 }
 
-.speaking {
-  background: var(--own);
-  color: var(--on);
+.card[aria-pressed="true"] {
+  border-color: var(--blue);
+}
+
+/* The ring of the focus goes first. */
+.card[aria-pressed="true"]:not(:focus-visible) {
+  outline: 1px solid var(--blue);
 }
 
 .absent {
   border-style: dashed;
-  background: transparent;
+  border-color: var(--edge-button);
+  background: none;
+  box-shadow: none;
+}
+
+.absent::before {
+  content: none;
 }
 
 .top {
   display: flex;
   flex-wrap: wrap;
+  align-items: center;
   justify-content: space-between;
-  gap: 2px 8px;
+  gap: 4px 8px;
 }
 
 .name {
-  font: 600 var(--type-card) var(--display);
+  color: var(--word);
+  font-weight: 650;
+  font-size: var(--type-card);
 }
 
 .state {
   overflow-wrap: anywhere;
 }
 
-.job {
-  color: var(--text-2);
-}
-
-.speaking .job {
-  color: inherit;
+.absent .name,
+.job,
+.state {
+  color: var(--text-quiet);
 }
 
 .claim {
-  padding: 8px 12px;
-  border-radius: 10px;
-  background: rgb(255 255 255 / 0.09);
-  font-weight: 500;
+  padding-top: 10px;
+  border-top: 1px solid var(--edge-line);
   overflow-wrap: anywhere;
   animation: enter 300ms var(--ease-out) both;
-}
-
-.speaking .claim {
-  background: rgb(255 255 255 / 0.32);
 }
 
 .clamp {
@@ -90,6 +99,27 @@
   overflow: hidden;
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 3;
+}
+
+/* Runs along the foot of the one who speaks */
+.scan {
+  position: absolute;
+  bottom: 0;
+  left: 0;
+  width: 34%;
+  height: 3px;
+  background: var(--own);
+  animation: scan 1100ms linear infinite;
+  animation-play-state: var(--loops, running);
+}
+
+@keyframes scan {
+  from {
+    transform: translateX(-100%);
+  }
+  to {
+    transform: translateX(320%);
+  }
 }
 
 @keyframes enter {
@@ -101,6 +131,6 @@
 
 @media (max-width: 600px) {
   .card {
-    padding: 14px 12px;
+    padding: 14px 12px 14px 15px;
   }
 }

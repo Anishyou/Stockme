@@ -1,10 +1,10 @@
 .page {
   display: flex;
   flex-direction: column;
-  gap: 32px;
+  gap: 24px;
   max-width: var(--widest);
   margin: 0 auto;
-  padding: 52px var(--side-room) 72px;
+  padding: 36px var(--side-room) 64px;
   font-size: var(--type-body);
   line-height: 1.55;
 }
@@ -15,18 +15,17 @@
   align-items: flex-end;
   justify-content: space-between;
   gap: 20px 40px;
+  margin-bottom: 4px;
 }
 
 .top h1 {
   font-size: var(--type-title);
-  line-height: 1.04;
-  letter-spacing: -0.03em;
+  line-height: 1.15;
 }
 
 .top p {
-  margin-top: 12px;
-  color: var(--text-2);
-  font-size: var(--type-body);
+  margin-top: 6px;
+  color: var(--text-quiet);
 }
 
 .kinds {
@@ -42,48 +41,60 @@
 }
 
 .quiet {
-  color: var(--text-3);
+  color: var(--text-quiet);
 }
 
 .news {
-  padding: 11px 16px;
-  border: 1px solid var(--cream);
-  border-radius: 16px;
-  overflow-wrap: anywhere;
+  composes: good from "../ui/Box.module.css";
 }
 
 .section {
+  composes: card from "../ui/Box.module.css";
   display: flex;
   flex-direction: column;
-  gap: 14px;
+  gap: 12px;
+  padding: 22px 28px 8px;
 }
 
-.section h2 {
-  font-size: var(--type-section);
-  letter-spacing: -0.02em;
+.section > p,
+.section > div {
+  padding-bottom: 14px;
+}
+
+/* All rows share these columns. The least widths let the parts of the page line up as well. */
+.rows {
+  display: grid;
+  grid-template-columns:
+    minmax(min-content, 1.6fr) minmax(146px, max-content) minmax(112px, max-content) minmax(92px, 1fr)
+    minmax(214px, max-content) 12px;
+  column-gap: 24px;
+}
+
+.rows > li,
+.row {
+  display: grid;
+  grid-column: 1 / -1;
+  grid-template-columns: subgrid;
 }
 
 .row {
   position: relative;
   isolation: isolate;
-  display: grid;
-  grid-template-columns: minmax(0, 2fr) minmax(0, 1.2fr) minmax(0, 1fr) minmax(0, 1fr) 12px;
-  gap: 4px 24px;
   align-items: center;
-  min-height: 72px;
-  padding: 14px 0;
-  border-top: 1px solid var(--line-card);
-  color: var(--text-2);
+  min-height: 70px;
+  padding: 13px 0;
+  border-top: 1px solid var(--edge-line);
+  color: var(--text);
   text-decoration: none;
-  overflow-wrap: anywhere;
+  white-space: nowrap;
 }
 
 /* All of the row is a link, so it ends with an arrow and lights up. */
 .row::after {
   justify-self: end;
-  width: 9px;
-  height: 9px;
-  border: solid var(--text-3);
+  width: 8px;
+  height: 8px;
+  border: solid var(--edge-strong);
   border-width: 2px 2px 0 0;
   transform: rotate(45deg);
   content: "";
@@ -94,53 +105,68 @@
   z-index: -1;
   inset: 0 -14px;
   border-radius: var(--radius-field);
-  background: var(--card);
+  background: var(--page);
   content: "";
 }
 
 .row:hover::after {
-  border-color: var(--cream);
+  border-color: var(--blue);
 }
 
 .row:hover .name {
-  text-decoration: underline;
-  text-decoration-color: var(--line-outline);
-  text-underline-offset: 5px;
+  color: var(--blue);
+}
+
+/* Two cells of the row. Only where it is narrow, they are one line. */
+.facts {
+  display: contents;
+}
+
+/* Only long words may break, and at a hyphen. */
+.name,
+.chance {
+  overflow-wrap: break-word;
+  white-space: normal;
+  hyphenate-limit-chars: 13 6 5;
+  hyphens: auto;
 }
 
 .name {
-  color: var(--cream);
-  font: 600 var(--type-card)/1.3 var(--display);
+  color: var(--text);
+  font-weight: 650;
+  font-size: var(--type-body);
+  line-height: 1.35;
 }
 
 .name span {
   display: block;
   margin-top: 2px;
-  color: var(--text-3);
+  color: var(--text-quiet);
   font: 400 var(--type-small)/1.4 var(--body);
 }
 
 .state {
-  color: var(--cream);
   font-weight: 500;
 }
 
 .small {
   display: block;
-  color: var(--text-4);
+  color: var(--text-quiet);
+  margin-top: 2px;
   font-weight: 400;
   font-size: var(--type-small);
+  line-height: 1.4;
 }
 
 .companies {
-  padding-top: 8px;
-  border-top: 1px solid var(--line-card);
+  composes: card from "../ui/Box.module.css";
+  padding: 6px 28px;
 }
 
 .companies summary {
   width: fit-content;
   padding: 14px 0;
-  font: 600 var(--type-card) var(--display);
+  font-weight: 650;
   cursor: pointer;
 }
 
@@ -149,7 +175,7 @@
   flex-direction: column;
   gap: 12px;
   margin-bottom: 18px;
-  color: var(--text-3);
+  color: var(--text-quiet);
 }
 
 .companies li {
@@ -159,40 +185,121 @@
   justify-content: space-between;
   gap: 10px 24px;
   padding: 14px 0;
-  border-top: 1px solid var(--line-card);
+  border-top: 1px solid var(--edge-line);
   overflow-wrap: anywhere;
 }
 
 .beginning {
+  composes: card from "../ui/Box.module.css";
   display: flex;
   flex-direction: column;
   gap: 16px;
   max-width: 720px;
-  padding: 24px;
-  border: 1px solid var(--line-card);
-  border-radius: var(--radius-card);
-  background: var(--card);
-  color: var(--text-2);
+  padding: 26px 28px 28px;
 }
 
 .beginning h2 {
-  color: var(--cream);
   font-size: var(--type-card);
 }
 
 @media (max-width: 760px) {
   .page {
-    padding-top: 32px;
+    padding-top: 26px;
+  }
+
+  .section {
+    padding: 18px 18px 6px;
+  }
+
+  .companies {
+    padding: 4px 18px;
+  }
+}
+
+/*
+ * No room for columns, so a row has three lines: the name with the chance, then the two facts,
+ * then where it stands. What is said and its order stay the same.
+ */
+@media (max-width: 1020px) {
+  .rows {
+    display: block;
   }
 
   .row {
-    grid-template-columns: minmax(0, 1fr);
-    padding-right: 28px;
+    grid-template-columns: minmax(min-content, 1fr) fit-content(180px);
+    gap: 6px 16px;
+    align-items: start;
+    padding: 14px 28px 14px 0;
   }
 
   .row::after {
     position: absolute;
     top: calc(50% - 5px);
     right: 6px;
+  }
+
+  .name {
+    grid-area: 1 / 1;
+  }
+
+  .chance {
+    grid-area: 1 / 2;
+    font-weight: 600;
+    text-align: right;
+  }
+
+  /* The width of these two says nothing about the columns above them. */
+  .facts,
+  .state {
+    width: 0;
+    min-width: 100%;
+  }
+
+  .facts {
+    display: flex;
+    flex-wrap: wrap;
+    grid-area: 2 / 1 / 3 / -1;
+    gap: 2px 16px;
+    color: var(--text-quiet);
+    font-size: var(--type-small);
+  }
+
+  .facts .small {
+    display: inline;
+    margin-left: 6px;
+  }
+
+  .state {
+    grid-area: 3 / 1 / 4 / -1;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 2px 12px;
+  }
+}
+
+/* So narrow that a long word has to break after all */
+@media (max-width: 370px) {
+  .row {
+    grid-template-columns: minmax(55%, 1fr) fit-content(180px);
+  }
+
+  .name {
+    overflow-wrap: anywhere;
+  }
+}
+
+/* On phones only the main words are seen. The others are still read out. */
+@media (max-width: 600px) {
+  .row .name span,
+  .facts .small,
+  .chance .small {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    margin: 0;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
   }
 }

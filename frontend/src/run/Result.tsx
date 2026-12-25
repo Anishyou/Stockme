@@ -32,13 +32,16 @@ export const resultLink = ({ kind, event_id, version }: Run) =>
 /** The locked answer, or in plain words why there is none. */
 export function Result({ run, forecast, company, index, over, countsFirst, revealed, gaveUp }: Props) {
   const locked = revealed && forecast !== null;
+  const failed = run?.status === "failed";
+  // Until there is an answer, or a reason why there is none, this only keeps its place.
+  const look = locked ? css.locked : failed ? css.failed : run?.status === "cancelled" ? "" : css.empty;
   return (
     <section
       id="result"
       // Takes the keyboard when a run locks
       tabIndex={-1}
       aria-label="Result"
-      className={`${css.result ?? ""} ${locked ? (css.locked ?? "") : ""}`}
+      className={`${css.result ?? ""} ${look ?? ""}`}
       style={{ "--at": `${forecast ? percent(forecast.median) : 50}%` } as CSSProperties}
     >
       <div className={css.fill} aria-hidden="true" />

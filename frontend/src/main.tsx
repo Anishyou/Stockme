@@ -1,5 +1,4 @@
 import "@fontsource-variable/inter/wght.css";
-import "@fontsource-variable/sora/wght.css";
 import "./styles/tokens.css";
 import "./styles/base.css";
 import { StrictMode } from "react";

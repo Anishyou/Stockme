@@ -3,78 +3,82 @@
 .quiet,
 .round {
   flex: none;
+  border-radius: var(--radius-field);
   font-family: var(--body);
-  color: var(--cream);
   transition:
     background 200ms,
-    border-color 200ms;
+    border-color 200ms,
+    color 200ms;
 }
 
-/* Cream is kept for the main action. */
+/* Blue is kept for the main action. */
 .main {
-  min-height: 48px;
-  padding: 0 26px;
-  border: 0;
-  border-radius: 24px;
-  background: var(--cream);
-  color: var(--ink);
+  min-height: 44px;
+  padding: 0 20px;
+  border: 1px solid transparent;
+  background: var(--blue-fill);
+  color: var(--on-blue);
   font-weight: 600;
-  font-size: var(--type-body);
+  font-size: var(--type-small);
 }
 
 .main:hover:not(:disabled, [aria-disabled="true"]) {
-  background: var(--bright);
+  background: var(--blue-press);
 }
 
 .main:is(:disabled, [aria-disabled="true"]) {
-  background: var(--pill);
-  color: var(--text-3);
+  border-color: var(--edge-button);
+  background: var(--surface-2);
+  color: var(--text-quiet);
 }
 
 .outline {
   min-height: 44px;
-  padding: 0 20px;
-  border: 1px solid var(--line-outline);
-  border-radius: 22px;
-  background: transparent;
+  padding: 0 18px;
+  border: 1px solid var(--edge-button);
+  background: var(--surface);
+  color: var(--text);
   font-weight: 600;
   font-size: var(--type-small);
 }
 
 .outline:hover:not(:disabled, [aria-disabled="true"]),
 .round:hover:not(:disabled, [aria-disabled="true"]) {
-  border-color: var(--cream);
+  border-color: var(--edge-strong);
+  background: var(--surface-2);
 }
 
 .outline:is(:disabled, [aria-disabled="true"]),
-.round:is(:disabled, [aria-disabled="true"]),
+.round:is(:disabled, [aria-disabled="true"]) {
+  border-color: var(--edge-line);
+  color: var(--text-quiet);
+}
+
 .quiet:is(:disabled, [aria-disabled="true"]) {
-  border-color: var(--line-card);
-  color: var(--dot-line);
+  color: var(--text-quiet);
 }
 
 .quiet {
   min-height: 44px;
   padding: 0;
   border: 0;
-  background: transparent;
+  background: none;
+  color: var(--blue);
   font-weight: 500;
-  text-decoration: underline;
-  text-decoration-color: var(--line-outline);
-  text-underline-offset: 5px;
+  text-underline-offset: 4px;
 }
 
 .quiet:hover:not(:disabled, [aria-disabled="true"]) {
-  text-decoration-color: currentColor;
+  text-decoration: underline;
 }
 
 .round {
   width: 44px;
   height: 44px;
-  border: 1px solid var(--line-button);
-  border-radius: 22px;
-  background: transparent;
-  font-weight: 500;
+  border: 1px solid var(--edge-button);
+  background: var(--surface);
+  color: var(--text);
+  font-weight: 400;
   font-size: 22px;
   line-height: 1;
 }

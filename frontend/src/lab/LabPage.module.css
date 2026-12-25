@@ -5,10 +5,10 @@
 .main {
   display: flex;
   flex-direction: column;
-  gap: 36px;
+  gap: 28px;
   max-width: var(--widest);
   margin: 0 auto;
-  padding: 40px var(--side-room) 64px;
+  padding: 36px var(--side-room) 64px;
 }
 
 .top {
@@ -26,28 +26,22 @@
 
 .top h1 {
   font-size: var(--type-title);
-  line-height: 1.1;
-  letter-spacing: -0.03em;
+  line-height: 1.15;
 }
 
 .lead {
-  margin-top: 14px;
-  color: var(--text-2);
-  font-size: var(--type-body);
+  margin-top: 10px;
   overflow-wrap: anywhere;
 }
 
 .lead + .lead {
   margin-top: 8px;
-  color: var(--text-3);
-  font-size: var(--type-body);
+  color: var(--text-quiet);
 }
 
 .notice {
+  composes: warn from "../ui/Box.module.css";
   align-self: flex-start;
-  padding: 11px 16px;
-  border: 1px solid var(--cream);
-  border-radius: 16px;
 }
 
 /* A step on this page that looks like the link beside it */
@@ -70,17 +64,25 @@
   border: 0;
   border-radius: 4px;
   background: none;
-  color: inherit;
+  color: var(--blue);
   font: inherit;
-  text-decoration: underline;
-  text-underline-offset: 3px;
   cursor: pointer;
+}
+
+.ways > * {
+  text-decoration: none;
+  text-underline-offset: 3px;
+}
+
+.ways > :is(:hover, :focus-visible) {
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
 }
 
 .parts {
   display: flex;
   flex-direction: column;
-  gap: 48px;
+  gap: 28px;
   transition: opacity 200ms;
 }
 
@@ -95,16 +97,12 @@
   min-height: 170px;
 }
 
-.grid,
-.wide {
+.grid {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(420px, 100%), 1fr));
+  /* Their contents differ a lot in length, so each is only as high as it needs to be. */
   align-items: start;
   gap: 24px;
-}
-
-.wide {
-  gap: 48px 56px;
 }
 
 @media (max-width: 900px) {

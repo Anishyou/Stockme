@@ -1,78 +1,117 @@
 /*
- * The look of every screen. Values come from docs/design/m1, except for the lines of
- * fields and the judges' dots. Those are lighter, so that they stand out by 3 to 1.
+ * The look of every screen, see docs/specs/038-look.md. Light at first, dark by the switch.
  */
 :root {
-  /* Surfaces, from back to front */
-  --night: #07080c;
-  --side: #0d0f16;
-  --card: #12141d;
-  --group: #161924;
-  --bubble: #1b1e2a;
-  --card-done: #1f2331;
-  --pill: #2b2e3c;
+  color-scheme: light;
 
-  /* Lines */
-  --line: #232633;
-  --line-card: #2b2e3c;
-  --wire: #3a3e50;
-  --line-field: #6b6f86;
-  --line-button: #5a5d6e;
-  --line-outline: #7a7784;
+  /* Surfaces */
+  --page: #f5f7fb;
+  --surface: #ffffff;
+  /* Grounds inside a card: tracks, quiet pills, fields */
+  --surface-2: #eef2f8;
 
   /* Text */
-  --bright: #ffffff;
-  --cream: #f3efe6;
-  --text-2: #d5d0c6;
-  --text-3: #c4bfb6;
-  --text-4: #b5b0a8;
-  --placeholder: #a19da6;
+  --text: #101828;
+  --text-quiet: #5b6579;
 
-  /* Cream means locked, or the main action. Ink is the text on it. */
-  --ink: #14120e;
+  /* Lines. Fields and marks need the strong one, which stands out by 3 to 1. */
+  --edge-line: #e1e7f1;
+  /* Buttons, whose words say already what they are */
+  --edge-button: #c9d2e1;
+  --edge-strong: #7f8ba1;
 
-  /* Orange is the bull, blue is the bear */
-  --bull: #ff9d3c;
-  --bull-dark: #2c1d0d;
-  --bull-ink: #1a0f03;
-  --bear: #5cc8ff;
-  --bear-dark: #0c2634;
-  --bear-ink: #04141d;
+  /* The one blue: text and lines, then the ground of buttons and panels with white on it */
+  --blue: #2563eb;
+  --blue-fill: #2563eb;
+  --blue-press: #1d4fd8;
+  --on-blue: #ffffff;
+  --on-blue-quiet: #eaf1ff;
+  /* What is chosen */
+  --tint: #eaf1ff;
+  --on-tint: #1d4fd8;
 
-  /* Judges */
-  --dot: #6b6f86;
-  --dot-line: #8f8a98;
+  /* States: text, dot, ground */
+  --good: #0b7a3b;
+  --good-dot: #12a150;
+  --good-tint: #e4f5eb;
+  --warn: #8f5600;
+  --warn-dot: #c97c00;
+  --warn-tint: #fbf0dc;
+  --bad: #c4281c;
+  --bad-dot: #d92d20;
+  --bad-tint: #fdeeec;
 
-  /* The locked ball, from the light to the shade, and the ink on it */
-  --ball-light: #fffdf7;
-  --ball-lit: #f3ead9;
-  --ball-shade: #d8c8ae;
-  --ball-dark: #8f7c62;
-  --ball-ink: #1a150d;
-  --sphere: radial-gradient(
-    circle at 32% 24%,
-    var(--ball-light) 0%,
-    var(--ball-lit) 34%,
-    var(--ball-shade) 68%,
-    var(--ball-dark) 100%
-  );
-  /* The bar of the estimate on cream */
-  --bar-quiet: #b9b1a2;
+  /* The two sides of the argument: text, line, ground */
+  --bull-text: #a04a00;
+  --bull-line: #d26e12;
+  --bull-tint: #fff3e6;
+  --bear-text: #6428d4;
+  --bear-line: #7c3aed;
+  --bear-tint: #f3edff;
 
+  /* The locked ball, a blue one with white on it, from the light to the shade */
+  --ball: radial-gradient(circle at 32% 24%, #306bee 0%, #2563eb 38%, #1b49c6 100%);
+
+  --shadow-card: 0 1px 2px rgb(16 24 40 / 0.05);
+  --shadow-high: 0 10px 30px rgb(16 24 40 / 0.14);
+  --scrim: rgb(10 15 28 / 0.4);
+}
+
+/* Paper is white, so it gets the light version. */
+@media not print {
+  :root[data-theme="dark"] {
+    color-scheme: dark;
+    --page: #0a0f1c;
+    --surface: #111a2c;
+    --surface-2: #16203a;
+    --text: #eef2fa;
+    --text-quiet: #9aa4b8;
+    --edge-line: #222e4c;
+    --edge-button: #3a486b;
+    --edge-strong: #66738f;
+    --blue: #7ba3ff;
+    --blue-fill: #2b62e6;
+    --blue-press: #3a6cec;
+    --tint: #16244a;
+    --on-tint: #a9c1ff;
+    --good: #3ccf7e;
+    --good-dot: #3ccf7e;
+    --good-tint: #123129;
+    --warn: #ffb340;
+    --warn-dot: #ffb340;
+    --warn-tint: #33291d;
+    --bad: #ff8a7f;
+    --bad-dot: #ff6b5e;
+    --bad-tint: #371f2b;
+    --bull-text: #ffb26b;
+    --bull-line: #f08c33;
+    --bull-tint: #2c2220;
+    --bear-text: #c3a6ff;
+    --bear-line: #9d6bff;
+    --bear-tint: #211d41;
+    --shadow-card: none;
+    --shadow-high: 0 10px 30px rgb(0 0 0 / 0.45);
+    --scrim: rgb(2 5 12 / 0.65);
+  }
+}
+
+/* What is the same in both versions */
+:root {
   /* Type */
   --body: "Inter Variable", Inter, system-ui, sans-serif;
-  --display: "Sora Variable", Sora, "Inter Variable", sans-serif;
   /* The only sizes of text in the app. Large figures are pictures and have their own. */
-  --type-title: 40px;
-  --type-section: 22px;
+  --type-title: 32px;
+  --type-section: 20px;
   --type-card: 18px;
   --type-body: 16px;
   --type-small: 14px;
   /* Only for the axis of a chart */
   --type-axis: 13px;
+  /* Only for a word over a group, in wide capitals */
+  --type-group: 12px;
 
   /* Space and shape */
-  --header: 73px;
+  --header: 69px;
   --edge: clamp(16px, 3vw, 44px);
   /* Pages that are one column of bands */
   --side-room: clamp(16px, 4vw, 48px);
@@ -80,7 +119,7 @@
   /* From the edge of the window to the name in the header, the same on every page, so that nothing
      jumps from one to the next. On phones the content begins there too. */
   --frame: clamp(16px, 3vw, 24px);
-  --radius-field: 12px;
+  --radius-field: 10px;
   --radius-card: 18px;
 
   /* Motion */
@@ -91,6 +130,6 @@
 
 @media (max-width: 600px) {
   :root {
-    --type-title: 30px;
+    --type-title: 26px;
   }
 }

@@ -157,24 +157,25 @@ function Board({
 function Ranks({ board, loading, terms }: { board: Leaderboard; loading: boolean; terms: Terms }) {
   const { entries, shared_events: shared } = board;
   return (
-    <table aria-labelledby="models" aria-busy={loading} className={loading ? css.loading : undefined}>
-      <thead>
-        <tr>
-          <th scope="col">Model</th>
-          <th scope="col">
+    // On phones it is laid out as a grid. Browsers would then forget that it is a table.
+    <table role="table" aria-labelledby="models" aria-busy={loading} className={loading ? css.loading : undefined}>
+      <thead role="rowgroup">
+        <tr role="row">
+          <th role="columnheader" scope="col">Model</th>
+          <th role="columnheader" scope="col">
             {entries.length === 1 || shared === 0
               ? "Error"
               : `Error on the ${count(shared, `shared ${terms.thing}`)}`}
           </th>
-          <th scope="col">{capital(terms.thing)}s judged</th>
-          <th scope="col">Cost per {terms.subject}</th>
+          <th role="columnheader" scope="col">{capital(terms.thing)}s judged</th>
+          <th role="columnheader" scope="col">Cost per {terms.subject}</th>
         </tr>
       </thead>
       {groupsOf(board).map(({ title, entries: own }) => (
-        <tbody key={title}>
+        <tbody role="rowgroup" key={title}>
           {title && (
-            <tr className={css.group}>
-              <th scope="rowgroup" colSpan={4}>
+            <tr role="row" className={css.group}>
+              <th role="rowheader" scope="rowgroup" colSpan={4}>
                 {title}
               </th>
             </tr>
@@ -231,8 +232,8 @@ function Row({ entry }: { entry: LeaderboardEntry }) {
   const { model, mean_brier: error, forecasts, standing, behind_leader_by: behind, interval } = entry;
   const { cost_per_event_usd: cost, cost_unclear: unclear } = entry;
   return (
-    <tr>
-      <th scope="row">
+    <tr role="row">
+      <th role="rowheader" scope="row">
         <bdi title={plain(model)}>{plain(modelName(model))}</bdi>
         {isFake(model) && (
           <>
@@ -246,9 +247,9 @@ function Row({ entry }: { entry: LeaderboardEntry }) {
           </span>
         )}
       </th>
-      <td>{error === null ? "–" : score(error)}</td>
-      <td>{forecasts}</td>
-      <td>
+      <td role="cell">{error === null ? "–" : score(error)}</td>
+      <td role="cell">{forecasts}</td>
+      <td role="cell">
         {costOf(entry)}
         {cost !== null && unclear > 0 && <span className={css.detail}>{unclear} of unknown cost</span>}
       </td>

@@ -1,6 +1,7 @@
 import type { Role, Run, RunAgent } from "../api/types";
 import { chanceText, usd } from "../lib/decimal";
 import { count, sentence } from "../lib/words";
+import type { Tone } from "../ui/State";
 import { ANALYSTS, DEBATERS, agentsOf, isFake } from "./lineup";
 import { chanceOf } from "./question";
 
@@ -55,6 +56,15 @@ export function groupState(agents: RunAgent[]): GroupState {
 }
 
 export const claimsOf = (agents: RunAgent[]) => agents.flatMap((agent) => agent.claims);
+
+/** How a group looks at a glance. Null as long as there is nothing to tell. */
+export function toneOf(agents: RunAgent[] | null): Tone | null {
+  if (!agents || agents.length === 0) return null;
+  const { busy, done } = groupState(agents);
+  if (done) return "good";
+  if (busy) return "on";
+  return agents.some(({ state }) => state === "failed") ? "bad" : null;
+}
 
 /** "6 claims from 2 documents" */
 export function claimsText(agents: RunAgent[]): string {

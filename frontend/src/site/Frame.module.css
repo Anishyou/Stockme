@@ -1,0 +1,185 @@
+.header {
+  position: sticky;
+  z-index: 10;
+  top: 0;
+  display: flex;
+  align-items: center;
+  gap: 20px;
+  height: var(--top);
+  padding: 0 var(--frame);
+  background: var(--surface);
+}
+
+.brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 44px;
+  font-weight: 750;
+  font-size: 18px;
+  letter-spacing: -0.01em;
+  text-decoration: none;
+}
+
+.header .brand {
+  margin-right: auto;
+}
+
+.mark rect {
+  fill: var(--blue-fill);
+}
+
+.mark circle {
+  fill: var(--on-blue);
+}
+
+.nav {
+  display: flex;
+  gap: 28px;
+  margin-right: 8px;
+  font-size: 15px;
+}
+
+.nav a {
+  display: flex;
+  align-items: center;
+  min-height: 44px;
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+.nav [aria-current] {
+  color: var(--blue);
+  font-weight: 600;
+  text-decoration: underline;
+  text-decoration-thickness: 2px;
+  text-underline-offset: 6px;
+}
+
+.nav a:hover,
+.foot li a:hover {
+  text-decoration: underline;
+  text-decoration-thickness: 2px;
+  text-underline-offset: 6px;
+}
+
+.nav .only {
+  display: none;
+}
+
+.ground {
+  padding: 0 var(--panel-gap) var(--panel-gap);
+}
+
+/* Goes on with the ground of the section above it */
+.grey {
+  background: var(--page);
+}
+
+.footer {
+  padding-bottom: 44px;
+  border-radius: var(--radius-panel);
+  background: var(--blue-fill);
+  color: var(--on-blue);
+  font-size: 15px;
+  overflow: clip;
+}
+
+.line {
+  display: block;
+  width: 100%;
+  height: 128px;
+  fill: var(--on-blue);
+}
+
+.line polyline {
+  fill: none;
+  stroke: var(--on-blue);
+  stroke-width: 2.6;
+  stroke-linejoin: round;
+  vector-effect: non-scaling-stroke;
+}
+
+.foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 18px 48px;
+  padding: 8px var(--frame-inside) 0;
+}
+
+.foot p {
+  max-width: 52ch;
+  margin-top: 10px;
+  color: var(--on-blue-quiet);
+}
+
+.foot ul {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 28px;
+}
+
+.foot li a {
+  display: flex;
+  align-items: center;
+  min-height: 44px;
+  text-decoration: none;
+}
+
+.footer .mark rect {
+  fill: var(--soft-on-blue);
+}
+
+.footer :focus-visible {
+  outline-color: var(--on-blue);
+}
+
+/* Frame.tsx says from which width on the links are behind a button. */
+.narrow {
+  gap: 4px;
+}
+
+.menu {
+  margin-right: -10px;
+}
+
+.narrow .nav {
+  display: none;
+}
+
+.narrow .open {
+  position: absolute;
+  top: 100%;
+  right: 0;
+  left: 0;
+  display: block;
+  margin: 0;
+  padding: 4px var(--frame) 20px;
+  background: var(--surface);
+  box-shadow: var(--shadow-picture);
+}
+
+.narrow .nav a {
+  display: flex;
+  min-height: 58px;
+  border-bottom: 1px solid var(--edge-line);
+  font-weight: 600;
+  font-size: 19px;
+}
+
+@media (max-width: 760px) {
+  /* It is in the menu and in the first panel. */
+  .app {
+    display: none;
+  }
+
+  .foot {
+    display: block;
+  }
+
+  .foot ul {
+    margin-top: 14px;
+  }
+}

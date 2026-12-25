@@ -4,10 +4,14 @@
   z-index: 3;
   top: 0;
   padding: 9px 16px;
-  background: var(--pill);
-  color: var(--cream);
+  border-bottom: 1px solid var(--edge-line);
+  background: var(--warn-tint);
   font-size: var(--type-small);
   text-align: center;
+}
+
+.strip strong {
+  color: var(--warn);
 }
 
 .main {
@@ -16,7 +20,7 @@
   gap: 24px;
   max-width: var(--widest);
   margin: 0 auto;
-  padding: 40px var(--side-room) 48px;
+  padding: 36px var(--side-room) 48px;
 }
 
 /* What the keyboard reaches must not end up below the strip. */
@@ -31,15 +35,13 @@
 
 .top h1 {
   font-size: var(--type-title);
-  line-height: 1.1;
-  letter-spacing: -0.03em;
+  line-height: 1.15;
   text-wrap: balance;
 }
 
 .lead {
-  margin-top: 14px;
-  color: var(--text-2);
-  font-size: var(--type-body);
+  margin-top: 8px;
+  color: var(--text-quiet);
 }
 
 .start {
@@ -49,13 +51,12 @@
 }
 
 .card {
+  composes: card from "../ui/Box.module.css";
   display: flex;
   flex-direction: column;
   gap: 24px;
   min-width: 0;
-  padding: 28px;
-  border-radius: 22px;
-  background: var(--card);
+  padding: 24px 28px 28px;
 }
 
 .head {
@@ -67,13 +68,13 @@
 }
 
 .card h2 {
-  font-size: var(--type-section);
+  font-size: var(--type-card);
   line-height: 1.3;
   text-wrap: balance;
 }
 
 .about {
-  color: var(--text-3);
+  color: var(--text-quiet);
   text-wrap: pretty;
 }
 
@@ -83,15 +84,16 @@
 
 .tag {
   flex: none;
-  padding: 3px 10px;
-  border: 1px solid var(--line-outline);
-  border-radius: 14px;
-  color: var(--text-2);
-  font-size: var(--type-small);
+  padding: 2px 10px;
+  border-radius: 12px;
+  background: var(--surface-2);
+  color: var(--text-quiet);
+  font-weight: 500;
+  font-size: var(--type-axis);
 }
 
 .foot {
-  color: var(--text-4);
+  color: var(--text-quiet);
   font-size: var(--type-small);
 }
 

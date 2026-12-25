@@ -21,22 +21,20 @@ export function Arguments({ run }: { run: Run }) {
   if (inView && !seen) setSeen(true);
   return (
     <section ref={ref} aria-label="Arguments" className={css.arguments}>
-      <div className={css.inside}>
-        <div className={`${css.sides ?? ""} ${seen ? (css.seen ?? "") : ""}`}>
-          {DEBATERS.map((role) => (
-            <Side key={role} role={role} run={run} />
-          ))}
-        </div>
-        <div className={css.rest}>
-          {ANALYSTS.filter((role) => agentsOf(run.agents, role).length > 0).map((role) => (
-            <Behind key={role} role={role} run={run} about={claimsText(agentsOf(run.agents, role))} />
-          ))}
-          <Behind
-            role="judge"
-            run={run}
-            about={`Why ${agentsOf(run.agents, "judge").length === 1 ? "the one judge" : "each of them"} decided so`}
-          />
-        </div>
+      <div className={`${css.sides ?? ""} ${seen ? (css.seen ?? "") : ""}`}>
+        {DEBATERS.map((role) => (
+          <Side key={role} role={role} run={run} />
+        ))}
+      </div>
+      <div className={css.rest}>
+        {ANALYSTS.filter((role) => agentsOf(run.agents, role).length > 0).map((role) => (
+          <Behind key={role} role={role} run={run} about={claimsText(agentsOf(run.agents, role))} />
+        ))}
+        <Behind
+          role="judge"
+          run={run}
+          about={`Why ${agentsOf(run.agents, "judge").length === 1 ? "the one judge" : "each of them"} decided so`}
+        />
       </div>
     </section>
   );

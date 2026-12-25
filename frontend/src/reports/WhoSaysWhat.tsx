@@ -184,9 +184,9 @@ function Row({
           </p>
         )}
         {market?.url && (
-          <p>
+          <div>
             <ExternalLink address={market.url}>{market.question ?? "Look at the market"}</ExternalLink>
-          </p>
+          </div>
         )}
         {ask && (
           <div className={css.ask}>

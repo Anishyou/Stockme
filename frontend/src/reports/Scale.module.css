@@ -4,6 +4,6 @@
 
 .about {
   margin-top: 10px;
-  color: var(--text-3);
+  color: var(--text-quiet);
   font-size: var(--type-small);
 }

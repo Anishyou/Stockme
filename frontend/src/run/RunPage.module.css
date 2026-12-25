@@ -14,37 +14,39 @@
 
 .chat {
   flex: 0 0 clamp(320px, 25vw, 380px);
-  background: var(--side);
+  /* Otherwise its field would make it wider than that. */
+  min-width: 0;
+  border-right: 1px solid var(--edge-line);
+  background: var(--surface);
 }
 
 .main {
   display: flex;
   flex: 1;
   flex-direction: column;
-  gap: 24px;
+  gap: 22px;
   min-width: 0;
-  padding: 28px var(--edge) 40px;
+  padding: 30px var(--edge) 48px;
 }
 
 .main h1 {
   font-size: var(--type-title);
   line-height: 1.15;
-  letter-spacing: -0.02em;
   overflow-wrap: anywhere;
   text-wrap: balance;
 }
 
 .lead {
   max-width: 660px;
-  margin-top: 10px;
-  color: var(--text-3);
+  margin-top: 6px;
+  color: var(--text-quiet);
 }
 
 /* The flow, the chosen step and the documents */
 .work {
   display: flex;
   flex-direction: column;
-  gap: 24px;
+  gap: 22px;
 }
 
 .work[inert] {
@@ -57,9 +59,14 @@
 }
 
 .offline {
-  padding: 11px 16px;
-  border: 1px solid var(--cream);
-  border-radius: 16px;
+  composes: warn from "../ui/Box.module.css";
+}
+
+/* The question beside it needs the room more. */
+@media (min-width: 901px) and (max-width: 960px) {
+  .chat {
+    flex-basis: 280px;
+  }
 }
 
 /* On phones the flow comes first and the chat below it. */
@@ -70,6 +77,7 @@
 
   .chat {
     flex: none;
+    border-right: 0;
   }
 
   .main {

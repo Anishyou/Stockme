@@ -1,29 +1,63 @@
 .result {
+  composes: card from "../ui/Box.module.css";
   position: relative;
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: 8px 22px;
-  min-height: 116px;
+  min-height: 112px;
   padding: 24px;
   overflow: hidden;
-  border-radius: var(--radius-card);
-  background: var(--card);
-  color: var(--text-2);
+  color: var(--text-quiet);
   /* The page scrolls here at the lock. The judges above still grow a little after that. */
   scroll-margin-bottom: 110px;
 }
 
 .locked {
-  color: var(--ink);
-  transition: color 200ms 180ms;
+  border-color: var(--blue-fill);
+  color: var(--on-blue);
+  transition:
+    border-color 200ms 300ms,
+    color 200ms 180ms;
 }
 
-/* Cream spreads from the spot where the middle answer landed. */
+/* Only the place where the answer lands */
+.result.empty {
+  min-height: 72px;
+  padding: 16px 24px;
+  border-style: dashed;
+  border-color: var(--edge-button);
+  background: none;
+  box-shadow: none;
+  font-size: var(--type-small);
+}
+
+.result.failed {
+  border-color: var(--bad-dot);
+  background: var(--bad-tint);
+  color: var(--text);
+}
+
+.failed .headline {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  color: var(--bad);
+}
+
+.failed .headline::before {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: var(--bad-dot);
+  content: "";
+}
+
+/* Blue spreads from the spot where the middle answer landed. */
 .fill {
   position: absolute;
   inset: 0;
-  background: var(--cream);
+  background: var(--blue-fill);
   clip-path: circle(0% at var(--at) 0%);
 }
 
@@ -34,7 +68,7 @@
 
 .number {
   position: relative;
-  font: 600 64px/1 var(--display);
+  font: 700 60px/1 var(--body);
   letter-spacing: -0.04em;
   animation: stamp 260ms var(--ease-out) both;
 }
@@ -51,8 +85,8 @@
 }
 
 .headline {
-  color: var(--cream);
-  font: 600 var(--type-body) var(--display);
+  color: var(--text);
+  font-weight: 650;
 }
 
 .call {
@@ -60,30 +94,38 @@
   font-size: var(--type-body);
 }
 
-/* Ink on cream, as in the mockup. A cream button could not be seen here. */
+/* White, because a blue button could not be seen here. */
 .report {
   position: relative;
   display: inline-flex;
   flex: none;
   align-items: center;
   justify-content: center;
-  min-height: 48px;
-  padding: 0 24px;
-  border-radius: 24px;
-  background: var(--ink);
-  color: var(--cream);
+  min-height: 44px;
+  padding: 0 20px;
+  border-radius: var(--radius-field);
+  background: var(--on-blue);
   font-weight: 600;
+  font-size: var(--type-small);
   text-decoration: none;
 }
 
+.report,
 .report:hover {
-  text-decoration: underline;
-  text-underline-offset: 4px;
+  color: var(--blue-fill);
 }
 
-/* White would be lost on cream. */
+.report:hover {
+  background: var(--on-blue-quiet);
+}
+
+/* Blue would be lost on blue. */
+.locked:focus-visible {
+  outline-offset: 3px;
+}
+
 .report:focus-visible {
-  outline-color: var(--ink);
+  outline-color: var(--on-blue);
 }
 
 .note {

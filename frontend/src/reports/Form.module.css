@@ -16,7 +16,7 @@
 }
 
 .lead {
-  color: var(--text-2);
+  color: var(--text-quiet);
 }
 
 .lead a {
@@ -24,23 +24,19 @@
 }
 
 .problem {
-  padding: 11px 16px;
-  border: 1px solid var(--cream);
-  border-radius: var(--radius-field);
-  overflow-wrap: anywhere;
+  composes: bad from "../ui/Box.module.css";
 }
 
 .note {
   padding-left: 14px;
-  border-left: 2px solid var(--line-outline);
-  color: var(--text-2);
+  border-left: 3px solid var(--edge-button);
+  color: var(--text-quiet);
 }
 
 .check {
   display: flex;
   align-items: flex-start;
   gap: 10px;
-  color: var(--text-2);
 }
 
 .check input {
@@ -48,7 +44,7 @@
   width: 20px;
   height: 20px;
   margin: 1px 0 0;
-  accent-color: var(--cream);
+  accent-color: var(--blue);
 }
 
 .buttons {
@@ -67,8 +63,8 @@
   gap: 12px;
   margin: 0 -24px -24px;
   padding: 14px 24px 18px;
-  border-top: 1px solid var(--line-card);
-  background: var(--card);
+  border-top: 1px solid var(--edge-line);
+  background: var(--surface);
 }
 
 .short {
@@ -91,11 +87,11 @@
   grid-template-columns: minmax(0, 150px) minmax(0, 1fr);
   gap: 4px 16px;
   padding: 11px 0;
-  border-top: 1px solid var(--line-card);
+  border-top: 1px solid var(--edge-line);
 }
 
 .facts dt {
-  color: var(--text-3);
+  color: var(--text-quiet);
 }
 
 .facts dd {
@@ -104,12 +100,14 @@
 }
 
 .facts dd p {
-  color: var(--text-3);
+  color: var(--text-quiet);
   font-weight: 400;
 }
 
 .facts strong {
-  font: 600 var(--type-section)/1.2 var(--display);
+  font-weight: 650;
+  font-size: var(--type-section);
+  line-height: 1.2;
 }
 
 @media (max-width: 480px) {

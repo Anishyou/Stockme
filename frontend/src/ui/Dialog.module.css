@@ -2,15 +2,16 @@
   width: min(560px, calc(100vw - 32px));
   max-height: calc(100dvh - 32px);
   padding: 24px;
-  border: 1px solid var(--line-card);
+  border: 1px solid var(--edge-line);
   border-radius: var(--radius-card);
-  background: var(--card);
-  color: var(--cream);
+  background: var(--surface);
+  box-shadow: var(--shadow-high);
+  color: var(--text);
   overflow-y: auto;
 }
 
 .dialog::backdrop {
-  background: rgb(7 8 12 / 0.76);
+  background: var(--scrim);
 }
 
 .top {
@@ -18,17 +19,26 @@
   align-items: flex-start;
   justify-content: space-between;
   gap: 16px;
-  margin-bottom: 18px;
+  margin-bottom: 16px;
 }
 
 .top button {
   flex: none;
+  margin: -6px -8px 0 0;
+  border-color: transparent;
+  background: none;
+  color: var(--text-quiet);
+}
+
+.top button:hover:not([aria-disabled="true"]) {
+  border-color: transparent;
+  color: var(--text);
 }
 
 .top h2 {
   min-width: 0;
   /* Level with the button if it takes one line */
   margin-block: auto;
-  font-size: var(--type-card);
+  font-size: var(--type-section);
   overflow-wrap: anywhere;
 }

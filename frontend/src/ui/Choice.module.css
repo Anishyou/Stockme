@@ -1,12 +1,13 @@
-/* A mark and a lighter line tell which one is chosen, not only the colour. */
+/* A mark and a blue line tell which one is chosen, not only the ground. */
 .choice {
   display: flex;
   align-items: flex-start;
   gap: 12px;
   min-height: 44px;
   padding: 12px 14px;
-  border: 1px solid var(--line-field);
+  border: 1px solid var(--edge-button);
   border-radius: var(--radius-field);
+  background: var(--surface);
   cursor: pointer;
   transition:
     background 200ms,
@@ -14,25 +15,45 @@
 }
 
 .choice:hover {
-  border-color: var(--cream);
+  border-color: var(--edge-strong);
 }
 
 .choice:has(input:checked) {
-  border-color: var(--cream);
-  background: var(--card-done);
+  border-color: var(--blue);
+  background: var(--tint);
 }
 
 .choice:has(input:focus-visible) {
-  outline: 2px solid var(--bright);
+  outline: 2px solid var(--blue);
   outline-offset: 2px;
 }
 
 .choice input {
+  display: grid;
   flex: none;
+  place-content: center;
   width: 18px;
   height: 18px;
-  margin: 2px 0 0;
-  accent-color: var(--cream);
+  margin: 3px 0 0;
+  border: 1.5px solid var(--edge-strong);
+  border-radius: 50%;
+  background: var(--surface);
+  appearance: none;
+}
+
+.choice input:checked {
+  border-color: var(--blue);
+}
+
+/* A dot in the ring. It is drawn as a line, because browsers with forced colours drop grounds. */
+.choice input:checked::before {
+  border: 4.5px solid var(--blue);
+  border-radius: 50%;
+  content: "";
+}
+
+.choice input:disabled {
+  background: var(--surface-2);
 }
 
 .choice input:focus-visible {
@@ -46,6 +67,6 @@
 
 .about {
   display: block;
-  color: var(--text-3);
+  color: var(--text-quiet);
   font-size: var(--type-small);
 }

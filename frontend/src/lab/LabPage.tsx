@@ -265,7 +265,7 @@ function Parts({
         <ErrorChart versions={versions} names={names} first={first} second={second} terms={terms} />
         <Calibration reports={calibrations} names={names} onRetry={reload} />
       </div>
-      <div className={css.wide}>
+      <div className={css.grid}>
         <Models
           topic={topic}
           everyone={everyone}
