@@ -1,9 +1,10 @@
 import asyncio
 import time
+from abc import ABC, abstractmethod
 from collections.abc import Callable, Coroutine
 from dataclasses import dataclass
 from decimal import Decimal
-from typing import Any
+from typing import Any, ClassVar, Protocol
 
 from sqlalchemy import func, select, update
 
@@ -41,7 +42,7 @@ async def finish[T](work: Coroutine[Any, Any, T]) -> T:
 
 @dataclass(frozen=True)
 class Tools:
-    """What all runs of this process share."""
+    """What all runs and look backs of this process share."""
 
     sessions: SessionFactory
     providers: Providers
@@ -52,37 +53,51 @@ class Tools:
     pauses: tuple[float, ...] = (1.0, 4.0)
 
 
-class Caller:
-    """Sends the requests of one run.
+class Answerer(Protocol):
+    """Whoever is asked. Its text names it in what is stored and shown."""
+
+    @property
+    def model(self) -> str: ...
+
+
+class PaidCalls[Who: Answerer](ABC):
+    """Sends requests and accounts for their money, whatever they are for. Nothing else may
+    ask a model: each call is written down before it is sent and settled after it.
 
     No database session is open while a model works, since that can take minutes
     and there are fewer connections than calls.
     """
 
-    def __init__(self, run_id: int, tools: Tools, budget: Budget) -> None:
-        self.run_id = run_id
+    # What a call says for itself if it is cut off.
+    CUT_OFF: ClassVar[str]
+
+    def __init__(self, tools: Tools, budget: Budget) -> None:
         self.tools = tools
         self.budget = budget
 
-    async def ask[T](self, agent: Agent, prompt: Prompt, read: Callable[[str], T]) -> T:
+    @abstractmethod
+    async def _open(self, agent: Who, reserved: Decimal) -> int:
+        """Records the call before it is sent, or raises RunStopped if nobody needs it any more."""
+
+    @abstractmethod
+    async def _close(self, call_id: int, **results: Any) -> None:
+        """Records what came of it."""
+
+    @abstractmethod
+    async def _give_up(self, agent: Who) -> None:
+        """No more calls for this agent, which has no answer."""
+
+    async def ask[T](self, agent: Who, prompt: Prompt, read: Callable[[str], T]) -> T:
         for _ in range(ANSWERS):
             text = await self._answer(agent, prompt)
             try:
                 return read(text)
             except BadAnswer:
                 continue
-        await self.record(agent, AgentState.FAILED)
+        await self._give_up(agent)
         raise RunStopped(f"{agent} gave {ANSWERS} answers that do not fit what was asked for")
 
-    async def record(self, agent: Agent, state: AgentState, **results: Any) -> None:
-        async with self.tools.sessions.begin() as session:
-            await session.execute(
-                update(RunAgent)
-                .where(RunAgent.run_id == self.run_id, RunAgent.agent_id == agent.id)
-                .values(state=state, **results)
-            )
-
-    async def _answer(self, agent: Agent, prompt: Prompt) -> str:
+    async def _answer(self, agent: Who, prompt: Prompt) -> str:
         provider_name, model = split_model(agent.model)
         provider = self.tools.providers[provider_name]
         # The slot is kept while waiting to try again: a provider that asks for
@@ -97,11 +112,11 @@ class Caller:
                     if pause is not None and error.wait is not None:
                         pause = error.wait
                     if not error.retry or pause is None or pause > LONGEST_WAIT:
-                        await self.record(agent, AgentState.FAILED)
+                        await self._give_up(agent)
                         raise RunStopped(f"{agent}: {error}") from None
                 await asyncio.sleep(pause)
 
-    async def _attempt(self, agent: Agent, provider: Provider, model: str, prompt: Prompt) -> str:
+    async def _attempt(self, agent: Who, provider: Provider, model: str, prompt: Prompt) -> str:
         """One request. Whatever happens to it, its money is settled and its record closed."""
         try:
             async with asyncio.timeout(self.tools.time_limit):
@@ -119,7 +134,7 @@ class Caller:
 
         started = time.monotonic()
         output: str | None = None
-        error: str | None = "The run ended before the answer came"
+        error: str | None = self.CUT_OFF
         cost: Decimal | None = None
         try:
             async with asyncio.timeout(self.tools.time_limit):
@@ -156,6 +171,27 @@ class Caller:
                     self.budget.settle(reserved, charged)
         self.budget.check()
         return output
+
+
+class Caller(PaidCalls[Agent]):
+    """Sends the requests of one run."""
+
+    CUT_OFF = "The run ended before the answer came"
+
+    def __init__(self, run_id: int, tools: Tools, budget: Budget) -> None:
+        super().__init__(tools, budget)
+        self.run_id = run_id
+
+    async def record(self, agent: Agent, state: AgentState, **results: Any) -> None:
+        async with self.tools.sessions.begin() as session:
+            await session.execute(
+                update(RunAgent)
+                .where(RunAgent.run_id == self.run_id, RunAgent.agent_id == agent.id)
+                .values(state=state, **results)
+            )
+
+    async def _give_up(self, agent: Agent) -> None:
+        await self.record(agent, AgentState.FAILED)
 
     async def _open(self, agent: Agent, reserved: Decimal) -> int:
         """Records the call before it is sent, unless the run has no more use for it."""

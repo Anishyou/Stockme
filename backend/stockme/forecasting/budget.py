@@ -13,14 +13,15 @@ def usd(amount: Decimal) -> Decimal:
 
 
 class Budget:
-    """Money for one run. It is set aside before a call and settled after it.
+    """Money for one run or look back. It is set aside before a call and settled after it.
 
     Nothing here awaits between looking and booking, so parallel calls cannot
     both take the last dollar.
     """
 
-    def __init__(self, limit: Decimal) -> None:
+    def __init__(self, limit: Decimal, what: str = "run") -> None:
         self.limit = limit
+        self.what = what
         self.spent = Decimal(0)
         self.held = Decimal(0)
         self._settled = asyncio.Event()
@@ -30,7 +31,7 @@ class Budget:
         while self.spent + self.held + amount > self.limit:
             if self.spent + amount > self.limit:
                 raise RunStopped(
-                    f"The limit of {exact(self.limit)} for this run is reached: "
+                    f"The limit of {exact(self.limit)} for this {self.what} is reached: "
                     f"{exact(self.spent)} is spent and the next call could cost up to "
                     f"{exact(amount)}"
                 )
