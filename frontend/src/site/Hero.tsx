@@ -199,12 +199,13 @@ export function Hero() {
   );
 }
 
-/** Milliseconds in which a second click still belongs to the first one */
+/** Milliseconds in which the second click of a double click still belongs to the first one */
 const DOUBLE = 500;
 
 /**
  * A button that can become useless under the finger. It keeps the focus then, but does nothing.
- * It does nothing either right after its words have changed, because the press meant the old ones.
+ * The second click of a double click does nothing either if the first one has changed the words,
+ * because it meant the old ones. A single click and a key always count.
  */
 function Act({
   idle,
@@ -227,8 +228,9 @@ function Act({
       type="button"
       className={cx(buttons.clear, buttons.small)}
       aria-disabled={idle}
-      onClick={() => {
-        if (!idle && performance.now() - changed.current >= DOUBLE) onClick();
+      onClick={({ detail }) => {
+        const again = detail > 1 && performance.now() - changed.current < DOUBLE;
+        if (!idle && !again) onClick();
       }}
     >
       {children}

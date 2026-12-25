@@ -48,13 +48,9 @@ const drawLock = (judges = 5) => {
     }
   });
 };
-/** A press on a button whose words have been there for a while */
-const press = (name: string) => {
-  pass(500);
-  click(name);
-};
-const click = (name: string) => {
-  fireEvent.click(screen.getByRole("button", { name }));
+/** One press, by key (0 clicks) or as the first or second click of a double click */
+const press = (name: string, detail = 0) => {
+  fireEvent.click(screen.getByRole("button", { name }), { detail });
 };
 
 beforeEach(() => {
@@ -142,15 +138,25 @@ it("ignores the second click of a double click, which would press the next butto
   show();
   press("Lock the forecast");
   drawLock();
-  press("Replay");
-  click("Lock the forecast");
+  press("Replay", 1);
+  press("Lock the forecast", 2);
   expect(screen.getByText("10 agents are arguing about Sample Software.")).toBeVisible();
   // Nobody has to wait between two judges, because that button keeps its words.
-  press("Add a judge");
-  click("Add a judge");
-  click("Add a judge");
+  press("Add a judge", 1);
+  pass(500);
+  press("Add a judge", 2);
+  press("Add a judge", 3);
   expect(scene.props?.story.answers).toHaveLength(8);
+});
+
+it("never swallows a key or a single click, however quick", () => {
+  show();
   press("Lock the forecast");
+  drawLock();
+  press("Replay");
+  press("Add a judge");
+  expect(scene.props?.story.answers).toHaveLength(6);
+  press("Lock the forecast", 1);
   expect(screen.getByText("The judges are answering.")).toBeVisible();
 });
 

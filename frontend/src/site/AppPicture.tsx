@@ -6,7 +6,7 @@ import { Icon } from "./Icons";
 import site from "./Site.module.css";
 
 /** An invented question about a share price, which is what the app asks first */
-const ASK = { company: "Sample Software", days: "In a week", price: "€84.20" };
+const ASK = { company: "Sample Software", days: "In a week", price: "$84.20" };
 const ANSWER = 69;
 
 /** Where the room is narrow, every second judge stands one row higher, as in the app. */
@@ -48,9 +48,9 @@ export function AppPicture() {
       <div className={css.intro}>
         <h2 className={site.title}>Ask in one row, see who says what</h2>
         <p className={site.lead}>
-          The agents also forecast whether a company beats its earnings estimate. Either way, our
-          team, a prediction market and one model alone stand on one scale, and the result shows who
-          was closest.
+          The agents also forecast whether a company beats its earnings estimate. Our
+          team stands on one scale with one model alone, and with a prediction market if it asks the
+          same question. The result shows who was closest.
         </p>
       </div>
       <figure className={css.figure}>
