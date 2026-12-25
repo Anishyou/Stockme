@@ -59,14 +59,16 @@ request: SEC EDGAR filings, earnings dates and estimates, news, market prices.
   that is still to come does not count. Documents count from two days before it, because
   the report itself often comes minutes before the time in its event, or on the evening
   before. Without a last report, the last 120 days count: a little more than a quarter,
-  since annual reports take longer.
+  since annual reports take longer. Only the agent that compares two reports gets one from before
+  that time (039).
 - **How much a run gets:** 240,000 bytes of filings and 60,000 bytes of news, titles and
   addresses included. The budget reserves a token for each byte, so this fits the default
   budget at up to about $5 per million tokens. Each kind has its own share, because the
   news of one week could otherwise push out every filing of a large company. Documents
   are taken whole or not at all. One that is too long is left out, and shorter, older
   ones still get in. Documents with the same time, such as the parts of a filing, are
-  taken in the order in which they were stored.
+  taken in the order in which they were stored. A company's own results statement counts as a
+  filing here, although news sources bring it (039).
 - **No stored documents,** or only ones that are too long: the run is refused with 409.
 - **An edit is a changed text.** A new title or time alone is not one. Going back to an
   earlier text is. The newest version dated before the run's start counts. The database
