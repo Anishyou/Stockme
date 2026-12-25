@@ -36,6 +36,9 @@ class Runner(Background):
     async def close(self) -> None:
         """Ends all runs, and then nobody can ask a model any more."""
         await self.stop_all()
+        await self.close_providers()
+
+    async def close_providers(self) -> None:
         for provider in self.tools.providers.values():
             await provider.close()
 

@@ -20,6 +20,7 @@ from stockme.api import (
     health,
     lab,
     lineups,
+    looking_back,
     price_questions,
     runs,
     sources,
@@ -28,6 +29,8 @@ from stockme.api import (
 from stockme.config import Settings, get_settings
 from stockme.forecasting.calls import Tools
 from stockme.forecasting.runner import Runner
+from stockme.looking_back.by_itself import ByItself
+from stockme.looking_back.desk import LookBackDesk
 from stockme.markets import Polymarket, PriceSaver
 from stockme.providers import Providers, usable_providers
 from stockme.questions.closes import Closes
@@ -68,14 +71,14 @@ def create_app(
     http = http or Http()
     polymarket = Polymarket(http)
     prices = PriceSaver(sessions, polymarket, providers)
-    runner = Runner(
-        Tools(
-            sessions=sessions,
-            providers=providers,
-            slots=asyncio.Semaphore(settings.max_parallel_calls),
-        ),
-        after_lock=prices.save if settings.save_market_prices else None,
+    tools = Tools(
+        sessions=sessions,
+        providers=providers,
+        slots=asyncio.Semaphore(settings.max_parallel_calls),
     )
+    runner = Runner(tools, after_lock=prices.save if settings.save_market_prices else None)
+    look_backs = LookBackDesk(tools, settings.run_budget_usd)
+    by_itself = ByItself(sessions, look_backs)
     recorder = Recorder(sessions, closes) if closes else None
     collector = Collector(usable_sources(source_kinds, settings, http), sessions)
 
@@ -83,12 +86,16 @@ def create_app(
     async def lifespan(_: FastAPI) -> AsyncIterator[None]:
         try:
             await runner.recover()
+            await look_backs.recover()
             if settings.collect_daily:
                 collector.start_daily()
             if recorder:  # It needs no network, so there is no switch.
                 recorder.start()
+            by_itself.start()  # Does nothing until the owner has switched it on.
             yield
-            await asyncio.gather(collector.close(), runner.close())
+            await by_itself.close()  # First, so that it starts nothing any more.
+            await asyncio.gather(collector.close(), look_backs.stop_all(), runner.stop_all())
+            await runner.close_providers()  # Only now, because both ask the same models.
             if recorder:
                 await recorder.close()
         finally:
@@ -99,6 +106,8 @@ def create_app(
     app.state.settings = settings
     app.state.sessions = sessions
     app.state.runner = runner
+    app.state.look_backs = look_backs
+    app.state.look_backs_by_itself = by_itself
     app.state.desk = chat.open_desk(settings, sessions, providers, closes)
     app.state.prices = prices
     app.state.collector = collector
@@ -130,6 +139,7 @@ def create_app(
     api.include_router(price_questions.router)
     api.include_router(who_says_what.router)
     api.include_router(lab.router)
+    api.include_router(looking_back.router)
     app.include_router(api)
     return app
 

@@ -55,6 +55,9 @@ NO_SUCH_FORECAST = "SM141"
 LOCK_TOO_LONG_AGO = "SM142"
 # And in migration 0009.
 TOO_LATE_TO_ASK = "SM221"
+# And in migration 0012.
+NOT_ITS_RESULT = "SM241"
+NO_IDEA = "SM242"
 
 
 def error_code(error: DBAPIError) -> str | None:

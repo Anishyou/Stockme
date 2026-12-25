@@ -25,8 +25,10 @@ class BudgetOut(BaseModel):
 
     limit_usd: Plain | None = Field(description="Null until it is set. Then only free models run")
     spent_usd: Plain = Field(description="Calls in flight count with the money reserved for them")
-    open_runs_usd: Plain = Field(description="What open runs may still spend on top of that")
-    left_usd: Plain = Field(description="The highest budget that a new run can have")
+    open_runs_usd: Plain = Field(
+        description="What open runs and look backs may still spend on top of that"
+    )
+    left_usd: Plain = Field(description="The highest budget that a new run or look back can have")
     month_ends_at: datetime = Field(description="The first moment of the next month")
 
 
@@ -36,7 +38,7 @@ async def show_budget(session: Session, runner: CurrentRunner) -> BudgetOut:
     return BudgetOut(
         limit_usd=month.limit,
         spent_usd=month.spent,
-        open_runs_usd=month.open_runs,
+        open_runs_usd=month.still_open,
         left_usd=month.left,
         month_ends_at=month.ends_at,
     )

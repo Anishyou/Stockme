@@ -241,29 +241,7 @@ async def choose_documents(session: AsyncSession, company_id: int, now: datetime
     the company in their title, then the others.
     """
     since = await relevant_since(session, company_id, now)
-    d = SourceDocument
-    sizes = [func.octet_length(c).label(f"{c.key}_bytes") for c in (d.title, d.url, d.text)]
-    # An edit is dated when it was fetched, which can be days after the article.
-    first = func.min(d.published_at).over(partition_by=(d.source, d.source_id))
-    # The newest version decides, not the newest date: a first version can carry the
-    # end of its day and so be dated later than an edit from the same day.
-    current = (
-        select(
-            *(d.id, d.kind, d.source, d.title, d.url, d.published_at),
-            *(first.label("first_published_at"), *sizes),
-        )
-        .ext(distinct_on(d.source, d.source_id))
-        .where(d.company_id == company_id, d.published_at <= now)
-        .order_by(d.source, d.source_id, d.version.desc())
-        .subquery()
-    )
-    found = await session.execute(
-        select(current)
-        .where(current.c.published_at > literal(since))
-        # The parts of one filing share a time. They were stored from first to last.
-        .order_by(current.c.published_at.desc(), current.c.id)
-    )
-    rows = _once_from_all_sources(found.all())
+    rows = await _published(session, company_id, since, now)
     company = await session.scalar(select(Company.name).where(Company.id == company_id))
     news = [row for row in rows if row.kind == Kind.NEWS]
     fresh = _that_fit(news, FRESH_NEWS)
@@ -278,6 +256,55 @@ async def choose_documents(session: AsyncSession, company_id: int, now: datetime
         del fields["source"], fields["first_published_at"], fields["kind"]
         (taken if row.id in fits else left_out).append(Stored(**fields))
     return Choice(company_id, since, taken, left_out, await price_history(session, company_id, now))
+
+
+async def published_between(
+    session: AsyncSession, company_id: int, after: datetime, until: datetime, most: int
+) -> Sequence[SourceDocument]:
+    """What became public in this time, in the order of `choose_documents`. If there is more than
+    `most`, filings go first, then news with the company in their title, then the newest.
+
+    Without older articles that only got a new text in this time: nobody knows which part of it
+    is new.
+    """
+    found_rows = await _published(session, company_id, after, until)
+    rows = [row for row in found_rows if row.first_published_at > after]
+    company = await session.scalar(select(Company.name).where(Company.id == company_id))
+    named = {row.id for row in rows if _names_company(row.title, company or "")}
+    by_weight = sorted(rows, key=lambda row: (row.kind != Kind.FILING, row.id not in named))
+    taken = {row.id for row in by_weight[:most]}
+    documents = await session.scalars(select(SourceDocument).where(SourceDocument.id.in_(taken)))
+    found = {document.id: document for document in documents}
+    return [found[row.id] for row in rows if row.id in taken]
+
+
+async def _published(
+    session: AsyncSession, company_id: int, after: datetime, until: datetime
+) -> Sequence[Row[Any]]:
+    """What is stored from this time, newest first and without the texts, which can be long."""
+    d = SourceDocument
+    sizes = [func.octet_length(c).label(f"{c.key}_bytes") for c in (d.title, d.url, d.text)]
+    # An edit is dated when it was fetched, which can be days after the article.
+    first = func.min(d.published_at).over(partition_by=(d.source, d.source_id))
+    # The newest version decides, not the newest date: a first version can carry the
+    # end of its day and so be dated later than an edit from the same day.
+    current = (
+        select(
+            *(d.id, d.kind, d.source, d.title, d.url, d.published_at),
+            *(first.label("first_published_at"), *sizes),
+        )
+        .ext(distinct_on(d.source, d.source_id))
+        .where(d.company_id == company_id, d.published_at <= until)
+        .order_by(d.source, d.source_id, d.version.desc())
+        .subquery()
+    )
+    found = await session.execute(
+        select(current)
+        .where(current.c.published_at > literal(after))
+        # The parts of one filing share a time. They were stored from first to last.
+        .order_by(current.c.published_at.desc(), current.c.id)
+    )
+    return _once_from_all_sources(found.all())
 
 
 def _that_fit(rows: Sequence[Row[Any]], room: int) -> set[int]:

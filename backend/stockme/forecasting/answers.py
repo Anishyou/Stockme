@@ -77,13 +77,13 @@ class Verdict:
 
 
 def read_findings(text: str, role: Role, documents: Collection[str]) -> Findings:
-    claims = _parse(_Findings, text).claims
+    claims = parse(_Findings, text).claims
     kept = tuple(Claim(c.text, c.document, role) for c in claims if c.document in documents)
     return Findings(kept, dropped=len(claims) - len(kept))
 
 
 def read_verdict(text: str, questions: Sequence[Question]) -> Verdict:
-    verdict = _parse(_Verdict, text)
+    verdict = parse(_Verdict, text)
     answers = {}
     for question in questions:
         answer: _Answer | None = getattr(verdict, question)
@@ -93,7 +93,7 @@ def read_verdict(text: str, questions: Sequence[Question]) -> Verdict:
     return Verdict(verdict.reason, answers)
 
 
-def _parse[T: BaseModel](kind: type[T], text: str) -> T:
+def parse[T: BaseModel](kind: type[T], text: str) -> T:
     block = CODE_BLOCK.fullmatch(text)
     try:
         return kind.model_validate_json(block[1] if block else text)

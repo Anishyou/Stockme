@@ -158,7 +158,7 @@ async def estimate(
     for (role, model), number in agents.items():
         price = prices[model]
         tokens = usual[role] // BYTES_PER_TOKEN
-        cost = price.usual.cost(tokens, _usual_output(price))
+        cost = price.usual.cost(tokens, usual_output(price))
         usual_usd += number * cost
         stage = next(stage for stage in STAGES if role in stage)
         spent[stage] += number * cost
@@ -182,7 +182,7 @@ async def estimate(
     )
 
 
-def _usual_output(price: Prices) -> int:
+def usual_output(price: Prices) -> int:
     return price.output_limit(price.thinking_output_tokens or USUAL_OUTPUT_TOKENS)
 
 

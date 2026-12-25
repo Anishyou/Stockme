@@ -138,7 +138,7 @@ async def load_plan(sessions: SessionFactory, run_id: int) -> Plan:
         run_id=run.id,
         lineup_id=run.lineup_id,
         budget_usd=run.budget_usd,
-        case=_case(run),
+        case=case_of(run),
         agents=tuple(
             sorted(
                 (
@@ -154,7 +154,8 @@ async def load_plan(sessions: SessionFactory, run_id: int) -> Plan:
     )
 
 
-def _case(run: Run) -> Case | PriceCase:
+def case_of(run: Run) -> Case | PriceCase:
+    """Needs its event or price question, with the company."""
     if run.price_question:
         return price_case(run.price_question, run.started_at)
     if run.event is None or run.eps_basis is None:

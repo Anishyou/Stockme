@@ -94,6 +94,33 @@ class LevelKind(StrEnum):
     CHOSEN = "chosen"
 
 
+class LookBackStatus(StrEnum):
+    RUNNING = "running"
+    DONE = "done"
+    FAILED = "failed"
+
+
+class Cause(StrEnum):
+    """Why a forecast turned out as it did. What each one means is in looking_back/causes.py."""
+
+    NOT_KNOWABLE = "not_knowable"
+    NOTHING_MISSED = "nothing_missed"
+    OVERLOOKED = "overlooked"
+    WEIGHED_WRONGLY = "weighed_wrongly"
+    WRONG_FACTS = "wrong_facts"
+    NOT_AMONG_DOCUMENTS = "not_among_documents"
+    TOO_SURE = "too_sure"
+    ARGUMENTS_HELD = "arguments_held"
+    RIGHT_BY_LUCK = "right_by_luck"
+    SOMETHING_ELSE = "something_else"
+
+
+class IdeaDecision(StrEnum):
+    WORTH_TESTING = "worth_testing"
+    DROPPED = "dropped"
+    UNDECIDED = "undecided"  # After an undo.
+
+
 def one_of(column: str, values: Iterable[StrEnum]) -> CheckConstraint:
     allowed = ", ".join(f"'{value}'" for value in values)
     return CheckConstraint(f"{column} IN ({allowed})", name=column)
@@ -509,3 +536,129 @@ class Vote(Base):
     probability: Mapped[Decimal] = mapped_column(Numeric(7, 6))
 
     agent: Mapped[LineupAgent] = relationship()
+
+
+class LookBack(Base):
+    """One agent's explanation of how one forecast turned out, about one result.
+
+    Triggers refuse any change once it has ended. Nothing in here may ever reach an agent of a
+    run: it knows what happened.
+    """
+
+    __tablename__ = "look_backs"
+    __table_args__ = (
+        CheckConstraint("num_nonnulls(result_id, price_result_id) = 1", name="result"),
+        CheckConstraint("call IN ('right', 'wrong', 'no_call')", name="call"),
+        one_of("status", LookBackStatus),
+        one_of("cause", Cause),
+        CheckConstraint("limit_usd >= 0", name="limit_usd"),
+        CheckConstraint("(status = 'running') = (finished_at IS NULL)", name="finished_at"),
+        CheckConstraint("(status = 'failed') = (error IS NOT NULL)", name="error"),
+        CheckConstraint(
+            "num_nonnulls(explanation, cause) = CASE status WHEN 'done' THEN 2 ELSE 0 END",
+            name="explanation",
+        ),
+        CheckConstraint(
+            "num_nonnulls(idea_change, idea_agent, idea_effect) = 0 OR (call = 'wrong' "
+            "AND status = 'done' AND num_nulls(idea_change, idea_agent, idea_effect) = 0)",
+            name="idea",
+        ),
+        Index("ix_look_backs_forecast_id", "forecast_id"),
+        Index(
+            "uq_look_backs_running",
+            "forecast_id",
+            unique=True,
+            postgresql_where=text("status = 'running'"),
+        ),
+        Index(
+            "uq_look_backs_by_itself_result_id",
+            "result_id",
+            unique=True,
+            postgresql_where=text("by_itself"),
+        ),
+        Index(
+            "uq_look_backs_by_itself_price_result_id",
+            "price_result_id",
+            unique=True,
+            postgresql_where=text("by_itself"),
+        ),
+    )
+
+    id: Mapped[int] = mapped_column(Identity(always=True), primary_key=True)
+    forecast_id: Mapped[int] = mapped_column(ForeignKey("forecasts.id"))
+    # One of the two. A corrected result is another row, so it gets a look back of its own.
+    result_id: Mapped[int | None] = mapped_column(ForeignKey("results.id"))
+    price_result_id: Mapped[int | None] = mapped_column(ForeignKey("price_results.id"))
+    by_itself: Mapped[bool]
+    model: Mapped[str] = mapped_column(String(200))
+    prompt_version: Mapped[str] = mapped_column(String(20))
+    limit_usd: Mapped[Decimal] = mapped_column(Numeric(14, 8))
+    call: Mapped[str] = mapped_column(String(10))  # Worked out by code, never by the model.
+    later_documents: Mapped[int]  # How many from after the lock it was given.
+    # Whether the day after the result had ended, so that nothing more could be published.
+    day_was_over: Mapped[bool]
+    status: Mapped[str] = mapped_column(String(10))
+    error: Mapped[str | None] = mapped_column(Text)
+    explanation: Mapped[str | None] = mapped_column(Text)
+    cause: Mapped[str | None] = mapped_column(String(20))
+    points: Mapped[list[dict[str, str | None]]] = mapped_column(JSONB, server_default=text("'[]'"))
+    points_dropped: Mapped[int] = mapped_column(server_default=text("0"))
+    idea_change: Mapped[str | None] = mapped_column(Text)
+    # A role, or the whole team. Not checked here, so that a new role needs no change.
+    idea_agent: Mapped[str | None] = mapped_column(String(20))
+    idea_effect: Mapped[str | None] = mapped_column(Text)
+    # Both set by a trigger.
+    started_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.clock_timestamp()
+    )
+    finished_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+class LookBackCall(Base):
+    """One request to a model, as in `AgentCall`."""
+
+    __tablename__ = "look_back_calls"
+    __table_args__ = (Index("ix_look_back_calls_look_back_id", "look_back_id"),)
+
+    id: Mapped[int] = mapped_column(Identity(always=True), primary_key=True)
+    look_back_id: Mapped[int] = mapped_column(ForeignKey("look_backs.id"))
+    started_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.clock_timestamp()
+    )
+    duration_ms: Mapped[int | None]
+    output: Mapped[str | None] = mapped_column(Text)
+    error: Mapped[str | None] = mapped_column(Text)
+    reserved_usd: Mapped[Decimal] = mapped_column(Numeric(14, 8))
+    cost_usd: Mapped[Decimal | None] = mapped_column(Numeric(14, 8))
+    cost_known: Mapped[bool | None]
+
+
+class LookBackSwitch(Base):
+    """Whether results are looked back on by themselves, and by which model. The latest row
+    counts; triggers keep the others."""
+
+    __tablename__ = "look_back_switches"
+
+    id: Mapped[int] = mapped_column(Identity(always=True), primary_key=True)
+    is_on: Mapped[bool]
+    model: Mapped[str] = mapped_column(String(200))
+    set_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.clock_timestamp()
+    )
+
+
+class DecidedIdea(Base):
+    """What the owner thinks of the idea of a look back. The latest row counts."""
+
+    __tablename__ = "idea_decisions"
+    __table_args__ = (
+        one_of("decision", IdeaDecision),
+        Index("ix_idea_decisions_look_back_id", "look_back_id"),
+    )
+
+    id: Mapped[int] = mapped_column(Identity(always=True), primary_key=True)
+    look_back_id: Mapped[int] = mapped_column(ForeignKey("look_backs.id"))
+    decision: Mapped[str] = mapped_column(String(20))
+    decided_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.clock_timestamp()
+    )

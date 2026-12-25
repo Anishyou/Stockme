@@ -1,7 +1,7 @@
 """Reads what the Lab needs about one question, or a page about one event, in a fixed number
 of queries."""
 
-from collections.abc import Mapping, Sequence
+from collections.abc import Collection, Mapping, Sequence
 from dataclasses import dataclass, fields, replace
 from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
@@ -238,6 +238,15 @@ async def load_event(session: AsyncSession, event_id: int) -> list[Records]:
         return [Records((), closes, known_only(found))]
     results = await _results(session, Result.event_id == event_id)
     return [Records((), forecasts[question], results[question]) for question in REPORT_QUESTIONS]
+
+
+async def load_all(session: AsyncSession, subjects: Collection[int]) -> dict[Question, Records]:
+    """The same about several, in three queries. The versions stay empty."""
+    forecasts = await load_forecasts(session, Forecast.event_id.in_(subjects))
+    results = await _results(session, Result.event_id.in_(subjects))
+    closes = await load_price_results(session, PriceQuestion.id.in_(subjects))
+    results[Question.CLOSES_ABOVE] = known_only(closes)
+    return {question: Records((), forecasts[question], results[question]) for question in Question}
 
 
 async def _versions(session: AsyncSession, chosen: ColumnElement[bool]) -> list[Version]:
