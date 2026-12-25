@@ -12,8 +12,9 @@ export const listLookBacks = (subject: number) => request<LookBacks[]>("GET", `$
 export const costOfLookBack = (forecast: number, model: string) =>
   priced(`${ROOT}/forecasts/${forecast}/cost`, model);
 
-export const startLookBack = (forecast: number, model: string) =>
-  request<LookBack>("POST", `${ROOT}/forecasts/${forecast}`, { body: { model } });
+/** It does not start if it can cost more by now than what was shown. */
+export const startLookBack = (forecast: number, model: string, at_most_usd: string) =>
+  request<LookBack>("POST", `${ROOT}/forecasts/${forecast}`, { body: { model, at_most_usd } });
 
 export const showSwitch = () => request<LookBackSwitch>("GET", `${ROOT}/switch`);
 

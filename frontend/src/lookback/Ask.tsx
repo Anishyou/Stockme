@@ -10,7 +10,7 @@ import { isFake } from "../run/lineup";
 import { useKnownModels } from "../run/useKnownModels";
 import { Button } from "../ui/Button";
 import css from "./LookingBack.module.css";
-import { costText } from "./words";
+import { costText, refusalText } from "./words";
 
 const NOBODY: never[] = [];
 
@@ -19,16 +19,17 @@ interface Props {
   /** Those of its judges, the first of which is proposed */
   models: string[];
   onStarted: () => void;
+  /** With the reason, or with null once somebody tries again */
+  onRefused: (problem: string | null) => void;
   onNews: () => void;
 }
 
 /** It names the cost before anybody presses it. */
-export function AskForOne({ own, models, onStarted, onNews }: Props) {
+export function AskForOne({ own, models, onStarted, onRefused, onNews }: Props) {
   const saved = useAnswer(showSwitch);
   const [chosen, setChosen] = useState<string | null>(null);
   const [typing, setTyping] = useState(false);
   const [sending, setSending] = useState(false);
-  const [problem, setProblem] = useState<string | null>(null);
   const known = useKnownModels(NOBODY);
   const about = useId();
   // The model of the switch, if it fits: a fake one explains nothing real.
@@ -40,17 +41,18 @@ export function AskForOne({ own, models, onStarted, onNews }: Props) {
   const { forecast_id: forecast } = own;
   const ask = useCallback(() => costOfLookBack(forecast, model ?? ""), [forecast, model]);
   const cost = useAnswer(model === null ? null : ask);
-  const refusal = cost.data?.refusal ?? cost.error?.message ?? null;
-  const ready = model !== null && cost.data !== null && refusal === null && !typing;
+  const refusal = cost.data?.refusal ?? null;
+  const most = cost.data?.refusal ? null : (cost.data?.at_most_usd ?? null);
 
-  async function start(by: string) {
+  async function start(by: string, atMost: string) {
     setSending(true);
-    setProblem(null);
+    onRefused(null);
     try {
-      await startLookBack(forecast, by);
+      await startLookBack(forecast, by, atMost);
       onStarted();
     } catch (error) {
-      setProblem(messageOf(error));
+      onRefused(messageOf(error));
+      cost.reload();
     }
     setSending(false);
     // Also after a refusal: somebody else may have started one.
@@ -70,24 +72,29 @@ export function AskForOne({ own, models, onStarted, onNews }: Props) {
       />
       <Button
         look="main"
-        idle={!ready || sending}
+        className={css.start}
+        idle={most === null || typing || sending}
         aria-describedby={about}
-        onClick={() => void start(model)}
+        onClick={() => {
+          if (most !== null) void start(model, most);
+        }}
       >
         {sending ? "Starting" : "Look back"}
       </Button>
       <div id={about} role="status" className={css.cost}>
-        {cost.data ? <p>{costText(cost.data, model)}</p> : !refusal && <p>Working out the cost.</p>}
-        {refusal && <p>{sentence(withModelNames(refusal))}</p>}
+        {refusal ? (
+          <p className={css.warn}>{refusalText(refusal)}</p>
+        ) : cost.data ? (
+          <p>{costText(cost.data, model)}</p>
+        ) : cost.error ? (
+          <p className={css.warn}>{sentence(withModelNames(cost.error.message))}</p>
+        ) : (
+          <p>Working out the cost.</p>
+        )}
         {isFake(model) && !own.made_up && (
           <p>For a real forecast, that only shows how it looks. The Lab does not count it as real.</p>
         )}
       </div>
-      {problem && (
-        <p role="alert" className={css.failed}>
-          {sentence(withModelNames(problem))}
-        </p>
-      )}
     </div>
   );
 }
@@ -106,8 +113,8 @@ export function AskAgain(props: Props) {
       {open && (
         <div className={css.again}>
           <p className={css.quiet}>
-            The newest one is shown and counted. This one stays below it. One by a real model always
-            goes before one by a test model.
+            The new answer is shown and counted instead of this one. This one moves to “Earlier
+            answers”. A test model never replaces a real one.
           </p>
           <AskForOne {...props} />
         </div>

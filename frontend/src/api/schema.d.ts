@@ -680,7 +680,7 @@ export interface paths {
         };
         /**
          * Estimate Look Back
-         * @description What it would cost to look back on this forecast now.
+         * @description What it would cost to look back on this forecast now, or why that is not possible.
          */
         get: operations["estimate_look_back_api_looking_back_forecasts__forecast_id__cost_get"];
         put?: never;
@@ -741,7 +741,10 @@ export interface paths {
         };
         /**
          * Estimate By Itself
-         * @description What each one roughly costs with this model, before there is anything to read.
+         * @description What each one roughly costs with this model, before there is anything to read. None that
+         *     starts by itself can cost more than `at_most_usd` at these prices. Whether that fits into the
+         *     month is only looked at once there is something to do, so the only refusals here are those
+         *     that keep the switch from going on.
          */
         get: operations["estimate_by_itself_api_looking_back_switch_cost_get"];
         put?: never;
@@ -1109,6 +1112,11 @@ export interface components {
              * @description The one named most comes first
              */
             causes: components["schemas"]["CommonCauseOut"][];
+            /**
+             * Kept
+             * @description Ideas that the owner has decided on, although another answer has replaced theirs. They are in no count
+             */
+            kept: components["schemas"]["WrongCallOut"][];
         };
         /** ChatIn */
         ChatIn: {
@@ -2101,23 +2109,27 @@ export interface components {
         };
         /** LookBackCostOut */
         LookBackCostOut: {
-            /** Usual Usd */
-            usual_usd: string;
+            /**
+             * Usual Usd
+             * @description Null if nobody knows, which the refusal explains
+             */
+            usual_usd: string | null;
             /**
              * At Most Usd
              * @description The limit of its own that it gets
              */
-            at_most_usd: string;
-            /**
-             * Refusal
-             * @description Why it could not start now, such as a monthly budget that is used up
-             */
-            refusal: string | null;
+            at_most_usd: string | null;
+            refusal: components["schemas"]["LookBackRefusalOut"] | null;
         };
         /** LookBackIn */
         LookBackIn: {
             /** Model */
             model: string;
+            /**
+             * At Most Usd
+             * @description The `at_most_usd` that the owner has seen. Nothing starts if it has risen
+             */
+            at_most_usd?: number | string | null;
         };
         /** LookBackOut */
         LookBackOut: {
@@ -2157,7 +2169,7 @@ export interface components {
             points: components["schemas"]["PointOut"][];
             /**
              * Points Dropped
-             * @description Points left out because they named no claim or document that was given
+             * @description Points left out because they named no claim or document that was given, or because there were more than ten
              */
             points_dropped: number;
             idea: components["schemas"]["IdeaOut"] | null;
@@ -2185,6 +2197,18 @@ export interface components {
             started_at: string;
             /** Finished At */
             finished_at: string | null;
+        };
+        /**
+         * LookBackRefusalOut
+         * @description Why none can start now.
+         */
+        LookBackRefusalOut: {
+            /** Text */
+            text: string;
+            /** @description A fixed word, if there is one that fits */
+            code: components["schemas"]["BlockedBy"] | null;
+            /** @description Only for budget_too_low */
+            shortage: components["schemas"]["ShortageOut"] | null;
         };
         /**
          * LookBackStatus
@@ -3076,6 +3100,18 @@ export interface components {
              */
             closes_at: string;
         };
+        /**
+         * ShortageOut
+         * @description What is missing in the monthly budget.
+         */
+        ShortageOut: {
+            /** Limit Usd */
+            limit_usd: string;
+            /** Left Usd */
+            left_usd: string;
+            /** Needed Usd */
+            needed_usd: string;
+        };
         /** SourceOut */
         SourceOut: {
             /** Name */
@@ -3132,11 +3168,8 @@ export interface components {
              * @description Only results recorded after this are covered
              */
             since: string | null;
-            /**
-             * Problem
-             * @description Why a result that is due has to wait, such as a used up monthly budget
-             */
-            problem: string | null;
+            /** @description Why a result that is due has to wait, such as a used up monthly budget */
+            problem: components["schemas"]["LookBackRefusalOut"] | null;
         };
         /**
          * TimeDecisionOut
@@ -3287,6 +3320,12 @@ export interface components {
             subject_id: number;
             /** Run Id */
             run_id: number;
+            /**
+             * Version
+             * @description The team with its prompts, as on the scoreboard
+             * @example 12:1
+             */
+            version: string;
             question: components["schemas"]["Question"];
             /** Company */
             company: string;

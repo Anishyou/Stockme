@@ -22,6 +22,11 @@
   color: var(--text-quiet);
 }
 
+.lead strong {
+  color: var(--text);
+  font-weight: 600;
+}
+
 h2 + .lead {
   margin-top: 4px;
 }
@@ -102,7 +107,7 @@ h2 + .lead {
 }
 
 .dropped {
-  background: var(--surface-2);
+  color: var(--text-quiet);
 }
 
 .small {
@@ -129,6 +134,11 @@ h2 + .lead {
 
 .problem {
   composes: bad from "../ui/Box.module.css";
+}
+
+.idea .small a {
+  display: inline-block;
+  padding: 4px 0;
 }
 
 :is(.calls, .tests) summary {
@@ -163,15 +173,35 @@ h2 + .lead {
 }
 
 .switch {
-  display: flex;
-  flex-direction: column;
+  composes: section;
   gap: 14px;
-  padding-top: 22px;
-  border-top: 1px solid var(--edge-line);
 }
 
 .switch > :is(p, div) {
   max-width: 760px;
+}
+
+.title {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 14px;
+}
+
+.warn {
+  composes: warn from "../ui/Box.module.css";
+  width: fit-content;
+}
+
+.waiting {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 16px;
+}
+
+.choice button {
+  min-width: 128px;
 }
 
 .choice {

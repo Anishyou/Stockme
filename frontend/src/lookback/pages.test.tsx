@@ -60,5 +60,5 @@ it("stands in the Lab, also before there is any score", async () => {
   serve({ ...COMMON, "GET /lab/scoreboard": { question: "eps_beat", versions: [version(1, "Team", { events: 0 })] } });
   render(<LabPage />);
   expect(await screen.findByRole("heading", { name: "What our wrong calls have in common" })).toBeVisible();
-  expect(await screen.findByText("It is off.")).toBeVisible();
+  expect(await screen.findByRole("heading", { name: "Look back by itself" })).toBeVisible();
 });

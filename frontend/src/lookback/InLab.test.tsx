@@ -1,5 +1,5 @@
 import { render, screen, waitFor, within } from "@testing-library/react";
-import { expect, it } from "vitest";
+import { afterEach, expect, it, vi } from "vitest";
 import type { InCommon, LookBackSwitch } from "../api/types";
 import { OFF, causes, cost, inCommon, wrongCall } from "../test/lookBacks";
 import { user } from "../test/page";
@@ -20,6 +20,18 @@ function open(found: InCommon, saved: LookBackSwitch = OFF, answers: Parameters<
   render(<InLab ready />);
   return api;
 }
+/** The card of the switch says in one word where it stands. */
+const pill = async (word: string) => {
+  const card = within(await screen.findByRole("region", { name: "Look back by itself" }));
+  return card.findByText(word, { selector: "[role=status] span" });
+};
+const MODEL = "openrouter:v/a";
+const ON: LookBackSwitch = { is_on: true, model: MODEL, since: "2027-01-05T10:00:00Z", problem: null };
+
+afterEach(() => {
+  window.history.replaceState(null, "", "/");
+});
+
 const FIVE = [1, 2, 3, 4, 5].map((n) => wrongCall(n, n < 3 ? `Idea ${n}` : null));
 
 it("counts how often a cause was named, with links to the forecasts", async () => {
@@ -27,7 +39,7 @@ it("counts how often a cause was named, with links to the forecasts", async () =
   expect(await screen.findByText("Named in 4 of 6 wrong calls")).toBeVisible();
   expect(screen.queryByText(/Too few to see a pattern/)).toBeNull();
   await user.click(screen.getByText("The 4 forecasts"));
-  expect(screen.getAllByRole("link", { name: "Example AG, 2027-Q1" })[0]).toHaveAttribute("href", "/reports?event=7");
+  expect(screen.getAllByRole("link", { name: "Example AG, 2027-Q1" })[0]).toHaveAttribute("href", "/reports?event=7&version=12%3A1");
 });
 
 it("says that a few wrong calls show no pattern", async () => {
@@ -67,16 +79,79 @@ it("keeps tests with fake agents away from the count", async () => {
   expect(screen.getByText("Named in 1 of 1 wrong call")).toBeVisible();
 });
 
+it("keeps an idea with a decision after its answer was replaced", async () => {
+  const first = wrongCall(1, "Old idea");
+  const kept = first.idea ? [{ ...first, idea: { ...first.idea, decision: "dropped" as const } }] : [];
+  const api = open(inCommon(causes([], { kept })), OFF, { "PUT /looking-back/ideas/1": {} });
+  expect(await screen.findByText("Ideas you decided on, from answers that were replaced since")).toBeVisible();
+  const card = within(screen.getByRole("article"));
+  expect(card.getByText("Dropped")).toBeVisible();
+  expect(card.getByRole("link", { name: "Example AG, 2027-Q1" })).toBeVisible();
+  const before = api.sent(COMMON).length;
+  await user.click(card.getByRole("button", { name: "Undo" }));
+  // It does not vanish under the finger, although it is in the list no more.
+  await user.click(await card.findByRole("button", { name: "Worth testing" }));
+  expect(await card.findByRole("button", { name: "Undo" })).toBeVisible();
+  expect(api.sent("PUT /looking-back/ideas/1")).toEqual([{ decision: "undecided" }, { decision: "worth_testing" }]);
+  expect(api.sent(COMMON)).toHaveLength(before);
+});
+
+it("opens the tests for whoever was sent to them", async () => {
+  Element.prototype.scrollIntoView = vi.fn();
+  window.history.replaceState(null, "", "/lab#looking-back-tests");
+  open(inCommon(causes([]), causes(FIVE.slice(0, 1))));
+  expect(await screen.findByText("Named in 1 of 1 wrong call")).toBeVisible();
+});
+
+it("says why a model cannot do it", async () => {
+  const refusal = { text: "No API key is set for Anthropic", code: "no_key" as const, shortage: null };
+  const api = open(inCommon(causes([])), OFF, {
+    "GET /looking-back/switch/cost": cost({ usual_usd: null, at_most_usd: null, refusal }),
+  });
+  expect(await screen.findByText("Not possible with this model: no API key is set for Anthropic.")).toBeVisible();
+  await user.click(screen.getByRole("button", { name: "Switch on" }));
+  expect(api.sent(SET)).toEqual([]);
+});
+
+it("waits for room in the monthly budget, and says once there is some", async () => {
+  const budget = {
+    limit_usd: "20.00",
+    spent_usd: "19.60",
+    open_runs_usd: "0",
+    left_usd: "0.40",
+    month_ends_at: "2027-02-01T00:00:00Z",
+  };
+  const problem = {
+    text: "Only for programs",
+    code: "budget_too_low" as const,
+    shortage: { limit_usd: "20.00", left_usd: "0.40", needed_usd: "0.98000000" },
+  };
+  const api = open(inCommon(causes([])), { ...ON, problem }, { "GET /budget": budget, "PUT /budget": budget });
+  expect(await pill("Waiting")).toBeVisible();
+  expect(
+    await screen.findByText(
+      "A result is waiting. The monthly budget of $20.00 has $0.40 left, and a look back can cost $0.98. It starts by itself once there is room.",
+    ),
+  ).toBeVisible();
+  await user.click(await screen.findByRole("button", { name: /This month/ }));
+  api.set("GET /budget", { ...budget, limit_usd: "30.00", left_usd: "10.40" });
+  await user.click(await screen.findByRole("button", { name: "Save" }));
+  expect(await screen.findByText(/There is room for it now/)).toBeVisible();
+});
+
 it("says what each one costs before the switch goes on", async () => {
   const api = open(inCommon(causes([])), { ...OFF, model: "openrouter:v/a" }, { [SET]: OFF });
-  expect(await screen.findByText("It is off.")).toBeVisible();
+  expect(await pill("Off")).toBeVisible();
   expect(await screen.findByText("Each one usually costs about $0.24, and at most $0.99.")).toBeVisible();
-  api.set(SWITCH, { is_on: true, model: "openrouter:v/a", since: "2027-01-05T10:00:00Z", problem: "The monthly budget is used up" });
+  api.set(SWITCH, {
+    ...ON,
+    problem: { text: "The price list did not come in time", code: null, shortage: null },
+  });
   await user.click(screen.getByRole("button", { name: "Switch on" }));
   expect(api.sent(SET)).toEqual([{ is_on: true, model: "openrouter:v/a" }]);
-  expect(await screen.findByText("It is on.")).toBeVisible();
+  expect(await pill("Waiting")).toBeVisible();
   expect(screen.getByText(/looks back on results that were recorded after 5 Jan 2027/)).toBeVisible();
-  expect(screen.getByText(/One has to wait. The monthly budget is used up/)).toBeVisible();
+  expect(screen.getByText("A result is waiting. The price list did not come in time.")).toBeVisible();
 
   // Another model only counts once somebody takes it.
   expect(screen.queryByRole("button", { name: "Use this model" })).toBeNull();
@@ -93,7 +168,7 @@ it("tells why the switch stayed off", async () => {
   await screen.findByText(/Free, because a test model/);
   await user.click(screen.getByRole("button", { name: "Switch on" }));
   expect(await screen.findByRole("alert")).toHaveTextContent("Set a monthly budget first.");
-  expect(screen.getByText("It is off.")).toBeVisible();
+  expect(await pill("Off")).toBeVisible();
 });
 
 it("is not there with a service that knows nothing of it", async () => {

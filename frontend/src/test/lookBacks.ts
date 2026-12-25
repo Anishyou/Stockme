@@ -85,6 +85,7 @@ export const OFF: LookBackSwitch = { is_on: false, model: null, since: null, pro
 export const wrongCall = (number: number, change: string | null = null): WrongCall => ({
   subject_id: 7,
   run_id: number,
+  version: "12:1",
   question: "eps_beat",
   company: "Example AG",
   ticker: "EXA",
@@ -102,6 +103,7 @@ export const causes = (calls: WrongCall[], change: Partial<Causes> = {}): Causes
     calls.length > 0
       ? [{ cause: "not_knowable", text: "It could not be known at the lock", calls }]
       : [],
+  kept: [],
   ...change,
 });
 

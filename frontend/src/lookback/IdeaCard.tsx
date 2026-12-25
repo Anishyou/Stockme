@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { decide } from "../api/lookingBack";
 import { messageOf } from "../api/request";
 import type { Idea, IdeaDecision } from "../api/types";
@@ -15,10 +15,12 @@ export function IdeaCard({
 }: {
   idea: Idea;
   /** The forecast it came from */
-  from: string;
-  onNews: () => void;
+  from: ReactNode;
+  /** Loads the list again. Without it, the card keeps the new decision by itself. */
+  onNews?: (() => void) | undefined;
 }) {
-  const { decision } = idea;
+  const [own, setOwn] = useState<IdeaDecision | null>(null);
+  const decision = own ?? idea.decision;
   const [sending, setSending] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
   const buttons = useRef<HTMLDivElement>(null);
@@ -35,7 +37,8 @@ export function IdeaCard({
     try {
       await decide(idea.look_back_id, next);
       pressed.current = true;
-      onNews();
+      if (onNews) onNews();
+      else setOwn(next);
     } catch (error) {
       setProblem(messageOf(error));
     }

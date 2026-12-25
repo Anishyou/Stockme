@@ -98,6 +98,7 @@ export type LookBack = Schemas["LookBackOut"];
 /** All that is known about that for one forecast, and what is going on */
 export type LookBacks = Schemas["ForecastLookBacksOut"];
 export type LookBackCost = Schemas["LookBackCostOut"];
+export type LookBackRefusal = Schemas["LookBackRefusalOut"];
 export type LookBackSwitch = Schemas["SwitchOut"];
 /** What the wrong calls have in common, over all questions and versions */
 export type InCommon = Schemas["InCommonOut"];
