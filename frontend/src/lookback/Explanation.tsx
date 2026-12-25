@@ -69,12 +69,12 @@ export function Explanation({ one }: { one: LookBack }) {
 function footOf(one: LookBack): string {
   const dropped = one.points_dropped;
   return [
-    `By ${modelName(one.model)}${one.by_itself ? ", by itself" : ""}, ${showMoment(one.finished_at ?? one.started_at)}.`,
+    `By ${modelName(one.model)}${one.by_itself ? " without being asked" : ""}, ${showMoment(one.finished_at ?? one.started_at)}.`,
     spentText(one),
     one.later_documents > 0
       ? `It read ${count(one.later_documents, "document")} from after the lock.`
       : "No document from after the lock was stored, so it had to do without.",
-    one.day_was_over ? "" : "The day after the result was not over yet, so later news are missing.",
+    one.day_was_over ? "" : "The day after the result was not over yet, so later news is missing.",
     dropped > 0
       ? `${count(dropped, "point")} without a known source ${dropped === 1 ? "was" : "were"} left out.`
       : "",

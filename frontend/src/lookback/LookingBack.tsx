@@ -1,3 +1,4 @@
+import { useRef } from "react";
 import type { LookBacks, Question } from "../api/types";
 import type { Version } from "../reports/versions";
 import { Trouble } from "../ui/Trouble";
@@ -77,8 +78,11 @@ function Part({
   onNews: () => void;
 }) {
   const { running, newest, failed, earlier, call, cannot } = own;
+  const part = useRef<HTMLDivElement>(null);
+  // The button goes away once it has done its work.
+  const waitHere = () => part.current?.focus();
   return (
-    <div className={css.part}>
+    <div ref={part} tabIndex={-1} className={css.part}>
       {title && <h3>{title}</h3>}
       {/* Always there, so that a screen reader hears when it begins and when it ends. */}
       <div role="status">
@@ -95,9 +99,9 @@ function Part({
         (call === null ? (
           cannot && <p className={css.quiet}>{cannot}.</p>
         ) : newest ? (
-          <AskAgain own={own} models={models} onStarted={onNews} />
+          <AskAgain own={own} models={models} onStarted={waitHere} onNews={onNews} />
         ) : (
-          <AskForOne own={own} models={models} onStarted={onNews} />
+          <AskForOne own={own} models={models} onStarted={waitHere} onNews={onNews} />
         ))}
       {earlier.length > 0 && (
         <details className={css.more}>

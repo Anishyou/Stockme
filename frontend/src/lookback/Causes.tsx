@@ -77,7 +77,7 @@ function Ideas({ calls, onNews }: { calls: WrongCall[]; onNews: () => void }) {
     <ul className={css.ideas}>
       {found.map(({ idea, call }) => (
         <li key={idea.look_back_id}>
-          <IdeaCard idea={idea} from={nameOf(call)} onNews={onNews} />
+          <IdeaCard idea={idea} from={`${nameOf(call)}, “${ASKED[call.question]}”`} onNews={onNews} />
         </li>
       ))}
     </ul>

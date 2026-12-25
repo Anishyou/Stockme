@@ -61,7 +61,7 @@ class LookBackOut(BaseModel):
     idea: IdeaOut | None
     later_documents: int = Field(description="How many it read from after the lock")
     day_was_over: bool = Field(
-        description="Whether the day after the result had ended. If not, later news are missing"
+        description="Whether the day after the result had ended. If not, later news is missing"
     )
     cost_usd: Plain
     cost_known: bool = Field(description="False if a call counts with all that it could cost")

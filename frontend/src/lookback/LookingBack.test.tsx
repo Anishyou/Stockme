@@ -55,6 +55,7 @@ it("names the cost before it starts, then shows its progress and what came of it
   expect(await page.findByText(/An agent is looking back/)).toBeVisible();
   expect(api.sent(START)).toEqual([{ model: OPUS }]);
   expect(page.queryByRole("button", { name: "Look back" })).toBeNull();
+  expect(document.activeElement).toContainElement(page.getByText(/An agent is looking back/));
 
   api.set(SUBJECT, [lookBacks({ newest: lookBack() })]);
   await act(() => vi.advanceTimersByTimeAsync(3100));

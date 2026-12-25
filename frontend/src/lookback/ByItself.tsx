@@ -1,4 +1,4 @@
-import { useCallback, useId, useState } from "react";
+import { useCallback, useId, useRef, useState } from "react";
 import { costOfEach, setSwitch, showSwitch } from "../api/lookingBack";
 import { messageOf } from "../api/request";
 import type { LookBackSwitch } from "../api/types";
@@ -35,9 +35,11 @@ function Choice({ saved, onSaved }: { saved: LookBackSwitch; onSaved: () => void
   const [sending, setSending] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
   const about = useId();
+  const toggle = useRef<HTMLButtonElement>(null);
   const model = chosen ?? saved.model ?? "fake:steady";
   const ask = useCallback(() => costOfEach(model), [model]);
   const cost = useAnswer(ask).data;
+  const blocked = sending || typing || cost === null;
   const isOther = saved.is_on && model !== saved.model;
 
   async function save(isOn: boolean) {
@@ -68,20 +70,27 @@ function Choice({ saved, onSaved }: { saved: LookBackSwitch; onSaved: () => void
           onTyping={setTyping}
         />
         <div className={css.buttons}>
-          {(!saved.is_on || isOther) && (
+          {isOther && (
             <Button
-              idle={sending || typing || cost === null}
+              idle={blocked}
               aria-describedby={about}
-              onClick={() => void save(true)}
+              onClick={() => {
+                // This button goes away once it has done its work.
+                toggle.current?.focus();
+                void save(true);
+              }}
             >
-              {saved.is_on ? "Use this model" : "Switch on"}
+              Use this model
             </Button>
           )}
-          {saved.is_on && (
-            <Button idle={sending} onClick={() => void save(false)}>
-              Switch off
-            </Button>
-          )}
+          <Button
+            ref={toggle}
+            idle={saved.is_on ? sending : blocked}
+            aria-describedby={about}
+            onClick={() => void save(!saved.is_on)}
+          >
+            {saved.is_on ? "Switch off" : "Switch on"}
+          </Button>
         </div>
       </div>
       <div id={about} className={css.small}>
@@ -89,7 +98,7 @@ function Choice({ saved, onSaved }: { saved: LookBackSwitch; onSaved: () => void
         {cost?.refusal && <p>{sentence(withModelNames(cost.refusal))}</p>}
         <p>
           It covers one forecast per question, the one that stands for our agents, and tries once. It
-          waits until the day after the result is over, so that the news of that day are there.
+          waits until the day after the result is over, so that the news of that day is there.
         </p>
       </div>
       {problem && (

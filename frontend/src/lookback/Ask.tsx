@@ -19,10 +19,11 @@ interface Props {
   /** Those of its judges, the first of which is proposed */
   models: string[];
   onStarted: () => void;
+  onNews: () => void;
 }
 
 /** It names the cost before anybody presses it. */
-export function AskForOne({ own, models, onStarted }: Props) {
+export function AskForOne({ own, models, onStarted, onNews }: Props) {
   const saved = useAnswer(showSwitch);
   const [chosen, setChosen] = useState<string | null>(null);
   const [typing, setTyping] = useState(false);
@@ -47,12 +48,13 @@ export function AskForOne({ own, models, onStarted }: Props) {
     setProblem(null);
     try {
       await startLookBack(forecast, by);
+      onStarted();
     } catch (error) {
       setProblem(messageOf(error));
     }
     setSending(false);
     // Also after a refusal: somebody else may have started one.
-    onStarted();
+    onNews();
   }
 
   if (model === null) return null;

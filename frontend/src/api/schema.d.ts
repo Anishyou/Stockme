@@ -2168,7 +2168,7 @@ export interface components {
             later_documents: number;
             /**
              * Day Was Over
-             * @description Whether the day after the result had ended. If not, later news are missing
+             * @description Whether the day after the result had ended. If not, later news is missing
              */
             day_was_over: boolean;
             /** Cost Usd */
