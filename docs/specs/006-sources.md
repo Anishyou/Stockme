@@ -71,7 +71,8 @@ request: SEC EDGAR filings, earnings dates and estimates, news, market prices.
   filing here, although news sources bring it (039).
 - **No stored documents,** or only ones that are too long: the run is refused with 409.
 - **An edit is a changed text.** A new title or time alone is not one. Going back to an
-  earlier text is. The newest version dated before the run's start counts. The database
+  earlier text is. The newest version dated before the run's start counts. Only a
+  company's own results statement is read as it was first published (039). The database
   itself sets the time of each fetch, and refuses an edit with any other date or one that
   skips a version.
 - **Not stored:** items without text, title or web address, those with an id that cannot

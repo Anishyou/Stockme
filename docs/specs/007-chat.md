@@ -39,7 +39,7 @@ for the owner to confirm.
     "only the judges", "what about DHL"
 - Questions change nothing, except requests such as "can you add a bear?".
 - Starts from the default lineup: four analysts, bull, bear, five judges. The fourth compares two reports
-  and is called the changes analyst (039).
+  and is called the changes analyst (039). "Agent" works for "analyst" too: "without the news agent".
 - Default models come from settings: one for the other roles, and a list that the
   judges take in turn. Until the owner sets them they are fake models, and the reply says
   plainly that fake agents give made-up answers.
