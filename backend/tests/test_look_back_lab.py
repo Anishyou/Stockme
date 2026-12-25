@@ -49,7 +49,7 @@ async def in_common(client: AsyncClient) -> dict[str, Any]:
 async def test_causes_are_counted_and_ideas_stand_under_them(
     client: AsyncClient, app: FastAPI, fake: ScriptedFake
 ) -> None:
-    nothing = {"wrong_calls": 0, "is_enough": False, "causes": []}
+    nothing = {"wrong_calls": 0, "is_enough": False, "causes": [], "kept": []}
     assert await in_common(client) == {"enough": 5, "real": nothing, "made_up": nothing}
 
     causes = ["overlooked", "too_sure", "overlooked", "not_knowable", "overlooked"]
@@ -139,6 +139,40 @@ async def test_an_idea_is_sorted_and_the_decision_can_be_undone(
     for number in (none["id"], 999):
         answer = await client.put(f"/api/looking-back/ideas/{number}", json={"decision": "dropped"})
         assert answer.status_code == 404
+
+
+async def test_only_a_decided_idea_outlives_its_answer(
+    client: AsyncClient, app: FastAPI, fake: ScriptedFake
+) -> None:
+    async def kept() -> list[tuple[int, str]]:
+        ideas = [call["idea"] for call in (await in_common(client))["made_up"]["kept"]]
+        return [(idea["look_back_id"], idea["decision"]) for idea in ideas]
+
+    async def decide(number: int, decision: str) -> None:
+        path = f"/api/looking-back/ideas/{number}"
+        assert (await client.put(path, json={"decision": decision})).status_code == 200
+
+    fake.answer = answering(NO, explained(ideas=[JUDGES]))
+    run = await scored(client, app)
+    first = (await look_back(client, app, run))["newest"]["id"]
+    await decide(first, "worth_testing")
+    assert await kept() == []  # It stands under its cause.
+    second = (await look_back(client, app, run))["newest"]["id"]
+    assert await kept() == [(first, "worth_testing")]
+    third = (await look_back(client, app, run))["newest"]["id"]
+    await decide(second, "dropped")
+    found = (await in_common(client))["made_up"]
+    assert (found["wrong_calls"], len(found["causes"][0]["calls"])) == (1, 1)
+    assert found["causes"][0]["calls"][0]["idea"]["look_back_id"] == third
+    assert await kept() == [(second, "dropped"), (first, "worth_testing")]
+    await decide(first, "undecided")
+    assert await kept() == [(second, "dropped")]
+
+    # A corrected result can turn the call around. What was decided stays all the same.
+    right = {**EPS_RESULT, "reported_eps": "1", **CORRECTION}
+    await add_result(client, run["event_id"], right)
+    assert (await in_common(client))["made_up"]["wrong_calls"] == 0
+    assert await kept() == [(second, "dropped")]
 
 
 async def test_nothing_it_writes_reaches_an_agent_of_a_run(

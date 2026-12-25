@@ -29,6 +29,8 @@ class InCommon:
 
     calls: int = 0
     causes: dict[Cause, list[WrongCall]] = field(default_factory=dict)  # The most named first.
+    # In no count: their answers were replaced, but the owner has decided on their ideas.
+    kept: Sequence[WrongCall] = ()
 
     @property
     def is_enough(self) -> bool:
@@ -50,12 +52,24 @@ async def find_in_common(session: AsyncSession) -> tuple[InCommon, InCommon]:
         if (shown := _of_wrong_call(candidate, look_backs.get(candidate.forecast.id, [])))
     ]
 
+    counted = {one.look_back.id for one in wrong}
+    kept = [
+        WrongCall(candidate, one, decisions[one.id])
+        for own in candidates.values()
+        for candidate in own
+        for one in look_backs.get(candidate.forecast.id, [])
+        if one.id not in counted
+        and decisions.get(one.id, IdeaDecision.UNDECIDED) is not IdeaDecision.UNDECIDED
+    ]
+
     def by_fakes(one: WrongCall) -> bool:
         return one.candidate.forecast.made_up or is_made_up(one.look_back)
 
     return (
-        _count([one for one in wrong if not by_fakes(one)]),
-        _count([one for one in wrong if by_fakes(one)]),
+        _count(
+            [one for one in wrong if not by_fakes(one)], [one for one in kept if not by_fakes(one)]
+        ),
+        _count([one for one in wrong if by_fakes(one)], [one for one in kept if by_fakes(one)]),
     )
 
 
@@ -75,11 +89,11 @@ def _of_wrong_call(candidate: Candidate, look_backs: Sequence[LookBack]) -> Look
     return choose_shown(look_backs, candidate.result).newest
 
 
-def _count(wrong: Sequence[WrongCall]) -> InCommon:
+def _count(wrong: Sequence[WrongCall], kept: Sequence[WrongCall]) -> InCommon:
     causes: dict[Cause, list[WrongCall]] = {}
     for one in sorted(wrong, key=lambda one: -one.look_back.id):
         # A finished one always has a cause, which the database makes sure of.
         causes.setdefault(Cause(one.look_back.cause or ""), []).append(one)
     order = list(Cause)
     ranked = sorted(causes.items(), key=lambda own: (-len(own[1]), order.index(own[0])))
-    return InCommon(len(wrong), dict(ranked))
+    return InCommon(len(wrong), dict(ranked), sorted(kept, key=lambda one: -one.look_back.id))

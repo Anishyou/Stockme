@@ -217,6 +217,38 @@ async def test_a_point_without_a_known_source_is_dropped_and_counted(
     assert shown["points_dropped"] == 2
 
 
+async def test_points_beyond_ten_are_counted_as_left_out(
+    client: AsyncClient, app: FastAPI, fake: ScriptedFake
+) -> None:
+    points = [{"text": f"Point {n}.", "source": "D1" if n else "D9"} for n in range(13)]
+    fake.answer = answering(NO, explained(points=points))
+    shown = (await look_back(client, app, await scored(client, app)))["newest"]
+    assert (len(shown["points"]), shown["points_dropped"]) == (10, 3)
+
+
+async def test_a_claim_can_say_more_than_its_text_and_document(
+    client: AsyncClient, app: FastAPI, fake: ScriptedFake
+) -> None:
+    """The agent of spec 039 also keeps the two passages that it compared."""
+    run = await scored(client, app)
+    passage = {"text": "We expect growth.", "document": "D1"}
+    change = {"kind": "outlook", "direction": "worse", "before": passage, "after": None}
+    claims = [{"text": "The outlook is gone.", "document": "D1", "change": change}]
+    async with app.state.sessions.begin() as session:
+        await session.execute(text("ALTER TABLE run_agents DISABLE TRIGGER USER"))
+        await session.execute(
+            text(
+                "UPDATE run_agents SET claims = CAST(:claims AS jsonb) WHERE run_id = :id AND "
+                "claims <> '[]'"
+            ),
+            {"claims": json.dumps(claims), "id": run["id"]},
+        )
+        await session.execute(text("ALTER TABLE run_agents ENABLE TRIGGER USER"))
+    shown = (await look_back(client, app, run))["newest"]
+    assert shown["points"][0]["claim"] == "The outlook is gone."
+    assert "The outlook is gone." in fake.prompts[-1].user
+
+
 @pytest.mark.parametrize(
     "bad",
     [
@@ -278,7 +310,7 @@ async def test_unknown_numbers_and_models(client: AsyncClient, app: FastAPI) -> 
     no_key = await press(client, await scored(client, app), "openrouter:vendor/model")
     assert (no_key.status_code, no_key.json()["detail"]) == (
         409,
-        "No API key is set for: openrouter",
+        "No API key is set for OpenRouter",
     )
     assert (await press(client, await scored(client, app, ticker="B"), "gpt")).status_code == 422
 
@@ -360,7 +392,16 @@ async def test_the_cost_is_named_before(client: AsyncClient, app: FastAPI) -> No
     path = f"/api/looking-back/forecasts/{forecast_id}/cost"
     shown = await client.get(path, params={"model": "fake:steady"})
     assert shown.json() == {"usual_usd": "0.00000000", "at_most_usd": "0.00000000", "refusal": None}
-    assert (await client.get(path, params={"model": "openrouter:a/b"})).status_code == 409
+    refused = await client.get(path, params={"model": "openrouter:a/b"})
+    assert refused.json() == {
+        "usual_usd": None,
+        "at_most_usd": None,
+        "refusal": {
+            "text": "No API key is set for OpenRouter",
+            "code": "no_key",
+            "shortage": None,
+        },
+    }
 
 
 def test_every_cause_has_words_and_a_place() -> None:

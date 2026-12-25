@@ -72,22 +72,38 @@ cause. The Lab shows which causes repeat, with ideas that change nothing without
 
 **When**
 - **By itself it waits until the day after the result is over,** in the time zone of the exchange, and
-  three hours more. There is only one try, and it should have the news. The day of the result is that of
-  the first session that could react to the report, or the day of the close.
+  three hours more. The day of the result is that of the first session that could react to the report, or
+  the day of the close.
+- **It then waits for the news of that day,** because there is only one try. If news are collected every day
+  for the country of the company, it begins once each such source has been collected on a day (UTC) that
+  began after that end. Six days after the report or close it stops waiting. Without a news source, or with
+  `COLLECT_DAILY=false`, it does not wait for any.
 - **The button works at once.** The page then says that the day after the result was not over yet.
 - **A result that somebody has looked back on already is not taken again by itself,** also after a failure.
 - **Too little budget is no try.** The result stays due, and the Lab says beside the switch why it waits.
 - **A fake model by itself only takes forecasts with fake agents, and a real one only real forecasts.**
-  Otherwise a test would use up the one try of a real result.
-- **Another model does not begin a new time.** Off and on again does: what was recorded in between is
-  not covered.
+  A look back by a fake model never uses up the one try of a real one, also not one by the button.
+- **Going from a fake to a real model begins a new time,** so that results from before are never paid for.
+  Any other change of the model does not. Off and on again does: what was recorded in between is not
+  covered.
 - **News of a company goes on being collected for six days after a report or close that was forecast.**
   Before, the daily collection stopped with the report, so there would have been nothing to read.
+- **EODHD has a daily limit** (021), so there a company gets one turn for news once the day after the result
+  is over, before everybody else and once for each result. A failed request counts as that turn. The daily
+  limits stay as they are. On the free plan that is one of the two turns of a day, so if many companies
+  report on one day, their turns take several days, and after six days one is dropped.
 
 **Money**
 - The limit of its own is two answers of the longest kind, the second for one that could not be read,
   and never more than the budget of a run (`RUN_BUDGET_USD`). If one answer alone could cost more than
   that, it does not start and says so.
+- **"At most" beside the switch is a promise.** It is worked out with a prompt of 200 kB. Titles and
+  addresses can make one longer, so one that starts by itself has this amount as its limit, and does not
+  start if one answer alone could cost more. The button has the exact limit of its own prompt.
+- **The button sends the "at most" that was seen.** If it has risen by a cent or more, nothing starts and
+  the page names the new amount.
+- **Beside the switch, a refusal means that it cannot go on:** no key, no price, no monthly budget. Too little
+  left in the budget is none, because a new month comes. Then "Waiting" stands beside it with the amounts.
 - Look backs have tables of their own. The month counts both kinds, and what open ones may still spend,
   in one statement and under the same lock.
 - A failed one shows what it cost, or what it counts with if nobody knows the exact cost.
@@ -109,16 +125,24 @@ cause. The Lab shows which causes repeat, with ideas that change nothing without
 - The Lab counts all questions and versions together, whatever question is chosen at its top, because a
   single one would hardly ever have five. Tests stand apart: those with a fake agent in the team, or
   looked back on by a fake model.
-- The switch stands below the causes in the Lab.
+- **An idea with a decision stays in the Lab when its answer is replaced,** in a list of its own below the
+  causes, also if a corrected result turned the call around. It is in no count. An undecided one goes.
+- The switch stands below the causes in the Lab, as a card of its own.
+- Each part on the page of a forecast names its verdict by the rule of the result above it, so it can say
+  "too close to call" where the Lab counts a wrong call.
+- A model may give ten points at most. More are left out and counted with those without a known source.
 
 ## Known gaps
 - **No real model has done this yet.** Whether the explanations are any good, how often a model says "nothing
   was missed", and what one costs is unproven. What each one usually costs is worked out before there is
   anything to read, so beside the switch it is only rough.
-- **What happened after the lock comes from what was collected.** The collection runs once a day, so the
-  last hours can be missing, and without a news source there is nothing. The page says how many
-  documents there were. No such collection has run after a real report yet.
-- **Somebody who presses the button early uses up the try by itself.** They can press it again later.
+- **What happened after the lock comes from what was collected.** Without a news source there is nothing, and
+  whoever presses the button early reads only what was collected by then. The page says how many documents
+  there were. No such collection has run after a real report yet, only with invented answers.
+- **Collections are only known by their day.** So a result in the US, where the day ends at 4 or 5 in the
+  morning UTC, waits for the collection of the day after that.
+- **Somebody who presses the button early with a real model uses up the try by itself.** They can press it
+  again later.
 - **The cause is the opinion of one model.** Only the counting is plain code.
 - Like runs, look backs are only right with one copy of the service running. Two copies would each end what
   the other has open when they start.

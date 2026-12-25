@@ -4,6 +4,7 @@ import asyncio
 from collections.abc import AsyncIterator
 from dataclasses import replace
 from datetime import UTC, date, datetime, timedelta
+from decimal import Decimal
 from typing import Any
 
 import pytest
@@ -13,9 +14,11 @@ from sqlalchemy import text
 
 from stockme.config import Settings
 from stockme.db import SessionFactory
-from stockme.looking_back.candidates import company_and_end
+from stockme.looking_back.candidates import news_time
 from stockme.main import create_app
 from stockme.models import Company, Country, Question
+from stockme.providers import Prices
+from stockme.providers.base import Rate
 from stockme.sources import Collector, Http
 from stockme.sources.base import Source
 from tests.helpers import (
@@ -230,13 +233,70 @@ async def test_money_is_not_for_made_up_forecasts_and_no_made_up_reason_for_real
     await scored(client, app, days_ago=SETTLED)
     assert await look_around(app) == []
     await switch(client, FAKE)
-    real = await scored(client, app, ticker="B", model=PAID, days_ago=SETTLED)
-    assert len(await look_around(app)) == 1  # Of the fake one.
-    assert (await looks(client, real))["newest"] is None
+    await scored(client, app, ticker="C", days_ago=SETTLED)
+    early = await scored(client, app, ticker="D", model=PAID, days_ago=SETTLED)
+    assert len(await look_around(app)) == 2  # Of the fake ones.
+    assert (await looks(client, early))["newest"] is None
     await switch(client, PAID)
+    # What came before a paid model was chosen is never paid for.
+    assert await look_around(app) == []
+    real = await scored(client, app, ticker="B", model=PAID, days_ago=SETTLED)
     assert len(await look_around(app)) == 1
     assert (await looks(client, real))["newest"]["made_up"] is False
     assert sum(map(is_look_back, paid.prompts)) == 1
+
+
+async def test_which_model_begins_a_new_time(client: AsyncClient, app: FastAPI) -> None:
+    await client.put("/api/budget", json={"limit_usd": "50"})
+    other = "openrouter:vendor/other"
+    since = [(await switch(client, model))["since"] for model in (FAKE, PAID, other, FAKE, PAID)]
+    assert since[0] < since[1] == since[2] == since[3] < since[4]
+
+
+async def test_a_look_at_how_it_works_does_not_use_up_the_real_one(
+    client: AsyncClient, app: FastAPI, paid: Priced
+) -> None:
+    await client.put("/api/budget", json={"limit_usd": "50"})
+    await switch(client, PAID)
+    run = await scored(client, app, model=PAID, days_ago=SETTLED)
+    assert (await look_back(client, app, run, FAKE))["newest"]["made_up"] is True
+    assert len(await look_around(app)) == 1
+    assert (await looks(client, run))["newest"]["model"] == PAID
+    assert await look_around(app) == []
+
+
+async def test_none_by_itself_can_cost_more_than_the_switch_says(
+    client: AsyncClient, app: FastAPI, paid: Priced, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Titles and addresses can make a prompt longer than what the switch reckons with."""
+
+    async def by_length(model: str) -> Prices:
+        return Prices(Rate(prompt=Decimal("0.00001")), Rate(prompt=Decimal("0.00001")))
+
+    async def promised() -> Decimal:
+        shown = await client.get("/api/looking-back/switch/cost", params={"model": PAID})
+        return Decimal(shown.json()["at_most_usd"])
+
+    def reckon_with(length: int) -> None:
+        monkeypatch.setattr("stockme.looking_back.desk.LONGEST_PROMPT_BYTES", length)
+
+    monkeypatch.setattr(paid, "prices", by_length)
+    await client.put("/api/budget", json={"limit_usd": "50"})
+    reckon_with(100)
+    await switch(client, PAID)
+    run = await scored(client, app, model=PAID, days_ago=SETTLED)
+    prepared = await app.state.look_backs.prepare((await looks(client, run))["forecast_id"], PAID)
+
+    assert await look_around(app) == []
+    problem = (await state(client))["problem"]
+    assert problem["code"] == "over_run_budget"
+    assert "The button still works" in problem["text"]
+    # One answer fits into what is promised, and two would not.
+    reckon_with(prepared.prompt.size * 3 // 4)
+    assert len(await look_around(app)) == 1
+    async with app.state.sessions() as session:
+        limit = await session.scalar(text("SELECT limit_usd FROM look_backs"))
+    assert limit == await promised() < prepared.cost.at_most_usd
 
 
 async def test_a_paid_model_needs_a_monthly_budget_and_waits_until_it_fits(
@@ -247,7 +307,7 @@ async def test_a_paid_model_needs_a_monthly_budget_and_waits_until_it_fits(
     assert (refused.status_code, "no monthly budget" in refused.json()["detail"]) == (409, True)
     no_key = {"is_on": True, "model": "anthropic:claude-opus-5-6"}
     refused = await client.put("/api/looking-back/switch", json=no_key)
-    assert refused.json()["detail"] == "No API key is set for: anthropic"
+    assert refused.json()["detail"] == "No API key is set for Anthropic"
     assert (await state(client))["is_on"] is False
 
     await client.put("/api/budget", json={"limit_usd": "2.10"})
@@ -257,7 +317,8 @@ async def test_a_paid_model_needs_a_monthly_budget_and_waits_until_it_fits(
     await client.put("/api/budget", json={"limit_usd": "1.20"})  # The run took 1.00 of it.
     assert await look_around(app) == []
     problem = (await state(client))["problem"]
-    assert "This look back may cost up to $1.00, but only $0.20" in problem
+    assert "This look back may cost up to $1.00, but only $0.20" in problem["text"]
+    assert (problem["code"], problem["shortage"]["needed_usd"]) == ("budget_too_low", "1.00000000")
     # Nothing was spent, so it was no try.
     await client.put("/api/budget", json={"limit_usd": "9"})
     assert len(await look_around(app)) == 1
@@ -324,8 +385,24 @@ async def test_when_the_day_after_the_result_ends(
     body = {"period": "2027-Q1", "report_at": report_at, "eps_basis": "gaap", "currency": "USD"}
     event = await client.post(f"/api/companies/{company_id}/events", json=body)
     async with app.state.sessions() as session:
-        found = await company_and_end(session, event.json()["id"], Question(question))
-    assert found == (company_id, datetime.fromisoformat(end))
+        found = await news_time(session, event.json()["id"], Question(question))
+    assert (found.company_id, found.end) == (company_id, datetime.fromisoformat(end))
+
+
+async def test_the_switch_says_why_a_model_cannot_do_it(client: AsyncClient) -> None:
+    async def refusal(model: str) -> dict[str, Any]:
+        shown = await client.get("/api/looking-back/switch/cost", params={"model": model})
+        assert shown.status_code == 200
+        found: dict[str, Any] = shown.json()["refusal"]
+        return found
+
+    without_key = await refusal("anthropic:claude-opus-5-6")
+    assert without_key["text"] == "No API key is set for Anthropic"
+    assert without_key["code"] == "no_key"
+    assert (await refusal(PAID))["code"] == "no_budget"
+    # That little is left is no reason to leave it off: it waits, and a new month comes.
+    await client.put("/api/budget", json={"limit_usd": "0.10"})
+    assert await refusal(PAID) is None
 
 
 class News(Source):

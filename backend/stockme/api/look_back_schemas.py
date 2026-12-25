@@ -1,10 +1,11 @@
 from datetime import datetime
 from decimal import Decimal
-from typing import Literal
+from typing import Annotated, Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
 from stockme.api.schemas import Model, Plain
+from stockme.forecasting.obstacles import BlockedBy
 from stockme.lab.counting import Call
 from stockme.models import Cause, IdeaDecision, LookBackStatus, Question
 
@@ -13,6 +14,10 @@ class LookBackIn(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     model: Model
+    at_most_usd: Annotated[Decimal, Field(ge=0)] | None = Field(
+        default=None,
+        description="The `at_most_usd` that the owner has seen. Nothing starts if it has risen",
+    )
 
 
 class PointOut(BaseModel):
@@ -56,7 +61,8 @@ class LookBackOut(BaseModel):
     cause_text: str | None = Field(description="The cause in words")
     points: list[PointOut]
     points_dropped: int = Field(
-        description="Points left out because they named no claim or document that was given"
+        description="Points left out because they named no claim or document that was given, or "
+        "because there were more than ten"
     )
     idea: IdeaOut | None
     later_documents: int = Field(description="How many it read from after the lock")
@@ -87,12 +93,28 @@ class ForecastLookBacksOut(BaseModel):
     earlier: list[LookBackOut] = Field(description="Other finished ones, newest first")
 
 
+class ShortageOut(BaseModel):
+    """What is missing in the monthly budget."""
+
+    model_config = ConfigDict(from_attributes=True)
+
+    limit_usd: Plain
+    left_usd: Plain
+    needed_usd: Plain
+
+
+class LookBackRefusalOut(BaseModel):
+    """Why none can start now."""
+
+    text: str
+    code: BlockedBy | None = Field(description="A fixed word, if there is one that fits")
+    shortage: ShortageOut | None = Field(description="Only for budget_too_low")
+
+
 class LookBackCostOut(BaseModel):
-    usual_usd: Plain
-    at_most_usd: Plain = Field(description="The limit of its own that it gets")
-    refusal: str | None = Field(
-        description="Why it could not start now, such as a monthly budget that is used up"
-    )
+    usual_usd: Plain | None = Field(description="Null if nobody knows, which the refusal explains")
+    at_most_usd: Plain | None = Field(description="The limit of its own that it gets")
+    refusal: LookBackRefusalOut | None
 
 
 class SwitchIn(BaseModel):
@@ -108,7 +130,7 @@ class SwitchOut(BaseModel):
     is_on: bool
     model: str | None = Field(description="The last one chosen. Null if none ever was")
     since: datetime | None = Field(description="Only results recorded after this are covered")
-    problem: str | None = Field(
+    problem: LookBackRefusalOut | None = Field(
         description="Why a result that is due has to wait, such as a used up monthly budget"
     )
 
@@ -122,6 +144,9 @@ class WrongCallOut(BaseModel):
 
     subject_id: int = Field(description="The number of the report or price question")
     run_id: int
+    version: str = Field(
+        description="The team with its prompts, as on the scoreboard", examples=["12:1"]
+    )
     question: Question
     company: str
     ticker: str
@@ -142,6 +167,10 @@ class CausesOut(BaseModel):
     wrong_calls: int = Field(description="How many wrong calls were looked back on")
     is_enough: bool = Field(description="Below this many, there is no pattern to see")
     causes: list[CommonCauseOut] = Field(description="The one named most comes first")
+    kept: list[WrongCallOut] = Field(
+        description="Ideas that the owner has decided on, although another answer has replaced "
+        "theirs. They are in no count"
+    )
 
 
 class InCommonOut(BaseModel):

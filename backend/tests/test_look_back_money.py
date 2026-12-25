@@ -103,7 +103,8 @@ async def test_it_names_its_cost_has_a_limit_of_its_own_and_counts_in_the_month(
         Decimal("0.20"),
         Decimal("1.00"),
     )
-    assert "There is no monthly budget" in cost["refusal"]
+    assert "There is no monthly budget" in cost["refusal"]["text"]
+    assert cost["refusal"]["code"] == "no_budget"
     await limit(client, "5")
     assert (await client.get(path, params={"model": PAID})).json()["refusal"] is None
 
@@ -155,6 +156,40 @@ async def test_a_model_whose_one_answer_is_dearer_than_a_run_is_refused(
     paid.highest = Decimal("1.50")  # Two answers would cost more than one run may spend.
     assert (await press(client, await scored(client, app, ticker="B"), PAID)).status_code == 202
     assert await ask(app, "SELECT limit_usd FROM look_backs") == 2
+
+
+async def test_nothing_starts_if_the_price_has_risen_since_it_was_shown(
+    client: AsyncClient, app: FastAPI, paid: Priced
+) -> None:
+    await limit(client, "50")
+    run = await scored(client, app)
+    path = f"/api/looking-back/forecasts/{(await looks(client, run))['forecast_id']}"
+    seen = (await client.get(f"{path}/cost", params={"model": PAID})).json()["at_most_usd"]
+    paid.highest = Decimal("0.60")
+    body = {"model": PAID, "at_most_usd": seen}
+    refused = await client.post(path, json=body)
+    assert refused.status_code == 409
+    assert refused.json()["detail"] == (
+        "Nothing has started, because the price has risen: this can now cost up to $1.20, and not "
+        "$1.00. Press again if you agree"
+    )
+    assert await ask(app, "SELECT count(*) FROM look_backs") == 0
+    # What the page cannot show is no rise, and a lower price is welcome.
+    paid.highest = Decimal("0.500001")
+    accepted = await client.post(path, json={**body, "at_most_usd": "1.000001"})
+    assert accepted.status_code == 202, accepted.text
+
+
+async def test_a_short_budget_is_told_in_figures(
+    client: AsyncClient, app: FastAPI, paid: Priced
+) -> None:
+    await limit(client, "0.40")
+    run = await scored(client, app)
+    path = f"/api/looking-back/forecasts/{(await looks(client, run))['forecast_id']}/cost"
+    refusal = (await client.get(path, params={"model": PAID})).json()["refusal"]
+    assert refusal["code"] == "budget_too_low"
+    figures = {name: Decimal(value) for name, value in refusal["shortage"].items()}
+    assert figures == {"limit_usd": Decimal("0.4"), "left_usd": Decimal("0.4"), "needed_usd": 1}
 
 
 async def paid_run(client: AsyncClient, event_id: int, budget: str) -> Any:

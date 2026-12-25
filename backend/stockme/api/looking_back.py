@@ -17,7 +17,9 @@ from stockme.api.look_back_schemas import (
     LookBackCostOut,
     LookBackIn,
     LookBackOut,
+    LookBackRefusalOut,
     PointOut,
+    ShortageOut,
     SwitchIn,
     SwitchOut,
     WrongCallOut,
@@ -25,6 +27,7 @@ from stockme.api.look_back_schemas import (
 from stockme.api.schemas import Model
 from stockme.db import Session, one_moment
 from stockme.forecasting.monthly import foresee_refusal
+from stockme.forecasting.obstacles import Obstacle
 from stockme.lab.counting import Scored
 from stockme.looking_back import switch
 from stockme.looking_back.by_itself import ByItself
@@ -85,12 +88,13 @@ async def show_look_backs(subject_id: int, session: Session) -> list[ForecastLoo
 async def estimate_look_back(
     forecast_id: int, model: ChosenModel, session: Session, desk: Desk
 ) -> LookBackCostOut:
-    """What it would cost to look back on this forecast now."""
+    """What it would cost to look back on this forecast now, or why that is not possible."""
     try:
         cost = (await desk.prepare(forecast_id, model)).cost
     except CannotLookBack as refusal:
-        raise HTTPException(409, str(refusal)) from None
-    return await _show_cost(session, desk, model, cost)
+        return LookBackCostOut(usual_usd=None, at_most_usd=None, refusal=_show_refusal(refusal))
+    obstacle = await foresee_refusal(session, {model}, cost.at_most_usd, desk.tools.providers, WHAT)
+    return _show_cost(cost, obstacle)
 
 
 @router.post("/forecasts/{forecast_id}", status_code=202)
@@ -99,7 +103,8 @@ async def look_back(
 ) -> LookBackOut:
     """Starts in the background. Asking again adds another one, and the earlier ones stay."""
     try:
-        number = await desk.start(await desk.prepare(forecast_id, body.model))
+        prepared = await desk.prepare(forecast_id, body.model)
+        number = await desk.start(prepared, seen_usd=body.at_most_usd)
     except CannotLookBack as refusal:
         raise HTTPException(409, str(refusal)) from None
     started = await session.get_one(LookBack, number)
@@ -114,18 +119,21 @@ async def show_switch(session: Session, loop: Loop) -> SwitchOut:
         is_on=state.is_on,
         model=state.model,
         since=state.since,
-        problem=loop.problem if state.is_on else None,
+        problem=_show_refusal(loop.problem) if state.is_on and loop.problem else None,
     )
 
 
 @router.get("/switch/cost")
 async def estimate_by_itself(model: ChosenModel, session: Session, desk: Desk) -> LookBackCostOut:
-    """What each one roughly costs with this model, before there is anything to read."""
+    """What each one roughly costs with this model, before there is anything to read. None that
+    starts by itself can cost more than `at_most_usd` at these prices. Whether that fits into the
+    month is only looked at once there is something to do, so the only refusals here are those
+    that keep the switch from going on."""
     try:
         cost = await desk.foresee(model)
     except CannotLookBack as refusal:
-        raise HTTPException(409, str(refusal)) from None
-    return await _show_cost(session, desk, model, cost)
+        return LookBackCostOut(usual_usd=None, at_most_usd=None, refusal=_show_refusal(refusal))
+    return _show_cost(cost, await _find_no_budget(session, desk, model))
 
 
 @router.put("/switch")
@@ -136,9 +144,7 @@ async def set_switch(body: SwitchIn, session: Session, desk: Desk, loop: Loop) -
             await desk.foresee(body.model)  # Also refuses a model that can never be used.
         except CannotLookBack as refusal:
             raise HTTPException(409, str(refusal)) from None
-        # Nothing has to fit yet, but there has to be a budget.
-        providers = desk.tools.providers
-        if obstacle := await foresee_refusal(session, {body.model}, Decimal(0), providers, WHAT):
+        if obstacle := await _find_no_budget(session, desk, body.model):
             raise HTTPException(409, obstacle.text)
     session.add(LookBackSwitch(is_on=body.is_on, model=body.model))
     await session.commit()
@@ -150,7 +156,12 @@ async def set_switch(body: SwitchIn, session: Session, desk: Desk, loop: Loop) -
 async def show_in_common(session: Session) -> InCommonOut:
     await one_moment(session)
     real, made_up = await find_in_common(session)
-    calls = [one for found in (real, made_up) for own in found.causes.values() for one in own]
+    calls = [
+        one
+        for found in (real, made_up)
+        for own in (*found.causes.values(), found.kept)
+        for one in own
+    ]
     subjects = await _load_subjects(session, {one.candidate.forecast.event_id for one in calls})
     return InCommonOut(
         enough=ENOUGH, real=_show_causes(real, subjects), made_up=_show_causes(made_up, subjects)
@@ -170,14 +181,25 @@ async def decide_about_idea(look_back_id: int, body: DecisionIn, session: Sessio
     return idea
 
 
-async def _show_cost(
-    session: AsyncSession, desk: LookBackDesk, model: str, cost: Cost
-) -> LookBackCostOut:
-    obstacle = await foresee_refusal(session, {model}, cost.at_most_usd, desk.tools.providers, WHAT)
+async def _find_no_budget(session: AsyncSession, desk: LookBackDesk, model: str) -> Obstacle | None:
+    """For the switch: nothing has to fit yet, but there has to be a budget."""
+    return await foresee_refusal(session, {model}, Decimal(0), desk.tools.providers, WHAT)
+
+
+def _show_cost(cost: Cost, obstacle: Obstacle | None) -> LookBackCostOut:
     return LookBackCostOut(
         usual_usd=cost.usual_usd,
         at_most_usd=cost.at_most_usd,
-        refusal=obstacle.text if obstacle else None,
+        refusal=_show_refusal(CannotLookBack.because_of(obstacle)) if obstacle else None,
+    )
+
+
+def _show_refusal(refusal: CannotLookBack) -> LookBackRefusalOut:
+    shortage = refusal.shortage
+    return LookBackRefusalOut(
+        text=str(refusal),
+        code=refusal.word,
+        shortage=ShortageOut.model_validate(shortage) if shortage else None,
     )
 
 
@@ -294,6 +316,7 @@ def _show_causes(found: InCommon, subjects: Mapping[int, tuple[Company, str]]) -
             )
             for cause, own in found.causes.items()
         ],
+        kept=[_show_call(one, *subjects[one.candidate.forecast.event_id]) for one in found.kept],
     )
 
 
@@ -303,6 +326,7 @@ def _show_call(one: WrongCall, company: Company, about: str) -> WrongCallOut:
     return WrongCallOut(
         subject_id=forecast.event_id,
         run_id=forecast.run_id,
+        version=forecast.version,
         question=one.candidate.question,
         company=company.name,
         ticker=company.ticker,
