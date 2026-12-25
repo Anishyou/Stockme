@@ -115,8 +115,8 @@ h2 + .lead {
   font-size: var(--type-small);
 }
 
-.small > p + p {
-  margin-top: 4px;
+.small > * + p {
+  margin-top: 8px;
 }
 
 .buttons {
@@ -186,6 +186,18 @@ h2 + .lead {
   flex-wrap: wrap;
   align-items: center;
   gap: 6px 14px;
+}
+
+/* Nothing is at work and nobody has to do anything, so none of the four colours fits. */
+.off {
+  composes: state from "../ui/State.module.css";
+}
+
+.title .off {
+  --dot: var(--text-quiet);
+
+  background: var(--surface-2);
+  color: var(--text-quiet);
 }
 
 .warn {

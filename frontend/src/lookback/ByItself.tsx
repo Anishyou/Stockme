@@ -37,7 +37,7 @@ export function ByItself() {
 }
 
 function Pill({ saved: { is_on: isOn, problem } }: { saved: LookBackSwitch }) {
-  if (!isOn) return <State tone="on">Off</State>;
+  if (!isOn) return <span className={css.off}>Off</span>;
   return problem ? <State tone="warn">Waiting</State> : <State tone="good">On</State>;
 }
 
