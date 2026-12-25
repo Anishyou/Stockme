@@ -18,6 +18,7 @@ export function InLab({
 }) {
   const { data, error, reload } = useAnswer(showInCommon, String(useVisits()));
   const section = useRef<HTMLElement>(null);
+  const heading = useRef<HTMLHeadingElement>(null);
   const tests = useRef<HTMLDetailsElement>(null);
   const isLoaded = data !== null;
   useEffect(() => {
@@ -27,7 +28,12 @@ export function InLab({
     if (wantsTests && tests.current) {
       tests.current.open = true;
       tests.current.scrollIntoView();
-    } else if (wantsTests || hash === `#${IN_LAB}`) section.current?.scrollIntoView();
+      // The next Tab goes on from here, and not from the top of the page.
+      tests.current.querySelector("summary")?.focus({ preventScroll: true });
+    } else if (wantsTests || hash === `#${IN_LAB}`) {
+      section.current?.scrollIntoView();
+      heading.current?.focus({ preventScroll: true });
+    }
   }, [ready, isLoaded]);
 
   // A service from before this has nothing to say, which is no fault.
@@ -37,7 +43,7 @@ export function InLab({
     <>
       <section id={IN_LAB} ref={section} aria-labelledby={`${IN_LAB}-title`} className={css.section}>
         <div>
-          <h2 id={`${IN_LAB}-title`}>What our wrong calls have in common</h2>
+          <h2 ref={heading} tabIndex={-1} id={`${IN_LAB}-title`}>What our wrong calls have in common</h2>
           <p className={css.lead}>
             After a result, one agent looks back on the forecast and names one cause. This counts
             every wrong call it looked back on, whatever is chosen at the top of this page.

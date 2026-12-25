@@ -39,7 +39,7 @@ it("starts with the stored documents, and says before how many there are", async
   // Not even free agents start before it is clear what they would read.
   expect(isBlocked("Start the run")).toBe(true);
   slow.give(chatAnswer({ reading: reads(3) }));
-  expect(await papers().findByText(/read the 3 documents stored about this company/)).toBeVisible();
+  expect(await papers().findByText(/read the 3 documents stored about this company.*Past share prices come on top/)).toBeVisible();
   await user.click(button("Start the run"));
   await waitFor(() => {
     expect(api.sent(START)).toEqual([{ lineup_id: 1 }]);

@@ -104,6 +104,16 @@ it("opens the tests for whoever was sent to them", async () => {
   window.history.replaceState(null, "", "/lab#looking-back-tests");
   open(inCommon(causes([]), causes(FIVE.slice(0, 1))));
   expect(await screen.findByText("Named in 1 of 1 wrong call")).toBeVisible();
+  expect(screen.getByText(/^Tests with made-up answers/)).toHaveFocus();
+});
+
+it("lets the keyboard go on where somebody was sent to", async () => {
+  Element.prototype.scrollIntoView = vi.fn();
+  window.history.replaceState(null, "", "/lab#looking-back");
+  open(inCommon(causes(FIVE)));
+  await waitFor(() => {
+    expect(screen.getByRole("heading", { name: "What our wrong calls have in common" })).toHaveFocus();
+  });
 });
 
 it("says why a model cannot do it", async () => {
