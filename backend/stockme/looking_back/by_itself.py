@@ -13,28 +13,34 @@ from stockme.db import SessionFactory, one_moment
 from stockme.lab.counting import Scored
 from stockme.lab.who import choose
 from stockme.looking_back import switch
-from stockme.looking_back.candidates import Candidate, company_and_end, find_candidates
+from stockme.looking_back.candidates import Candidate, find_candidates, news_time
 from stockme.looking_back.desk import CannotLookBack, LookBackDesk, tried
 from stockme.models import Forecast, LookBack, PriceResult, Question, Result
-from stockme.providers import Fake, split_model
+from stockme.providers import is_fake
+from stockme.sources.base import Source
+from stockme.sources.models import CollectedDay
 
 log = logging.getLogger(__name__)
 
 CHECK_EVERY = 300.0
 TIME_TO_CLOSE = 2.0
-# There is one try only, so it waits for the news of the day after the result. They are collected
-# in the first hour after midnight UTC, which can be after that day has ended at the exchange.
+# There is one try only, so it does not begin right after the day after the result. Where news are
+# collected, it waits for them as well.
 SETTLED_AFTER = timedelta(hours=3)
 
 
 class ByItself:
-    def __init__(self, sessions: SessionFactory, desk: LookBackDesk) -> None:
+    def __init__(
+        self, sessions: SessionFactory, desk: LookBackDesk, news: Sequence[Source] = ()
+    ) -> None:
+        """With the sources that bring news every day. Nobody waits for any other."""
         self.check_every = CHECK_EVERY
         self.settled_after = SETTLED_AFTER
         # Why the last look around could not start one, such as a used up budget.
-        self.problem: str | None = None
+        self.problem: CannotLookBack | None = None
         self._sessions = sessions
         self._desk = desk
+        self._news = news
         self._task: asyncio.Task[None] | None = None
 
     def start(self) -> None:
@@ -61,13 +67,15 @@ class ByItself:
             due = await self._due(session, state) if state.is_on else []
         self.problem = None
         started = []
+        model = state.model or ""
         for candidate in due:
             forecast_id = candidate.forecast.id
             try:
-                prepared = await self._desk.prepare(forecast_id, state.model or "")
+                most = (await self._desk.foresee(model)).at_most_usd  # What the switch names.
+                prepared = await self._desk.prepare(forecast_id, model, most)
                 started.append(await self._desk.start(prepared, by_itself=True))
             except CannotLookBack as refusal:
-                self.problem = str(refusal)  # It stays due, and nothing was spent.
+                self.problem = refusal  # It stays due, and nothing was spent.
             except Exception as fault:  # One odd forecast must not hold up the others.
                 _log_without_message(f"Looking back on forecast {forecast_id}", fault)
         return started
@@ -78,7 +86,7 @@ class ByItself:
         subjects = await _with_new_results(session, state.since)
         found = await find_candidates(session, subjects)
         now = (await session.scalars(select(func.clock_timestamp()))).one()
-        made_up = split_model(state.model)[0] == Fake.name
+        made_up = is_fake(state.model)
         due = []
         for candidate in (one for own in found.values() for one in _ours(own)):
             result = candidate.result
@@ -88,16 +96,27 @@ class ByItself:
                 and result.recorded_at > state.since
                 # Real money is not for made-up forecasts, and no made-up reason for real ones.
                 and candidate.forecast.made_up == made_up
-                and not await tried(session, candidate.forecast.id, result)
+                and not await tried(session, candidate.forecast.id, result, state.model)
                 and await self._is_settled(session, candidate, now)
             ):
                 due.append(candidate)
         return due
 
     async def _is_settled(self, session: AsyncSession, candidate: Candidate, now: datetime) -> bool:
-        subject, question = candidate.forecast.event_id, candidate.question
-        _, end = await company_and_end(session, subject, question)
-        return end + self.settled_after <= now
+        news = await news_time(session, candidate.forecast.event_id, candidate.question)
+        if news.end + self.settled_after > now:
+            return False
+        sources = {source.name for source in self._news if news.country in source.countries}
+        if not sources or news.last_call <= now:
+            return True
+        brought = await session.scalars(
+            select(CollectedDay.source).where(
+                CollectedDay.company_id == news.company_id,
+                CollectedDay.source.in_(sources),
+                CollectedDay.day >= news.first_day,
+            )
+        )
+        return sources <= set(brought)
 
 
 async def _with_new_results(session: AsyncSession, since: datetime) -> set[int]:

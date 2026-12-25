@@ -44,6 +44,8 @@ class Source(ABC):
     countries: frozenset[Country]
     # Also collected once a day without being asked, for companies with an event ahead.
     daily: ClassVar[bool] = False
+    # Brings news, which whoever looks back on a result waits for.
+    news: ClassVar[bool] = False
     # The daily collection covers companies without an event ahead as well. For
     # sources that find such events.
     without_event: ClassVar[bool] = False

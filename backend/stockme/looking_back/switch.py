@@ -1,12 +1,15 @@
 """Whether new results are looked back on by themselves. Off until the owner switches it on."""
 
+from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import datetime
+from itertools import pairwise
 
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from stockme.models import LookBackSwitch
+from stockme.providers import is_fake
 
 
 @dataclass(frozen=True)
@@ -17,16 +20,28 @@ class Switch:
 
 
 async def read(session: AsyncSession) -> Switch:
+    last_off = select(func.coalesce(func.max(LookBackSwitch.id), 0)).where(~LookBackSwitch.is_on)
+    on = (
+        await session.scalars(
+            select(LookBackSwitch)
+            .where(LookBackSwitch.id > last_off.scalar_subquery())
+            .order_by(LookBackSwitch.id)
+        )
+    ).all()
+    if on:
+        return Switch(is_on=True, model=on[-1].model, since=_begin(on))
     newest = await session.scalar(
         select(LookBackSwitch).order_by(LookBackSwitch.id.desc()).limit(1)
     )
-    if newest is None or not newest.is_on:
-        return Switch(is_on=False, model=newest.model if newest else None, since=None)
-    # Another model does not begin a new time, and must not leave out what came meanwhile.
-    last_off = select(func.coalesce(func.max(LookBackSwitch.id), 0)).where(~LookBackSwitch.is_on)
-    since = await session.scalar(
-        select(func.min(LookBackSwitch.set_at)).where(
-            LookBackSwitch.id > last_off.scalar_subquery()
-        )
-    )
-    return Switch(is_on=True, model=newest.model, since=since)
+    return Switch(is_on=False, model=newest.model if newest else None, since=None)
+
+
+def _begin(on: Sequence[LookBackSwitch]) -> datetime:
+    """Another model does not begin a new time, and must not leave out what came meanwhile. But
+    whoever goes from a free one to one that costs money has not agreed to pay for earlier
+    results."""
+    begin = on[0].set_at
+    for before, after in pairwise(on):
+        if is_fake(before.model) and not is_fake(after.model):
+            begin = after.set_at
+    return begin

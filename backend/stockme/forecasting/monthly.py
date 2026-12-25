@@ -10,7 +10,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import InstrumentedAttribute
 
 from stockme.chat.phrases import exact
-from stockme.forecasting.obstacles import BlockedBy, Obstacle
+from stockme.forecasting.obstacles import BlockedBy, Obstacle, Shortage
 from stockme.models import (
     AgentCall,
     BudgetLimit,
@@ -124,13 +124,21 @@ def only_free(models: Collection[str], providers: Providers) -> bool:
 
 
 async def refuse_run(
+    session: AsyncSession, models: Collection[str], budget: Decimal, providers: Providers
+) -> str | None:
+    """Why a run may not start now, or None if its whole budget still fits."""
+    obstacle = await take_turn(session, models, budget, providers)
+    return obstacle.text if obstacle else None
+
+
+async def take_turn(
     session: AsyncSession,
     models: Collection[str],
     budget: Decimal,
     providers: Providers,
     what: str = "run",
-) -> str | None:
-    """Why a run or look back may not start now, or None if its whole budget still fits.
+) -> Obstacle | None:
+    """What stands in the way of a run or look back now, once nobody else is starting one.
 
     It has to be written in the same transaction. The next start then sees it, and
     two cannot both take the last dollar.
@@ -138,8 +146,7 @@ async def refuse_run(
     if only_free(models, providers):
         return None
     await wait_for_turn(session)
-    obstacle = await foresee_refusal(session, models, budget, providers, what)
-    return obstacle.text if obstacle else None
+    return await foresee_refusal(session, models, budget, providers, what)
 
 
 async def foresee_refusal(
@@ -149,7 +156,7 @@ async def foresee_refusal(
     providers: Providers,
     what: str = "run",
 ) -> Obstacle | None:
-    """What refuse_run would say at this moment. It only looks, so another start can still
+    """What take_turn would say at this moment. It only looks, so another start can still
     take the money."""
     if only_free(models, providers):
         return None
@@ -166,5 +173,6 @@ async def foresee_refusal(
             f"This {what} may cost up to {exact(budget)}, but only {exact(left)} of the monthly "
             f"budget of {exact(month.limit)} is left. Open runs and look backs count with all that "
             "they may still spend",
+            Shortage(month.limit, month.left, budget),
         )
     return None

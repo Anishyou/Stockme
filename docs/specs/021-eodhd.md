@@ -109,7 +109,8 @@ invented, because the articles belong to their publishers and this repository is
   20 companies and 2 indices, so a close arrives up to three days late, but none is ever missed.
 - **Who comes first for prices:** whoever had no turn for the longest time. Companies and
   indices stand in one line, and a report ahead makes no difference.
-- **Who comes first for news:** companies that never had a turn or had none for 14 days, then
+- **Who comes first for news:** since 040 a company whose forecast has got its result, once the day after
+  it is over and only once for each. Then companies that never had a turn or had none for 14 days, then
   those with a report ahead, then the others. In each group the longest wait comes first.
   Companies with an open question about their price (022) count as having a report ahead.
 - **The longest wait for news** on the free plan, if every request succeeds. Simulated for every

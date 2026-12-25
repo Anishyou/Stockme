@@ -78,9 +78,10 @@ def create_app(
     )
     runner = Runner(tools, after_lock=prices.save if settings.save_market_prices else None)
     look_backs = LookBackDesk(tools, settings.run_budget_usd)
-    by_itself = ByItself(sessions, look_backs)
     recorder = Recorder(sessions, closes) if closes else None
     collector = Collector(usable_sources(source_kinds, settings, http), sessions)
+    news = [source for source in collector.sources if source.news and source.daily]
+    by_itself = ByItself(sessions, look_backs, news if settings.collect_daily else ())
 
     @asynccontextmanager
     async def lifespan(_: FastAPI) -> AsyncIterator[None]:

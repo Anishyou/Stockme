@@ -17,6 +17,10 @@ def split_model(model: str) -> tuple[str, str]:
     return provider, name
 
 
+def is_fake(model: str) -> bool:
+    return split_model(model)[0] == Fake.name
+
+
 def usable_providers(settings: Settings) -> dict[str, Provider]:
     """Those whose key is set."""
     found = {kind.name: kind.from_settings(settings) for kind in PROVIDERS}
@@ -36,6 +40,7 @@ __all__ = [
     "Providers",
     "Rate",
     "Reply",
+    "is_fake",
     "split_model",
     "usable_providers",
 ]

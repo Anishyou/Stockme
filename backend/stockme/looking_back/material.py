@@ -15,7 +15,7 @@ from sqlalchemy.orm import joinedload, selectinload
 
 from stockme.forecasting.plan import Case, Document, PriceCase, case_of
 from stockme.lab.counting import Call, Scored
-from stockme.looking_back.candidates import AnyResult, Candidate, company_and_end
+from stockme.looking_back.candidates import AnyResult, Candidate, news_time
 from stockme.models import EarningsEvent, Forecast, PriceQuestion, Question, Role, Run, RunAgent
 from stockme.models import Vote as StoredVote
 from stockme.sources.documents import published_between
@@ -86,13 +86,13 @@ async def gather(session: AsyncSession, candidate: Candidate, scored: Scored) ->
         ],
     )
     known = tuple(
-        Document(d.name, d.title, d.url, d.published_at, d.text)
+        Document(name=d.name, title=d.title, url=d.url, published_at=d.published_at, text=d.text)
         for d in sorted(run.documents, key=lambda d: d.id)
     )
     now = (await session.scalars(select(func.clock_timestamp()))).one()
-    company_id, end = await company_and_end(session, run.event_id, candidate.question)
+    news = await news_time(session, run.event_id, candidate.question)
     later = await published_between(
-        session, company_id, forecast.locked_at, min(end, now), MOST_LATER
+        session, news.company_id, forecast.locked_at, min(news.end, now), MOST_LATER
     )
     agents = sorted(run.agents, key=lambda agent: agent.agent.position)
     return Material(
@@ -109,12 +109,18 @@ async def gather(session: AsyncSession, candidate: Candidate, scored: Scored) ->
         known=shorten_documents(known, ROOM_FOR_KNOWN),
         later=shorten_documents(
             [
-                Document(f"L{number}", d.title, d.url, d.published_at, d.text)
+                Document(
+                    name=f"L{number}",
+                    title=d.title,
+                    url=d.url,
+                    published_at=d.published_at,
+                    text=d.text,
+                )
                 for number, d in enumerate(later, start=1)
             ],
             ROOM_FOR_LATER,
         ),
-        day_was_over=end <= now,
+        day_was_over=news.end <= now,
     )
 
 

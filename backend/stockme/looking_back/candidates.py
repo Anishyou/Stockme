@@ -2,7 +2,6 @@
 
 from collections.abc import Collection, Mapping
 from dataclasses import dataclass
-from datetime import date, datetime
 
 from sqlalchemy import select
 from sqlalchemy.dialects.postgresql import distinct_on
@@ -12,15 +11,13 @@ from sqlalchemy.orm import joinedload
 from stockme.lab.counting import LeftOut, Scored, judge_forecasts
 from stockme.lab.records import LockedForecast, load_all
 from stockme.models import (
-    Country,
     EarningsEvent,
     PriceQuestion,
     PriceResult,
     Question,
     Result,
 )
-from stockme.questions.calendar import EXCHANGES, ONE_DAY, Exchange, OutsideCalendar
-from stockme.sources.documents import end_of_day
+from stockme.sources.after_result import NewsTime, news_after_close, news_after_report
 
 type AnyResult = Result | PriceResult
 
@@ -71,33 +68,14 @@ async def newest_results(
     return newest
 
 
-async def company_and_end(
-    session: AsyncSession, subject: int, question: Question
-) -> tuple[int, datetime]:
-    """The company, and the end of the day after the result."""
-    about: EarningsEvent | PriceQuestion
+async def news_time(session: AsyncSession, subject: int, question: Question) -> NewsTime:
+    """When the news about the result of one question are complete."""
     if question is Question.CLOSES_ABOVE:
-        about = await session.get_one(
+        asked = await session.get_one(
             PriceQuestion, subject, options=[joinedload(PriceQuestion.company)]
         )
-        day, exchange = about.day, EXCHANGES[Country(about.company.country)]
-    else:
-        about = await session.get_one(
-            EarningsEvent, subject, options=[joinedload(EarningsEvent.company)]
-        )
-        exchange = EXCHANGES[Country(about.company.country)]
-        day = exchange.today(about.report_at)
-        if question is Question.BEATS_INDEX:
-            day = _first_session(exchange, about.report_at) or day
-    return about.company_id, end_of_day(day + ONE_DAY, exchange.zone.key)
-
-
-def _first_session(exchange: Exchange, report_at: datetime) -> date | None:
-    """The one that could react to the report. Nothing beyond the calendar."""
-    today = exchange.today(report_at)
-    try:
-        if exchange.trades_on(today) and report_at < exchange.closing(today):
-            return today
-        return next(exchange.sessions_after(today))
-    except OutsideCalendar:
-        return None
+        return news_after_close(asked, asked.company)
+    event = await session.get_one(
+        EarningsEvent, subject, options=[joinedload(EarningsEvent.company)]
+    )
+    return news_after_report(event, event.company, question)

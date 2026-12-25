@@ -36,6 +36,7 @@ class FinnhubNews(DocumentSource):
     # ticker of a German one can belong to somebody else there: DTE is a US utility.
     countries = frozenset({Country.US})
     daily = True
+    news = True
 
     def __init__(self, site: Site) -> None:
         self._site = site

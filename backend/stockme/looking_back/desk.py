@@ -2,7 +2,7 @@
 
 import asyncio
 from dataclasses import dataclass
-from decimal import Decimal
+from decimal import ROUND_UP, Decimal
 from typing import Any
 
 from sqlalchemy import func, select, update
@@ -15,7 +15,8 @@ from stockme.db import UNIQUE_VIOLATION, error_code, one_moment
 from stockme.forecasting.background import Background
 from stockme.forecasting.budget import Budget, usd
 from stockme.forecasting.calls import ANSWERS, PaidCalls, Tools
-from stockme.forecasting.monthly import refuse_run
+from stockme.forecasting.monthly import take_turn
+from stockme.forecasting.obstacles import BlockedBy, Obstacle, Shortage
 from stockme.forecasting.plan import RunStopped
 from stockme.forecasting.prompts import MAX_OUTPUT_TOKENS
 from stockme.lab.counting import LeftOut
@@ -33,12 +34,14 @@ from stockme.models import (
     Question,
     Result,
 )
-from stockme.providers import Prices, Prompt, ProviderError, split_model
+from stockme.providers import Fake, Prices, Prompt, ProviderError, is_fake, split_model
 
 WHAT = "look back"
 
 # For the switch, which has to name a cost before there is anything to read. Rough, until there are
-# real ones to learn from. The longest is the room in material.py and what stands around it.
+# real ones to learn from. The longest is the room in material.py and what usually stands around it.
+# Titles and addresses can make a prompt longer. One that starts by itself keeps to what the longest
+# would cost all the same, so the switch promises no less than what each can cost.
 USUAL_PROMPT_BYTES = 90_000
 LONGEST_PROMPT_BYTES = 200_000
 
@@ -52,8 +55,22 @@ NOT_SCORED = {
 }
 
 
+MAKERS = {"anthropic": "Anthropic", "openrouter": "OpenRouter"}
+
+
 class CannotLookBack(Exception):
-    """The message is for the owner."""
+    """The message is for the owner. The word is for programs, if there is one that fits."""
+
+    def __init__(
+        self, text: str, word: BlockedBy | None = None, shortage: Shortage | None = None
+    ) -> None:
+        super().__init__(text)
+        self.word = word
+        self.shortage = shortage
+
+    @classmethod
+    def because_of(cls, obstacle: Obstacle) -> "CannotLookBack":
+        return cls(obstacle.text, obstacle.word, obstacle.shortage)
 
 
 @dataclass(frozen=True)
@@ -125,8 +142,11 @@ class LookBackDesk(Background):
         super().__init__(tools)
         self._most_usd = most_usd  # What one may spend, as for a run.
 
-    async def prepare(self, forecast_id: int, model: str) -> Prepared:
-        """Reads everything and works out the cost. Nothing is spent and nothing written."""
+    async def prepare(
+        self, forecast_id: int, model: str, most_usd: Decimal | None = None
+    ) -> Prepared:
+        """Reads everything and works out the cost, which can be held to less than what one may
+        spend anyway. Nothing is spent and nothing written."""
         prices = await self._read_prices(model)
         async with self.tools.sessions() as session:
             await one_moment(session)
@@ -135,16 +155,19 @@ class LookBackDesk(Background):
             )
             if subject is None:
                 raise CannotLookBack("No forecast with this id")
-            candidate = next(
-                one
-                for one in (await find_candidates(session, [subject]))[subject]
-                if one.forecast.id == forecast_id
-            )
+            found = (await find_candidates(session, [subject]))[subject]
+            candidate = next((one for one in found if one.forecast.id == forecast_id), None)
+            if candidate is None:
+                raise CannotLookBack(
+                    "This forecast is not scored, so there is nothing to look back on"
+                )
             if isinstance(candidate.judged, LeftOut):
                 raise CannotLookBack(NOT_SCORED[candidate.judged])
             material = await gather(session, candidate, candidate.judged)
         prompt = build_prompt(material)
-        cost = self._work_out(prices, model, usual=prompt.size, longest=prompt.size)
+        cost = self._work_out(
+            prices, model, usual=prompt.size, longest=prompt.size, most_usd=most_usd
+        )
         return Prepared(candidate, model, material, prompt, cost)
 
     async def foresee(self, model: str) -> Cost:
@@ -156,8 +179,17 @@ class LookBackDesk(Background):
             longest=LONGEST_PROMPT_BYTES,
         )
 
-    async def start(self, prepared: Prepared, *, by_itself: bool = False) -> int:
-        """The number of the new look back. Raises CannotLookBack if it may not start."""
+    async def start(
+        self, prepared: Prepared, *, by_itself: bool = False, seen_usd: Decimal | None = None
+    ) -> int:
+        """The number of the new look back. Raises CannotLookBack if it may not start, also if it
+        can cost more by now than the owner has seen."""
+        most = prepared.cost.at_most_usd
+        if seen_usd is not None and _cents(most) > _cents(seen_usd):
+            raise CannotLookBack(
+                f"Nothing has started, because the price has risen: this can now cost up to "
+                f"${_cents(most):,}, and not ${_cents(seen_usd):,}. Press again if you agree"
+            )
         look_back = _new_row(prepared, by_itself=by_itself)
         try:
             async with self.tools.sessions.begin() as session:
@@ -188,36 +220,56 @@ class LookBackDesk(Background):
     async def _read_prices(self, model: str) -> Prices:
         provider, name = split_model(model)
         if provider not in self.tools.providers:
-            raise CannotLookBack(f"No API key is set for: {provider}")
+            raise CannotLookBack(
+                f"No API key is set for {MAKERS.get(provider, provider)}", BlockedBy.NO_KEY
+            )
         try:
             async with asyncio.timeout(TIME_LIMIT):
                 return await self.tools.providers[provider].prices(name)
         except TimeoutError:
             raise CannotLookBack("The price list did not come in time. Try again") from None
         except ProviderError as error:
-            raise CannotLookBack(str(error)) from None
+            raise CannotLookBack(str(error), BlockedBy.NO_PRICE) from None
 
-    def _work_out(self, prices: Prices, model: str, *, usual: int, longest: int) -> Cost:
+    def _work_out(
+        self,
+        prices: Prices,
+        model: str,
+        *,
+        usual: int,
+        longest: int,
+        most_usd: Decimal | None = None,
+    ) -> Cost:
         """At most: every answer that may be asked for costs all that it can. Or what one run may
         spend, if that is less."""
         one = usd(prices.ceiling(longest, MAX_OUTPUT_TOKENS))
         if one > self._most_usd:
             raise CannotLookBack(
                 f"One answer of {model} could cost up to {exact(one)}, more than the "
-                f"{exact(self._most_usd)} that is the limit per run in the settings"
+                f"{exact(self._most_usd)} that is the limit per run in the settings",
+                BlockedBy.OVER_RUN_BUDGET,
+            )
+        most = self._most_usd if most_usd is None else min(most_usd, self._most_usd)
+        if one > most:
+            raise CannotLookBack(
+                f"One answer about this forecast could cost up to {exact(one)}, more than the "
+                f"{exact(most)} that the switch names. The button still works",
+                BlockedBy.OVER_RUN_BUDGET,
             )
         return Cost(
             usual_usd=usd(prices.usual.cost(usual // BYTES_PER_TOKEN, usual_output(prices))),
-            at_most_usd=min(ANSWERS * one, self._most_usd),
+            at_most_usd=min(ANSWERS * one, most),
         )
 
     async def _refuse(self, session: AsyncSession, prepared: Prepared, *, by_itself: bool) -> None:
-        """Looks again, now that nobody else can change what is found until the row is written."""
+        """Looks again at all that may have changed since the prompt was built."""
         limit, providers = prepared.cost.at_most_usd, self.tools.providers
-        if refusal := await refuse_run(session, {prepared.model}, limit, providers, WHAT):
-            raise CannotLookBack(refusal)
+        if obstacle := await take_turn(session, {prepared.model}, limit, providers, WHAT):
+            raise CannotLookBack.because_of(obstacle)
         forecast = prepared.candidate.forecast
-        # One start at a time for each forecast. Nothing about it is changed.
+        # One start at a time for each forecast, so that the next one sees this one running. A
+        # correction does not wait for it. One that comes only now makes this one about the
+        # earlier result, as if it had come a moment later.
         await session.execute(
             select(Forecast.id).where(Forecast.id == forecast.id).with_for_update(key_share=True)
         )
@@ -236,7 +288,7 @@ class LookBackDesk(Background):
             state = await switch.read(session)
             if not state.is_on or state.model != prepared.model:
                 raise CannotLookBack("The switch has just been changed")
-            if await tried(session, forecast.id, result):
+            if await tried(session, forecast.id, result, prepared.model):
                 raise CannotLookBack("This result was looked back on already")
 
     async def _work(self, look_back_id: int, prepared: Prepared) -> None:
@@ -255,11 +307,21 @@ class LookBackDesk(Background):
             )
 
 
-async def tried(session: AsyncSession, forecast_id: int, result: Result | PriceResult) -> bool:
-    """Whether anybody has looked back on this result, whatever came of it."""
+async def tried(
+    session: AsyncSession, forecast_id: int, result: Result | PriceResult, model: str
+) -> bool:
+    """Whether anybody has looked back on this result, whatever came of it. A fake model that
+    only showed how it looks takes nothing away from a real one."""
     column = LookBack.price_result_id if isinstance(result, PriceResult) else LookBack.result_id
     found = select(LookBack.id).where(LookBack.forecast_id == forecast_id, column == result.id)
+    if not is_fake(model):
+        found = found.where(~LookBack.model.startswith(f"{Fake.name}:", autoescape=True))
     return await session.scalar(found.limit(1)) is not None
+
+
+def _cents(amount: Decimal) -> Decimal:
+    """As the page shows what something costs at most."""
+    return amount.quantize(Decimal("0.01"), ROUND_UP)
 
 
 def _new_row(prepared: Prepared, *, by_itself: bool) -> LookBack:

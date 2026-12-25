@@ -16,6 +16,7 @@ from sqlalchemy import select
 from stockme.config import Settings
 from stockme.db import SessionFactory
 from stockme.models import Company, Country
+from stockme.sources.after_result import whose_news_are_due
 from stockme.sources.allowance import NOTHING_TODAY, Share, Subject, something_ahead
 from stockme.sources.base import Allowance, filled
 from stockme.sources.client import Http, Site, SourceError
@@ -53,6 +54,7 @@ class EodhdNews(DocumentSource):
     needs = NEEDS
     countries = frozenset(MARKETS)
     daily = True
+    news = True
     without_event = True  # But they come later, see _divide().
 
     def __init__(
@@ -100,8 +102,9 @@ class EodhdNews(DocumentSource):
     ) -> tuple[Sequence[Company], Sequence[Company]]:
         """Who fits into what is left today, and who has to wait, both in their order.
 
-        First whoever had no turn for LONGEST_WAIT, then those with something ahead, then the
-        others. In each group the longest wait comes first.
+        First whoever waits for the news after a result, one turn for each. Then those that had no
+        turn for LONGEST_WAIT, then those with something ahead, then the others. In each group the
+        longest wait comes first.
         """
         companies = {company.id: company for company in missing}
         async with sessions() as session:
@@ -110,14 +113,20 @@ class EodhdNews(DocumentSource):
                     select(Company.id).where(Company.id.in_(companies), something_ahead())
                 )
             )
+            due = await whose_news_are_due(session)
             past = await self._share.past(session)
             fit = await self._share.left(session) // self._calls
 
+        # A failed turn counts as well. Otherwise one that always fails would stay first.
+        first = {number for number, day in due.items() if not past.had_turn_since(number, day)}
+
         def group(number: Subject) -> int:
+            if number in first:
+                return 0
             days = past.days_without(number)
             if days is None or days >= LONGEST_WAIT:
-                return 0
-            return 1 if number in ahead else 2
+                return 1
+            return 2 if number in ahead else 3
 
         # Of those that never had a turn, the ones with something ahead come first.
         line = sorted(past.line(sorted(companies, key=lambda n: n not in ahead)), key=group)

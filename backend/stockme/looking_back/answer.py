@@ -63,13 +63,12 @@ def read_answer(text: str, material: Material) -> Explanation:
         {"text": point.text, **sources[point.source]}
         for point in answer.points
         if point.source in sources
-    ]
-    dropped = len(answer.points) - len(kept)
+    ][:MOST_POINTS]
     return Explanation(
         text=answer.explanation,
         cause=answer.cause,
-        points=kept[:MOST_POINTS],
-        dropped=dropped,
+        points=kept,
+        dropped=len(answer.points) - len(kept),
         idea=_idea(answer.ideas, material) if material.call is Call.WRONG else None,
     )
 

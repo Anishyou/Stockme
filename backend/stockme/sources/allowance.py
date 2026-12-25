@@ -65,6 +65,10 @@ class Past:
         last = self.turns.get(subject)
         return (self.today - last.astimezone(UTC).date()).days if last else None
 
+    def had_turn_since(self, subject: Subject, day: date) -> bool:
+        last = self.turns.get(subject)
+        return last is not None and last.astimezone(UTC).date() >= day
+
 
 class Share:
     """The part of a provider's daily calls (UTC) that is for one purpose, such as news."""

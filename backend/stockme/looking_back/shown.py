@@ -9,7 +9,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from stockme.looking_back.candidates import AnyResult
 from stockme.models import LookBack, LookBackStatus, PriceResult
-from stockme.providers import Fake, split_model
+from stockme.providers import is_fake
 
 
 @dataclass(frozen=True, slots=True)
@@ -23,7 +23,7 @@ class Shown:
 
 
 def is_made_up(look_back: LookBack) -> bool:
-    return split_model(look_back.model)[0] == Fake.name
+    return is_fake(look_back.model)
 
 
 def is_about(look_back: LookBack, result: AnyResult | None) -> bool:
