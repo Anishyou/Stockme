@@ -587,8 +587,9 @@ class LookBack(Base):
     id: Mapped[int] = mapped_column(Identity(always=True), primary_key=True)
     forecast_id: Mapped[int] = mapped_column(ForeignKey("forecasts.id"))
     # One of the two. A corrected result is another row, so it gets a look back of its own.
-    result_id: Mapped[int | None] = mapped_column(ForeignKey("results.id"))
-    price_result_id: Mapped[int | None] = mapped_column(ForeignKey("price_results.id"))
+    # A trigger makes sure that it is there and belongs to the forecast.
+    result_id: Mapped[int | None]
+    price_result_id: Mapped[int | None]
     by_itself: Mapped[bool]
     model: Mapped[str] = mapped_column(String(200))
     prompt_version: Mapped[str] = mapped_column(String(20))

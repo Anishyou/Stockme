@@ -143,8 +143,10 @@ def upgrade() -> None:
         "look_backs",
         sa.Column("id", sa.Integer, sa.Identity(always=True), primary_key=True),
         sa.Column("forecast_id", sa.Integer, sa.ForeignKey("forecasts.id"), nullable=False),
-        sa.Column("result_id", sa.Integer, sa.ForeignKey("results.id")),
-        sa.Column("price_result_id", sa.Integer, sa.ForeignKey("price_results.id")),
+        # No foreign keys: begin_look_back looks each up, and results can never be removed. A key
+        # would answer a TRUNCATE of the results before their own trigger does.
+        sa.Column("result_id", sa.Integer),
+        sa.Column("price_result_id", sa.Integer),
         sa.Column("by_itself", sa.Boolean, nullable=False),
         sa.Column("model", sa.String(200), nullable=False),
         sa.Column("prompt_version", sa.String(20), nullable=False),
