@@ -4,13 +4,14 @@ import traceback
 from collections import defaultdict
 from collections.abc import Sequence
 from dataclasses import dataclass
-from datetime import date
+from datetime import date, timedelta
 
-from sqlalchemy import Date, cast, func, select
+from sqlalchemy import ColumnElement, Date, cast, func, select
 from sqlalchemy.dialects.postgresql import insert
+from sqlalchemy.orm import InstrumentedAttribute
 
 from stockme.db import SessionFactory
-from stockme.models import Company, EarningsEvent, PriceQuestion
+from stockme.models import Company, EarningsEvent, Forecast, PriceQuestion
 from stockme.sources.base import Allowance, RoundOverError, Source
 from stockme.sources.client import SourceError
 from stockme.sources.models import CollectedDay
@@ -19,6 +20,9 @@ log = logging.getLogger(__name__)
 
 TIME_LIMIT = 600.0  # For one source and one company.
 CHECK_EVERY = 3600.0
+# For whoever looks back on a forecast: its news go on until the end of the day after the result,
+# which can be a session later than the report, with a weekend in between.
+AFTER_THE_RESULT = timedelta(days=6)
 TIME_TO_CLOSE = 2.0  # The runs in flight need the rest of the time that Docker gives.
 
 # By the database's clock, like everything that depends on time.
@@ -141,16 +145,25 @@ class Collector:
             .order_by(Company.id)
         )
         if not source.without_event:
+            now = func.clock_timestamp()
             asked = select(PriceQuestion.id).where(
                 PriceQuestion.company_id == Company.id,
-                PriceQuestion.lock_before > func.clock_timestamp(),
+                (PriceQuestion.lock_before > now)
+                | (
+                    (PriceQuestion.closes_at > now - AFTER_THE_RESULT)
+                    & _was_forecast(PriceQuestion.id)
+                ),
             )
-            missing = missing.where(
-                Company.events.any(EarningsEvent.report_at > func.clock_timestamp())
-                | asked.exists()
+            reports = (EarningsEvent.report_at > now) | (
+                (EarningsEvent.report_at > now - AFTER_THE_RESULT) & _was_forecast(EarningsEvent.id)
             )
+            missing = missing.where(Company.events.any(reports) | asked.exists())
         async with self._sessions() as session:
             return (await session.scalars(missing)).all()
+
+
+def _was_forecast(subject: InstrumentedAttribute[int]) -> ColumnElement[bool]:
+    return select(Forecast.id).where(Forecast.event_id == subject).exists()
 
 
 def _log_without_message(what: str, fault: Exception) -> None:
