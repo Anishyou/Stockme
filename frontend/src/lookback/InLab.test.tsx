@@ -26,7 +26,10 @@ const pill = async (word: string) => {
   return card.findByText(word, { selector: "[role=status] span" });
 };
 const MODEL = "openrouter:v/a";
-const ON: LookBackSwitch = { is_on: true, model: MODEL, since: "2027-01-05T10:00:00Z", problem: null };
+const ON: LookBackSwitch = { is_on: true, model: MODEL, since: "2027-01-05T10:00:00Z",
+  at_most_usd: "0.99",
+  problem: null,
+};
 
 afterEach(() => {
   window.history.replaceState(null, "", "/");
@@ -104,7 +107,7 @@ it("opens the tests for whoever was sent to them", async () => {
 });
 
 it("says why a model cannot do it", async () => {
-  const refusal = { text: "No API key is set for Anthropic", code: "no_key" as const, shortage: null };
+  const refusal = { text: "No API key is set for Anthropic", code: "no_key" as const, shortage: null, agree_usd: null };
   const api = open(inCommon(causes([])), OFF, {
     "GET /looking-back/switch/cost": cost({ usual_usd: null, at_most_usd: null, refusal }),
   });
@@ -125,6 +128,7 @@ it("waits for room in the monthly budget, and says once there is some", async ()
     text: "Only for programs",
     code: "budget_too_low" as const,
     shortage: { limit_usd: "20.00", left_usd: "0.40", needed_usd: "0.98000000" },
+    agree_usd: null,
   };
   const api = open(inCommon(causes([])), { ...ON, problem }, { "GET /budget": budget, "PUT /budget": budget });
   expect(await pill("Waiting")).toBeVisible();
@@ -139,16 +143,31 @@ it("waits for room in the monthly budget, and says once there is some", async ()
   expect(await screen.findByText(/There is room for it now/)).toBeVisible();
 });
 
+it("waits for a new yes if one can cost more than what was agreed to", async () => {
+  const problem = { text: "Only for programs", code: null, shortage: null, agree_usd: "1.20" };
+  const api = open(inCommon(causes([])), { ...ON, problem }, { [SET]: ON });
+  expect(await pill("Waiting")).toBeVisible();
+  expect(screen.getByText(/You agreed to at most \$0.99 for each one/)).toBeVisible();
+  expect(
+    screen.getByText("A result is waiting. A look back can now cost up to $1.20, more than the $0.99 that you agreed to."),
+  ).toBeVisible();
+  api.set(SWITCH, { ...ON, at_most_usd: "1.20" });
+  await user.click(screen.getByRole("button", { name: "Agree to $1.20" }));
+  expect(api.sent(SET)).toEqual([{ is_on: true, model: MODEL, at_most_usd: "1.20" }]);
+  expect(await pill("On")).toBeVisible();
+  expect(screen.getByRole("button", { name: "Switch off" })).toHaveFocus();
+});
+
 it("says what each one costs before the switch goes on", async () => {
   const api = open(inCommon(causes([])), { ...OFF, model: "openrouter:v/a" }, { [SET]: OFF });
   expect(await pill("Off")).toBeVisible();
   expect(await screen.findByText("Each one usually costs about $0.24, and at most $0.99.")).toBeVisible();
   api.set(SWITCH, {
     ...ON,
-    problem: { text: "The price list did not come in time", code: null, shortage: null },
+    problem: { text: "The price list did not come in time", code: null, shortage: null, agree_usd: null },
   });
   await user.click(screen.getByRole("button", { name: "Switch on" }));
-  expect(api.sent(SET)).toEqual([{ is_on: true, model: "openrouter:v/a" }]);
+  expect(api.sent(SET)).toEqual([{ is_on: true, model: "openrouter:v/a", at_most_usd: "0.98100000" }]);
   expect(await pill("Waiting")).toBeVisible();
   expect(screen.getByText(/looks back on results that were recorded after 5 Jan 2027/)).toBeVisible();
   expect(screen.getByText("A result is waiting. The price list did not come in time.")).toBeVisible();

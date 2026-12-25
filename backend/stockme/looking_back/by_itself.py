@@ -3,8 +3,9 @@
 import asyncio
 import logging
 import traceback
-from collections.abc import Sequence
-from datetime import datetime, timedelta
+from collections.abc import Mapping, Sequence
+from datetime import UTC, date, datetime, timedelta
+from decimal import Decimal
 
 from sqlalchemy import exists, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -14,7 +15,7 @@ from stockme.lab.counting import Scored
 from stockme.lab.who import choose
 from stockme.looking_back import switch
 from stockme.looking_back.candidates import Candidate, find_candidates, news_time
-from stockme.looking_back.desk import CannotLookBack, LookBackDesk, tried
+from stockme.looking_back.desk import CannotLookBack, LookBackDesk, Prepared, in_cents, tried
 from stockme.models import Forecast, LookBack, PriceResult, Question, Result
 from stockme.providers import is_fake
 from stockme.sources.base import Source
@@ -64,15 +65,18 @@ class ByItself:
         async with self._sessions() as session:
             await one_moment(session)
             state = await switch.read(session)
-            due = await self._due(session, state) if state.is_on else []
+            due = [
+                candidate
+                for candidate in await _untried(session, state)
+                if await self._is_settled(session, candidate)
+            ]
         self.problem = None
         started = []
-        model = state.model or ""
         for candidate in due:
             forecast_id = candidate.forecast.id
             try:
-                most = (await self._desk.foresee(model)).at_most_usd  # What the switch names.
-                prepared = await self._desk.prepare(forecast_id, model, most)
+                prepared = await self._desk.prepare(forecast_id, state.model or "")
+                await self._ask_again(prepared, state)
                 started.append(await self._desk.start(prepared, by_itself=True))
             except CannotLookBack as refusal:
                 self.problem = refusal  # It stays due, and nothing was spent.
@@ -80,29 +84,34 @@ class ByItself:
                 _log_without_message(f"Looking back on forecast {forecast_id}", fault)
         return started
 
-    async def _due(self, session: AsyncSession, state: switch.Switch) -> Sequence[Candidate]:
-        if state.since is None or state.model is None:
-            return []
-        subjects = await _with_new_results(session, state.since)
-        found = await find_candidates(session, subjects)
-        now = (await session.scalars(select(func.clock_timestamp()))).one()
-        made_up = is_fake(state.model)
-        due = []
-        for candidate in (one for own in found.values() for one in _ours(own)):
-            result = candidate.result
-            if (
-                isinstance(candidate.judged, Scored)
-                and result is not None
-                and result.recorded_at > state.since
-                # Real money is not for made-up forecasts, and no made-up reason for real ones.
-                and candidate.forecast.made_up == made_up
-                and not await tried(session, candidate.forecast.id, result, state.model)
-                and await self._is_settled(session, candidate, now)
-            ):
-                due.append(candidate)
-        return due
+    async def awaited_news(self) -> Mapping[int, date]:
+        """The companies that it cannot look back on before their news are collected once more,
+        with the first day (UTC) on which that brings all of them."""
+        async with self._sessions() as session:
+            await one_moment(session)
+            now = await _now(session)
+            awaited: dict[int, date] = {}
+            for candidate in await _untried(session, await switch.read(session)):
+                news = await news_time(session, candidate.forecast.event_id, candidate.question)
+                if news.first_day <= now.astimezone(UTC).date() and now < news.last_call:
+                    known = awaited.get(news.company_id, news.first_day)
+                    awaited[news.company_id] = max(known, news.first_day)
+        return awaited
 
-    async def _is_settled(self, session: AsyncSession, candidate: Candidate, now: datetime) -> bool:
+    async def _ask_again(self, prepared: Prepared, state: switch.Switch) -> None:
+        """The owner agreed to an amount. A dearer one has to wait for a new yes."""
+        most, agreed = prepared.cost.at_most_usd, state.at_most_usd or Decimal(0)
+        if most <= agreed:
+            return
+        usually = (await self._desk.foresee(prepared.model)).at_most_usd
+        needed = in_cents(max(most, usually))  # So that the next one does not ask again.
+        raise CannotLookBack(
+            f"One can now cost up to ${needed:,}, more than the ${agreed:,} that you agreed to",
+            agree_usd=needed,
+        )
+
+    async def _is_settled(self, session: AsyncSession, candidate: Candidate) -> bool:
+        now = await _now(session)
         news = await news_time(session, candidate.forecast.event_id, candidate.question)
         if news.end + self.settled_after > now:
             return False
@@ -117,6 +126,33 @@ class ByItself:
             )
         )
         return sources <= set(brought)
+
+
+async def _untried(session: AsyncSession, state: switch.Switch) -> Sequence[Candidate]:
+    """The forecasts with a new result that this switch covers and nobody has looked back on. The
+    session has to look at one moment."""
+    if state.since is None or state.model is None:
+        return []
+    found = await find_candidates(session, await _with_new_results(session, state.since))
+    made_up = is_fake(state.model)
+    untried = []
+    for candidate in (one for own in found.values() for one in _ours(own)):
+        result = candidate.result
+        if (
+            isinstance(candidate.judged, Scored)
+            and result is not None
+            and result.recorded_at > state.since
+            # Real money is not for made-up forecasts, and no made-up reason for real ones.
+            and candidate.forecast.made_up == made_up
+            and not await tried(session, candidate.forecast.id, result, state.model)
+        ):
+            untried.append(candidate)
+    return untried
+
+
+async def _now(session: AsyncSession) -> datetime:
+    now: datetime = (await session.scalars(select(func.clock_timestamp()))).one()
+    return now
 
 
 async def _with_new_results(session: AsyncSession, since: datetime) -> set[int]:

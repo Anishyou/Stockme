@@ -221,7 +221,12 @@ def upgrade() -> None:
         sa.Column("id", sa.Integer, sa.Identity(always=True), primary_key=True),
         sa.Column("is_on", sa.Boolean, nullable=False),
         sa.Column("model", sa.String(200), nullable=False),
+        sa.Column("at_most_usd", sa.Numeric(10, 2)),
         moment("set_at"),
+        sa.CheckConstraint(
+            "is_on = (at_most_usd IS NOT NULL) AND (at_most_usd IS NULL OR at_most_usd >= 0)",
+            name="at_most_usd",
+        ),
     )
 
     op.create_table(

@@ -6,8 +6,8 @@ See docs/specs/021-eodhd.md, and 030-german-news.md for what came back with a re
 import hashlib
 import logging
 import re
-from collections.abc import AsyncIterator, Sequence
-from datetime import UTC, datetime, time, timedelta
+from collections.abc import AsyncIterator, Awaitable, Callable, Mapping, Sequence
+from datetime import UTC, date, datetime, time, timedelta
 from typing import Any, Self
 from urllib.parse import urlsplit, urlunsplit
 
@@ -16,8 +16,7 @@ from sqlalchemy import select
 from stockme.config import Settings
 from stockme.db import SessionFactory
 from stockme.models import Company, Country
-from stockme.sources.after_result import whose_news_are_due
-from stockme.sources.allowance import NOTHING_TODAY, Share, Subject, something_ahead
+from stockme.sources.allowance import NOTHING_TODAY, Past, Share, Subject, something_ahead
 from stockme.sources.base import Allowance, filled
 from stockme.sources.client import Http, Site, SourceError
 from stockme.sources.documents import SHARES, Document, DocumentSource, tidy
@@ -49,6 +48,9 @@ STUDY_IN_TITLE = re.compile(r"\bMarket\b.*[—|][^—|]*\b(MarketsandMarkets|Del
 TRACKING = ("utm_", "feed_item_type")
 
 
+type Awaited = Callable[[], Awaitable[Mapping[int, date]]]
+
+
 class EodhdNews(DocumentSource):
     name = "eodhd-news"
     needs = NEEDS
@@ -64,6 +66,8 @@ class EodhdNews(DocumentSource):
         self._share = share
         self._calls = calls  # What one request counts.
         self.countries = countries
+        # Who can use the news after a result now, and since which day. Set from outside.
+        self.awaited: Awaited = _nobody
 
     @classmethod
     def from_settings(cls, settings: Settings, http: Http) -> Self | None:
@@ -102,9 +106,9 @@ class EodhdNews(DocumentSource):
     ) -> tuple[Sequence[Company], Sequence[Company]]:
         """Who fits into what is left today, and who has to wait, both in their order.
 
-        First whoever waits for the news after a result, one turn for each. Then those that had no
-        turn for LONGEST_WAIT, then those with something ahead, then the others. In each group the
-        longest wait comes first.
+        First those that had no turn for LONGEST_WAIT, then one that waits for the news after a
+        result, then those with something ahead, then the others. In each group the longest wait
+        comes first.
         """
         companies = {company.id: company for company in missing}
         async with sessions() as session:
@@ -113,23 +117,22 @@ class EodhdNews(DocumentSource):
                     select(Company.id).where(Company.id.in_(companies), something_ahead())
                 )
             )
-            due = await whose_news_are_due(session)
             past = await self._share.past(session)
             fit = await self._share.left(session) // self._calls
 
-        # A failed turn counts as well. Otherwise one that always fails would stay first.
-        first = {number for number, day in due.items() if not past.had_turn_since(number, day)}
+        # Of those that never had a turn, the ones with something ahead come first.
+        line = past.line(sorted(companies, key=lambda n: n not in ahead))
+        after_result = _next_after_result(line, await self.awaited(), past)
 
         def group(number: Subject) -> int:
-            if number in first:
-                return 0
             days = past.days_without(number)
             if days is None or days >= LONGEST_WAIT:
+                return 0
+            if number == after_result:
                 return 1
             return 2 if number in ahead else 3
 
-        # Of those that never had a turn, the ones with something ahead come first.
-        line = sorted(past.line(sorted(companies, key=lambda n: n not in ahead)), key=group)
+        line = sorted(line, key=group)
         order = [companies[number] for number in line if isinstance(number, int)]
         return order[:fit], order[fit:]
 
@@ -263,3 +266,24 @@ def _texts(raw: dict[str, Any], document: Document) -> list[str]:
     """As it came and as it would be stored: a long article may be cut within a key."""
     came = [raw.get(field) for field in ("title", "content", "link")]
     return [document.title, document.url, document.text, *(t for t in came if isinstance(t, str))]
+
+
+async def _nobody() -> Mapping[int, date]:
+    return {}
+
+
+def _next_after_result(
+    line: Sequence[Subject], awaited: Mapping[int, date], past: Past
+) -> Subject | None:
+    """The one that waits since the earliest day. One a day, so that many results at once do not
+    take every turn from the others. A failed turn counts as well, or it would stay in front."""
+    if any(past.had_turn_since(number, past.today) for number in awaited):
+        return None
+    waiting = [
+        number
+        for number in line
+        if isinstance(number, int)
+        and number in awaited
+        and not past.had_turn_since(number, awaited[number])
+    ]
+    return min(waiting, key=lambda number: awaited[number], default=None)

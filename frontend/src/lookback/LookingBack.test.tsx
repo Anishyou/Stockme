@@ -100,6 +100,7 @@ it("says why it cannot start, and does not start then", async () => {
         text: "This look back may cost up to $0.981, but only $0.40 is left",
         code: "budget_too_low",
         shortage: { limit_usd: "20.00", left_usd: "0.40000000", needed_usd: "0.98100000" },
+        agree_usd: null,
       },
     }),
   });
@@ -112,7 +113,7 @@ it("says why it cannot start, and does not start then", async () => {
 });
 
 it("says why a model cannot do it, instead of its cost", async () => {
-  const refusal = { text: "No API key is set for Anthropic", code: "no_key" as const, shortage: null };
+  const refusal = { text: "No API key is set for Anthropic", code: "no_key" as const, shortage: null, agree_usd: null };
   open([lookBacks()], { [COST]: cost({ usual_usd: null, at_most_usd: null, refusal }) });
   expect(await screen.findByText("Not possible with this model: no API key is set for Anthropic.")).toBeVisible();
   expect(screen.queryByText("Working out the cost.")).toBeNull();

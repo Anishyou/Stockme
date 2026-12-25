@@ -21,8 +21,12 @@ export const showSwitch = () => request<LookBackSwitch>("GET", `${ROOT}/switch`)
 /** Roughly, because it is not known yet what there will be to read */
 export const costOfEach = (model: string) => priced(`${ROOT}/switch/cost`, model);
 
-export const setSwitch = (is_on: boolean, model: string) =>
-  request<LookBackSwitch>("PUT", `${ROOT}/switch`, { body: { is_on, model } });
+/** On, with what one may cost at most. It is refused if one can cost more by now. */
+export const switchOn = (model: string, at_most_usd: string) =>
+  request<LookBackSwitch>("PUT", `${ROOT}/switch`, { body: { is_on: true, model, at_most_usd } });
+
+export const switchOff = (model: string) =>
+  request<LookBackSwitch>("PUT", `${ROOT}/switch`, { body: { is_on: false, model } });
 
 export const showInCommon = () => request<InCommon>("GET", `${ROOT}/in-common`);
 

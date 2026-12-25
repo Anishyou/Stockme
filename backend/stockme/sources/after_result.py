@@ -1,11 +1,11 @@
 """News after a result, for whoever looks back on a forecast.
 
 They go on until the end of the day after the result. A source without a daily limit is asked every
-day anyway. One with a limit gives the company one turn once that day is over.
+day anyway. One with a limit can give the company a turn once that day is over.
 """
 
 from dataclasses import dataclass
-from datetime import UTC, date, datetime, time
+from datetime import UTC, date, datetime, time, timedelta
 
 from sqlalchemy import exists, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -16,13 +16,14 @@ from stockme.models import (
     EarningsEvent,
     Forecast,
     PriceQuestion,
-    PriceResult,
     Question,
-    Result,
 )
 from stockme.questions.calendar import EXCHANGES, ONE_DAY, Exchange, OutsideCalendar
-from stockme.sources.collector import AFTER_THE_RESULT
 from stockme.sources.documents import end_of_day
+
+STILL_COLLECTED = timedelta(days=6)  # Counted from the end of the day after the result.
+# From a report until then, with a long weekend before the first session. Only to read less.
+LONGEST = timedelta(days=30)
 
 
 @dataclass(frozen=True)
@@ -46,56 +47,42 @@ def news_after_report(event: EarningsEvent, company: Company, question: Question
     day = exchange.today(event.report_at)
     if question is Question.BEATS_INDEX:
         day = _first_session(exchange, event.report_at) or day
-    return _news_time(company, day, event.report_at)
+    return _news_time(company, day)
 
 
 def news_after_close(asked: PriceQuestion, company: Company) -> NewsTime:
-    return _news_time(company, asked.day, asked.closes_at)
+    return _news_time(company, asked.day)
 
 
-async def whose_news_are_due(session: AsyncSession) -> dict[int, date]:
-    """The companies with a forecast that has got its result and whose news are complete now. The
-    day is the first one on which a collection brings all of them."""
+async def still_wanted(session: AsyncSession) -> set[int]:
+    """The companies whose news are collected although a report or close is over, for whoever
+    looks back on a forecast about it."""
     now = (await session.scalars(select(func.clock_timestamp()))).one()
-    due: dict[int, date] = {}
-    for news in [*await _reported(session, now), *await _closed(session, now)]:
-        if news.first_day <= now.astimezone(UTC).date():
-            due[news.company_id] = max(news.first_day, due.get(news.company_id, news.first_day))
-    return due
-
-
-async def _reported(session: AsyncSession, now: datetime) -> list[NewsTime]:
-    rows = await session.execute(
-        select(EarningsEvent, Company, Result.question)
+    reports = await session.execute(
+        select(EarningsEvent, Company, Forecast.question)
         .join(Company, Company.id == EarningsEvent.company_id)
-        .join(Result, Result.event_id == EarningsEvent.id)
-        .where(
-            EarningsEvent.report_at > now - AFTER_THE_RESULT,
-            exists().where(
-                Forecast.event_id == EarningsEvent.id, Forecast.question == Result.question
-            ),
-        )
+        .join(Forecast, Forecast.event_id == EarningsEvent.id)
+        .where(EarningsEvent.report_at.between(now - LONGEST, now))
     )
-    return [news_after_report(event, company, Question(asked)) for event, company, asked in rows]
-
-
-async def _closed(session: AsyncSession, now: datetime) -> list[NewsTime]:
-    rows = await session.execute(
+    closes = await session.execute(
         select(PriceQuestion, Company)
         .join(Company, Company.id == PriceQuestion.company_id)
-        .join(PriceResult, PriceResult.question_id == PriceQuestion.id)
         .where(
-            PriceQuestion.closes_at > now - AFTER_THE_RESULT,
+            PriceQuestion.closes_at.between(now - LONGEST, now),
             exists().where(Forecast.event_id == PriceQuestion.id),
         )
     )
-    return [news_after_close(asked, company) for asked, company in rows]
+    times = [
+        *(news_after_report(event, company, Question(asked)) for event, company, asked in reports),
+        *(news_after_close(asked, company) for asked, company in closes),
+    ]
+    return {news.company_id for news in times if now < news.last_call}
 
 
-def _news_time(company: Company, day: date, happened_at: datetime) -> NewsTime:
+def _news_time(company: Company, day: date) -> NewsTime:
     country = Country(company.country)
     end = end_of_day(day + ONE_DAY, EXCHANGES[country].zone.key)
-    return NewsTime(company.id, country, end, happened_at + AFTER_THE_RESULT)
+    return NewsTime(company.id, country, end, end + STILL_COLLECTED)
 
 
 def _first_session(exchange: Exchange, report_at: datetime) -> date | None:

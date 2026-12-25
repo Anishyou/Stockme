@@ -400,6 +400,7 @@ async def test_the_cost_is_named_before(client: AsyncClient, app: FastAPI) -> No
             "text": "No API key is set for OpenRouter",
             "code": "no_key",
             "shortage": None,
+            "agree_usd": None,
         },
     }
 

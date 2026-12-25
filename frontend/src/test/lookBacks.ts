@@ -80,7 +80,7 @@ export const cost = (change: Partial<LookBackCost> = {}): LookBackCost => ({
   ...change,
 });
 
-export const OFF: LookBackSwitch = { is_on: false, model: null, since: null, problem: null };
+export const OFF: LookBackSwitch = { is_on: false, model: null, since: null, at_most_usd: null, problem: null };
 
 export const wrongCall = (number: number, change: string | null = null): WrongCall => ({
   subject_id: 7,

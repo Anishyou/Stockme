@@ -723,6 +723,7 @@ export interface paths {
         /**
          * Set Switch
          * @description On covers the results recorded from this moment on. A look back that is running goes on.
+         *     It is refused if one can cost more by now than the owner has seen.
          */
         put: operations["set_switch_api_looking_back_switch_put"];
         post?: never;
@@ -741,10 +742,10 @@ export interface paths {
         };
         /**
          * Estimate By Itself
-         * @description What each one roughly costs with this model, before there is anything to read. None that
-         *     starts by itself can cost more than `at_most_usd` at these prices. Whether that fits into the
-         *     month is only looked at once there is something to do, so the only refusals here are those
-         *     that keep the switch from going on.
+         * @description What each one roughly costs with this model, before there is anything to read. Whoever
+         *     switches it on agrees to `at_most_usd`. Whether that fits into the month is only looked at once
+         *     there is something to do, so the only refusals here are those that keep the switch from going
+         *     on.
          */
         get: operations["estimate_by_itself_api_looking_back_switch_cost_get"];
         put?: never;
@@ -858,6 +859,7 @@ export interface components {
              */
             versions: number;
         };
+        Agreed: number | string;
         /**
          * AllowanceOut
          * @description Calls to the source, which allows only so many each day (UTC).
@@ -2125,11 +2127,8 @@ export interface components {
         LookBackIn: {
             /** Model */
             model: string;
-            /**
-             * At Most Usd
-             * @description The `at_most_usd` that the owner has seen. Nothing starts if it has risen
-             */
-            at_most_usd?: number | string | null;
+            /** @description The `at_most_usd` that the owner has seen. Nothing starts if it has risen. Only a fake model does without */
+            at_most_usd?: components["schemas"]["Agreed"] | null;
         };
         /** LookBackOut */
         LookBackOut: {
@@ -2209,6 +2208,11 @@ export interface components {
             code: components["schemas"]["BlockedBy"] | null;
             /** @description Only for budget_too_low */
             shortage: components["schemas"]["ShortageOut"] | null;
+            /**
+             * Agree Usd
+             * @description Only for the switch: one can now cost more than the owner agreed to. With this amount it would start
+             */
+            agree_usd: string | null;
         };
         /**
          * LookBackStatus
@@ -3150,6 +3154,8 @@ export interface components {
             is_on: boolean;
             /** Model */
             model: string;
+            /** @description What one may cost at most, as the owner has seen it. Needed to switch it on, except with a fake model. A dearer one waits until the owner agrees to a new amount */
+            at_most_usd?: components["schemas"]["Agreed"] | null;
         };
         /**
          * SwitchOut
@@ -3168,6 +3174,11 @@ export interface components {
              * @description Only results recorded after this are covered
              */
             since: string | null;
+            /**
+             * At Most Usd
+             * @description What the owner agreed to spend on each one
+             */
+            at_most_usd: string | null;
             /** @description Why a result that is due has to wait, such as a used up monthly budget */
             problem: components["schemas"]["LookBackRefusalOut"] | null;
         };

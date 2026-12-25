@@ -34,7 +34,7 @@ from stockme.looking_back.by_itself import ByItself
 from stockme.looking_back.candidates import Candidate, find_candidates
 from stockme.looking_back.causes import say
 from stockme.looking_back.common import ENOUGH, InCommon, WrongCall, find_in_common, load_decisions
-from stockme.looking_back.desk import NOT_SCORED, WHAT, CannotLookBack, Cost, LookBackDesk
+from stockme.looking_back.desk import NOT_SCORED, WHAT, CannotLookBack, Cost, LookBackDesk, in_cents
 from stockme.looking_back.shown import choose_shown, is_about, is_made_up, load_look_backs
 from stockme.models import (
     Cause,
@@ -119,16 +119,17 @@ async def show_switch(session: Session, loop: Loop) -> SwitchOut:
         is_on=state.is_on,
         model=state.model,
         since=state.since,
+        at_most_usd=state.at_most_usd,
         problem=_show_refusal(loop.problem) if state.is_on and loop.problem else None,
     )
 
 
 @router.get("/switch/cost")
 async def estimate_by_itself(model: ChosenModel, session: Session, desk: Desk) -> LookBackCostOut:
-    """What each one roughly costs with this model, before there is anything to read. None that
-    starts by itself can cost more than `at_most_usd` at these prices. Whether that fits into the
-    month is only looked at once there is something to do, so the only refusals here are those
-    that keep the switch from going on."""
+    """What each one roughly costs with this model, before there is anything to read. Whoever
+    switches it on agrees to `at_most_usd`. Whether that fits into the month is only looked at once
+    there is something to do, so the only refusals here are those that keep the switch from going
+    on."""
     try:
         cost = await desk.foresee(model)
     except CannotLookBack as refusal:
@@ -138,15 +139,24 @@ async def estimate_by_itself(model: ChosenModel, session: Session, desk: Desk) -
 
 @router.put("/switch")
 async def set_switch(body: SwitchIn, session: Session, desk: Desk, loop: Loop) -> SwitchOut:
-    """On covers the results recorded from this moment on. A look back that is running goes on."""
-    if body.is_on:
+    """On covers the results recorded from this moment on. A look back that is running goes on.
+    It is refused if one can cost more by now than the owner has seen."""
+    agreed = in_cents(body.at_most_usd or Decimal(0)) if body.is_on else None
+    if agreed is not None:
         try:
-            await desk.foresee(body.model)  # Also refuses a model that can never be used.
+            # Also refuses a model that can never be used.
+            most = in_cents((await desk.foresee(body.model)).at_most_usd)
         except CannotLookBack as refusal:
             raise HTTPException(409, str(refusal)) from None
         if obstacle := await _find_no_budget(session, desk, body.model):
             raise HTTPException(409, obstacle.text)
-    session.add(LookBackSwitch(is_on=body.is_on, model=body.model))
+        if most > agreed:
+            raise HTTPException(
+                409,
+                f"Nothing has changed, because the price has risen: each one can now cost up to "
+                f"${most:,}, and not ${agreed:,}. Press again if you agree",
+            )
+    session.add(LookBackSwitch(is_on=body.is_on, model=body.model, at_most_usd=agreed))
     await session.commit()
     loop.problem = None
     return await show_switch(session, loop)
@@ -200,6 +210,7 @@ def _show_refusal(refusal: CannotLookBack) -> LookBackRefusalOut:
         text=str(refusal),
         code=refusal.word,
         shortage=ShortageOut.model_validate(shortage) if shortage else None,
+        agree_usd=refusal.agree_usd,
     )
 
 

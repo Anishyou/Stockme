@@ -109,9 +109,10 @@ invented, because the articles belong to their publishers and this repository is
   20 companies and 2 indices, so a close arrives up to three days late, but none is ever missed.
 - **Who comes first for prices:** whoever had no turn for the longest time. Companies and
   indices stand in one line, and a report ahead makes no difference.
-- **Who comes first for news:** since 040 a company whose forecast has got its result, once the day after
-  it is over and only once for each. Then companies that never had a turn or had none for 14 days, then
-  those with a report ahead, then the others. In each group the longest wait comes first.
+- **Who comes first for news:** companies that never had a turn or had none for 14 days, then one that
+  waits for the news after a result, then those with a report ahead, then the others. In each group the
+  longest wait comes first. The turn after a result is only there while somebody can use it, and at most
+  once a day (040).
   Companies with an open question about their price (022) count as having a report ahead.
 - **The longest wait for news** on the free plan, if every request succeeds. Simulated for every
   number of companies with a report ahead:
@@ -120,6 +121,8 @@ invented, because the articles belong to their publishers and this repository is
   |---|---|---|
   | 20 (without Finnhub) | 14 days, with a report ahead 10 | 20 days |
   | 10 (German ones, US news from Finnhub) | 14 days, with a report ahead 5 | 14 days, with a report ahead 10 |
+  | 20, with a turn after a result every day | 14 days, also with a report ahead | 20 days |
+  | 10, with a turn after a result every day | 14 days, with a report ahead 9 | 14 days, also with a report ahead |
 
   More companies wait longer: one day more for each two. With 10 calls it would be one day for
   each, and with 20 companies a report ahead would no longer help.

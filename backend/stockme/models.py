@@ -639,10 +639,18 @@ class LookBackSwitch(Base):
     counts; triggers keep the others."""
 
     __tablename__ = "look_back_switches"
+    __table_args__ = (
+        CheckConstraint(
+            "is_on = (at_most_usd IS NOT NULL) AND (at_most_usd IS NULL OR at_most_usd >= 0)",
+            name="at_most_usd",
+        ),
+    )
 
     id: Mapped[int] = mapped_column(Identity(always=True), primary_key=True)
     is_on: Mapped[bool]
     model: Mapped[str] = mapped_column(String(200))
+    # What the owner saw that one can cost at most, and agreed to. None costs more by itself.
+    at_most_usd: Mapped[Decimal | None] = mapped_column(Numeric(10, 2))
     set_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.clock_timestamp()
     )

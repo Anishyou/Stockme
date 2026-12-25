@@ -1,23 +1,31 @@
 from datetime import datetime
 from decimal import Decimal
-from typing import Annotated, Literal
+from typing import Annotated, Literal, Self
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from stockme.api.schemas import Model, Plain
 from stockme.forecasting.obstacles import BlockedBy
 from stockme.lab.counting import Call
 from stockme.models import Cause, IdeaDecision, LookBackStatus, Question
+from stockme.providers import is_fake
+
+type Agreed = Annotated[Decimal, Field(ge=0, max_digits=14, decimal_places=8)]
 
 
 class LookBackIn(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     model: Model
-    at_most_usd: Annotated[Decimal, Field(ge=0)] | None = Field(
+    at_most_usd: Agreed | None = Field(
         default=None,
-        description="The `at_most_usd` that the owner has seen. Nothing starts if it has risen",
+        description="The `at_most_usd` that the owner has seen. Nothing starts if it has risen. "
+        "Only a fake model does without",
     )
+
+    @model_validator(mode="after")
+    def _needs_an_amount(self) -> Self:
+        return _with_amount(self, self.model, self.at_most_usd)
 
 
 class PointOut(BaseModel):
@@ -109,6 +117,10 @@ class LookBackRefusalOut(BaseModel):
     text: str
     code: BlockedBy | None = Field(description="A fixed word, if there is one that fits")
     shortage: ShortageOut | None = Field(description="Only for budget_too_low")
+    agree_usd: Plain | None = Field(
+        description="Only for the switch: one can now cost more than the owner agreed to. With "
+        "this amount it would start"
+    )
 
 
 class LookBackCostOut(BaseModel):
@@ -122,6 +134,21 @@ class SwitchIn(BaseModel):
 
     is_on: bool
     model: Model
+    at_most_usd: Agreed | None = Field(
+        default=None,
+        description="What one may cost at most, as the owner has seen it. Needed to switch it on, "
+        "except with a fake model. A dearer one waits until the owner agrees to a new amount",
+    )
+
+    @model_validator(mode="after")
+    def _needs_an_amount(self) -> Self:
+        return _with_amount(self, self.model, self.at_most_usd) if self.is_on else self
+
+
+def _with_amount[Body: BaseModel](body: Body, model: str, at_most_usd: Decimal | None) -> Body:
+    if at_most_usd is None and not is_fake(model):
+        raise ValueError("A model that costs money needs at_most_usd, the amount that was shown")
+    return body
 
 
 class SwitchOut(BaseModel):
@@ -130,6 +157,7 @@ class SwitchOut(BaseModel):
     is_on: bool
     model: str | None = Field(description="The last one chosen. Null if none ever was")
     since: datetime | None = Field(description="Only results recorded after this are covered")
+    at_most_usd: Plain | None = Field(description="What the owner agreed to spend on each one")
     problem: LookBackRefusalOut | None = Field(
         description="Why a result that is due has to wait, such as a used up monthly budget"
     )

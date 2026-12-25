@@ -40,8 +40,7 @@ WHAT = "look back"
 
 # For the switch, which has to name a cost before there is anything to read. Rough, until there are
 # real ones to learn from. The longest is the room in material.py and what usually stands around it.
-# Titles and addresses can make a prompt longer. One that starts by itself keeps to what the longest
-# would cost all the same, so the switch promises no less than what each can cost.
+# Titles and addresses can make a prompt longer. By itself, that waits for a new yes of the owner.
 USUAL_PROMPT_BYTES = 90_000
 LONGEST_PROMPT_BYTES = 200_000
 
@@ -62,11 +61,16 @@ class CannotLookBack(Exception):
     """The message is for the owner. The word is for programs, if there is one that fits."""
 
     def __init__(
-        self, text: str, word: BlockedBy | None = None, shortage: Shortage | None = None
+        self,
+        text: str,
+        word: BlockedBy | None = None,
+        shortage: Shortage | None = None,
+        agree_usd: Decimal | None = None,
     ) -> None:
         super().__init__(text)
         self.word = word
         self.shortage = shortage
+        self.agree_usd = agree_usd  # It would start if the owner agreed to this amount.
 
     @classmethod
     def because_of(cls, obstacle: Obstacle) -> "CannotLookBack":
@@ -142,11 +146,8 @@ class LookBackDesk(Background):
         super().__init__(tools)
         self._most_usd = most_usd  # What one may spend, as for a run.
 
-    async def prepare(
-        self, forecast_id: int, model: str, most_usd: Decimal | None = None
-    ) -> Prepared:
-        """Reads everything and works out the cost, which can be held to less than what one may
-        spend anyway. Nothing is spent and nothing written."""
+    async def prepare(self, forecast_id: int, model: str) -> Prepared:
+        """Reads everything and works out the cost. Nothing is spent and nothing written."""
         prices = await self._read_prices(model)
         async with self.tools.sessions() as session:
             await one_moment(session)
@@ -165,9 +166,7 @@ class LookBackDesk(Background):
                 raise CannotLookBack(NOT_SCORED[candidate.judged])
             material = await gather(session, candidate, candidate.judged)
         prompt = build_prompt(material)
-        cost = self._work_out(
-            prices, model, usual=prompt.size, longest=prompt.size, most_usd=most_usd
-        )
+        cost = self._work_out(prices, model, usual=prompt.size, longest=prompt.size)
         return Prepared(candidate, model, material, prompt, cost)
 
     async def foresee(self, model: str) -> Cost:
@@ -185,10 +184,10 @@ class LookBackDesk(Background):
         """The number of the new look back. Raises CannotLookBack if it may not start, also if it
         can cost more by now than the owner has seen."""
         most = prepared.cost.at_most_usd
-        if seen_usd is not None and _cents(most) > _cents(seen_usd):
+        if seen_usd is not None and in_cents(most) > in_cents(seen_usd):
             raise CannotLookBack(
                 f"Nothing has started, because the price has risen: this can now cost up to "
-                f"${_cents(most):,}, and not ${_cents(seen_usd):,}. Press again if you agree"
+                f"${in_cents(most):,}, and not ${in_cents(seen_usd):,}. Press again if you agree"
             )
         look_back = _new_row(prepared, by_itself=by_itself)
         try:
@@ -231,15 +230,7 @@ class LookBackDesk(Background):
         except ProviderError as error:
             raise CannotLookBack(str(error), BlockedBy.NO_PRICE) from None
 
-    def _work_out(
-        self,
-        prices: Prices,
-        model: str,
-        *,
-        usual: int,
-        longest: int,
-        most_usd: Decimal | None = None,
-    ) -> Cost:
+    def _work_out(self, prices: Prices, model: str, *, usual: int, longest: int) -> Cost:
         """At most: every answer that may be asked for costs all that it can. Or what one run may
         spend, if that is less."""
         one = usd(prices.ceiling(longest, MAX_OUTPUT_TOKENS))
@@ -249,16 +240,9 @@ class LookBackDesk(Background):
                 f"{exact(self._most_usd)} that is the limit per run in the settings",
                 BlockedBy.OVER_RUN_BUDGET,
             )
-        most = self._most_usd if most_usd is None else min(most_usd, self._most_usd)
-        if one > most:
-            raise CannotLookBack(
-                f"One answer about this forecast could cost up to {exact(one)}, more than the "
-                f"{exact(most)} that the switch names. The button still works",
-                BlockedBy.OVER_RUN_BUDGET,
-            )
         return Cost(
             usual_usd=usd(prices.usual.cost(usual // BYTES_PER_TOKEN, usual_output(prices))),
-            at_most_usd=min(ANSWERS * one, most),
+            at_most_usd=min(ANSWERS * one, self._most_usd),
         )
 
     async def _refuse(self, session: AsyncSession, prepared: Prepared, *, by_itself: bool) -> None:
@@ -267,9 +251,9 @@ class LookBackDesk(Background):
         if obstacle := await take_turn(session, {prepared.model}, limit, providers, WHAT):
             raise CannotLookBack.because_of(obstacle)
         forecast = prepared.candidate.forecast
-        # One start at a time for each forecast, so that the next one sees this one running. A
-        # correction does not wait for it. One that comes only now makes this one about the
-        # earlier result, as if it had come a moment later.
+        # One start at a time for each forecast, so that the next one sees this one running. The
+        # lock does not hold back a correction. If one is recorded after the look at the newest
+        # result below, this look back is about the earlier one, and is shown as such.
         await session.execute(
             select(Forecast.id).where(Forecast.id == forecast.id).with_for_update(key_share=True)
         )
@@ -286,7 +270,8 @@ class LookBackDesk(Background):
             raise CannotLookBack("Somebody has just started to look back on this")
         if by_itself:
             state = await switch.read(session)
-            if not state.is_on or state.model != prepared.model:
+            is_agreed = state.at_most_usd is not None and limit <= state.at_most_usd
+            if not state.is_on or state.model != prepared.model or not is_agreed:
                 raise CannotLookBack("The switch has just been changed")
             if await tried(session, forecast.id, result, prepared.model):
                 raise CannotLookBack("This result was looked back on already")
@@ -319,7 +304,7 @@ async def tried(
     return await session.scalar(found.limit(1)) is not None
 
 
-def _cents(amount: Decimal) -> Decimal:
+def in_cents(amount: Decimal) -> Decimal:
     """As the page shows what something costs at most."""
     return amount.quantize(Decimal("0.01"), ROUND_UP)
 

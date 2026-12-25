@@ -3,6 +3,7 @@
 from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import datetime
+from decimal import Decimal
 from itertools import pairwise
 
 from sqlalchemy import func, select
@@ -17,6 +18,7 @@ class Switch:
     is_on: bool
     model: str | None  # The last one chosen, also while it is off.
     since: datetime | None  # Only results recorded after this are covered.
+    at_most_usd: Decimal | None  # What the owner agreed to spend on each one.
 
 
 async def read(session: AsyncSession) -> Switch:
@@ -29,11 +31,11 @@ async def read(session: AsyncSession) -> Switch:
         )
     ).all()
     if on:
-        return Switch(is_on=True, model=on[-1].model, since=_begin(on))
+        return Switch(True, on[-1].model, _begin(on), on[-1].at_most_usd)
     newest = await session.scalar(
         select(LookBackSwitch).order_by(LookBackSwitch.id.desc()).limit(1)
     )
-    return Switch(is_on=False, model=newest.model if newest else None, since=None)
+    return Switch(False, newest.model if newest else None, since=None, at_most_usd=None)
 
 
 def _begin(on: Sequence[LookBackSwitch]) -> datetime:

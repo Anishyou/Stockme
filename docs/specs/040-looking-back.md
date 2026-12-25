@@ -76,7 +76,7 @@ cause. The Lab shows which causes repeat, with ideas that change nothing without
   the day of the close.
 - **It then waits for the news of that day,** because there is only one try. If news are collected every day
   for the country of the company, it begins once each such source has been collected on a day (UTC) that
-  began after that end. Six days after the report or close it stops waiting. Without a news source, or with
+  began after that end. Six days after that end it stops waiting. Without a news source, or with
   `COLLECT_DAILY=false`, it does not wait for any.
 - **The button works at once.** The page then says that the day after the result was not over yet.
 - **A result that somebody has looked back on already is not taken again by itself,** also after a failure.
@@ -84,24 +84,29 @@ cause. The Lab shows which causes repeat, with ideas that change nothing without
 - **A fake model by itself only takes forecasts with fake agents, and a real one only real forecasts.**
   A look back by a fake model never uses up the one try of a real one, also not one by the button.
 - **Going from a fake to a real model begins a new time,** so that results from before are never paid for.
-  Any other change of the model does not. Off and on again does: what was recorded in between is not
-  covered.
-- **News of a company goes on being collected for six days after a report or close that was forecast.**
+  From a real one to a fake one and back does so as well: what the real one had not looked back on by
+  then stays without. Any other change of the model does not begin a new time. Off and on again does:
+  what was recorded in between is not covered.
+- **News of a company goes on being collected after a report or close that was forecast,** until six days
+  after the end of the day after the result. Counted from the report, a long weekend could use them up.
   Before, the daily collection stopped with the report, so there would have been nothing to read.
 - **EODHD has a daily limit** (021), so there a company gets one turn for news once the day after the result
-  is over, before everybody else and once for each result. A failed request counts as that turn. The daily
-  limits stay as they are. On the free plan that is one of the two turns of a day, so if many companies
-  report on one day, their turns take several days, and after six days one is dropped.
+  is over. It comes after those that had no turn for 14 days and before all others. There is at most one
+  such turn a day, so if many companies report on one day, their turns take several days, and after six days
+  one is dropped. A failed request counts as that turn. The daily limits stay as they are.
+- **Only where something can use it:** the switch is on, with a model that would look back on this forecast,
+  and nobody has done so yet. Whoever presses the button reads what is there.
 
 **Money**
 - The limit of its own is two answers of the longest kind, the second for one that could not be read,
   and never more than the budget of a run (`RUN_BUDGET_USD`). If one answer alone could cost more than
   that, it does not start and says so.
-- **"At most" beside the switch is a promise.** It is worked out with a prompt of 200 kB. Titles and
-  addresses can make one longer, so one that starts by itself has this amount as its limit, and does not
-  start if one answer alone could cost more. The button has the exact limit of its own prompt.
-- **The button sends the "at most" that was seen.** If it has risen by a cent or more, nothing starts and
-  the page names the new amount.
+- **"At most" beside the switch is a promise.** It is worked out with a prompt of 200 kB, and the amount that
+  the owner saw is kept with the switch, rounded up to a cent. None that starts by itself may cost more. If
+  one could, because the price has risen or its prompt is longer, the result waits. The Lab then names the
+  new amount with a button to agree to it, which begins no new time.
+- **The button and the switch send the "at most" that was seen,** which a model that costs money needs. If
+  it has risen by a cent or more, nothing starts and the page names the new amount.
 - **Beside the switch, a refusal means that it cannot go on:** no key, no price, no monthly budget. Too little
   left in the budget is none, because a new month comes. Then "Waiting" stands beside it with the amounts.
 - Look backs have tables of their own. The month counts both kinds, and what open ones may still spend,

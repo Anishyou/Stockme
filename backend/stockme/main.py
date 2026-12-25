@@ -36,7 +36,7 @@ from stockme.providers import Providers, usable_providers
 from stockme.questions.closes import Closes
 from stockme.questions.recorder import Recorder
 from stockme.questions.terms import CannotAsk
-from stockme.sources import SOURCES, Collector, Http, Source, usable_sources
+from stockme.sources import SOURCES, Collector, EodhdNews, Http, Source, usable_sources
 
 
 async def refuse_unstorable_value(_: Request, __: Exception) -> JSONResponse:
@@ -82,6 +82,9 @@ def create_app(
     collector = Collector(usable_sources(source_kinds, settings, http), sessions)
     news = [source for source in collector.sources if source.news and source.daily]
     by_itself = ByItself(sessions, look_backs, news if settings.collect_daily else ())
+    for source in news:
+        if isinstance(source, EodhdNews):
+            source.awaited = by_itself.awaited_news
 
     @asynccontextmanager
     async def lifespan(_: FastAPI) -> AsyncIterator[None]:

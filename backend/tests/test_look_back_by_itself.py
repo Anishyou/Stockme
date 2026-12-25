@@ -9,7 +9,7 @@ from typing import Any
 
 import pytest
 from fastapi import FastAPI
-from httpx import AsyncClient
+from httpx import AsyncClient, Response
 from sqlalchemy import text
 
 from stockme.config import Settings
@@ -94,7 +94,13 @@ async def state(client: AsyncClient) -> dict[str, Any]:
 async def test_it_is_off_until_it_is_switched_on_and_covers_no_earlier_result(
     client: AsyncClient, app: FastAPI, fake: ScriptedFake
 ) -> None:
-    assert await state(client) == {"is_on": False, "model": None, "since": None, "problem": None}
+    assert await state(client) == {
+        "is_on": False,
+        "model": None,
+        "since": None,
+        "at_most_usd": None,
+        "problem": None,
+    }
     before = await scored(client, app, days_ago=SETTLED)
     assert await look_around(app) == []
     shown = await switch(client)
@@ -265,47 +271,85 @@ async def test_a_look_at_how_it_works_does_not_use_up_the_real_one(
     assert await look_around(app) == []
 
 
-async def test_none_by_itself_can_cost_more_than_the_switch_says(
+async def agree(client: AsyncClient, at_most_usd: str) -> Response:
+    body = {"is_on": True, "model": PAID, "at_most_usd": at_most_usd}
+    return await client.put("/api/looking-back/switch", json=body)
+
+
+async def test_a_dearer_one_waits_until_the_owner_agrees(
+    client: AsyncClient, app: FastAPI, paid: Priced
+) -> None:
+    await client.put("/api/budget", json={"limit_usd": "50"})
+    before = await switch(client, PAID)
+    assert before["at_most_usd"] == "1.00"
+    run = await scored(client, app, model=PAID, days_ago=SETTLED)
+    paid.highest = Decimal("0.60")
+    assert await look_around(app) == []
+    problem = (await state(client))["problem"]
+    assert problem["text"] == (
+        "One can now cost up to $1.20, more than the $1.00 that you agreed to"
+    )
+    assert problem["agree_usd"] == "1.20"
+    assert not any(map(is_look_back, paid.prompts))
+
+    assert (await agree(client, "1.19")).status_code == 409
+    assert (await state(client))["at_most_usd"] == "1.00"
+    after = (await agree(client, problem["agree_usd"])).json()
+    assert (after["at_most_usd"], after["problem"]) == ("1.20", None)
+    assert after["since"] == before["since"]  # So the result that waited is still covered.
+    assert len(await look_around(app)) == 1
+    assert (await looks(client, run))["newest"] is not None
+
+
+async def test_a_longer_prompt_than_the_switch_reckons_with_waits_as_well(
     client: AsyncClient, app: FastAPI, paid: Priced, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """Titles and addresses can make a prompt longer than what the switch reckons with."""
+    """Titles and addresses can make one longer."""
 
     async def by_length(model: str) -> Prices:
         return Prices(Rate(prompt=Decimal("0.00001")), Rate(prompt=Decimal("0.00001")))
 
-    async def promised() -> Decimal:
-        shown = await client.get("/api/looking-back/switch/cost", params={"model": PAID})
-        return Decimal(shown.json()["at_most_usd"])
-
-    def reckon_with(length: int) -> None:
-        monkeypatch.setattr("stockme.looking_back.desk.LONGEST_PROMPT_BYTES", length)
-
     monkeypatch.setattr(paid, "prices", by_length)
+    monkeypatch.setattr("stockme.looking_back.desk.LONGEST_PROMPT_BYTES", 100)
     await client.put("/api/budget", json={"limit_usd": "50"})
-    reckon_with(100)
     await switch(client, PAID)
-    run = await scored(client, app, model=PAID, days_ago=SETTLED)
-    prepared = await app.state.look_backs.prepare((await looks(client, run))["forecast_id"], PAID)
-
+    await scored(client, app, model=PAID, days_ago=SETTLED)
     assert await look_around(app) == []
-    problem = (await state(client))["problem"]
-    assert problem["code"] == "over_run_budget"
-    assert "The button still works" in problem["text"]
-    # One answer fits into what is promised, and two would not.
-    reckon_with(prepared.prompt.size * 3 // 4)
+    needed = (await state(client))["problem"]["agree_usd"]
+    assert (await agree(client, needed)).status_code == 200
     assert len(await look_around(app)) == 1
     async with app.state.sessions() as session:
         limit = await session.scalar(text("SELECT limit_usd FROM look_backs"))
-    assert limit == await promised() < prepared.cost.at_most_usd
+    assert limit <= Decimal(needed)
+
+
+async def test_whoever_switches_it_on_has_seen_the_amount(
+    client: AsyncClient, app: FastAPI, paid: Priced
+) -> None:
+    await client.put("/api/budget", json={"limit_usd": "50"})
+    path = "/api/looking-back/switch"
+    assert (await client.put(path, json={"is_on": True, "model": PAID})).status_code == 422
+    run = await scored(client, app)
+    button = f"/api/looking-back/forecasts/{(await looks(client, run))['forecast_id']}"
+    assert (await client.post(button, json={"model": PAID})).status_code == 422
+    for amount in ("-1", "NaN", "Infinity"):
+        assert (await agree(client, amount)).status_code == 422
+    refused = await agree(client, "0.99")
+    assert refused.status_code == 409
+    assert "each one can now cost up to $1.00, and not $0.99" in refused.json()["detail"]
+    # Switching it off and a fake model cost nothing.
+    for body in ({"is_on": False, "model": PAID}, {"is_on": True, "model": FAKE}):
+        assert (await client.put(path, json=body)).status_code == 200
+    assert (await client.post(button, json={"model": FAKE})).status_code == 202
 
 
 async def test_a_paid_model_needs_a_monthly_budget_and_waits_until_it_fits(
     client: AsyncClient, app: FastAPI, paid: Priced
 ) -> None:
-    body = {"is_on": True, "model": PAID}
+    body = {"is_on": True, "model": PAID, "at_most_usd": "1"}
     refused = await client.put("/api/looking-back/switch", json=body)
     assert (refused.status_code, "no monthly budget" in refused.json()["detail"]) == (409, True)
-    no_key = {"is_on": True, "model": "anthropic:claude-opus-5-6"}
+    no_key = {**body, "model": "anthropic:claude-opus-5-6"}
     refused = await client.put("/api/looking-back/switch", json=no_key)
     assert refused.json()["detail"] == "No API key is set for Anthropic"
     assert (await state(client))["is_on"] is False
@@ -429,8 +473,9 @@ async def test_news_go_on_after_a_result_only_where_there_is_a_forecast(
     unforecast = await add_event(client, "NON")
     await report_is_out(app, unforecast)
     assert await covered() == ["EXA"]
-    await move_lock(app, run["id"], datetime.now(UTC) - timedelta(days=8))
+    await move_lock(app, run["id"], datetime.now(UTC) - timedelta(days=20))
     await report_is_out(app, run["event_id"], timedelta(days=5))
     assert await covered() == ["EXA"]
-    await report_is_out(app, run["event_id"], timedelta(days=7))
+    # Six days from the end of the day after the first session, before which a weekend can be.
+    await report_is_out(app, run["event_id"], timedelta(days=15))
     assert await covered() == []

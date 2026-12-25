@@ -112,7 +112,16 @@ async def press(
     client: AsyncClient, run: dict[str, Any], model: str = FAKE, question: str = "eps_beat"
 ) -> Response:
     forecast_id = (await looks(client, run, question))["forecast_id"]
-    return await client.post(f"/api/looking-back/forecasts/{forecast_id}", json={"model": model})
+    path = f"/api/looking-back/forecasts/{forecast_id}"
+    return await client.post(
+        path, json={"model": model, "at_most_usd": await _shown(client, path, model)}
+    )
+
+
+async def _shown(client: AsyncClient, path: str, model: str) -> str:
+    """What the page names before anybody presses, or 0 if it only says why that is no use."""
+    shown = await client.get(f"{path}/cost", params={"model": model})
+    return shown.json().get("at_most_usd") or "0"
 
 
 async def end(app: FastAPI, number: int) -> None:
@@ -129,7 +138,9 @@ async def look_back(
 
 
 async def switch(client: AsyncClient, model: str = FAKE, *, is_on: bool = True) -> dict[str, Any]:
-    response = await client.put("/api/looking-back/switch", json={"is_on": is_on, "model": model})
+    path = "/api/looking-back/switch"
+    body = {"is_on": is_on, "model": model, "at_most_usd": await _shown(client, path, model)}
+    response = await client.put(path, json=body)
     assert response.status_code == 200, response.text
     shown: dict[str, Any] = response.json()
     return shown

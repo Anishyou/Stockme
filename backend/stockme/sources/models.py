@@ -4,6 +4,7 @@ from enum import StrEnum
 
 from sqlalchemy import (
     CheckConstraint,
+    Date,
     DateTime,
     FetchedValue,
     ForeignKey,
@@ -12,6 +13,7 @@ from sqlalchemy import (
     Numeric,
     String,
     Text,
+    cast,
     func,
 )
 from sqlalchemy import UniqueConstraint as Unique
@@ -19,6 +21,9 @@ from sqlalchemy.orm import Mapped, mapped_column
 
 from stockme.db import Base
 from stockme.models import one_of
+
+# By the database's clock, like everything that depends on time.
+TODAY = cast(func.timezone("UTC", func.clock_timestamp()), Date)
 
 
 class Kind(StrEnum):

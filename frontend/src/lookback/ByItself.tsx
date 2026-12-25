@@ -1,6 +1,6 @@
 import { useCallback, useId, useRef, useState } from "react";
 import { showBudget } from "../api/budget";
-import { costOfEach, setSwitch, showSwitch } from "../api/lookingBack";
+import { costOfEach, showSwitch, switchOff, switchOn } from "../api/lookingBack";
 import { messageOf } from "../api/request";
 import type { LookBackRefusal, LookBackSwitch } from "../api/types";
 import { useVisits } from "../lib/browser";
@@ -11,6 +11,7 @@ import { useAnswer } from "../lib/useAnswer";
 import { capital, sentence } from "../lib/words";
 import { ModelSelect } from "../run/ModelSelect";
 import { MonthlyBudget } from "../run/MonthlyBudget";
+import { isFake } from "../run/lineup";
 import { useKnownModels } from "../run/useKnownModels";
 import { Button } from "../ui/Button";
 import { State } from "../ui/State";
@@ -53,14 +54,15 @@ function Choice({ saved, onSaved }: { saved: LookBackSwitch; onSaved: () => void
   const ask = useCallback(() => costOfEach(model), [model]);
   const { data: cost, error, reload } = useAnswer(ask);
   const refusal = cost?.refusal ?? null;
-  const blocked = sending || typing || cost === null || refusal !== null;
+  const most = refusal ? null : (cost?.at_most_usd ?? null);
+  const blocked = sending || typing || most === null;
   const isOther = saved.is_on && model !== saved.model;
 
-  async function save(isOn: boolean) {
+  async function save(change: () => Promise<unknown>) {
     setSending(true);
     setProblem(null);
     try {
-      await setSwitch(isOn, isOn ? model : (saved.model ?? model));
+      await change();
       onSaved();
     } catch (error) {
       setProblem(messageOf(error));
@@ -69,10 +71,25 @@ function Choice({ saved, onSaved }: { saved: LookBackSwitch; onSaved: () => void
     setSending(false);
   }
 
+  /** With the amount that stands beside the button */
+  function turnOn() {
+    if (most !== null) void save(() => switchOn(model, most));
+  }
+
   return (
     <>
       <p>{stateOf(saved)}</p>
-      {saved.problem && <Waiting problem={saved.problem} />}
+      {saved.problem && (
+        <Waiting
+          saved={saved}
+          problem={saved.problem}
+          idle={sending}
+          onAgree={(by, amount) => {
+            toggle.current?.focus(); // That button goes away as well.
+            void save(() => switchOn(by, amount));
+          }}
+        />
+      )}
       <div className={css.choice}>
         <ModelSelect
           label="Which model looks back"
@@ -90,7 +107,7 @@ function Choice({ saved, onSaved }: { saved: LookBackSwitch; onSaved: () => void
               onClick={() => {
                 // This button goes away once it has done its work.
                 toggle.current?.focus();
-                void save(true);
+                turnOn();
               }}
             >
               Use this model
@@ -100,7 +117,10 @@ function Choice({ saved, onSaved }: { saved: LookBackSwitch; onSaved: () => void
             ref={toggle}
             idle={saved.is_on ? sending : blocked}
             aria-describedby={about}
-            onClick={() => void save(!saved.is_on)}
+            onClick={() => {
+              if (saved.is_on) void save(() => switchOff(saved.model ?? model));
+              else turnOn();
+            }}
           >
             {saved.is_on ? "Switch off" : "Switch on"}
           </Button>
@@ -124,7 +144,7 @@ function Choice({ saved, onSaved }: { saved: LookBackSwitch; onSaved: () => void
         </p>
         <p>
           It starts once the day after the result is over. If news are collected every day, it waits
-          for those of that day as well, until six days after the result at most.
+          for those of that day as well, for six days at most.
         </p>
       </div>
       {problem && (
@@ -136,10 +156,40 @@ function Choice({ saved, onSaved }: { saved: LookBackSwitch; onSaved: () => void
   );
 }
 
-/** What is due and cannot start. For a short budget, with the way to more of it. */
-function Waiting({ problem }: { problem: LookBackRefusal }) {
+/** What is due and cannot start, with the way out where there is one. */
+function Waiting({
+  saved,
+  problem,
+  idle,
+  onAgree,
+}: {
+  saved: LookBackSwitch;
+  problem: LookBackRefusal;
+  idle: boolean;
+  onAgree: (model: string, amount: string) => void;
+}) {
   const { data: budget, reload } = useAnswer(showBudget, String(useVisits()));
   const [open, setOpen] = useState(false);
+  const { agree_usd: amount } = problem;
+  const { model, at_most_usd: agreed } = saved;
+  if (amount !== null && agreed !== null && model !== null) {
+    return (
+      <div className={css.waiting}>
+        <p className={css.warn}>
+          A result is waiting. A look back can now cost up to {usdUp(amount)}, more than the {usdUp(agreed)} that you
+          agreed to.
+        </p>
+        <Button
+          idle={idle}
+          onClick={() => {
+            onAgree(model, amount);
+          }}
+        >
+          Agree to {usdUp(amount)}
+        </Button>
+      </div>
+    );
+  }
   if (!problem.shortage && problem.code !== "no_budget") {
     return <p className={css.warn}>A result is waiting. {sentence(withModelNames(problem.text))}</p>;
   }
@@ -177,9 +227,10 @@ function waitingFor(
   return `${capital(leftText(now))}, and a look back can cost ${usdUp(shortage.needed_usd)}. It starts by itself once there is room.`;
 }
 
-function stateOf({ is_on: isOn, model, since }: LookBackSwitch): string {
+function stateOf({ is_on: isOn, model, since, at_most_usd: agreed }: LookBackSwitch): string {
   if (!isOn || !model || !since) {
     return "You look back with the button on the page of a forecast. If you switch it on, it only covers results that are recorded from then on.";
   }
-  return `${modelName(model)} looks back on results that were recorded after ${showMoment(since)}.`;
+  const limit = agreed !== null && !isFake(model) ? ` You agreed to at most ${usdUp(agreed)} for each one.` : "";
+  return `${modelName(model)} looks back on results that were recorded after ${showMoment(since)}.${limit}`;
 }
