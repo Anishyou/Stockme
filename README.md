@@ -21,6 +21,9 @@ docker compose exec api python -m stockme.starter   # adds the first 20 companie
 Then open http://localhost:8080. Without any key, the agents are fakes that cost nothing
 and make their answers up, so you can try everything. `.env.example` explains each setting.
 
+If another project already uses port 8080, 8000 or 5432, change `WEB_PORT`, `API_PORT` or `DB_PORT`
+in `.env`. The app is then at the new `WEB_PORT`.
+
 | Screen | What it is for |
 |---|---|
 | Ask | Choose a question and a team, watch them argue, see the forecast lock |
