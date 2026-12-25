@@ -1,13 +1,13 @@
 import { expect, it } from "vitest";
 import type { Run, RunAgent } from "../api/types";
 import { lockedRun, sampleRun } from "../test/samples";
-import { claimsText, groupState, narrate, stageOf } from "./progress";
+import { claimsText, groupState, leftOutText, narrate, stageOf } from "./progress";
 
 const withStates = (state: (agent: RunAgent) => RunAgent["state"]): Run => {
   const run = sampleRun();
   return { ...run, agents: run.agents.map((agent) => ({ ...agent, state: state(agent) })) };
 };
-const isAnalyst = (agent: RunAgent) => ["filings", "news", "numbers"].includes(agent.role);
+const isAnalyst = (agent: RunAgent) => ["filings", "news", "numbers", "changes"].includes(agent.role);
 
 it("follows the order of the agents", () => {
   expect(stageOf(null)).toBe("ready");
@@ -35,9 +35,26 @@ it("sums a group up in a few words", () => {
 });
 
 it("counts claims and their documents", () => {
-  const agents = lockedRun().agents.filter(isAnalyst);
+  const agents = lockedRun().agents.filter((agent) => isAnalyst(agent) && agent.role !== "changes");
   expect(claimsText(agents)).toBe("3 claims from 1 document");
   expect(claimsText(sampleRun().agents)).toBe("Found nothing it could back with a source");
+});
+
+it("says what the agent that compares two reports has done", () => {
+  const agent = lockedRun().agents.find(({ role }) => role === "changes");
+  if (!agent) throw new Error("The sample has no such agent");
+  const none = { ...agent, claims: [] };
+  expect(claimsText([agent])).toBe("2 changes since the last report");
+  expect(claimsText([none])).toBe("Found no change");
+  expect(claimsText([{ ...none, reason: "Only one report is stored" }])).toBe("Had nothing to compare");
+  expect(groupState([{ ...none, state: "working" }]).text).toBe("Comparing");
+  expect(leftOutText([agent])).toBeNull();
+  expect(leftOutText([{ ...agent, claims_dropped: 1 }])).toBe(
+    "1 change left out, because the reports do not bear it out word for word.",
+  );
+  expect(leftOutText([{ ...agent, role: "news", claims_dropped: 2 }])).toBe(
+    "2 claims left out, because no source was named.",
+  );
 });
 
 it("keeps the number to itself until the scene has shown it", () => {

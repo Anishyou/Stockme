@@ -32,6 +32,7 @@ const WORKING: Record<Role, string> = {
   filings: "Reading",
   news: "Reading",
   numbers: "Reading",
+  changes: "Comparing",
   bull: "Arguing",
   bear: "Arguing",
   judge: "Judging",
@@ -69,9 +70,24 @@ export function toneOf(agents: RunAgent[] | null): Tone | null {
 /** "6 claims from 2 documents" */
 export function claimsText(agents: RunAgent[]): string {
   const claims = claimsOf(agents);
+  if (agents[0]?.role === "changes") return changesText(claims.length, agents);
   if (claims.length === 0) return "Found nothing it could back with a source";
   const sources = new Set(claims.map((claim) => claim.document)).size;
   return `${count(claims.length, "claim")} from ${count(sources, "document")}`;
+}
+
+function changesText(size: number, agents: RunAgent[]): string {
+  if (size > 0) return `${count(size, "change")} since the last report`;
+  return agents.some((agent) => agent.reason) ? "Had nothing to compare" : "Found no change";
+}
+
+/** What plain code took out of the answers of these agents. Null if that was nothing. */
+export function leftOutText(agents: RunAgent[]): string | null {
+  const size = agents.reduce((sum, agent) => sum + agent.claims_dropped, 0);
+  if (size === 0) return null;
+  return agents[0]?.role === "changes"
+    ? `${count(size, "change")} left out, because the reports do not bear ${size === 1 ? "it" : "them"} out word for word.`
+    : `${count(size, "claim")} left out, because no source was named.`;
 }
 
 export interface Note {

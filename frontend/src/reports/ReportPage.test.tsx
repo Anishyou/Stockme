@@ -69,6 +69,10 @@ it("shows the locked forecast, its arguments and what comes next", async () => {
   expect(screen.getByText(/55% chance of beating the DAX. Example AG could go either way/)).toBeVisible();
   expect((await forecast.findAllByText("Polymarket"))[0]).toBeVisible();
   expect(screen.getByText("<b>Claim</b> of bull")).toBeVisible();
+  const changed = screen.getByRole("region", { name: "What changed since last quarter" });
+  expect(changed).toHaveTextContent("It is less sure of its growth.");
+  const parts = screen.getAllByRole("region").map((part) => part.getAttribute("aria-label"));
+  expect(parts.indexOf("What changed since last quarter")).toBe(parts.indexOf("Arguments") + 1);
   expect(screen.getByText(/record here what it said/)).toBeVisible();
   expect(screen.queryByRole("button", { name: /Record/ })).toBeNull();
   expect(document.body.innerHTML).not.toMatch(/do-not-show-this|"salt"/);

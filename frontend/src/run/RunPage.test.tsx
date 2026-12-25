@@ -30,7 +30,7 @@ it("goes from a company to a locked forecast, and starts only on a click", async
   render(<RunPage />);
   await pickEvent();
   expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("What should the agents forecast?");
-  expect(asking().getByText(/^Will Example AG beat the estimate of €1\.45\? The report for 2027-Q1 comes on 22 Apr 2027.*10 agents, free\.$/)).toBeVisible();
+  expect(asking().getByText(/^Will Example AG beat the estimate of €1\.45\? The report for 2027-Q1 comes on 22 Apr 2027.*11 agents, free\.$/)).toBeVisible();
   await addDocument();
   expect(api.sent(START)).toEqual([]);
   api.set("GET /runs/3", lockedRun());
@@ -40,7 +40,7 @@ it("goes from a company to a locked forecast, and starts only on a click", async
   expect(screen.getByRole("region", { name: "Result" })).toHaveTextContent("from 58% to 72%");
   expect(chat().getByText(/Locked: 69% chance of a beat/)).toBeVisible();
   expect(api.sent("POST /lineups")).toEqual([
-    { name: "3 analysts, a bull, a bear and 5 judges", agents: DEFAULT_AGENTS },
+    { name: "4 analysts, a bull, a bear and 5 judges", agents: DEFAULT_AGENTS },
   ]);
   expect(api.sent(START)).toEqual([
     {
@@ -107,8 +107,8 @@ it("takes the draft of the chat over, although it was about shares, and sends th
   expect(screen.getByLabelText("Company")).toHaveDisplayValue("Example AG");
   expect(window.location.search).toBe("?event=7");
   const [message] = api.sent("POST /chat").filter((b) => (b as { message: string }).message);
-  expect(message).toMatchObject({ draft: { event_id: null, lineup: { agents: { length: 11 } } } });
-  expect(await screen.findByText(/12 agents, about \$0\.42\.$/)).toBeVisible();
+  expect(message).toMatchObject({ draft: { event_id: null, lineup: { agents: { length: 12 } } } });
+  expect(await screen.findByText(/13 agents, about \$0\.42\.$/)).toBeVisible();
   expect(screen.getByText("Documents of 200 kB in all")).toBeInTheDocument();
 });
 
@@ -640,8 +640,8 @@ it("says in words what a chance below the middle means", async () => {
 });
 
 it.each<[string[], string | null]>([
-  [["fake:one"], "1 of these 8 agents is fake and makes up its answer, so the result is not a real forecast."],
-  [["fake:one", "fake:two"], "2 of these 8 agents are fake and make up their answers"],
+  [["fake:one"], "1 of these 9 agents is fake and makes up its answer, so the result is not a real forecast."],
+  [["fake:one", "fake:two"], "2 of these 9 agents are fake and make up their answers"],
   [[], null],
 ])("warns as long as anybody in the lineup is fake: %s", async (fakes, words) => {
   window.history.replaceState(null, "", "/?event=7&run=3");

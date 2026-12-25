@@ -82,14 +82,3 @@
     padding: 12px;
   }
 }
-
-/* On the narrowest phones "documents" needs every pixel. */
-@media (max-width: 360px) {
-  .card {
-    padding: 12px 7px;
-  }
-
-  .name {
-    font-size: var(--type-small);
-  }
-}

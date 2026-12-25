@@ -126,11 +126,14 @@ export function Documents(props: Props) {
   );
 }
 
-function Source({ document }: { document: LeftOutDocument }) {
+function Source({ document }: { document: LeftOutDocument | RunDocument }) {
   return (
     <span>
       <ExternalLink address={document.url}>{document.title}</ExternalLink>
-      <span className={css.date}>{showDate(document.published_at)}</span>
+      <span className={css.date}>
+        {showDate(document.published_at)}
+        {"report" in document && document.report === "earlier" && ", the report before the newest one, only to compare the two"}
+      </span>
     </span>
   );
 }

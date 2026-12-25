@@ -51,6 +51,7 @@ const LINEUP: [Role, string][] = [
   ["filings", "fake:steady"],
   ["news", "fake:steady"],
   ["numbers", "fake:steady"],
+  ["changes", "fake:steady"],
   ["bull", "fake:steady"],
   ["bear", "fake:steady"],
   ["judge", "fake:one"],
@@ -121,7 +122,7 @@ const forecast = (
   locked_at: "2027-04-01T10:05:00Z",
   locked_in_time: true,
   votes: answers.map((probability, i) => ({
-    agent: 6 + i,
+    agent: 7 + i,
     yes: probability,
     no: "0.3",
     probability,
@@ -132,6 +133,47 @@ const forecast = (
   scoring: { answer: null, call: null, not_scored_because: "not_reported_yet" },
 });
 
+/** Of the agent that compares two reports: a changed outlook, and a promise that is gone */
+export const CHANGES: RunAnswer["agents"][number]["claims"] = [
+  {
+    text: "It is less sure of its growth.",
+    document: "D3",
+    change: {
+      kind: "outlook",
+      direction: "worse",
+      before: { text: "We expect revenue to grow by at least 8% this year.", document: "D4" },
+      after: { text: "We expect revenue to grow in the high single digits this year.", document: "D3" },
+    },
+  },
+  {
+    text: "The plan for a buyback is gone.",
+    document: "D4",
+    change: {
+      kind: "promise",
+      direction: "unclear",
+      before: { text: "<b>We will</b> buy back shares by June.", document: "D4" },
+      after: null,
+    },
+  },
+];
+
+const REPORTS: RunAnswer["documents"] = [
+  {
+    name: "D3",
+    title: "Statement of the fourth quarter",
+    url: "https://example.com/q4-statement",
+    published_at: "2027-01-28T07:00:00Z",
+    report: "newest",
+  },
+  {
+    name: "D4",
+    title: "Statement of the third quarter",
+    url: "https://example.com/q3-statement",
+    published_at: "2026-10-29T07:00:00Z",
+    report: "earlier",
+  },
+];
+
 /** With what the outside market says about EPS, if that is part of the story */
 export function lockedRun(market: Partial<Market> = {}): RunAnswer {
   const run = sampleRun();
@@ -139,13 +181,16 @@ export function lockedRun(market: Partial<Market> = {}): RunAnswer {
     ...run,
     status: "done",
     finished_at: "2027-04-01T10:05:00Z",
+    documents: [...run.documents, ...REPORTS],
     agents: run.agents.map((agent) => ({
       ...agent,
       state: "done",
       calls: 1,
       ...(agent.role === "judge"
         ? { reason: `Reason of ${agent.model}` }
-        : { claims: [{ text: `<b>Claim</b> of ${agent.role}`, document: "D1" }] }),
+        : agent.role === "changes"
+          ? { claims: CHANGES }
+          : { claims: [{ text: `<b>Claim</b> of ${agent.role}`, document: "D1" }] }),
     })),
     forecasts: [
       { ...forecast("eps_beat", "0.69", ["0.58", "0.72", "0.69"]), market: { ...NOT_ASKED, ...market } },

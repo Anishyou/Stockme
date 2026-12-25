@@ -2,13 +2,14 @@ import type { Question, Run, RunAgent } from "../api/types";
 import { showDate } from "../lib/dates";
 import { percent, usd } from "../lib/decimal";
 import { useShowAll } from "../lib/useShowAll";
-import { count } from "../lib/words";
+import { sentence } from "../lib/words";
 import { modelName } from "../lib/models";
 import { Button } from "../ui/Button";
 import { ExternalLink } from "../ui/ExternalLink";
+import { ChangeFound } from "./Change";
 import css from "./Findings.module.css";
 import { isFake } from "./lineup";
-import { groupState } from "./progress";
+import { groupState, leftOutText } from "./progress";
 
 const FIRST = 10;
 
@@ -58,6 +59,13 @@ function Claims({ agent, run }: { agent: RunAgent; run: Run }) {
     <>
       <ul className={css.claims}>
         {agent.claims.map((claim, i) => {
+          if (claim.change) {
+            return (
+              <li key={i}>
+                <ChangeFound claim={claim} change={claim.change} documents={run.documents} level="p" />
+              </li>
+            );
+          }
           const source = run.documents.find((document) => document.name === claim.document);
           return (
             <li key={i}>
@@ -72,11 +80,10 @@ function Claims({ agent, run }: { agent: RunAgent; run: Run }) {
           );
         })}
       </ul>
-      {agent.claims_dropped > 0 && (
-        <p className={css.source}>
-          {count(agent.claims_dropped, "claim")} left out, because no source was named.
-        </p>
+      {agent.role === "changes" && agent.reason && (
+        <p className={css.source}>Nothing was compared. {sentence(agent.reason)}</p>
       )}
+      {leftOutText([agent]) && <p className={css.source}>{leftOutText([agent])}</p>}
     </>
   );
 }

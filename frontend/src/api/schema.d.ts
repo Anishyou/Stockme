@@ -947,6 +947,25 @@ export interface components {
          * @enum {string}
          */
         Call: "right" | "wrong" | "no_call";
+        /**
+         * ChangeKind
+         * @description What a change between two reports is about.
+         * @enum {string}
+         */
+        ChangeKind: "outlook" | "promise" | "risk" | "other";
+        /**
+         * ChangeOut
+         * @description How the wording of a report differs from the one before it. At least one passage is there.
+         */
+        ChangeOut: {
+            kind: components["schemas"]["ChangeKind"];
+            /** @description For the company */
+            direction: components["schemas"]["Direction"];
+            /** @description Null: the agent found nothing like it there */
+            before: components["schemas"]["PassageOut"] | null;
+            /** @description Null: the agent did not find it any more */
+            after: components["schemas"]["PassageOut"] | null;
+        };
         /** ChatIn */
         ChatIn: {
             /**
@@ -1017,6 +1036,8 @@ export interface components {
             text: string;
             /** Document */
             document: string;
+            /** @description Only of the agent that compares two reports */
+            change?: components["schemas"]["ChangeOut"] | null;
         };
         /**
          * CollectedOut
@@ -1119,6 +1140,12 @@ export interface components {
          * @enum {string}
          */
         Country: "US" | "DE";
+        /**
+         * Direction
+         * @description What a change means for the company.
+         * @enum {string}
+         */
+        Direction: "better" | "worse" | "unclear";
         /** DocumentIn */
         DocumentIn: {
             /** Title */
@@ -1152,6 +1179,8 @@ export interface components {
              * Format: date-time
              */
             published_at: string;
+            /** @description Set if two reports of the company are compared: the newest one, or the one before it. The analysts do not get the earlier one */
+            report?: components["schemas"]["ReportMark"] | null;
         };
         /**
          * DocumentSizeIn
@@ -2059,6 +2088,16 @@ export interface components {
              */
             answered: string[];
         };
+        /** PassageOut */
+        PassageOut: {
+            /**
+             * Text
+             * @description Found word for word in that document
+             */
+            text: string;
+            /** Document */
+            document: string;
+        };
         /** PolymarketSaysOut */
         PolymarketSaysOut: {
             /**
@@ -2310,6 +2349,12 @@ export interface components {
              */
             made_up: boolean;
         };
+        /**
+         * ReportMark
+         * @description Which of two reports that are compared a document of a run belongs to.
+         * @enum {string}
+         */
+        ReportMark: "newest" | "earlier";
         /** ResultOut */
         ResultOut: {
             /** Id */
@@ -2352,7 +2397,7 @@ export interface components {
          * Role
          * @enum {string}
          */
-        Role: "filings" | "news" | "numbers" | "bull" | "bear" | "judge";
+        Role: "filings" | "news" | "numbers" | "changes" | "bull" | "bear" | "judge";
         /** RunAgentOut */
         RunAgentOut: {
             /** Position */
@@ -2365,7 +2410,10 @@ export interface components {
             claims: components["schemas"]["ClaimOut"][];
             /** Claims Dropped */
             claims_dropped: number;
-            /** Reason */
+            /**
+             * Reason
+             * @description What a judge gives as reason, or why there was nothing to compare
+             */
             reason: string | null;
             /** Calls */
             calls: number;

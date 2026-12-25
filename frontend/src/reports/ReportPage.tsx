@@ -25,6 +25,7 @@ import { useReport } from "./useReport";
 import { estimateFor } from "./results";
 import { Versions } from "./Versions";
 import { nameOf } from "./versions";
+import { WhatChanged } from "./WhatChanged";
 import { WhoSaysWhat } from "./WhoSaysWhat";
 import { deed, notScored, outcome } from "./words";
 
@@ -144,6 +145,7 @@ export function ReportPage({ id, version: first }: { id: number; version: string
       </section>
       <Outcome event={event} eps={eps} index={index} who={who} />
       {version && <Arguments key={version.run.id} run={version.run} />}
+      {version && <WhatChanged key={`changes-${version.run.id}`} run={version.run} />}
       <div className={band.band}>
         <div className={band.column}>
           {eps.forecast && index.forecast && (
