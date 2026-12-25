@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import type { ApiError } from "../api/request";
 import type { PriceQuestion, PriceState } from "../api/types";
 import { showDay } from "../lib/dates";
+import { LookingBack } from "../lookback/LookingBack";
 import { Arguments } from "../reports/Arguments";
 import band from "../reports/Band.module.css";
 import { Collect } from "../reports/Collect";
@@ -153,6 +154,7 @@ export function PricePage({
           forecast={work.data ? forecast : "unknown"}
         />
       )}
+      {version && result && <LookingBack id={id} version={version} news={String(result.id)} />}
       {version && <Arguments key={version.run.id} run={version.run} />}
       {version && <WhatChanged key={`changes-${version.run.id}`} run={version.run} />}
       <div className={band.band}>

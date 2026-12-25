@@ -46,9 +46,9 @@ function Page() {
           <Changes />
         </Feature>
         <Feature
-          when="Planned for version 1"
+          when="Built. Waits for the first results"
           title="Every wrong call gets an explanation"
-          text="After each result, an agent will work out what the team missed. Its idea will only be tested if you say so, and only kept if it helps."
+          text="After a result, an agent works out what the team missed. Its idea changes nothing by itself: you say whether it’s worth testing."
         >
           <Lesson />
         </Feature>

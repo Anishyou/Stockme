@@ -24,9 +24,8 @@ from stockme.db import SessionFactory
 from stockme.models import Company, Country, EarningsEvent, EpsBasis, Result, Run
 from stockme.sources.base import Source, filled
 from stockme.sources.client import Http, Site, SourceError
-from stockme.sources.collector import TODAY
 from stockme.sources.finnhub_news import HOST, PAUSE
-from stockme.sources.models import EstimateSnapshot
+from stockme.sources.models import TODAY, EstimateSnapshot
 
 log = logging.getLogger(__name__)
 

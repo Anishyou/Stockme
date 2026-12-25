@@ -96,3 +96,17 @@ export type Interval = Schemas["IntervalOut"];
 export type Calibration = Schemas["CalibrationOut"];
 export type Leaderboard = Schemas["LeaderboardOut"];
 export type LeaderboardEntry = Schemas["LeaderboardEntryOut"];
+
+/** Why one forecast turned out as it did, written by one agent after the result */
+export type LookBack = Schemas["LookBackOut"];
+/** All that is known about that for one forecast, and what is going on */
+export type LookBacks = Schemas["ForecastLookBacksOut"];
+export type LookBackCost = Schemas["LookBackCostOut"];
+export type LookBackRefusal = Schemas["LookBackRefusalOut"];
+export type LookBackSwitch = Schemas["SwitchOut"];
+/** What the wrong calls have in common, over all questions and versions */
+export type InCommon = Schemas["InCommonOut"];
+export type Causes = Schemas["CausesOut"];
+export type WrongCall = Schemas["WrongCallOut"];
+export type Idea = Schemas["IdeaOfCallOut"];
+export type IdeaDecision = Schemas["IdeaDecision"];

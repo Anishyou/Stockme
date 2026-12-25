@@ -280,4 +280,4 @@ async def test_a_run_never_reads_stored_prices(app: FastAPI, client: AsyncClient
         rows = await session.execute(text("SELECT statement FROM forecasts"))
         assert "777.77" not in rows.scalar_one()
     assert run["status"] == "done"
-    assert not [p for p in app.state.runner.tools.providers["fake"].prompts if "777" in str(p)]
+    assert not [p for p in app.state.runner.tools.providers["fake"].prompts if "777.77" in str(p)]

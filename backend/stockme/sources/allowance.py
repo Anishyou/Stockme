@@ -12,8 +12,7 @@ from stockme.db import SessionFactory
 from stockme.models import Company, EarningsEvent, PriceQuestion
 from stockme.sources.base import RoundOverError
 from stockme.sources.client import NotSentError, SourceError
-from stockme.sources.collector import TODAY
-from stockme.sources.models import CountedRequest, RequestState
+from stockme.sources.models import TODAY, CountedRequest, RequestState
 
 # Any number will do, as long as nothing else locks the same one.
 TAKING_CALLS = 10_020
@@ -64,6 +63,10 @@ class Past:
         """None if it never had a turn."""
         last = self.turns.get(subject)
         return (self.today - last.astimezone(UTC).date()).days if last else None
+
+    def had_turn_since(self, subject: Subject, day: date) -> bool:
+        last = self.turns.get(subject)
+        return last is not None and last.astimezone(UTC).date() >= day
 
 
 class Share:

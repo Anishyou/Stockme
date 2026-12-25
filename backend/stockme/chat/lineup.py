@@ -257,16 +257,30 @@ def differences(before: LineupIn, after: LineupIn) -> list[str]:
         old, new = (
             [a.model for a in lineup.agents if a.role == role] for lineup in (before, after)
         )
+        if old == new:
+            continue
+        if not new:
+            said.append(f"no {NAMES[role]}")
+            continue
+        used = Counter(new)
+        groups = some([f"{number:,} on {model}" for model, number in used.items()])
+        number = count(len(new), NAMES[role])
+        if not old:
+            said.append(
+                f"{number} on {new[0]} instead of none"
+                if len(used) == 1
+                else f"{number} instead of none: {groups}"
+            )
+            continue
         if len(old) != len(new):
-            number = f"{count(len(new), NAMES[role])} instead of {len(old):,}"
-            said.append(number if new else f"no {NAMES[role]}")
-        if new and (new[: len(old)] != old[: len(new)] or set(new) - set(old)):
-            used = Counter(new)
-            if len(used) == 1:
-                said.append(f"{NAMES[role]}{'s' * (len(new) > 1)} on {new[0]}")
-            else:
-                groups = [f"{number:,} on {model}" for model, number in used.items()]
-                said.append(f"{NAMES[role]}s: {some(groups)}")
+            said.append(f"{number} instead of {len(old):,}")
+        if new[: len(old)] != old[: len(new)] or set(new) - set(old):
+            plural = "s" * (len(new) > 1)
+            said.append(
+                f"{NAMES[role]}{plural} on {new[0]}"
+                if len(used) == 1
+                else f"{NAMES[role]}s: {groups}"
+            )
     return said
 
 

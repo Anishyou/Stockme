@@ -34,7 +34,7 @@ been called and no real season has begun.** Each part has a spec with the same n
 | 035 Redesign: ask in one row, see who says what | Merged |
 | 011 SEC filings | Declined by the owner. The branch `factory/011-edgar` stays unmerged |
 | 039 What changed since last quarter | Merged. No real model has done it yet |
-| 040 Looking back after a result | In review |
+| 040 Looking back after a result | Merged. No real model has done it yet |
 
 ## Before the first season
 1. **Finnhub key.** Free, set as `FINNHUB_API_KEY`. Then go through "Built without a key" in

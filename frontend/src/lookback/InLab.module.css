@@ -1,0 +1,246 @@
+.section {
+  composes: card from "../ui/Box.module.css";
+  display: flex;
+  flex-direction: column;
+  gap: 22px;
+  padding: 26px 28px 28px;
+  scroll-margin-top: 16px;
+}
+
+.section h2 {
+  font-size: var(--type-section);
+  line-height: 1.25;
+}
+
+.section h3 {
+  font-size: var(--type-body);
+  line-height: 1.4;
+}
+
+.lead {
+  max-width: 760px;
+  color: var(--text-quiet);
+}
+
+.lead strong {
+  color: var(--text);
+  font-weight: 600;
+}
+
+h2 + .lead {
+  margin-top: 4px;
+}
+
+.causes {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.few {
+  composes: warn from "../ui/Box.module.css";
+  align-self: flex-start;
+}
+
+.cause {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 18px 0;
+  border-top: 1px solid var(--edge-line);
+}
+
+.list > .cause:last-child {
+  padding-bottom: 0;
+}
+
+.share {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 14px;
+  color: var(--text-quiet);
+  font-size: var(--type-small);
+}
+
+.bar {
+  flex: 0 1 240px;
+  height: 8px;
+  overflow: hidden;
+  border-radius: 4px;
+  background: var(--surface-2);
+}
+
+.bar span {
+  display: block;
+  height: 100%;
+  border-radius: 4px;
+  background: var(--blue-fill);
+}
+
+.ideas {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(340px, 100%), 1fr));
+  gap: 14px;
+}
+
+.ideas > li {
+  display: grid;
+  min-width: 0;
+}
+
+.idea {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+  padding: 16px 18px 12px;
+  border: 1px solid var(--edge-line);
+  border-radius: var(--radius-field);
+  overflow-wrap: anywhere;
+}
+
+.idea h4 {
+  margin: 0;
+  font-weight: 600;
+  font-size: var(--type-small);
+}
+
+.dropped {
+  color: var(--text-quiet);
+}
+
+.small {
+  color: var(--text-quiet);
+  font-size: var(--type-small);
+}
+
+.small > * + p {
+  margin-top: 8px;
+}
+
+.buttons {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 14px;
+}
+
+/* At the same height in all cards of a row */
+.idea .buttons {
+  min-height: 48px;
+  margin-top: auto;
+}
+
+.problem {
+  composes: bad from "../ui/Box.module.css";
+}
+
+.idea .small a {
+  display: inline-block;
+  padding: 4px 0;
+}
+
+:is(.calls, .tests) summary {
+  width: fit-content;
+  padding: 10px 0;
+  color: var(--blue);
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.calls summary {
+  font-size: var(--type-small);
+}
+
+.calls li {
+  padding: 4px 0;
+  font-size: var(--type-small);
+  overflow-wrap: anywhere;
+}
+
+.calls a {
+  display: inline-block;
+  padding: 4px 0;
+}
+
+.calls span {
+  color: var(--text-quiet);
+}
+
+.tests .causes {
+  margin-top: 8px;
+}
+
+.switch {
+  composes: section;
+  gap: 14px;
+}
+
+.switch > :is(p, div) {
+  max-width: 760px;
+}
+
+.title {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 14px;
+}
+
+/* Nothing is at work and nobody has to do anything, so none of the four colours fits. */
+.off {
+  composes: state from "../ui/State.module.css";
+}
+
+.title .off {
+  --dot: var(--text-quiet);
+
+  background: var(--surface-2);
+  color: var(--text-quiet);
+}
+
+.warn {
+  composes: warn from "../ui/Box.module.css";
+  width: fit-content;
+}
+
+.waiting {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 16px;
+}
+
+.choice button {
+  min-width: 128px;
+}
+
+.choice {
+  display: grid;
+  grid-template-columns: minmax(0, 320px) auto;
+  align-items: end;
+  justify-content: start;
+  gap: 12px 16px;
+}
+
+@media (max-width: 600px) {
+  .section {
+    padding: 20px 18px 22px;
+  }
+
+  .choice {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/* There every ground has the same colour, only lines are left. */
+@media (forced-colors: active) {
+  .bar {
+    border: 1px solid currentcolor;
+  }
+
+  .bar span {
+    border-bottom: 8px solid currentcolor;
+  }
+}

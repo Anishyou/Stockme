@@ -341,6 +341,13 @@ def test_the_reply_says_what_is_different() -> None:
     ) in first
     assert "Changed: 7 judges instead of 5." in say("SAP", "7 judges").reply
     assert "The agents stay as they are." in say("SAP", "5 judges").reply
+    alone = "SAP, no news analyst"
+    assert "Changed: 2 news analysts on fake:a instead of none." in (
+        say(alone, "2 news analysts on fake:a").reply
+    )
+    assert "Changed: 3 news analysts instead of none: 2 on fake:a and 1 on fake:b." in (
+        say(alone, "2 news analysts on fake:a and 1 news analyst on fake:b").reply
+    )
 
 
 @pytest.mark.parametrize(

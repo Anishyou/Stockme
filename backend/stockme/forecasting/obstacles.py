@@ -1,6 +1,7 @@
 """Why a run cannot start: a fixed word for programs together with a sentence for people."""
 
 from dataclasses import dataclass
+from decimal import Decimal
 from enum import StrEnum
 
 
@@ -17,6 +18,16 @@ class BlockedBy(StrEnum):
 
 
 @dataclass(frozen=True)
+class Shortage:
+    """The figures behind BUDGET_TOO_LOW."""
+
+    limit_usd: Decimal
+    left_usd: Decimal
+    needed_usd: Decimal
+
+
+@dataclass(frozen=True)
 class Obstacle:
     word: BlockedBy
     text: str
+    shortage: Shortage | None = None

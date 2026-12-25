@@ -318,6 +318,34 @@ async def choose_documents(session: AsyncSession, company_id: int, now: datetime
     )
 
 
+async def published_between(
+    session: AsyncSession, company_id: int, after: datetime, until: datetime, most: int
+) -> list[tuple[StoredText, bool]]:
+    """What became public in this time, newest first, each with whether the company itself has
+    published it. If there is more than `most`, those go first, then news with the company in
+    their title, then the newest.
+
+    An item belongs to the day of its first version, as own statements do for a run. So neither an
+    older article with a new text is in here, since nobody knows which part of it is new, nor an
+    older statement that is stored once more or only now in full.
+    """
+    company = await session.scalar(select(Company.name).where(Company.id == company_id)) or ""
+    found, reports = await _look_up(session, company_id, company, until, after)
+    rows = [row for row in _once_from_all_sources(found) if row.first_published_at > after]
+    own = {number for report in reports for number in report.documents}
+    by_weight = sorted(rows, key=lambda r: (r.id not in own, not names_company(r.title, company)))
+    taken = {row.id for row in by_weight[:most]}
+    rows = [_with_note(row) for row in rows if row.id in taken]
+    d = SourceDocument
+    texts = {
+        n: text for n, text in await session.execute(select(d.id, d.text).where(d.id.in_(taken)))
+    }
+    return [
+        (StoredText(row.title, row.url, row.published_at, texts[row.id]), row.id in own)
+        for row in rows
+    ]
+
+
 async def _look_up(
     session: AsyncSession, company_id: int, company: str, now: datetime, after: datetime | None
 ) -> tuple[list[_Found], list[OwnReport]]:

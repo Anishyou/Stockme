@@ -6,23 +6,21 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import date
 
-from sqlalchemy import Date, cast, func, select
+from sqlalchemy import func, select
 from sqlalchemy.dialects.postgresql import insert
 
 from stockme.db import SessionFactory
 from stockme.models import Company, EarningsEvent, PriceQuestion
+from stockme.sources.after_result import still_wanted
 from stockme.sources.base import Allowance, RoundOverError, Source
 from stockme.sources.client import SourceError
-from stockme.sources.models import CollectedDay
+from stockme.sources.models import TODAY, CollectedDay
 
 log = logging.getLogger(__name__)
 
 TIME_LIMIT = 600.0  # For one source and one company.
 CHECK_EVERY = 3600.0
 TIME_TO_CLOSE = 2.0  # The runs in flight need the rest of the time that Docker gives.
-
-# By the database's clock, like everything that depends on time.
-TODAY = cast(func.timezone("UTC", func.clock_timestamp()), Date)
 
 
 @dataclass(frozen=True)
@@ -140,16 +138,17 @@ class Collector:
             .where(Company.country.in_(source.countries), ~collected)
             .order_by(Company.id)
         )
-        if not source.without_event:
-            asked = select(PriceQuestion.id).where(
-                PriceQuestion.company_id == Company.id,
-                PriceQuestion.lock_before > func.clock_timestamp(),
-            )
-            missing = missing.where(
-                Company.events.any(EarningsEvent.report_at > func.clock_timestamp())
-                | asked.exists()
-            )
         async with self._sessions() as session:
+            if not source.without_event:
+                now = func.clock_timestamp()
+                asked = select(PriceQuestion.id).where(
+                    PriceQuestion.company_id == Company.id, PriceQuestion.lock_before > now
+                )
+                missing = missing.where(
+                    Company.events.any(EarningsEvent.report_at > now)
+                    | asked.exists()
+                    | Company.id.in_(await still_wanted(session))
+                )
             return (await session.scalars(missing)).all()
 
 

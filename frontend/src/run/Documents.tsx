@@ -55,7 +55,7 @@ function nextRunReads({ documents, reading, looking, sameAsAgents, compares }: P
   const { documents: stored, left_out: tooMany } = reading;
   const earlier = reading.with_earlier_report ? `, among them ${earlierReport(compares)}` : "";
   const without = tooMany > 0 ? `${tooMany} more would not fit. ` : "";
-  return `The agents read the ${count(stored, "document")} stored about this company${earlier}. ${without}If you add your own, they read only those.`;
+  return `The agents read the ${count(stored, "document")} stored about this company${earlier}. ${without}If you add your own, they read only those. Past share prices come on top, if there are any.`;
 }
 
 export function Documents(props: Props) {
