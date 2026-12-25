@@ -47,13 +47,14 @@ At stage 3, only stocks with an analyst estimate can get a scored earnings forec
 
 ## How it works
 
-The default lineup is ten agents: three analysts, a bull, a bear and five judges on different models, and a single agent gets the same data as a control.
+The default lineup is eleven agents: four analysts, a bull, a bear and five judges on different models, and a single agent gets the same data as a control.
 
 *Diagram: Team and single agent face the same test (forecast flow · agent team and single-agent comparison)*
 
 Dated sources · Filings, news, prices and estimates up to the day before earnings\
 Filings analyst · Reads company reports\
-News analyst · Finds what changed\
+News analyst · Finds what has happened\
+Changes analyst · Compares the newest report with the one before\
 Numbers analyst · Trends vs estimates\
 Single agent · Same data, one call\
 Bull · Strongest sourced positive case\
@@ -119,7 +120,7 @@ The app has two modes: Run, for forecasting, and Lab, for testing and improving.
 
 *Diagram: Chat on the left builds the run shown on the right (workspace sketch · sample values)*
 
-Chat · Research SAP before it · reports. Use 5 judges. · 10 agents are ready. · Start the run? · Start run · Tell it what to do\
+Chat · Research SAP before it · reports. Use 5 judges. · 11 agents are ready. · Start the run? · Start run · Tell it what to do\
 SAP, before earnings · Live spend against budget\
 Filings · 1 agent, model A\
 News · 1 agent, model A\

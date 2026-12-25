@@ -69,13 +69,13 @@ it("has one headline, and the name of the page says the same", () => {
 
 it("locks, rests and goes on with the other sample", () => {
   show();
-  expect(screen.getByText("10 agents are arguing about Sample Software.")).toBeVisible();
+  expect(screen.getByText("11 agents are arguing about Sample Software.")).toBeVisible();
   pass(ARGUE);
   expect(screen.getByText("The judges are answering.")).toBeVisible();
   drawLock();
   expect(screen.getByText(/Sample Software is locked at 69%/)).toBeVisible();
   pass(REST);
-  expect(screen.getByText("10 agents are arguing about Sample Chemicals.")).toBeVisible();
+  expect(screen.getByText("11 agents are arguing about Sample Chemicals.")).toBeVisible();
   pass(ARGUE);
   drawLock();
   expect(screen.getByText(/Sample Chemicals is locked at 34%/)).toBeVisible();
@@ -93,7 +93,7 @@ it("takes another judge before the lock, and no news after it", () => {
   press("Throw in late news");
   expect(screen.getByText("Too late. A locked forecast stays as it is.")).toBeVisible();
   press("Replay");
-  expect(screen.getByText("10 agents are arguing about Sample Software.")).toBeVisible();
+  expect(screen.getByText("11 agents are arguing about Sample Software.")).toBeVisible();
 });
 
 it("takes no press while the judges answer", () => {
@@ -140,7 +140,7 @@ it("ignores the second click of a double click, which would press the next butto
   drawLock();
   press("Replay", 1);
   press("Lock the forecast", 2);
-  expect(screen.getByText("10 agents are arguing about Sample Software.")).toBeVisible();
+  expect(screen.getByText("11 agents are arguing about Sample Software.")).toBeVisible();
   // Nobody has to wait between two judges, because that button keeps its words.
   press("Add a judge", 1);
   pass(500);
