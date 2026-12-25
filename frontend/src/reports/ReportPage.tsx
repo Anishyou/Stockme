@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import type { EarningsEvent, Question } from "../api/types";
 import { showMoment } from "../lib/dates";
 import { perShare } from "../lib/decimal";
+import { LookingBack } from "../lookback/LookingBack";
 import { runLink } from "../run/address";
 import { callOf, chanceOf } from "../run/question";
 import { Button } from "../ui/Button";
@@ -143,6 +144,9 @@ export function ReportPage({ id, version: first }: { id: number; version: string
         )}
       </section>
       <Outcome event={event} eps={eps} index={index} who={who} />
+      {version && data.results.length > 0 && (
+        <LookingBack id={id} version={version} news={String(data.results[0]?.id)} />
+      )}
       {version && <Arguments key={version.run.id} run={version.run} />}
       <div className={band.band}>
         <div className={band.column}>

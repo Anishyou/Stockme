@@ -650,6 +650,145 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/looking-back/subjects/{subject_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Show Look Backs
+         * @description For each forecast about a report or a price question, in the order in which they were
+         *     locked.
+         */
+        get: operations["show_look_backs_api_looking_back_subjects__subject_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/looking-back/forecasts/{forecast_id}/cost": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Estimate Look Back
+         * @description What it would cost to look back on this forecast now.
+         */
+        get: operations["estimate_look_back_api_looking_back_forecasts__forecast_id__cost_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/looking-back/forecasts/{forecast_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Look Back
+         * @description Starts in the background. Asking again adds another one, and the earlier ones stay.
+         */
+        post: operations["look_back_api_looking_back_forecasts__forecast_id__post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/looking-back/switch": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Show Switch */
+        get: operations["show_switch_api_looking_back_switch_get"];
+        /**
+         * Set Switch
+         * @description On covers the results recorded from this moment on. A look back that is running goes on.
+         */
+        put: operations["set_switch_api_looking_back_switch_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/looking-back/switch/cost": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Estimate By Itself
+         * @description What each one roughly costs with this model, before there is anything to read.
+         */
+        get: operations["estimate_by_itself_api_looking_back_switch_cost_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/looking-back/in-common": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Show In Common */
+        get: operations["show_in_common_api_looking_back_in_common_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/looking-back/ideas/{look_back_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Decide About Idea
+         * @description Only sorts the list. Earlier decisions are kept.
+         */
+        put: operations["decide_about_idea_api_looking_back_ideas__look_back_id__put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -901,12 +1040,12 @@ export interface components {
             spent_usd: string;
             /**
              * Open Runs Usd
-             * @description What open runs may still spend on top of that
+             * @description What open runs and look backs may still spend on top of that
              */
             open_runs_usd: string;
             /**
              * Left Usd
-             * @description The highest budget that a new run can have
+             * @description The highest budget that a new run or look back can have
              */
             left_usd: string;
             /**
@@ -947,6 +1086,30 @@ export interface components {
          * @enum {string}
          */
         Call: "right" | "wrong" | "no_call";
+        /**
+         * Cause
+         * @description Why a forecast turned out as it did. What each one means is in looking_back/causes.py.
+         * @enum {string}
+         */
+        Cause: "not_knowable" | "nothing_missed" | "overlooked" | "weighed_wrongly" | "wrong_facts" | "not_among_documents" | "too_sure" | "arguments_held" | "right_by_luck" | "something_else";
+        /** CausesOut */
+        CausesOut: {
+            /**
+             * Wrong Calls
+             * @description How many wrong calls were looked back on
+             */
+            wrong_calls: number;
+            /**
+             * Is Enough
+             * @description Below this many, there is no pattern to see
+             */
+            is_enough: boolean;
+            /**
+             * Causes
+             * @description The one named most comes first
+             */
+            causes: components["schemas"]["CommonCauseOut"][];
+        };
         /** ChatIn */
         ChatIn: {
             /**
@@ -1029,6 +1192,17 @@ export interface components {
             new: number | null;
             /** Error */
             error: string | null;
+        };
+        /** CommonCauseOut */
+        CommonCauseOut: {
+            cause: components["schemas"]["Cause"];
+            /** Text */
+            text: string;
+            /**
+             * Calls
+             * @description Newest look back first
+             */
+            calls: components["schemas"]["WrongCallOut"][];
         };
         /** CompanyIn */
         CompanyIn: {
@@ -1119,6 +1293,11 @@ export interface components {
          * @enum {string}
          */
         Country: "US" | "DE";
+        /** DecisionIn */
+        DecisionIn: {
+            /** @description undecided takes an earlier decision back */
+            decision: components["schemas"]["IdeaDecision"];
+        };
         /** DocumentIn */
         DocumentIn: {
             /** Title */
@@ -1476,6 +1655,39 @@ export interface components {
          * @enum {string}
          */
         EventState: "no_forecast" | "running" | "locked" | "result_missing" | "result_incomplete" | "result_recorded";
+        /**
+         * ForecastLookBacksOut
+         * @description What is known about why one forecast turned out as it did.
+         */
+        ForecastLookBacksOut: {
+            /** Forecast Id */
+            forecast_id: number;
+            /** Run Id */
+            run_id: number;
+            question: components["schemas"]["Question"];
+            /**
+             * Made Up
+             * @description Whether a fake agent took part in the forecast
+             */
+            made_up: boolean;
+            /** @description Null as long as the forecast is not scored */
+            call: components["schemas"]["Call"] | null;
+            /**
+             * Cannot
+             * @description Why nobody can look back on it now
+             */
+            cannot: string | null;
+            running: components["schemas"]["LookBackOut"] | null;
+            /** @description The one that is shown and counted: the newest finished one about the result as it stands now. One by a real model goes before one by a fake model */
+            newest: components["schemas"]["LookBackOut"] | null;
+            /** @description The last try, if it failed */
+            failed: components["schemas"]["LookBackOut"] | null;
+            /**
+             * Earlier
+             * @description Other finished ones, newest first
+             */
+            earlier: components["schemas"]["LookBackOut"][];
+        };
         /** ForecastOut */
         ForecastOut: {
             question: components["schemas"]["Question"];
@@ -1565,6 +1777,66 @@ export interface components {
          * @enum {string}
          */
         Horizon: "week" | "month" | "quarter";
+        /**
+         * IdeaDecision
+         * @enum {string}
+         */
+        IdeaDecision: "worth_testing" | "dropped" | "undecided";
+        /** IdeaOfCallOut */
+        IdeaOfCallOut: {
+            /** Change */
+            change: string;
+            /**
+             * Agent
+             * @description A role, or `team` for all of it
+             * @example judge
+             * @example team
+             */
+            agent: string;
+            /**
+             * Effect
+             * @description What to expect from it
+             */
+            effect: string;
+            decision: components["schemas"]["IdeaDecision"];
+            /** Look Back Id */
+            look_back_id: number;
+        };
+        /**
+         * IdeaOut
+         * @description Changes nothing by itself. A test needs a new version of the team.
+         */
+        IdeaOut: {
+            /** Change */
+            change: string;
+            /**
+             * Agent
+             * @description A role, or `team` for all of it
+             * @example judge
+             * @example team
+             */
+            agent: string;
+            /**
+             * Effect
+             * @description What to expect from it
+             */
+            effect: string;
+            decision: components["schemas"]["IdeaDecision"];
+        };
+        /**
+         * InCommonOut
+         * @description What the wrong calls have in common, over all questions and versions.
+         */
+        InCommonOut: {
+            /**
+             * Enough
+             * @description So many wrong calls it takes to see a pattern
+             */
+            enough: number;
+            real: components["schemas"]["CausesOut"];
+            /** @description Those with a fake agent, or that a fake model looked back on */
+            made_up: components["schemas"]["CausesOut"];
+        };
         /**
          * IndexResultIn
          * @description Both changes in percent, in the first session that could react to the report.
@@ -1827,6 +2099,98 @@ export interface components {
              */
             answer: boolean | null;
         };
+        /** LookBackCostOut */
+        LookBackCostOut: {
+            /** Usual Usd */
+            usual_usd: string;
+            /**
+             * At Most Usd
+             * @description The limit of its own that it gets
+             */
+            at_most_usd: string;
+            /**
+             * Refusal
+             * @description Why it could not start now, such as a monthly budget that is used up
+             */
+            refusal: string | null;
+        };
+        /** LookBackIn */
+        LookBackIn: {
+            /** Model */
+            model: string;
+        };
+        /** LookBackOut */
+        LookBackOut: {
+            /** Id */
+            id: number;
+            /** Model */
+            model: string;
+            /**
+             * Made Up
+             * @description Whether a fake model wrote it
+             */
+            made_up: boolean;
+            /**
+             * By Itself
+             * @description False if the owner asked for it
+             */
+            by_itself: boolean;
+            status: components["schemas"]["LookBackStatus"];
+            /** Error */
+            error: string | null;
+            /**
+             * About Earlier Result
+             * @description Whether the result has been corrected since, so that it no longer counts
+             */
+            about_earlier_result: boolean;
+            /** @description Whether the forecast was right, worked out by plain code */
+            call: components["schemas"]["Call"];
+            /** Explanation */
+            explanation: string | null;
+            cause: components["schemas"]["Cause"] | null;
+            /**
+             * Cause Text
+             * @description The cause in words
+             */
+            cause_text: string | null;
+            /** Points */
+            points: components["schemas"]["PointOut"][];
+            /**
+             * Points Dropped
+             * @description Points left out because they named no claim or document that was given
+             */
+            points_dropped: number;
+            idea: components["schemas"]["IdeaOut"] | null;
+            /**
+             * Later Documents
+             * @description How many it read from after the lock
+             */
+            later_documents: number;
+            /**
+             * Day Was Over
+             * @description Whether the day after the result had ended. If not, later news are missing
+             */
+            day_was_over: boolean;
+            /** Cost Usd */
+            cost_usd: string;
+            /**
+             * Cost Known
+             * @description False if a call counts with all that it could cost
+             */
+            cost_known: boolean;
+            /**
+             * Started At
+             * Format: date-time
+             */
+            started_at: string;
+            /** Finished At */
+            finished_at: string | null;
+        };
+        /**
+         * LookBackStatus
+         * @enum {string}
+         */
+        LookBackStatus: "running" | "done" | "failed";
         /**
          * MarketOut
          * @description What Polymarket thought of the same question right after the lock.
@@ -2058,6 +2422,47 @@ export interface components {
              *     ]
              */
             answered: string[];
+        };
+        /**
+         * PointOut
+         * @description One thing that supports the explanation, and what it rests on.
+         */
+        PointOut: {
+            /** Text */
+            text: string;
+            /**
+             * Source
+             * @description What the agent called it
+             * @example C2
+             * @example D1
+             * @example L3
+             */
+            source: string;
+            /**
+             * Kind
+             * @description claim: a claim of the team. known: a document that the team had. later: one that was published after the lock
+             * @enum {string}
+             */
+            kind: "claim" | "known" | "later";
+            /**
+             * Role
+             * @description Whose claim it is
+             */
+            role: string | null;
+            /** Claim */
+            claim: string | null;
+            /**
+             * Title
+             * @description Of the document, or of the one behind the claim
+             */
+            title: string;
+            /** Url */
+            url: string;
+            /**
+             * Published At
+             * Format: date-time
+             */
+            published_at: string;
         };
         /** PolymarketSaysOut */
         PolymarketSaysOut: {
@@ -2703,6 +3108,36 @@ export interface components {
          * @enum {string}
          */
         SubjectKind: "earnings" | "price";
+        /** SwitchIn */
+        SwitchIn: {
+            /** Is On */
+            is_on: boolean;
+            /** Model */
+            model: string;
+        };
+        /**
+         * SwitchOut
+         * @description Whether new results are looked back on by themselves.
+         */
+        SwitchOut: {
+            /** Is On */
+            is_on: boolean;
+            /**
+             * Model
+             * @description The last one chosen. Null if none ever was
+             */
+            model: string | null;
+            /**
+             * Since
+             * @description Only results recorded after this are covered
+             */
+            since: string | null;
+            /**
+             * Problem
+             * @description Why a result that is due has to wait, such as a used up monthly budget
+             */
+            problem: string | null;
+        };
         /**
          * TimeDecisionOut
          * @description What the owner decided when the source named an earlier time.
@@ -2839,6 +3274,36 @@ export interface components {
              * @description The last close before the lock is not known, or too few before it
              */
             closes_missing: number;
+        };
+        /**
+         * WrongCallOut
+         * @description A forecast that was on the wrong side, and where to read about it.
+         */
+        WrongCallOut: {
+            /**
+             * Subject Id
+             * @description The number of the report or price question
+             */
+            subject_id: number;
+            /** Run Id */
+            run_id: number;
+            question: components["schemas"]["Question"];
+            /** Company */
+            company: string;
+            /** Ticker */
+            ticker: string;
+            /**
+             * About
+             * @description The period of a report, or the day of a price question
+             * @example 2027-Q1
+             */
+            about: string;
+            /**
+             * Chance
+             * @description The chance of a yes that the team gave
+             */
+            chance: string;
+            idea: components["schemas"]["IdeaOfCallOut"] | null;
         };
         /** EstimateOut */
         stockme__api__chat__EstimateOut: {
@@ -4267,6 +4732,246 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["LeaderboardOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    show_look_backs_api_looking_back_subjects__subject_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                subject_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ForecastLookBacksOut"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    estimate_look_back_api_looking_back_forecasts__forecast_id__cost_get: {
+        parameters: {
+            query: {
+                /** @description The one that would look back */
+                model: string;
+            };
+            header?: never;
+            path: {
+                forecast_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LookBackCostOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    look_back_api_looking_back_forecasts__forecast_id__post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                forecast_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LookBackIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LookBackOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    show_switch_api_looking_back_switch_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SwitchOut"];
+                };
+            };
+        };
+    };
+    set_switch_api_looking_back_switch_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SwitchIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SwitchOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    estimate_by_itself_api_looking_back_switch_cost_get: {
+        parameters: {
+            query: {
+                /** @description The one that would look back */
+                model: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LookBackCostOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    show_in_common_api_looking_back_in_common_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InCommonOut"];
+                };
+            };
+        };
+    };
+    decide_about_idea_api_looking_back_ideas__look_back_id__put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                look_back_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DecisionIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IdeaOut"];
                 };
             };
             /** @description Validation Error */

@@ -4,6 +4,7 @@ import { listSources } from "../api/reports";
 import { sentence } from "../lib/words";
 import { useAnswer } from "../lib/useAnswer";
 import { arrivalOf, type Arrival } from "../prices/arrival";
+import { InLab } from "../lookback/InLab";
 import { Header } from "../ui/Header";
 import { TestBand } from "../ui/TestBand";
 import { Trouble } from "../ui/Trouble";
@@ -100,6 +101,7 @@ export function LabPage() {
             <Parts arrival={arrivalOf(prices)} lab={lab} names={names} place={place} choose={choose} reload={reload} />
           </div>
         )}
+        <InLab ready={lab !== null || error !== null} />
       </main>
     </div>
   );

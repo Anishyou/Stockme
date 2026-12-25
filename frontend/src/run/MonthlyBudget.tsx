@@ -106,9 +106,9 @@ function BudgetDialog({
         <p className={css.lead}>
           {budget.limit_usd === null
             ? "Until you set one, only free fake agents can run."
-            : "A run starts only if its whole budget still fits. Open runs go on."}
+            : "A run or a look back starts only if all that it may cost still fits. Open ones go on."}
         </p>
-        <Field label="Most the models may cost per month, in US dollars" hint="0 stops all new paid runs. Free fake agents can still run.">
+        <Field label="Most the models may cost per month, in US dollars" hint="0 stops all new paid runs and look backs. Free fake agents can still run.">
           {(field) => (
             <input
               {...field}
@@ -124,7 +124,7 @@ function BudgetDialog({
         </Field>
         <dl className={css.facts}>
           <Fact name="Spent this month" value={usd(budget.spent_usd)} />
-          <Fact name="Open runs may still spend" value={usd(budget.open_runs_usd)} />
+          <Fact name="Open runs and look backs may still spend" value={usd(budget.open_runs_usd)} />
           {budget.limit_usd !== null && <Fact name="Left" value={usd(budget.left_usd)} />}
           <Fact name="A new month starts" value={showDate(budget.month_ends_at)} />
         </dl>
