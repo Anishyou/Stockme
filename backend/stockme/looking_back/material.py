@@ -4,19 +4,31 @@ Never the price of a prediction market, see docs/specs/040-looking-back.md. The 
 not even loaded here.
 """
 
-from collections.abc import Sequence
+from collections.abc import Collection, Iterator, Mapping, Sequence
 from dataclasses import dataclass, replace
 from datetime import datetime
 from decimal import Decimal
+from typing import Any
 
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import joinedload, selectinload
 
-from stockme.forecasting.plan import Case, Document, PriceCase, case_of
+from stockme.forecasting.plan import Case, Change, Document, Passage, PriceCase, case_of
 from stockme.lab.counting import Call, Scored
 from stockme.looking_back.candidates import AnyResult, Candidate, news_time
-from stockme.models import EarningsEvent, Forecast, PriceQuestion, Question, Role, Run, RunAgent
+from stockme.models import (
+    ChangeKind,
+    Direction,
+    EarningsEvent,
+    Forecast,
+    PriceQuestion,
+    Question,
+    ReportMark,
+    Role,
+    Run,
+    RunAgent,
+)
 from stockme.models import Vote as StoredVote
 from stockme.sources.documents import published_between
 
@@ -26,6 +38,11 @@ ROOM_FOR_CLAIMS = 30_000
 ROOM_FOR_REASONS = 20_000
 ROOM_FOR_KNOWN = 70_000
 ROOM_FOR_LATER = 50_000
+# A company's own statement can be longer than all of this. Of the one before the newest, less is
+# enough, because what the team found in it stands with the claims. And what the company says about
+# the result tells more than any article, so many short ones must not take its place.
+LEAST_FOR_EARLIER = 10_000
+LEAST_FOR_OWN = 25_000
 MOST_LATER = 40  # More of them would each be too short to say anything.
 
 
@@ -35,6 +52,8 @@ class KnownClaim:
     role: Role
     text: str
     document: Document
+    # With the two passages that plain code has found in the reports.
+    change: Change | None = None
 
 
 @dataclass(frozen=True)
@@ -86,7 +105,14 @@ async def gather(session: AsyncSession, candidate: Candidate, scored: Scored) ->
         ],
     )
     known = tuple(
-        Document(name=d.name, title=d.title, url=d.url, published_at=d.published_at, text=d.text)
+        Document(
+            name=d.name,
+            title=d.title,
+            url=d.url,
+            published_at=d.published_at,
+            text=d.text,
+            report=ReportMark(d.report) if d.report else None,
+        )
         for d in sorted(run.documents, key=lambda d: d.id)
     )
     now = (await session.scalars(select(func.clock_timestamp()))).one()
@@ -94,6 +120,7 @@ async def gather(session: AsyncSession, candidate: Candidate, scored: Scored) ->
     later = await published_between(
         session, news.company_id, forecast.locked_at, min(news.end, now), MOST_LATER
     )
+    named = {f"L{number}": found for number, found in enumerate(later, start=1)}
     agents = sorted(run.agents, key=lambda agent: agent.agent.position)
     return Material(
         question=candidate.question,
@@ -106,19 +133,26 @@ async def gather(session: AsyncSession, candidate: Candidate, scored: Scored) ->
         roles=tuple(dict.fromkeys(Role(agent.agent.role) for agent in agents)),
         claims=_claims(agents, known),
         judges=_judges(agents, forecast.votes),
-        known=shorten_documents(known, ROOM_FOR_KNOWN),
+        known=shorten_documents(
+            known,
+            ROOM_FOR_KNOWN,
+            {d.name for d in known if d.report is ReportMark.EARLIER},
+            LEAST_FOR_EARLIER,
+        ),
         later=shorten_documents(
             [
                 Document(
-                    name=f"L{number}",
+                    name=name,
                     title=d.title,
                     url=d.url,
                     published_at=d.published_at,
                     text=d.text,
                 )
-                for number, d in enumerate(later, start=1)
+                for name, (d, _) in named.items()
             ],
             ROOM_FOR_LATER,
+            {name for name, (_, is_own) in named.items() if is_own},
+            LEAST_FOR_OWN,
         ),
         day_was_over=news.end <= now,
     )
@@ -126,16 +160,49 @@ async def gather(session: AsyncSession, candidate: Candidate, scored: Scored) ->
 
 def _claims(agents: Sequence[RunAgent], known: Sequence[Document]) -> tuple[KnownClaim, ...]:
     documents = {document.name: document for document in known}
-    made = [
-        (Role(agent.agent.role), claim["text"], documents[claim["document"]])
-        for agent in agents
-        for claim in agent.claims
+    made = [(Role(agent.agent.role), claim) for agent in agents for claim in agent.claims]
+    said = [
+        KnownClaim(
+            f"C{number}",
+            role,
+            claim["text"],
+            documents[claim["document"]],
+            _read_change(claim.get("change")),
+        )
+        for number, (role, claim) in enumerate(made, start=1)
     ]
-    texts = shorten([text for _, text, _ in made], ROOM_FOR_CLAIMS)
-    return tuple(
-        KnownClaim(f"C{number}", role, text, document)
-        for number, ((role, _, document), text) in enumerate(zip(made, texts, strict=True), start=1)
+    # The passages share the room with the claims.
+    texts = iter(shorten([text for claim in said for text in _texts(claim)], ROOM_FOR_CLAIMS))
+    return tuple(_with_texts(claim, texts) for claim in said)
+
+
+def _read_change(stored: Mapping[str, Any] | None) -> Change | None:
+    """As as_stored() in forecasting/changes.py has written it."""
+    if stored is None:
+        return None
+    before, after = (
+        Passage(passage["text"], passage["document"]) if (passage := stored[name]) else None
+        for name in ("before", "after")
     )
+    return Change(ChangeKind(stored["kind"]), Direction(stored["direction"]), before, after)
+
+
+def _texts(claim: KnownClaim) -> list[str]:
+    change = claim.change
+    passages = (change.before, change.after) if change else ()
+    return [claim.text, *(passage.text for passage in passages if passage)]
+
+
+def _with_texts(claim: KnownClaim, texts: Iterator[str]) -> KnownClaim:
+    """With the next ones, in the order of _texts()."""
+    text = next(texts)
+    if claim.change is None:
+        return replace(claim, text=text)
+    before, after = (
+        passage and replace(passage, text=next(texts))
+        for passage in (claim.change.before, claim.change.after)
+    )
+    return replace(claim, text=text, change=replace(claim.change, before=before, after=after))
 
 
 def _judges(agents: Sequence[RunAgent], votes: Sequence[StoredVote]) -> tuple[JudgeSaid, ...]:
@@ -148,11 +215,23 @@ def _judges(agents: Sequence[RunAgent], votes: Sequence[StoredVote]) -> tuple[Ju
     )
 
 
-def shorten_documents(documents: Sequence[Document], room: int) -> tuple[Document, ...]:
-    texts = shorten([document.text for document in documents], room)
-    return tuple(
-        replace(document, text=text) for document, text in zip(documents, texts, strict=True)
-    )
+def shorten_documents(
+    documents: Sequence[Document], room: int, apart: Collection[str], least: int
+) -> tuple[Document, ...]:
+    """Those named in `apart` get `least` of the room, or all that the others leave."""
+    those = {d.name: d.text for d in documents if d.name in apart}
+    others = {d.name: d.text for d in documents if d.name not in apart}
+    room_apart = max(least, room - _size(others)) if those else 0
+    room_apart = min(room_apart, _size(those))
+    texts = {
+        **dict(zip(those, shorten([*those.values()], room_apart), strict=True)),
+        **dict(zip(others, shorten([*others.values()], room - room_apart), strict=True)),
+    }
+    return tuple(replace(document, text=texts[document.name]) for document in documents)
+
+
+def _size(texts: Mapping[str, str]) -> int:
+    return sum(len(text.encode()) for text in texts.values())
 
 
 def shorten(texts: Sequence[str], room: int) -> list[str]:

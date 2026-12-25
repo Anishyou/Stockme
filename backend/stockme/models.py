@@ -3,6 +3,7 @@ from collections.abc import Iterable
 from datetime import date, datetime
 from decimal import Decimal
 from enum import StrEnum
+from typing import Any
 
 from sqlalchemy import (
     CheckConstraint,
@@ -44,9 +45,34 @@ class Role(StrEnum):
     FILINGS = "filings"
     NEWS = "news"
     NUMBERS = "numbers"
+    CHANGES = "changes"  # Compares the newest report with the one before it.
     BULL = "bull"
     BEAR = "bear"
     JUDGE = "judge"
+
+
+class ReportMark(StrEnum):
+    """Which of two reports that are compared a document of a run belongs to."""
+
+    NEWEST = "newest"
+    EARLIER = "earlier"
+
+
+class ChangeKind(StrEnum):
+    """What a change between two reports is about."""
+
+    OUTLOOK = "outlook"
+    PROMISE = "promise"
+    RISK = "risk"
+    OTHER = "other"
+
+
+class Direction(StrEnum):
+    """What a change means for the company."""
+
+    BETTER = "better"
+    WORSE = "worse"
+    UNCLEAR = "unclear"
 
 
 class RunStatus(StrEnum):
@@ -404,7 +430,10 @@ class Run(Base):
 
 class RunDocument(Base):
     __tablename__ = "run_documents"
-    __table_args__ = (UniqueConstraint("run_id", "name", name="uq_run_documents_run_name"),)
+    __table_args__ = (
+        UniqueConstraint("run_id", "name", name="uq_run_documents_run_name"),
+        one_of("report", ReportMark),
+    )
 
     id: Mapped[int] = mapped_column(Identity(), primary_key=True)
     run_id: Mapped[int] = mapped_column(ForeignKey("runs.id"))
@@ -413,6 +442,8 @@ class RunDocument(Base):
     url: Mapped[str] = mapped_column(Text)
     published_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
     text: Mapped[str] = mapped_column(Text)
+    # Set if two reports are there to be compared. The earlier one is not for the other analysts.
+    report: Mapped[str | None] = mapped_column(String(10))
 
 
 class RunAgent(Base):
@@ -424,9 +455,10 @@ class RunAgent(Base):
     run_id: Mapped[int] = mapped_column(ForeignKey("runs.id"), primary_key=True)
     agent_id: Mapped[int] = mapped_column(ForeignKey("lineup_agents.id"), primary_key=True)
     state: Mapped[str] = mapped_column(String(10))
-    claims: Mapped[list[dict[str, str]]] = mapped_column(JSONB, server_default=text("'[]'"))
+    claims: Mapped[list[dict[str, Any]]] = mapped_column(JSONB, server_default=text("'[]'"))
     claims_dropped: Mapped[int] = mapped_column(server_default=text("0"))
-    reason: Mapped[str | None] = mapped_column(Text)  # A judge's own explanation.
+    # A judge's own explanation, or why there was nothing to compare.
+    reason: Mapped[str | None] = mapped_column(Text)
 
     agent: Mapped[LineupAgent] = relationship()
 

@@ -6,13 +6,13 @@ Documents can be long, so only those of runs that are really compared are looked
 from collections.abc import Collection, Mapping, Sequence
 from dataclasses import replace
 
-from sqlalchemy import Date, func, literal, select
+from sqlalchemy import Date, case, func, literal, select
 from sqlalchemy.dialects.postgresql import aggregate_order_by
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from stockme.lab.counting import answered_before, first_to_lock
 from stockme.lab.records import LockedForecast, Records
-from stockme.models import RunDocument
+from stockme.models import ReportMark, RunDocument
 
 # What a prompt shows of each document, whatever its place in the list: also the past share prices,
 # which are one of them. The names D1, D2 and so on are left out, because they only tell the place.
@@ -23,6 +23,8 @@ _ONE_DOCUMENT = func.md5(
         RunDocument.url,
         func.timezone("UTC", RunDocument.published_at).cast(Date),
         RunDocument.text,
+        # Nothing is added for any other document.
+        case((RunDocument.report == ReportMark.EARLIER, ReportMark.EARLIER)),
     )
 )
 _ALL_DOCUMENTS = func.md5(

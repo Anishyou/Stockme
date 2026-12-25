@@ -11,7 +11,7 @@ interface Props {
   check: DraftCheck;
 }
 
-/** "10 agents, about $0.31." */
+/** "11 agents, about $0.31." */
 export function costLine({ agents, check }: Props): string {
   const team = count(agents.length, "agent");
   if (isFree(agents)) return `${team}, free.`;

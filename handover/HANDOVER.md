@@ -33,7 +33,8 @@ been called and no real season has begun.** Each part has a spec with the same n
 | 034 Our agents, Polymarket and one model alone | Merged. Its screens are 035 |
 | 035 Redesign: ask in one row, see who says what | Merged |
 | 011 SEC filings | Declined by the owner. The branch `factory/011-edgar` stays unmerged |
-| What changed since last quarter, post-mortem | Not started. In the mockups, not on the screens |
+| 039 What changed since last quarter | Merged. No real model has done it yet |
+| 040 Looking back after a result | Merged. No real model has done it yet |
 
 ## Before the first season
 1. **Finnhub key.** Free, set as `FINNHUB_API_KEY`. Then go through "Built without a key" in
@@ -61,8 +62,6 @@ been called and no real season has begun.** Each part has a spec with the same n
    trading day of the three years is the same.
 
 ## Open questions for the owner
-- **The headline of the About page** still speaks of earnings only. Suggested: "Ask AI agents whether a
-  share goes up".
 - **May a question about a share price be deleted?** Today never. The builder suggests: only as
   long as no run has started for it.
 - **For the real Invest feature, much later:** at the loss limit, should the agents ask for a sale
@@ -84,7 +83,9 @@ been called and no real season has begun.** Each part has a spec with the same n
 4. **Kalshi as a second market to compare with.** Prepared, but without open markets on 24 December
    2026: Microsoft, Texas Instruments, Pfizer, Verizon and JPMorgan. Look again in January. They ask
    about GAAP diluted EPS, so the basis has to match ours. No key is needed.
-5. **Not started:** what changed since the last quarter, and the post-mortem after a result.
+5. **What changed (039) needs reports.** Only own results statements among the news are compared, and of
+   nine German companies two had one in three months. US companies mostly have none. A source of
+   reports without a personal contact (point 3) would help most here.
 
 ## The owner's direction of 24 December 2026
 - Ask whether a share will go up, let several models predict, compare with Polymarket and other

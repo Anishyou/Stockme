@@ -84,6 +84,7 @@ from stockme.questions.recorder import Recorded, Recorder
 from stockme.questions.terms import CannotAsk, Refusal, set_terms
 from stockme.sources.client import SourceError
 from stockme.sources.documents import choose_documents
+from stockme.sources.own_reports import NOT_READ_BY_THEM
 from stockme.sources.price_history import price_history
 
 router = APIRouter(tags=["price questions"])
@@ -349,7 +350,10 @@ async def estimate_price_run(
     question = await find_question(session, question_id)
     agents = [(agent.role, agent.model) for agent in body.agents]
     if body.documents_of_run is not None:
-        papers = named_papers(await sizes_of(session, body.documents_of_run, question.id))
+        papers = named_papers(
+            await sizes_of(session, body.documents_of_run, question.id),
+            nothing_to_compare=NOT_READ_BY_THEM,
+        )
     else:
         papers = await _papers_of(session, body.documents, question.company_id)
     return await _work_out_cost(session, question, agents, settings, runner, desk, papers)
@@ -414,7 +418,7 @@ async def _work_out_cost(
         )
     return RunCostOut(
         estimate=show_estimate(price),
-        reading=show_reading(papers),
+        reading=show_reading(papers, {role for role, _ in agents}),
         can_start=obstacle is None,
         reason=obstacle.text if obstacle else None,
         blocked_by=obstacle.word if obstacle else None,

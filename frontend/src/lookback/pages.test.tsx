@@ -19,6 +19,11 @@ const COMMON = {
 };
 const section = async () => within(await screen.findByRole("region", { name: "Looking back" }));
 
+const ORDER = ["What happened", "Looking back", "Arguments", "What changed since last quarter"];
+/** Each of these parts, as they follow each other. One that came twice would be here twice. */
+const order = () =>
+  screen.getAllByRole("region").flatMap((part) => ORDER.filter((name) => part.ariaLabel === name));
+
 beforeEach(() => {
   window.history.replaceState(null, "", "/");
 });
@@ -36,6 +41,7 @@ it("stands on the page of a report below its result", async () => {
   });
   render(<ReportsPage />);
   expect(await (await section()).findByText("It could not be known at the lock")).toBeVisible();
+  expect(order()).toEqual(ORDER);
 });
 
 it("stands on the page of a share price below its result", async () => {
@@ -53,6 +59,7 @@ it("stands on the page of a share price below its result", async () => {
   });
   render(<PricesPage />);
   expect(await (await section()).findByText("It could not be known at the lock")).toBeVisible();
+  expect(order()).toEqual(ORDER);
 });
 
 it("stands in the Lab, also before there is any score", async () => {

@@ -6,7 +6,17 @@ from sqlalchemy import select
 from sqlalchemy.orm import joinedload, selectinload
 
 from stockme.db import SessionFactory
-from stockme.models import EarningsEvent, PriceQuestion, Question, Role, Run, RunAgent
+from stockme.models import (
+    ChangeKind,
+    Direction,
+    EarningsEvent,
+    PriceQuestion,
+    Question,
+    ReportMark,
+    Role,
+    Run,
+    RunAgent,
+)
 
 
 class RunStopped(Exception):
@@ -31,6 +41,23 @@ class Document:
     url: str
     published_at: datetime
     text: str
+    report: ReportMark | None = None  # Set if it is one of two reports to compare.
+
+
+@dataclass(frozen=True)
+class Passage:
+    text: str
+    document: str
+
+
+@dataclass(frozen=True)
+class Change:
+    """How the wording of a report differs from the one before it. One passage can be missing."""
+
+    kind: ChangeKind
+    direction: Direction
+    before: Passage | None
+    after: Passage | None
 
 
 @dataclass(frozen=True)
@@ -38,6 +65,7 @@ class Claim:
     text: str
     document: str
     role: Role
+    change: Change | None = None  # Only of the agent that compares two reports.
 
 
 @dataclass(frozen=True)
@@ -149,7 +177,11 @@ async def load_plan(sessions: SessionFactory, run_id: int) -> Plan:
             )
         ),
         documents=tuple(
-            Document(d.name, d.title, d.url, d.published_at, d.text) for d in run.documents
+            Document(
+                *(d.name, d.title, d.url, d.published_at, d.text),
+                report=ReportMark(d.report) if d.report else None,
+            )
+            for d in run.documents
         ),
     )
 

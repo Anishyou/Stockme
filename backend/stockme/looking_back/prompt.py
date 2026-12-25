@@ -12,6 +12,8 @@ from datetime import UTC
 from decimal import Decimal
 from typing import Any
 
+from stockme.forecasting.pipeline import ANALYSTS
+from stockme.forecasting.plan import Document
 from stockme.forecasting.prompts import (
     MAX_OUTPUT_TOKENS,
     describe,
@@ -19,12 +21,13 @@ from stockme.forecasting.prompts import (
     fence,
     json_object,
     one_line,
+    show_passages,
     warn_of_strangers,
 )
 from stockme.lab.counting import Call
 from stockme.looking_back.causes import CAUSES, MEANINGS
 from stockme.looking_back.material import JudgeSaid, KnownClaim, Material
-from stockme.models import PriceResult, Role
+from stockme.models import PriceResult, ReportMark, Role
 from stockme.providers import Prompt
 
 LOOK_BACK_VERSION = "b1"
@@ -38,7 +41,9 @@ TASK = (
     "\n\n"
     "Each block of the material begins with where it belongs. 'Known before the lock' is what the "
     "team had. 'Published after the lock' came later: the team could not know it, so never blame "
-    "the team for missing it. It only helps you to see what decided the result."
+    "the team for missing it. It only helps you to see what decided the result. Passages of "
+    "a company's reports that follow a claim belong to that claim. Where a text says that its rest "
+    "is left out, the team may have read more than you, so do not say that it lacks something."
 )
 EXPLANATION_RULES = (
     "First write the explanation: two to four plain sentences on what decided the result, and "
@@ -142,25 +147,41 @@ def _say_result(material: Material) -> str:
 
 
 def _blocks(mark: str, material: Material) -> list[str]:
-    before = [
-        *map(_describe_claim, material.claims),
-        *map(_describe_judge, material.judges),
-        *map(describe_document, material.known),
-    ]
     later = [describe_document(document) for document in material.later]
+    sources = {document.name: document for document in material.known}
     return [
-        *(fence(mark, f"Known before the lock\n{block}") for block in before),
+        *(_show_claim(mark, claim, sources) for claim in material.claims),
+        *(
+            fence(mark, f"Known before the lock\n{_describe_judge(judge)}")
+            for judge in material.judges
+        ),
+        *(
+            fence(mark, f"{_who_knew(document, material)}\n{describe_document(document)}")
+            for document in material.known
+        ),
         *(fence(mark, f"Published after the lock\n{block}") for block in later),
         *([] if later else ["Nothing that was published after the lock is stored."]),
     ]
 
 
-def _describe_claim(claim: KnownClaim) -> str:
-    source = claim.document
-    return (
-        f"Claim {claim.name} by the {claim.role} agent\n"
-        f"Its source: document {source.name}, {one_line(source.title)}\n\n{claim.text}"
-    )
+def _who_knew(document: Document, material: Material) -> str:
+    """The analysts never see the earlier report, so none of them can have overlooked it."""
+    if document.report is ReportMark.EARLIER and set(ANALYSTS) & set(material.roles):
+        return "Known before the lock, but of the team only to the changes agent"
+    return "Known before the lock"
+
+
+def _show_claim(mark: str, claim: KnownClaim, sources: dict[str, Document]) -> str:
+    """Like the team has read it, with the passages in fences of their own, see show_passages()."""
+    source, change = claim.document, claim.change
+    lines = [
+        "Known before the lock",
+        f"Claim {claim.name} by the {claim.role} agent",
+        f"Its source: document {source.name}, {one_line(source.title)}",
+        *([f"Kind: {change.kind}. For the company: {change.direction}."] if change else []),
+    ]
+    said = fence(mark, "\n".join([*lines, "", claim.text]))
+    return said if change is None else "\n".join([said, *show_passages(mark, change, sources)])
 
 
 def _describe_judge(judge: JudgeSaid) -> str:

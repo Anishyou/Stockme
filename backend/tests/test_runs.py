@@ -163,7 +163,7 @@ async def test_claims_without_a_known_document_are_dropped(
     ]
     fake.answer = lambda prompt, _: None if is_judge(prompt) else json.dumps({"claims": claims})
     run = await finished(client, app, await start_run(client, await add_event(client), *ALL_ROLES))
-    assert run["agents"][0]["claims"] == claims[:1]
+    assert run["agents"][0]["claims"] == [{**claims[0], "change": None}]
     assert run["agents"][0]["claims_dropped"] == 2
     assert "Invented." not in fake.prompts[-1].user
 

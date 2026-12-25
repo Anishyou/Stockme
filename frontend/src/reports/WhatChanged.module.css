@@ -1,0 +1,56 @@
+.block {
+  max-width: var(--widest);
+  margin: 0 auto;
+  padding: 0 var(--side-room) 24px;
+}
+
+.card {
+  composes: card from "../ui/Box.module.css";
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+  padding: 22px 28px 26px;
+  overflow-wrap: anywhere;
+}
+
+.card h2 {
+  font-size: var(--type-section);
+}
+
+.lead,
+.small {
+  color: var(--text-quiet);
+}
+
+.lead {
+  max-width: 80ch;
+}
+
+.tally {
+  font-weight: 600;
+}
+
+.small {
+  font-size: var(--type-small);
+}
+
+/* It stands among other words. */
+.lead a {
+  text-decoration-line: underline;
+}
+
+.list li {
+  padding: 20px 0;
+  border-top: 1px solid var(--edge-line);
+}
+
+.list li:last-child {
+  padding-bottom: 0;
+}
+
+@media (max-width: 600px) {
+  .card {
+    padding: 20px 18px;
+  }
+}

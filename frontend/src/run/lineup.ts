@@ -1,7 +1,7 @@
 import type { Agent, Role, SubjectKind } from "../api/types";
 import { capital, count, inWords, list } from "../lib/words";
 
-export const ANALYSTS = ["filings", "news", "numbers"] as const satisfies Role[];
+export const ANALYSTS = ["filings", "news", "numbers", "changes"] as const satisfies Role[];
 export const DEBATERS = ["bull", "bear"] as const satisfies Role[];
 export type Analyst = (typeof ANALYSTS)[number];
 export type Debater = (typeof DEBATERS)[number];
@@ -13,6 +13,7 @@ export const NAMES: Record<Role, string> = {
   filings: "Filings",
   news: "News",
   numbers: "Numbers",
+  changes: "Changes",
   bull: "Bull",
   bear: "Bear",
   judge: "Judges",
@@ -20,8 +21,9 @@ export const NAMES: Record<Role, string> = {
 
 const JOBS: Record<Role, string> = {
   filings: "Reads the latest company reports",
-  news: "Finds what changed since the last quarter",
+  news: "Finds what has happened since the last report",
   numbers: "Compares trends with the estimates",
+  changes: "Finds what the company says differently in its newest report than in the one before",
   bull: "Builds the strongest case for a beat",
   bear: "Builds the strongest case against a beat",
   judge: "Each answers alone, without seeing the others or a prediction market",
@@ -46,6 +48,7 @@ const FREE_MODELS: Record<Role, string[]> = {
   filings: ["fake:steady"],
   news: ["fake:steady"],
   numbers: ["fake:steady"],
+  changes: ["fake:steady"],
   bull: ["fake:steady"],
   bear: ["fake:steady"],
   judge: ["fake:one", "fake:two", "fake:three", "fake:four", "fake:five"],
@@ -91,7 +94,7 @@ export function setModel(agents: Agent[], role: Role, model: string, place?: num
 
 export const isFake = (model: string) => model.startsWith("fake:");
 
-/** "3 analysts, a bull, a bear and 5 judges" */
+/** "4 analysts, a bull, a bear and 5 judges" */
 export function describe(agents: Agent[]): string {
   const size = (role: Role) => agentsOf(agents, role).length;
   const analysts = ANALYSTS.reduce((sum, role) => sum + size(role), 0);

@@ -8,7 +8,7 @@ from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from stockme.chat.estimate import DocumentSize
-from stockme.models import Forecast, Run, RunDocument
+from stockme.models import Forecast, ReportMark, Run, RunDocument
 
 
 async def _check(session: AsyncSession, run_id: int, subject_id: int | None) -> None:
@@ -38,8 +38,16 @@ async def sizes_of(
     await _check(session, run_id, subject_id)
     size = func.octet_length
     rows = await session.execute(
-        select(size(RunDocument.text), size(RunDocument.title), size(RunDocument.url))
+        select(
+            size(RunDocument.text),
+            size(RunDocument.title),
+            size(RunDocument.url),
+            RunDocument.report,
+        )
         .where(RunDocument.run_id == run_id)
         .order_by(RunDocument.id)
     )
-    return [DocumentSize(*row) for row in rows]
+    return [
+        DocumentSize(text, title, address, ReportMark(report) if report else None)
+        for text, title, address, report in rows
+    ]

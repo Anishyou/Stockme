@@ -115,8 +115,20 @@ cause. The Lab shows which causes repeat, with ideas that change nothing without
 
 **What the agent reads**
 - There is room for 30 kB of claims, 20 kB of reasons, 70 kB of documents the team had, and 50 kB from
-  after the lock, filings first and at most 40. What is cut says so.
-- An article from before the lock that was changed after it is left out, since it fits neither side.
+  after the lock, at most 40 of them: first what the company itself has published, then news with its name
+  in the title. Short texts stay whole, long ones share the rest. What is cut says so, and the agent is told
+  that the team may have read more than it does.
+- **Results statements of a company** (039) can be 100 kB long, more than all of this room:
+  - Of the report before the newest one at least 10 kB are kept, and more only if the others leave it. What
+    the team found in it stands with the claims.
+  - Of a statement from after the lock at least 25 kB are kept, so that many articles do not push out what
+    the company says about the result.
+- **A finding of the changes agent** comes with both passages that plain code has checked, as the bull and the
+  bear get it. They share the room of the claims. The earlier report is named as such, and if the
+  analysts were not given it, that is said as well.
+- An article from before the lock that was changed after it is left out, since it fits neither side. For a
+  statement of the company, the day of its first version decides too (039). So one from before the lock that is
+  stored again after it, or only then in full, is no news either.
 
 **Causes**
 - After a wrong call: not knowable, nothing missed, overlooked in the documents, weighed wrongly, wrong or
@@ -148,6 +160,9 @@ cause. The Lab shows which causes repeat, with ideas that change nothing without
   morning UTC, waits for the collection of the day after that.
 - **Somebody who presses the button early with a real model uses up the try by itself.** They can press it
   again later.
+- **The end of a long statement is not read.** A look back sees at most 70 of its 100 kB, and mostly less. Its
+  beginning has the figures and usually the outlook. More room would cost more for every look back, because
+  the "at most" counts all of it.
 - **The cause is the opinion of one model.** Only the counting is plain code.
 - Like runs, look backs are only right with one copy of the service running. Two copies would each end what
   the other has open when they start.

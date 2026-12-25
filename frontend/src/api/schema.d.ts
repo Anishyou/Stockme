@@ -1120,6 +1120,25 @@ export interface components {
              */
             kept: components["schemas"]["WrongCallOut"][];
         };
+        /**
+         * ChangeKind
+         * @description What a change between two reports is about.
+         * @enum {string}
+         */
+        ChangeKind: "outlook" | "promise" | "risk" | "other";
+        /**
+         * ChangeOut
+         * @description How the wording of a report differs from the one before it. At least one passage is there.
+         */
+        ChangeOut: {
+            kind: components["schemas"]["ChangeKind"];
+            /** @description For the company */
+            direction: components["schemas"]["Direction"];
+            /** @description Null: the agent found nothing like it there */
+            before: components["schemas"]["PassageOut"] | null;
+            /** @description Null: the agent did not find it any more */
+            after: components["schemas"]["PassageOut"] | null;
+        };
         /** ChatIn */
         ChatIn: {
             /**
@@ -1190,6 +1209,8 @@ export interface components {
             text: string;
             /** Document */
             document: string;
+            /** @description Only of the agent that compares two reports */
+            change?: components["schemas"]["ChangeOut"] | null;
         };
         /**
          * CollectedOut
@@ -1308,6 +1329,12 @@ export interface components {
             /** @description undecided takes an earlier decision back */
             decision: components["schemas"]["IdeaDecision"];
         };
+        /**
+         * Direction
+         * @description What a change means for the company.
+         * @enum {string}
+         */
+        Direction: "better" | "worse" | "unclear";
         /** DocumentIn */
         DocumentIn: {
             /** Title */
@@ -1341,6 +1368,8 @@ export interface components {
              * Format: date-time
              */
             published_at: string;
+            /** @description Set if two reports of the company are compared: the newest one, or the one before it. The analysts do not get the earlier one */
+            report?: components["schemas"]["ReportMark"] | null;
         };
         /**
          * DocumentSizeIn
@@ -1954,6 +1983,12 @@ export interface components {
          * @enum {string}
          */
         LeftOut: "not_first_run" | "locked_late" | "time_disputed" | "not_reported_yet" | "result_missing" | "does_not_match";
+        /**
+         * LeftOutBecause
+         * @description Why a run does not get a stored document.
+         * @enum {string}
+         */
+        LeftOutBecause: "too_long" | "earlier_report";
         /** LeftOutDocument */
         LeftOutDocument: {
             /** Title */
@@ -1965,6 +2000,8 @@ export interface components {
              * Format: date-time
              */
             published_at: string;
+            /** @description earlier_report: the report before the newest one, which only an agent that compares the two may read */
+            because: components["schemas"]["LeftOutBecause"];
         };
         /**
          * LeftOutOut
@@ -2451,6 +2488,16 @@ export interface components {
              */
             answered: string[];
         };
+        /** PassageOut */
+        PassageOut: {
+            /**
+             * Text
+             * @description Found word for word in that document
+             */
+            text: string;
+            /** Document */
+            document: string;
+        };
         /**
          * PointOut
          * @description One thing that supports the explanation, and what it rests on.
@@ -2670,8 +2717,16 @@ export interface components {
          * @description The stored documents that a run without its own would read now.
          */
         ReadingOut: {
-            /** Documents */
+            /**
+             * Documents
+             * @description All that these agents would read, without the prices
+             */
             documents: number;
+            /**
+             * With Earlier Report
+             * @description Whether one of them is the report before the newest one
+             */
+            with_earlier_report: boolean;
             /**
              * Left Out
              * @description Too long for a run beside the others
@@ -2743,6 +2798,12 @@ export interface components {
              */
             made_up: boolean;
         };
+        /**
+         * ReportMark
+         * @description Which of two reports that are compared a document of a run belongs to.
+         * @enum {string}
+         */
+        ReportMark: "newest" | "earlier";
         /** ResultOut */
         ResultOut: {
             /** Id */
@@ -2785,7 +2846,7 @@ export interface components {
          * Role
          * @enum {string}
          */
-        Role: "filings" | "news" | "numbers" | "bull" | "bear" | "judge";
+        Role: "filings" | "news" | "numbers" | "changes" | "bull" | "bear" | "judge";
         /** RunAgentOut */
         RunAgentOut: {
             /** Position */
@@ -2798,7 +2859,10 @@ export interface components {
             claims: components["schemas"]["ClaimOut"][];
             /** Claims Dropped */
             claims_dropped: number;
-            /** Reason */
+            /**
+             * Reason
+             * @description What a judge gives as reason, or why there was nothing to compare
+             */
             reason: string | null;
             /** Calls */
             calls: number;
@@ -2988,7 +3052,7 @@ export interface components {
             forecasts: components["schemas"]["ForecastOut"][];
             /**
              * Left Out
-             * @description Stored documents that this run does not get, because they are too long for it
+             * @description Stored documents that this run does not get, and why
              */
             left_out: components["schemas"]["LeftOutDocument"][];
         };

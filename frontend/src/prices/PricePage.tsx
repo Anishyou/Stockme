@@ -11,6 +11,7 @@ import css from "../reports/ReportPage.module.css";
 import { Runs } from "../reports/Runs";
 import { Versions } from "../reports/Versions";
 import { nameOf } from "../reports/versions";
+import { WhatChanged } from "../reports/WhatChanged";
 import { WhoSaysWhat } from "../reports/WhoSaysWhat";
 import { runLink, shareLink } from "../run/address";
 import { callOf, chanceOf, levelOf } from "../run/question";
@@ -155,6 +156,7 @@ export function PricePage({
       )}
       {version && result && <LookingBack id={id} version={version} news={String(result.id)} />}
       {version && <Arguments key={version.run.id} run={version.run} />}
+      {version && <WhatChanged key={`changes-${version.run.id}`} run={version.run} />}
       <div className={band.band}>
         <div className={band.column}>
           {version && forecast && <ModelAnswers key={version.key} run={version.run} forecast={forecast} />}

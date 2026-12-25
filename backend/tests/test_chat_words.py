@@ -184,7 +184,7 @@ def counts(answer: Answer) -> str:
 
 
 def summary(answer: Answer) -> str:
-    """Such as "SAP 1,1,1,1,1,5 bull=fake:x", with the models that are not the usual ones."""
+    """Such as "SAP 1,1,1,1,1,1,5 bull=fake:x", with the models that are not the usual ones."""
     if UNCHANGED in answer.reply:
         return "no"
     said = [answer.event.company.ticker if answer.event else "-", counts(answer)]
@@ -362,11 +362,11 @@ def test_the_reply_says_what_is_different() -> None:
         ("what does fake:x cost?", "cannot answer questions"),
         ("0 judges", "at least one judge"),
         (f"{'9' * 1900} judges", "up to 1,000 agents, not a million or more"),
-        ("600 bulls and 600 bears", "up to 1,000 agents, not 1,208"),
-        ("999 judges", "up to 1,000 agents, not 1,004"),
+        ("600 bulls and 600 bears", "up to 1,000 agents, not 1,209"),
+        ("999 judges", "up to 1,000 agents, not 1,005"),
         ("5000 judges", "up to 1,000 agents, not 5,000"),
         ("remove 9 judges", "cannot remove 9 of 5 judges"),
-        ("two analysts", "three kinds of analysts"),
+        ("two analysts", "four kinds of analysts"),
         ("bull on fake:a and fake:b", "1 bull cannot use 2 models"),
         ("3 judges on fake:x", "5 judges now"),
         ("gpt:4 for the judges", "provider:model"),
@@ -482,34 +482,38 @@ def test_the_example_works_without_a_company() -> None:
 @pytest.mark.parametrize(
     ("message", "page", "expected"),
     [
-        ("SAP in a month with 9 judges", REPORTS, "SAP share month 1,1,1,1,1,9"),
-        ("will SAP go up in three months", REPORTS, "SAP share quarter 1,1,1,1,1,5"),
-        ("Will SAP go up in 3 months with 9 judges?", REPORTS, "SAP share quarter 1,1,1,1,1,9"),
-        ("research SAP in a week", REPORTS, "SAP share week 1,1,1,1,1,5"),
-        ("9 judges for SAP in a month, no news", REPORTS, "SAP share month 1,0,1,1,1,9"),
-        ("will the SAP share go up?", REPORTS, "SAP share week 1,1,1,1,1,5"),
+        ("SAP in a month with 9 judges", REPORTS, "SAP share month 1,1,1,1,1,1,9"),
+        ("will SAP go up in three months", REPORTS, "SAP share quarter 1,1,1,1,1,1,5"),
+        ("Will SAP go up in 3 months with 9 judges?", REPORTS, "SAP share quarter 1,1,1,1,1,1,9"),
+        ("research SAP in a week", REPORTS, "SAP share week 1,1,1,1,1,1,5"),
+        ("9 judges for SAP in a month, no news", REPORTS, "SAP share month 1,0,1,1,1,1,9"),
+        ("will the SAP share go up?", REPORTS, "SAP share week 1,1,1,1,1,1,5"),
         ("Is SAP's share price going up over the next month?", REPORTS, "SAP share month"),
-        ("forecast whether SAP goes up next week", REPORTS, "SAP share week 1,1,1,1,1,5"),
-        ("SAP price next week", REPORTS, "SAP share week 1,1,1,1,1,5"),
-        ("Siemens earnings", SHARES, "SIE 1,1,1,1,1,5"),
-        ("will Siemens beat its estimate?", SHARES, "SIE 1,1,1,1,1,5"),
-        ("research Siemens before it reports", SHARES, "SIE 1,1,1,1,1,5"),
+        ("forecast whether SAP goes up next week", REPORTS, "SAP share week 1,1,1,1,1,1,5"),
+        ("SAP price next week", REPORTS, "SAP share week 1,1,1,1,1,1,5"),
+        ("Siemens earnings", SHARES, "SIE 1,1,1,1,1,1,5"),
+        ("will Siemens beat its estimate?", SHARES, "SIE 1,1,1,1,1,1,5"),
+        ("research Siemens before it reports", SHARES, "SIE 1,1,1,1,1,1,5"),
         # It does not say which question it means, so the one on the page stays.
-        ("SAP", REPORTS, "SAP 1,1,1,1,1,5"),
-        ("SAP", SHARES, "SAP share week 1,1,1,1,1,5"),
-        ("SAP stock with 3 judges", SHARES, "SAP share week 1,1,1,1,1,3"),
-        ("use 7 judges", About(SubjectKind.PRICE, 1, Horizon.MONTH), "SAP share month 1,1,1,1,1,7"),
+        ("SAP", REPORTS, "SAP 1,1,1,1,1,1,5"),
+        ("SAP", SHARES, "SAP share week 1,1,1,1,1,1,5"),
+        ("SAP stock with 3 judges", SHARES, "SAP share week 1,1,1,1,1,1,3"),
+        (
+            "use 7 judges",
+            About(SubjectKind.PRICE, 1, Horizon.MONTH),
+            "SAP share month 1,1,1,1,1,1,7",
+        ),
         # The company of the page stays as well.
-        ("in three months", About(SubjectKind.PRICE, 1), "SAP share quarter 1,1,1,1,1,5"),
-        ("what about in a month?", About(SubjectKind.PRICE, 1), "SAP share month 1,1,1,1,1,5"),
-        ("will it go up in a month", About(company_id=1), "SAP share month 1,1,1,1,1,5"),
-        ("will it go up?", About(company_id=1), "SAP share week 1,1,1,1,1,5"),
-        ("share price instead", About(company_id=1), "SAP share week 1,1,1,1,1,5"),
-        ("earnings instead", About(SubjectKind.PRICE, 1), "SAP 1,1,1,1,1,5"),
+        ("in three months", About(SubjectKind.PRICE, 1), "SAP share quarter 1,1,1,1,1,1,5"),
+        ("what about in a month?", About(SubjectKind.PRICE, 1), "SAP share month 1,1,1,1,1,1,5"),
+        ("will it go up in a month", About(company_id=1), "SAP share month 1,1,1,1,1,1,5"),
+        ("will it go up?", About(company_id=1), "SAP share week 1,1,1,1,1,1,5"),
+        ("share price instead", About(company_id=1), "SAP share week 1,1,1,1,1,1,5"),
+        ("earnings instead", About(SubjectKind.PRICE, 1), "SAP 1,1,1,1,1,1,5"),
         # Words that a share is asked about with do not get in the way of the team.
-        ("add 2 judges this week", REPORTS, "- 1,1,1,1,1,7"),
-        ("add 2 judges this week", SHARES, "- share week 1,1,1,1,1,7"),
-        ("in a month", SHARES, "- share month 1,1,1,1,1,5"),
+        ("add 2 judges this week", REPORTS, "- 1,1,1,1,1,1,7"),
+        ("add 2 judges this week", SHARES, "- share week 1,1,1,1,1,1,7"),
+        ("in a month", SHARES, "- share month 1,1,1,1,1,1,5"),
     ],
 )
 def test_a_message_says_what_to_forecast(message: str, page: About, expected: str) -> None:
@@ -518,9 +522,9 @@ def test_a_message_says_what_to_forecast(message: str, page: About, expected: st
 
 
 def test_a_share_and_a_report_follow_each_other() -> None:
-    assert summary(say("SAP with 3 judges", "in a month")) == "SAP share month 1,1,1,1,1,3"
-    assert summary(say("SAP in a month", "7 judges", "earnings")) == "SAP 1,1,1,1,1,7"
-    assert summary(say("SAP in a month", "BASF")) == "BAS share month 1,1,1,1,1,5"
+    assert summary(say("SAP with 3 judges", "in a month")) == "SAP share month 1,1,1,1,1,1,3"
+    assert summary(say("SAP in a month", "7 judges", "earnings")) == "SAP 1,1,1,1,1,1,7"
+    assert summary(say("SAP in a month", "BASF")) == "BAS share month 1,1,1,1,1,1,5"
 
 
 @pytest.mark.parametrize(
@@ -554,8 +558,8 @@ def test_an_unclear_question_about_a_share_changes_nothing(message: str, words: 
 
 
 def test_next_quarter_is_a_report_or_three_months() -> None:
-    assert summary(say("SAP next quarter")) == "SAP 1,1,1,1,1,5"
-    assert summary(say("SAP in the next quarter")) == "SAP share quarter 1,1,1,1,1,5"
+    assert summary(say("SAP next quarter")) == "SAP 1,1,1,1,1,1,5"
+    assert summary(say("SAP in the next quarter")) == "SAP share quarter 1,1,1,1,1,1,5"
     assert 'Is "next quarter" the next report' in say("SAP next quarter", page=SHARES).reply
 
 
@@ -587,14 +591,14 @@ def test_team_is_understood_as_well() -> None:
 
 def test_both_ways_out_of_a_refusal_work() -> None:
     for refused, first, second in (
-        ("add a bull, 7 judges", "1,1,1,1,1,7", "1,1,1,1,1,12"),
-        ("remove the bear 2 judges", "1,1,1,1,1,2", "1,1,1,1,1,3"),
-        ("exclude the bull and 2 judges", "1,1,1,1,1,2", "1,1,1,1,1,3"),
-        ("skip news, 1 bull on fake:b", "1,1,1,1,1,5", "1,1,1,0,1,5"),
-        ("and a bear", "1,1,1,1,1,5", "1,1,1,1,2,5"),
-        ("only 3 judges", "1,1,1,1,1,3", "0,0,0,0,0,3"),
-        ("without a bull, a bear", "1,1,1,1,1,5", "1,1,1,1,0,5"),
-        ("remove all judges", "1,1,1,1,1,1", "1,1,1,1,1,1"),
+        ("add a bull, 7 judges", "1,1,1,1,1,1,7", "1,1,1,1,1,1,12"),
+        ("remove the bear 2 judges", "1,1,1,1,1,1,2", "1,1,1,1,1,1,3"),
+        ("exclude the bull and 2 judges", "1,1,1,1,1,1,2", "1,1,1,1,1,1,3"),
+        ("skip news, 1 bull on fake:b", "1,1,1,1,1,1,5", "1,1,1,1,0,1,5"),
+        ("and a bear", "1,1,1,1,1,1,5", "1,1,1,1,1,2,5"),
+        ("only 3 judges", "1,1,1,1,1,1,3", "0,0,0,0,0,0,3"),
+        ("without a bull, a bear", "1,1,1,1,1,1,5", "1,1,1,1,1,0,5"),
+        ("remove all judges", "1,1,1,1,1,1,1", "1,1,1,1,1,1,1"),
     ):
         reply = say("SAP", refused).reply
         assert UNCHANGED in reply
@@ -613,7 +617,7 @@ def test_fake_agents_are_counted_in_plain_words() -> None:
     assert " It is fake: free" in say("a single agent").reply
     assert " All of them are fake: free" in say("SAP").reply
     assert " 1 of them is fake: free" in say(two, one).reply
-    assert " 5 of them are fake: free" in say(one).reply
+    assert " 6 of them are fake: free" in say(one).reply
 
 
 @pytest.mark.parametrize("message", ["hello", "help", "Thanks!"])
@@ -626,7 +630,7 @@ def test_a_new_line_starts_something_new() -> None:
         "Research SAP\n3 judges\nno news\nbull and bear on fake:x",
         "Research SAP\n- 3 judges\n- no news\n- bull and bear on fake:x",
     ):
-        assert summary(say(message)) == "SAP 1,0,1,1,1,3 bull=fake:x bear=fake:x"
+        assert summary(say(message)) == "SAP 1,0,1,1,1,1,3 bull=fake:x bear=fake:x"
 
 
 def test_the_examples_are_understood() -> None:
@@ -649,7 +653,14 @@ def test_judges_take_their_models_in_turn() -> None:
 
 def test_the_name_follows_the_agents_unless_it_was_given() -> None:
     lineup = say("no news").lineup
-    assert lineup.name == "1 filings analyst, 1 numbers analyst, 1 bull, 1 bear, 5 judges"
+    assert lineup.name == (
+        "1 filings analyst, 1 numbers analyst, 1 changes analyst, 1 bull, 1 bear, 5 judges"
+    )
+    assert say("SAP").lineup.name == "4 analysts, 1 bull, 1 bear, 5 judges"
+    # A team from before there was one that compares reports.
+    older = say("no changes analyst").lineup
+    assert older.name == "3 analysts, 1 bull, 1 bear, 5 judges"
+    assert say("7 judges", lineup=older).lineup.name == "3 analysts, 1 bull, 1 bear, 7 judges"
     # Agents that were removed by hand, so that the name is no longer true.
     by_hand = lineup.model_copy(update={"agents": lineup.agents[-2:]})
     assert say("", lineup=by_hand).lineup.name == "2 judges"

@@ -42,7 +42,7 @@ PRICES = Prices(
     usual=Rate(Decimal("0.0000001"), Decimal("0.0000005")),
     highest=Rate(Decimal("0.0000002"), Decimal("0.000001"), Decimal("0.0001")),
 )
-FULL = {"filings": 1, "news": 1, "numbers": 1, "bull": 1, "bear": 1, "judge": 5}
+FULL = {"filings": 1, "news": 1, "numbers": 1, "changes": 1, "bull": 1, "bear": 1, "judge": 5}
 
 
 class PricedFake(ScriptedFake):
@@ -162,7 +162,7 @@ async def test_a_message_becomes_a_draft_that_the_other_endpoints_accept(
     assert roles(answer) == FULL
     assert answer["can_start"]
     assert "SAP SE (SAP, DE)" in answer["reply"]
-    assert "10 agents: 3 analysts, 1 bull, 1 bear, 5 judges" in answer["reply"]
+    assert "11 agents: 4 analysts, 1 bull, 1 bear, 5 judges" in answer["reply"]
     assert "made-up answers" in answer["reply"]
 
     lineup = await client.post("/api/lineups", json=draft["lineup"])
@@ -180,7 +180,14 @@ async def test_follow_ups_change_the_draft_that_is_sent_back(client: AsyncClient
     event_id = await add_report(client)
     first = await say(client, "Research SAP without the bear")
     second = await say(client, "make it 7 judges", draft=first["draft"])
-    assert roles(second) == {"filings": 1, "news": 1, "numbers": 1, "bull": 1, "judge": 7}
+    assert roles(second) == {
+        "filings": 1,
+        "news": 1,
+        "numbers": 1,
+        "changes": 1,
+        "bull": 1,
+        "judge": 7,
+    }
     assert second["draft"]["event_id"] == event_id
     assert "Changed: 7 judges instead of 5." in second["reply"]
     # Edited in the flow, and only priced again.
@@ -412,6 +419,7 @@ async def test_without_stored_documents_it_warns_with_the_words_of_the_run(
     assert answer["estimate"]["warnings"] == [f"{run.json()['detail']}."]
     assert answer["reading"] == {
         "documents": 0,
+        "with_earlier_report": False,
         "left_out": 0,
         "since": answer["reading"]["since"],
         "problem": "nothing_stored",
@@ -497,7 +505,9 @@ async def test_no_run_can_reserve_more_than_the_estimate_says(
     async with serving(settings, {"fake": fake}) as client:
         draft, price, spent = await run_draft(client, f"SAP, {message}", documents, sizes)
         assert spent["reserved"] <= Decimal(price["at_most_usd"])
-        assert spent["calls"] == len(draft["lineup"]["agents"])
+        # Documents of the request are not compared, so that one agent has nothing to do.
+        agents = [agent["role"] for agent in draft["lineup"]["agents"]]
+        assert spent["calls"] == len(agents) - agents.count("changes")
 
 
 async def run_draft(
@@ -588,6 +598,7 @@ async def test_a_run_with_stored_documents_reserves_no_more_than_at_most(
         reading = {**draft["reading"], "since": None}
         assert reading == {
             "documents": taken,
+            "with_earlier_report": False,
             "left_out": left_out,
             "since": None,
             "problem": None,

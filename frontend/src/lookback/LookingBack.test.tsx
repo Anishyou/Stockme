@@ -209,6 +209,12 @@ it("says why the other question has none", async () => {
   expect(page.getByText("The result is not recorded yet.")).toBeVisible();
 });
 
+it("names the agent that compares the reports like the others", async () => {
+  const idea = { change: "Weigh what is gone.", agent: "changes", effect: "Fewer slips.", decision: "undecided" as const };
+  open([lookBacks({ newest: lookBack({ idea }) })]);
+  expect((await section()).getByText(/changes agent/)).toBeVisible();
+});
+
 it("tells of a replaced answer why, and leads nowhere from its idea", async () => {
   const idea = { change: "Ask twice.", agent: "judge", effect: "Fewer slips." };
   open([

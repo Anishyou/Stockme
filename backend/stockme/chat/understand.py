@@ -45,7 +45,7 @@ class How(Enum):
     ALONE = "alone"  # "Only judges": nobody else.
 
 
-Roles = tuple[Role, ...]  # Of one word: "bulls" names one, "analysts" names three.
+Roles = tuple[Role, ...]  # Of one word: "bulls" names one, "analysts" names four.
 
 
 @dataclass(frozen=True)

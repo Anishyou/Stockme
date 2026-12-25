@@ -19,11 +19,12 @@ from stockme.models import Company, Country
 from stockme.sources.allowance import NOTHING_TODAY, Past, Share, Subject, something_ahead
 from stockme.sources.base import Allowance, filled
 from stockme.sources.client import Http, Site, SourceError
-from stockme.sources.documents import SHARES, Document, DocumentSource, tidy
+from stockme.sources.documents import EARLIER_REPORT, SHARES, Document, DocumentSource, tidy
 from stockme.sources.eodhd import HOST, MARKETS, NEEDS, news_share, news_symbol_for, open_site
 from stockme.sources.html import plain_text
 from stockme.sources.models import Kind
 from stockme.sources.news import NewsItem, names_prediction_market, without_copies
+from stockme.sources.own_reports import CUT, is_own_statement
 
 log = logging.getLogger(__name__)
 
@@ -34,7 +35,10 @@ LONGEST_WAIT = 14
 MOST_ITEMS = 1000
 # Bytes of one article: a quarter of what a run gets. One in fifty is longer.
 LONGEST_TEXT = SHARES[Kind.NEWS] // 4
-CUT = "\n[The rest of this article is left out: it is too long]"
+# Of the company's own statement of its results. The outlook can stand anywhere in it, and what
+# is missing would look like something that the company no longer says. The longest of 13 real
+# ones had 68,000, so this keeps them whole and still leaves room for the one before.
+LONGEST_STATEMENT = 100_000
 # With more US symbols than this, an item is a list such as "Most active stocks". It costs
 # a run much room and says next to nothing about one company.
 MOST_SYMBOLS = 10
@@ -140,12 +144,14 @@ class EodhdNews(DocumentSource):
         self, company: Company, since: datetime, known: frozenset[str]
     ) -> AsyncIterator[Document]:
         """Yields known items again, because a publisher may change an article."""
+        # One request costs the same however far back it goes.
+        reports_since = since - EARLIER_REPORT
         now = datetime.now(UTC)
         answer = await self._site.json(
             f"https://{HOST}/api/news",
             {
                 "s": news_symbol_for(company),
-                "from": f"{since.astimezone(UTC):%Y-%m-%d}",
+                "from": f"{reports_since.astimezone(UTC):%Y-%m-%d}",
                 "to": f"{now:%Y-%m-%d}",
                 "limit": str(MOST_ITEMS),
                 "fmt": "json",
@@ -157,7 +163,7 @@ class EodhdNews(DocumentSource):
         found: list[NewsItem] = []
         unusable = lists = studies = betting = future = 0
         for raw in answer:
-            document = await _read(raw)
+            document, own = await _read(raw, company.name)
             if document is None or self._site.repeats_key(*_texts(raw, document)):
                 unusable += 1
             elif _is_list(raw.get("symbols")):
@@ -168,7 +174,7 @@ class EodhdNews(DocumentSource):
                 betting += 1
             elif document.published_at > now:
                 future += 1  # Left for a later collection, see finnhub_news.py.
-            elif document.published_at > since:
+            elif document.published_at > (reports_since if own else since):
                 # Nobody names a publisher here, but the same words are the same story.
                 found.append(NewsItem(document, HOST))
         documents = without_copies(found, known)
@@ -187,25 +193,29 @@ class EodhdNews(DocumentSource):
             yield document
 
 
-async def _read(raw: Any) -> Document | None:
-    """None for an item that cannot be stored. Any field may be missing or of another type."""
+async def _read(raw: Any, company: str) -> tuple[Document | None, bool]:
+    """None for an item that cannot be stored. Any field may be missing or of another type.
+    And whether it is the company's own statement of its results."""
+    nothing = None, False
     if not isinstance(raw, dict):
-        return None
+        return nothing
     written, headline, content, link = (raw.get(f) for f in ("date", "title", "content", "link"))
     if not isinstance(written, str) or not isinstance(headline, str) or not isinstance(link, str):
-        return None
+        return nothing
     published_at = _time(written)
     url = _address(link)
     if published_at is None or url is None:
-        return None
+        return nothing
     title = await plain_text(headline)
     # Paragraphs are separated by line breaks, which mean nothing in HTML.
     words = "<br>".join(content.splitlines()) if isinstance(content, str) else ""
-    text = _shorten(await plain_text(words)) or title
+    text = await plain_text(words)
+    own = is_own_statement(title, text, company)
+    text = _shorten(text, LONGEST_STATEMENT if own else LONGEST_TEXT) or title
     # EODHD sends no id. The link was different for each of the 1,073 items looked at.
     number = hashlib.sha256(url.encode()).hexdigest()
     # Checked here already, so that an item that cannot be stored hides no other one.
-    return tidy(Document(number, Kind.NEWS, title, url, text, published_at))
+    return tidy(Document(number, Kind.NEWS, title, url, text, published_at)), own
 
 
 def _time(written: str) -> datetime | None:
@@ -234,10 +244,10 @@ def _address(link: str) -> str | None:
     return url
 
 
-def _shorten(text: str) -> str:
-    if len(text.encode(errors="replace")) <= LONGEST_TEXT:
+def _shorten(text: str, longest: int) -> str:
+    if len(text.encode(errors="replace")) <= longest:
         return text
-    kept = text.encode(errors="replace")[: LONGEST_TEXT - len(CUT)]
+    kept = text.encode(errors="replace")[: longest - len(CUT)]
     return kept.decode(errors="ignore").rstrip() + CUT
 
 
