@@ -296,7 +296,7 @@ async def test_the_estimate_matches_a_run_that_compares(settings: Settings, mess
     estimate = draft["estimate"]
     assert spent["reserved"] <= Decimal(estimate["at_most_usd"])
     if "changes" in agents:
-        assert "compares" in " ".join(estimate["assumptions"])
+        assert "is compared with the one before it" in " ".join(estimate["assumptions"])
     outputs = 1500
     prices = await fake.prices("steady")
     cost = sum(prices.usual.cost(prompt.size // 4, outputs) for prompt in fake.prompts)

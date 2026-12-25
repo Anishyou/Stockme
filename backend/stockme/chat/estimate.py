@@ -396,7 +396,7 @@ def _comparing(
     if compares:
         earlier = [size for size in papers.sizes if size.report is ReportMark.EARLIER]
         pages = _pages(sum(size.text_bytes for size in earlier))
-        return [f"One agent compares the newest report with the one before it, {pages} long."]
+        return [f"The newest report is compared with the one before it, {pages} long."]
     return [
         f"{papers.nothing_to_compare}. So nobody asks the agent that compares reports, and it "
         "costs nothing."
