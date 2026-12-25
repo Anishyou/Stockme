@@ -119,8 +119,9 @@ cause. The Lab shows which causes repeat, with ideas that change nothing without
   in the title. Short texts stay whole, long ones share the rest. What is cut says so, and the agent is told
   that the team may have read more than it does.
 - **Results statements of a company** (039) can be 100 kB long, more than all of this room:
-  - Of the report before the newest one at least 10 kB are kept, and more only if the others leave it. What
-    the team found in it stands with the claims.
+  - Of the newest report that the team had at least 25 kB are kept, and of the one before it at least 10 kB,
+    each of them more only if the news leaves it. What the team found in the earlier one stands with the
+    claims.
   - Of a statement from after the lock at least 25 kB are kept, so that many articles do not push out what
     the company says about the result.
 - **A finding of the changes agent** comes with both passages that plain code has checked, as the bull and the

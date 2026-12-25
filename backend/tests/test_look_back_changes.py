@@ -14,6 +14,7 @@ from sqlalchemy.exc import IntegrityError
 from stockme.forecasting.plan import Document as Read
 from stockme.looking_back.material import (
     LEAST_FOR_EARLIER,
+    LEAST_FOR_NEWEST,
     LEAST_FOR_OWN,
     ROOM_FOR_KNOWN,
     ROOM_FOR_LATER,
@@ -147,7 +148,7 @@ def read(name: str, size: int) -> Read:
 def test_the_earlier_report_gives_way_to_the_others() -> None:
     def sizes(*wanted: int) -> list[int]:
         documents = [read(f"D{n}", size) for n, size in enumerate(wanted)]
-        cut = shorten_documents(documents, ROOM_FOR_KNOWN, {"D0"}, LEAST_FOR_EARLIER)
+        cut = shorten_documents(documents, ROOM_FOR_KNOWN, [({"D0"}, LEAST_FOR_EARLIER)])
         return [d.text.count("x") for d in cut]
 
     assert sizes(LONGEST_STATEMENT, LONGEST_STATEMENT) == [10_000, 60_000]
@@ -155,12 +156,36 @@ def test_the_earlier_report_gives_way_to_the_others() -> None:
     assert sizes(5_000, LONGEST_STATEMENT) == [5_000, 65_000]
 
 
+@pytest.mark.parametrize(
+    ("articles", "newest", "earlier"),
+    [(30, 25_000, 10_000), (10, 40_000, 10_000), (0, 60_000, 10_000)],
+)
+def test_the_newest_report_keeps_more_than_the_earlier_one(
+    articles: int, newest: int, earlier: int
+) -> None:
+    documents = [
+        read("D1", LONGEST_STATEMENT),
+        *(read(f"D{n}", 2_000) for n in range(3, 3 + articles)),
+        read("D2", LONGEST_STATEMENT),
+    ]
+    apart = [({"D1"}, LEAST_FOR_NEWEST), ({"D2"}, LEAST_FOR_EARLIER)]
+    cut = shorten_documents(documents, ROOM_FOR_KNOWN, apart)
+    sizes = {d.name: d.text.count("x") for d in cut}
+    assert (sizes["D1"], sizes["D2"]) == (newest, earlier)
+    assert ROOM_FOR_KNOWN - 30 < sum(sizes.values()) <= ROOM_FOR_KNOWN
+    # A short newest one leaves its room to the earlier one.
+    documents[0] = read("D1", 1_000)
+    short = shorten_documents(documents, ROOM_FOR_KNOWN, apart)
+    assert short[0].text == documents[0].text
+    assert short[-1].text.count("x") == max(10_000, 69_000 - 2_000 * articles)
+
+
 def test_many_articles_do_not_take_the_place_of_the_statement_about_the_result() -> None:
     later = [read("L1", LONGEST_STATEMENT), *(read(f"L{n}", 3_000) for n in range(2, 41))]
-    cut = shorten_documents(later, ROOM_FOR_LATER, {"L1"}, LEAST_FOR_OWN)
+    cut = shorten_documents(later, ROOM_FOR_LATER, [({"L1"}, LEAST_FOR_OWN)])
     assert len(cut[0].text) > LEAST_FOR_OWN
     assert sum(d.text.count("x") for d in cut) <= ROOM_FOR_LATER
-    none = shorten_documents([], ROOM_FOR_LATER, set(), LEAST_FOR_OWN)
+    none = shorten_documents([], ROOM_FOR_LATER, [(set(), LEAST_FOR_OWN)])
     assert none == ()
 
 

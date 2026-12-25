@@ -30,7 +30,7 @@ from stockme.looking_back.material import JudgeSaid, KnownClaim, Material
 from stockme.models import PriceResult, ReportMark, Role
 from stockme.providers import Prompt
 
-LOOK_BACK_VERSION = "b1"
+LOOK_BACK_VERSION = "b2"
 # Whom an idea is for if it is for more than one role.
 WHOLE_TEAM = "team"
 

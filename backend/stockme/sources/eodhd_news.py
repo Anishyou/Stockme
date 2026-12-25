@@ -126,7 +126,7 @@ class EodhdNews(DocumentSource):
 
         # Of those that never had a turn, the ones with something ahead come first.
         line = past.line(sorted(companies, key=lambda n: n not in ahead))
-        after_result = _next_after_result(line, await self.awaited(), past)
+        after_result = _next_after_result(line, await self._awaited_or_nobody(), past)
 
         def group(number: Subject) -> int:
             days = past.days_without(number)
@@ -139,6 +139,14 @@ class EodhdNews(DocumentSource):
         line = sorted(line, key=group)
         order = [companies[number] for number in line if isinstance(number, int)]
         return order[:fit], order[fit:]
+
+    async def _awaited_or_nobody(self) -> Mapping[int, date]:
+        """Forecasts need the news. So a fault in looking back must not stop it for everybody."""
+        try:
+            return await self.awaited()
+        except Exception:
+            log.exception("Could not tell which companies wait for the news after a result")
+            return {}
 
     async def fetch(
         self, company: Company, since: datetime, known: frozenset[str]

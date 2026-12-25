@@ -1,6 +1,7 @@
 """The one turn for news after a result, and that whoever looks back by itself waits for it."""
 
-from datetime import UTC, datetime, time, timedelta
+from collections.abc import Mapping
+from datetime import UTC, date, datetime, time, timedelta
 from typing import Any
 
 import pytest
@@ -130,6 +131,19 @@ async def test_one_that_fails_does_not_stay_in_front(enter: Enter) -> None:  # n
         world.eodhd.status = {}
         await a_day_passes(world)
         assert await asked(world) == ["AHEAD"]
+
+
+async def test_a_fault_in_looking_back_does_not_stop_the_news(enter: Enter) -> None:  # noqa: F811
+    async def broken() -> Mapping[int, date]:
+        raise RuntimeError("an odd forecast")
+
+    async with enter(EodhdNews) as world:
+        await world.add("AHEAD", report_in=30)
+        source = world.app.state.collector.sources[0]
+        assert isinstance(source, EodhdNews)
+        source.awaited = broken
+        assert await asked(world) == ["AHEAD"]
+        assert (await world.client.get("/api/sources")).status_code == 200
 
 
 async def test_the_page_names_who_waits_in_the_same_order(enter: Enter) -> None:  # noqa: F811

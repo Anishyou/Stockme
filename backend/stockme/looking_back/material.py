@@ -38,10 +38,11 @@ ROOM_FOR_CLAIMS = 30_000
 ROOM_FOR_REASONS = 20_000
 ROOM_FOR_KNOWN = 70_000
 ROOM_FOR_LATER = 50_000
-# A company's own statement can be longer than all of this. Of the one before the newest, less is
-# enough, because what the team found in it stands with the claims. And what the company says about
-# the result tells more than any article, so many short ones must not take its place.
+# A company's own statement can be longer than all of this. It tells more than any article, so many
+# short ones must not take its place. Of the report before the newest one less is enough, because
+# what the team found in it stands with the claims.
 LEAST_FOR_EARLIER = 10_000
+LEAST_FOR_NEWEST = 25_000
 LEAST_FOR_OWN = 25_000
 MOST_LATER = 40  # More of them would each be too short to say anything.
 
@@ -136,8 +137,10 @@ async def gather(session: AsyncSession, candidate: Candidate, scored: Scored) ->
         known=shorten_documents(
             known,
             ROOM_FOR_KNOWN,
-            {d.name for d in known if d.report is ReportMark.EARLIER},
-            LEAST_FOR_EARLIER,
+            [
+                (_marked(known, ReportMark.NEWEST), LEAST_FOR_NEWEST),
+                (_marked(known, ReportMark.EARLIER), LEAST_FOR_EARLIER),
+            ],
         ),
         later=shorten_documents(
             [
@@ -151,8 +154,7 @@ async def gather(session: AsyncSession, candidate: Candidate, scored: Scored) ->
                 for name, (d, _) in named.items()
             ],
             ROOM_FOR_LATER,
-            {name for name, (_, is_own) in named.items() if is_own},
-            LEAST_FOR_OWN,
+            [({name for name, (_, is_own) in named.items() if is_own}, LEAST_FOR_OWN)],
         ),
         day_was_over=news.end <= now,
     )
@@ -215,23 +217,30 @@ def _judges(agents: Sequence[RunAgent], votes: Sequence[StoredVote]) -> tuple[Ju
     )
 
 
+def _marked(documents: Sequence[Document], mark: ReportMark) -> set[str]:
+    return {document.name for document in documents if document.report is mark}
+
+
 def shorten_documents(
-    documents: Sequence[Document], room: int, apart: Collection[str], least: int
+    documents: Sequence[Document], room: int, apart: Sequence[tuple[Collection[str], int]]
 ) -> tuple[Document, ...]:
-    """Those named in `apart` get `least` of the room, or all that the others leave."""
-    those = {d.name: d.text for d in documents if d.name in apart}
-    others = {d.name: d.text for d in documents if d.name not in apart}
-    room_apart = max(least, room - _size(others)) if those else 0
-    room_apart = min(room_apart, _size(those))
-    texts = {
-        **dict(zip(those, shorten([*those.values()], room_apart), strict=True)),
-        **dict(zip(others, shorten([*others.values()], room - room_apart), strict=True)),
-    }
+    """Each group in `apart` has its least of the room for sure. All others are served first, and
+    then the groups in their order, each with what is left."""
+    named = {name for names, _ in apart for name in names}
+    groups = [([d for d in documents if d.name not in named], 0)]
+    groups += [([d for d in documents if d.name in names], least) for names, least in apart]
+    kept = [min(least, _size(group)) for group, least in groups]
+    texts: dict[str, str] = {}
+    for number, (group, _) in enumerate(groups):
+        most = room - sum(kept[number + 1 :])
+        cut = shorten([d.text for d in group], most)
+        texts |= zip((d.name for d in group), cut, strict=True)
+        room -= min(_size(group), most)
     return tuple(replace(document, text=texts[document.name]) for document in documents)
 
 
-def _size(texts: Mapping[str, str]) -> int:
-    return sum(len(text.encode()) for text in texts.values())
+def _size(documents: Sequence[Document]) -> int:
+    return sum(len(document.text.encode()) for document in documents)
 
 
 def shorten(texts: Sequence[str], room: int) -> list[str]:
