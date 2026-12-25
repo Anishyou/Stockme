@@ -130,6 +130,35 @@ it("says before the start how many stored documents do not fit", async () => {
   expect(await papers().findByText(/the 3 documents stored.*2 more would not fit/)).toBeVisible();
 });
 
+it("says before the start that a team reads the earlier report too, and what for", async () => {
+  const reading = reads(4, { with_earlier_report: true });
+  const api = serve({ "POST /chat": chatAnswer({ reading }) });
+  render(<RunPage />);
+  await pickEvent();
+  const among = "read the 4 documents stored about this company, among them the report before the newest one";
+  expect(await papers().findByText(new RegExp(`${among}, only to compare the two\\.`))).toBeVisible();
+
+  const { lineup, ...draft } = chatAnswer().draft;
+  const judges = { ...lineup, agents: lineup.agents.filter(({ role }) => role === "judge") };
+  api.set("POST /chat", chatAnswer({ reading, draft: { ...draft, lineup: judges } }));
+  await settle();
+  await ask("a single agent");
+  expect(await papers().findByText(new RegExp(`${among}\\.`))).toBeVisible();
+});
+
+it("names the earlier report if the team has nobody to compare it", async () => {
+  const report = { title: "Statement before", url: "https://example.com/before", published_at: "2027-01-01T08:00:00Z" };
+  const long = { ...report, title: "Annual report", because: "too_long" };
+  serve({ "POST /chat": chatAnswer({ reading: reads(3) }), [START]: { ...sampleRun(), left_out: [{ ...report, because: "earlier_report" }, long] } });
+  render(<RunPage />);
+  await pickEvent();
+  await papers().findByText(/the 3 documents/);
+  await user.click(button("Start the run"));
+  expect(await screen.findByText("2 stored documents left out")).toBeVisible();
+  expect(papers().getByText(/1 Jan 2027, the report before the newest one, which this team has nobody to compare/)).toBeInTheDocument();
+  expect(papers().getByText(/1 Jan 2027, too long for this run/)).toBeInTheDocument();
+});
+
 it("says in the chat only what a message has changed", async () => {
   const warning = "The budget of $2.00 could be too small.";
   const api = serve({

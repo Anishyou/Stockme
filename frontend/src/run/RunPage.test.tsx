@@ -190,6 +190,19 @@ it("shows claims as text with their source, and nothing secret", async () => {
   expect(screen.getByRole("note")).toHaveTextContent("These agents are fake and make up every answer.");
 });
 
+it("says how to add an agent that a run was without, and names both reports for one it had", async () => {
+  window.history.replaceState(null, "", "/?run=3");
+  const run = lockedRun();
+  serve({ "GET /runs/3": { ...run, agents: run.agents.filter(({ role }) => role !== "news") } });
+  render(<RunPage />);
+  await user.click(await screen.findByRole("button", { name: /^News/ }));
+  const step = () => within(screen.getByRole("region", { name: "Selected step" }));
+  expect(step().getByText("Left out of this run. To add it, prepare another run.")).toBeVisible();
+  await user.click(screen.getByRole("button", { name: /^Changes/ }));
+  expect(step().getAllByRole("article")).toHaveLength(2);
+  expect(step().getAllByRole("link", { name: "Statement of the third quarter" })).toHaveLength(1);
+});
+
 it("keeps the judges' words hidden until the lock", async () => {
   window.history.replaceState(null, "", "/?run=3");
   const locked = lockedRun();
@@ -353,7 +366,7 @@ it.each([
 
 it("says which stored documents were too long for a run", async () => {
   const left_out = [
-    { title: "Annual report", url: "https://example.com/ar", published_at: "2026-02-01T08:00:00Z" },
+    { title: "Annual report", url: "https://example.com/ar", published_at: "2026-02-01T08:00:00Z", because: "too_long" },
   ];
   serve({ [START]: { ...sampleRun(), left_out } });
   await openReady();

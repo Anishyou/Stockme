@@ -1701,6 +1701,12 @@ export interface components {
          * @enum {string}
          */
         LeftOut: "not_first_run" | "locked_late" | "time_disputed" | "not_reported_yet" | "result_missing" | "does_not_match";
+        /**
+         * LeftOutBecause
+         * @description Why a run does not get a stored document.
+         * @enum {string}
+         */
+        LeftOutBecause: "too_long" | "earlier_report";
         /** LeftOutDocument */
         LeftOutDocument: {
             /** Title */
@@ -1712,6 +1718,8 @@ export interface components {
              * Format: date-time
              */
             published_at: string;
+            /** @description earlier_report: the report before the newest one, which only an agent that compares the two may read */
+            because: components["schemas"]["LeftOutBecause"];
         };
         /**
          * LeftOutOut
@@ -2276,8 +2284,16 @@ export interface components {
          * @description The stored documents that a run without its own would read now.
          */
         ReadingOut: {
-            /** Documents */
+            /**
+             * Documents
+             * @description All that these agents would read, without the prices
+             */
             documents: number;
+            /**
+             * With Earlier Report
+             * @description Whether one of them is the report before the newest one
+             */
+            with_earlier_report: boolean;
             /**
              * Left Out
              * @description Too long for a run beside the others
@@ -2603,7 +2619,7 @@ export interface components {
             forecasts: components["schemas"]["ForecastOut"][];
             /**
              * Left Out
-             * @description Stored documents that this run does not get, because they are too long for it
+             * @description Stored documents that this run does not get, and why
              */
             left_out: components["schemas"]["LeftOutDocument"][];
         };

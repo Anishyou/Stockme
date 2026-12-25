@@ -6,7 +6,8 @@ import { sentence } from "../lib/words";
 import { modelName } from "../lib/models";
 import { Button } from "../ui/Button";
 import { ExternalLink } from "../ui/ExternalLink";
-import { ChangeFound } from "./Change";
+import { BothReports, ChangeFound } from "./Change";
+import { changesOf } from "./changes";
 import css from "./Findings.module.css";
 import { isFake } from "./lineup";
 import { groupState, leftOutText } from "./progress";
@@ -26,6 +27,7 @@ export function Findings({
   const { list, shown, isCut, showAll } = useShowAll(agents, FIRST);
   return (
     <div className={css.findings}>
+      {changesOf(agents).length > 0 && <BothReports documents={run.documents} />}
       <ul ref={list} className={css.agents}>
         {shown.map((agent, i) => (
           <li key={agent.position}>
@@ -36,6 +38,8 @@ export function Findings({
             </p>
             {agent.role === "judge" ? (
               <Verdict agent={agent} run={run} revealed={revealed} />
+            ) : agent.role === "changes" ? (
+              <Changes agent={agent} run={run} />
             ) : (
               <Claims agent={agent} run={run} />
             )}
@@ -59,13 +63,6 @@ function Claims({ agent, run }: { agent: RunAgent; run: Run }) {
     <>
       <ul className={css.claims}>
         {agent.claims.map((claim, i) => {
-          if (claim.change) {
-            return (
-              <li key={i}>
-                <ChangeFound claim={claim} change={claim.change} documents={run.documents} level="p" />
-              </li>
-            );
-          }
           const source = run.documents.find((document) => document.name === claim.document);
           return (
             <li key={i}>
@@ -80,10 +77,24 @@ function Claims({ agent, run }: { agent: RunAgent; run: Run }) {
           );
         })}
       </ul>
-      {agent.role === "changes" && agent.reason && (
-        <p className={css.source}>Nothing was compared. {sentence(agent.reason)}</p>
-      )}
       {leftOutText([agent]) && <p className={css.source}>{leftOutText([agent])}</p>}
+    </>
+  );
+}
+
+function Changes({ agent, run }: { agent: RunAgent; run: Run }) {
+  const left = leftOutText([agent]);
+  return (
+    <>
+      <ul className={css.claims}>
+        {changesOf([agent]).map(({ claim, change }, i) => (
+          <li key={i}>
+            <ChangeFound claim={claim} change={change} documents={run.documents} level="p" />
+          </li>
+        ))}
+      </ul>
+      {agent.reason && <p className={css.source}>Nothing was compared. {sentence(agent.reason)}</p>}
+      {left && <p className={css.source}>{left}</p>}
     </>
   );
 }

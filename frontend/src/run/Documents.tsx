@@ -16,7 +16,7 @@ interface Props {
   reading: Reading | null;
   /** The service is being asked for it */
   looking: boolean;
-  /** Stored ones that were too long for the run shown */
+  /** Stored ones that the run shown did not get */
   leftOut: LeftOutDocument[];
   /** Nothing can change right now */
   disabled: boolean;
@@ -25,14 +25,20 @@ interface Props {
   sameAsAgents?: boolean;
   /** Missing while a run is shown: what it read cannot change */
   onRemove?: ((place: number) => void) | undefined;
+  /** Whether an agent of the team, or of the run shown, compares two reports */
+  compares: boolean;
   /** They are those of a draft and not of a run */
   isNext: boolean;
   /** What helps if there is nothing to read */
   children?: ReactNode;
 }
 
+/** One agent gets it for this alone. A model without analysts reads it like the others. */
+const earlierReport = (compares: boolean) =>
+  `the report before the newest one${compares ? ", only to compare the two" : ""}`;
+
 /** Which documents the next run gets. Those added by hand take the place of the stored ones. */
-function nextRunReads({ documents, reading, looking, sameAsAgents }: Props) {
+function nextRunReads({ documents, reading, looking, sameAsAgents, compares }: Props) {
   if (sameAsAgents) {
     const which = documents.length > 0 ? count(documents.length, "document") : "documents";
     return `Reads the same ${which} as the agents did, so that the two can be compared.`;
@@ -47,12 +53,14 @@ function nextRunReads({ documents, reading, looking, sameAsAgents }: Props) {
   }
   if (reading.problem) return "None yet. The agents cannot search the web.";
   const { documents: stored, left_out: tooMany } = reading;
+  const earlier = reading.with_earlier_report ? `, among them ${earlierReport(compares)}` : "";
   const without = tooMany > 0 ? `${tooMany} more would not fit. ` : "";
-  return `The agents read the ${count(stored, "document")} stored about this company. ${without}If you add your own, they read only those.`;
+  return `The agents read the ${count(stored, "document")} stored about this company${earlier}. ${without}If you add your own, they read only those.`;
 }
 
 export function Documents(props: Props) {
-  const { documents, leftOut, disabled, onAdd, onRemove, isNext, sameAsAgents, children } = props;
+  const { documents, leftOut, disabled, onAdd, onRemove, isNext, sameAsAgents, compares, children } = props;
+  const allTooLong = leftOut.every(({ because }) => because === "too_long");
   const section = useRef<HTMLElement>(null);
   const heading = useRef<HTMLHeadingElement>(null);
   /** Where a document has just been removed. Its button can be gone, and the focus with it. */
@@ -90,7 +98,7 @@ export function Documents(props: Props) {
         <ul className={css.list}>
           {documents.map((document, place) => (
             <li key={place}>
-              <Source document={document} />
+              <Source document={document} compares={compares} />
               {onRemove && (
                 <Button
                   look="quiet"
@@ -111,12 +119,13 @@ export function Documents(props: Props) {
       {leftOut.length > 0 && (
         <details className={css.leftOut}>
           <summary>
-            {count(leftOut.length, "stored document")} left out, too long for this run
+            {count(leftOut.length, "stored document")} left out
+            {allTooLong && ", too long for this run"}
           </summary>
           <ul className={css.list}>
             {leftOut.map((document, place) => (
               <li key={place}>
-                <Source document={document} />
+                <Source document={document} compares={compares} why={allTooLong ? null : WHY[document.because]} />
               </li>
             ))}
           </ul>
@@ -126,13 +135,29 @@ export function Documents(props: Props) {
   );
 }
 
-function Source({ document }: { document: LeftOutDocument | RunDocument }) {
+/** Why a run did not get it */
+const WHY: Record<LeftOutDocument["because"], string> = {
+  too_long: "too long for this run",
+  earlier_report: "the report before the newest one, which this team has nobody to compare",
+};
+
+function Source({
+  document,
+  compares,
+  why = null,
+}: {
+  document: NewDocument | LeftOutDocument | RunDocument;
+  compares: boolean;
+  /** Why the run did not get it, if it did not */
+  why?: string | null;
+}) {
   return (
     <span>
       <ExternalLink address={document.url}>{document.title}</ExternalLink>
       <span className={css.date}>
         {showDate(document.published_at)}
-        {"report" in document && document.report === "earlier" && ", the report before the newest one, only to compare the two"}
+        {"report" in document && document.report === "earlier" && `, ${earlierReport(compares)}`}
+        {why && `, ${why}`}
       </span>
     </span>
   );

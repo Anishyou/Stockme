@@ -15,7 +15,7 @@ import { EarlierRuns } from "./EarlierRuns";
 import { FirstSteps } from "./FirstSteps";
 import { Flow } from "./Flow";
 import { readingOf } from "./hurdle";
-import { teamAtWork } from "./lineup";
+import { agentsOf, teamAtWork } from "./lineup";
 import { MonthlyBudget } from "./MonthlyBudget";
 import { NextStep } from "./NextStep";
 import { narrate, stageOf, type Stage } from "./progress";
@@ -237,6 +237,7 @@ export function RunPage() {
               onAdd={openDocument}
               onRemove={run || screen.readsTheSame ? undefined : screen.removeDocument}
               sameAsAgents={screen.readsTheSame}
+              compares={agentsOf(run?.agents ?? agents, "changes").length > 0}
               isNext={!run}
             >
               {!run && screen.documents.length === 0 && nothingStored && (

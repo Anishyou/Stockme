@@ -1,7 +1,7 @@
 import { expect, it } from "vitest";
 import type { Run, RunAgent } from "../api/types";
 import { lockedRun, sampleRun } from "../test/samples";
-import { claimsText, groupState, leftOutText, narrate, stageOf } from "./progress";
+import { claimsText, groupState, leftOutText, narrate, stageOf, toneOf } from "./progress";
 
 const withStates = (state: (agent: RunAgent) => RunAgent["state"]): Run => {
   const run = sampleRun();
@@ -44,17 +44,34 @@ it("says what the agent that compares two reports has done", () => {
   const agent = lockedRun().agents.find(({ role }) => role === "changes");
   if (!agent) throw new Error("The sample has no such agent");
   const none = { ...agent, claims: [] };
-  expect(claimsText([agent])).toBe("2 changes since the last report");
+  expect(claimsText([agent])).toBe("2 changes found");
+  // Another agent that found the same adds nothing.
+  expect(claimsText([agent, agent])).toBe("2 changes found");
+  expect(claimsText([{ ...none, claims_dropped: 3 }])).toBe("3 changes, none could be confirmed");
+  expect(claimsText([{ ...none, claims_dropped: 1 }])).toBe("1 change, not confirmed");
   expect(claimsText([none])).toBe("Found no change");
   expect(claimsText([{ ...none, reason: "Only one report is stored" }])).toBe("Had nothing to compare");
-  expect(groupState([{ ...none, state: "working" }]).text).toBe("Comparing");
+  expect(groupState([{ ...none, state: "working" }]).text).toBe("Reading");
   expect(leftOutText([agent])).toBeNull();
   expect(leftOutText([{ ...agent, claims_dropped: 1 }])).toBe(
-    "1 change left out, because the reports do not bear it out word for word.",
+    "1 more change is not shown, because the reports do not bear it out: a quote is not there word for word, or the other report says the same.",
+  );
+  expect(leftOutText([{ ...none, claims_dropped: 2 }])).toBe(
+    "2 changes are not shown, because the reports do not bear them out: a quote is not there word for word, or the other report says the same.",
   );
   expect(leftOutText([{ ...agent, role: "news", claims_dropped: 2 }])).toBe(
     "2 claims left out, because no source was named.",
   );
+});
+
+it("does not call an agent done that was never asked", () => {
+  const agent = lockedRun().agents.find(({ role }) => role === "changes");
+  if (!agent) throw new Error("The sample has no such agent");
+  const skipped = { ...agent, claims: [], calls: 0, reason: "Only one report is stored" };
+  expect(groupState([skipped])).toEqual({ busy: false, done: true, text: "Skipped" });
+  expect(toneOf([skipped])).toBeNull();
+  expect(groupState([agent]).text).toBe("Done");
+  expect(toneOf([agent])).toBe("good");
 });
 
 it("keeps the number to itself until the scene has shown it", () => {

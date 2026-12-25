@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { compareWording, type Part } from "./wording";
+import { compareWording, hasMarks, type Part } from "./wording";
 
 const shown = (parts: Part[]) =>
   parts.map((part) => (part.isDifferent ? `[${part.text}]` : part.text)).join(" ");
@@ -38,8 +38,25 @@ it("sees a changed figure", () => {
   expect(compare("about 8% of sales", "about 8 of sales")).toEqual(["about [8%] of sales", "about [8] of sales"]);
 });
 
-it("marks all of two passages that share nothing", () => {
-  expect(compare("One thing", "Another matter")).toEqual(["[One thing]", "[Another matter]"]);
+it("marks nothing if most of it would be marked, because that would point at nothing", () => {
+  expect(compare("One thing", "Another matter")).toEqual(["One thing", "Another matter"]);
+  expect(compare("We see growth of 8% in our markets", "We doubt that sales of pumps rise")).toEqual([
+    "We see growth of 8% in our markets",
+    "We doubt that sales of pumps rise",
+  ]);
+  expect(hasMarks(compareWording("One thing", "Another matter"))).toBe(false);
+});
+
+it("marks one or two shared words between two changes with them, but not three", () => {
+  const rest = "and we see no reason to change our plans for the rest of the year";
+  expect(compare(`Sales grew by 8% in the south ${rest}`, `Orders grew by 9% in the north ${rest}`)).toEqual([
+    `[Sales grew by 8% in the south] ${rest}`,
+    `[Orders grew by 9% in the north] ${rest}`,
+  ]);
+  expect(compare(`Sales grew strongly by about 8% ${rest}`, `Orders grew strongly by about 9% ${rest}`)).toEqual([
+    `[Sales] grew strongly by about [8%] ${rest}`,
+    `[Orders] grew strongly by about [9%] ${rest}`,
+  ]);
 });
 
 it("shows very long passages as they are", () => {

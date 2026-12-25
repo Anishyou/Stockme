@@ -15,7 +15,7 @@ export type Role = Schemas["Role"];
 export type AgentState = Schemas["AgentState"];
 export type Agent = Schemas["LineupAgentIn"];
 export type Lineup = Schemas["LineupOut"];
-/** A stored document that is too long for a run */
+/** A stored document that a run does not get */
 export type LeftOutDocument = Schemas["LeftOutDocument"];
 export type NewDocument = Schemas["DocumentIn"];
 export type RunDocument = Schemas["DocumentOut"];

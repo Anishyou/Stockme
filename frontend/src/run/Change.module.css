@@ -39,26 +39,51 @@
   border-radius: var(--radius-field);
 }
 
+/* What is said now matters more than what was said before. The page is the quiet ground in both
+   themes: --surface-2 would lift the old words up in the dark. */
+.old {
+  background: var(--page);
+  color: var(--text-quiet);
+}
+
 .side blockquote {
   margin: 0;
 }
 
-.label,
-.source {
+.label {
   color: var(--text-quiet);
+  font-weight: 600;
   font-size: var(--type-small);
 }
 
-.label {
+.reports {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin: 0;
+  color: var(--text-quiet);
+  font-size: var(--type-small);
+  overflow-wrap: anywhere;
+}
+
+.reports > div {
+  display: flex;
+  gap: 8px;
+}
+
+.reports dt {
+  flex: none;
+  width: 3.6em;
   font-weight: 600;
 }
 
-.source {
-  margin-top: auto;
+.reports dd {
+  min-width: 0;
+  margin: 0;
 }
 
 /* It stands among other words. */
-.source a {
+.reports a {
   text-decoration-line: underline;
 }
 
@@ -75,4 +100,12 @@
   text-decoration: underline 2px var(--blue);
   text-underline-offset: 3px;
   box-decoration-break: clone;
+}
+
+/* A ground of its own, although it is the same: with forced colours the system sets the colour of
+   these words for its own ground, and without one they would vanish. */
+.side.old mark {
+  background: var(--page);
+  color: inherit;
+  text-decoration-color: var(--edge-strong);
 }

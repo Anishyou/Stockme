@@ -2,6 +2,7 @@ import type { Role, Run, RunAgent } from "../api/types";
 import { chanceText, usd } from "../lib/decimal";
 import { count, sentence } from "../lib/words";
 import type { Tone } from "../ui/State";
+import { changesOf } from "./changes";
 import { ANALYSTS, DEBATERS, agentsOf, isFake } from "./lineup";
 import { chanceOf } from "./question";
 
@@ -28,11 +29,15 @@ export interface GroupState {
   text: string;
 }
 
+/** The service did not ask these, because there was nothing for them to do. */
+const wasSkipped = ({ state, calls, reason }: RunAgent) =>
+  state === "done" && calls === 0 && reason !== null;
+
 const WORKING: Record<Role, string> = {
   filings: "Reading",
   news: "Reading",
   numbers: "Reading",
-  changes: "Comparing",
+  changes: "Reading",
   bull: "Arguing",
   bear: "Arguing",
   judge: "Judging",
@@ -44,7 +49,9 @@ export function groupState(agents: RunAgent[]): GroupState {
   const [first] = agents;
   if (!first) return { busy: false, done: false, text: "Left out" };
   const done = having("done");
-  if (done === agents.length) return { busy: false, done: true, text: "Done" };
+  if (done === agents.length) {
+    return { busy: false, done: true, text: agents.every(wasSkipped) ? "Skipped" : "Done" };
+  }
   if (having("failed") > 0) return { busy: false, done: false, text: "Failed" };
   if (having("stopped") > 0) return { busy: false, done: false, text: "Stopped" };
   const busy = having("working") > 0 || done > 0;
@@ -60,7 +67,7 @@ export const claimsOf = (agents: RunAgent[]) => agents.flatMap((agent) => agent.
 
 /** How a group looks at a glance. Null as long as there is nothing to tell. */
 export function toneOf(agents: RunAgent[] | null): Tone | null {
-  if (!agents || agents.length === 0) return null;
+  if (!agents || agents.length === 0 || agents.every(wasSkipped)) return null;
   const { busy, done } = groupState(agents);
   if (done) return "good";
   if (busy) return "on";
@@ -70,24 +77,39 @@ export function toneOf(agents: RunAgent[] | null): Tone | null {
 /** "6 claims from 2 documents" */
 export function claimsText(agents: RunAgent[]): string {
   const claims = claimsOf(agents);
-  if (agents[0]?.role === "changes") return changesText(claims.length, agents);
+  if (agents[0]?.role === "changes") return changesText(agents);
   if (claims.length === 0) return "Found nothing it could back with a source";
   const sources = new Set(claims.map((claim) => claim.document)).size;
   return `${count(claims.length, "claim")} from ${count(sources, "document")}`;
 }
 
-function changesText(size: number, agents: RunAgent[]): string {
-  if (size > 0) return `${count(size, "change")} since the last report`;
-  return agents.some((agent) => agent.reason) ? "Had nothing to compare" : "Found no change";
+function changesText(agents: RunAgent[]): string {
+  const size = changesOf(agents).length;
+  if (size > 0) return `${count(size, "change")} found`;
+  if (agents.some((agent) => agent.reason)) return "Had nothing to compare";
+  const dropped = droppedBy(agents);
+  if (dropped === 0) return "Found no change";
+  return dropped === 1 ? "1 change, not confirmed" : `${dropped} changes, none could be confirmed`;
 }
+
+export const droppedBy = (agents: RunAgent[]) =>
+  agents.reduce((sum, agent) => sum + agent.claims_dropped, 0);
+
+/** Why plain code takes a change out: the only two reasons there are. */
+export const NOT_BORNE_OUT =
+  "a quote is not there word for word, or the other report says the same";
 
 /** What plain code took out of the answers of these agents. Null if that was nothing. */
 export function leftOutText(agents: RunAgent[]): string | null {
-  const size = agents.reduce((sum, agent) => sum + agent.claims_dropped, 0);
+  const size = droppedBy(agents);
   if (size === 0) return null;
-  return agents[0]?.role === "changes"
-    ? `${count(size, "change")} left out, because the reports do not bear ${size === 1 ? "it" : "them"} out word for word.`
-    : `${count(size, "claim")} left out, because no source was named.`;
+  if (agents[0]?.role !== "changes") {
+    return `${count(size, "claim")} left out, because no source was named.`;
+  }
+  const more = changesOf(agents).length > 0 ? "more " : "";
+  return size === 1
+    ? `1 ${more}change is not shown, because the reports do not bear it out: ${NOT_BORNE_OUT}.`
+    : `${size} ${more}changes are not shown, because the reports do not bear them out: ${NOT_BORNE_OUT}.`;
 }
 
 export interface Note {

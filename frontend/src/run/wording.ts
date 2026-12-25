@@ -9,6 +9,12 @@ export interface Part {
 /** Longer ones are shown without marks. The time to compare them grows with the square. */
 const MOST_WORDS = 1500;
 
+/** So few shared words between two marks are marked with them, or the eye gets confetti. */
+const SMALL_GAP = 2;
+
+/** Above this share of marked words, marks no longer point at anything. */
+const MOST_MARKED = 0.4;
+
 /** Signs around a word do not make it another one: "guidance," is "guidance". */
 const bare = (word: string) => word.toLowerCase().replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}%€$£]+$/gu, "");
 
@@ -21,10 +27,30 @@ export function compareWording(before: string, after: string): { before: Part[];
     return { before: whole(before), after: whole(after) };
   }
   const shared = sharedPlaces(old.map(bare), now.map(bare));
-  return {
-    before: joined(old, new Set(shared.map(([place]) => place))),
-    after: joined(now, new Set(shared.map(([, place]) => place))),
-  };
+  const isNew = [
+    marksOf(old.length, new Set(shared.map(([place]) => place))),
+    marksOf(now.length, new Set(shared.map(([, place]) => place))),
+  ] as const;
+  const marked = isNew.flat().filter(Boolean).length;
+  if (marked > MOST_MARKED * (old.length + now.length)) {
+    return { before: whole(old.join(" ")), after: whole(now.join(" ")) };
+  }
+  return { before: joined(old, isNew[0]), after: joined(now, isNew[1]) };
+}
+
+export const hasMarks = ({ before, after }: { before: Part[]; after: Part[] }) =>
+  [...before, ...after].some((part) => part.isDifferent);
+
+/** For each word whether it gets a mark: those that are not shared, and small gaps between them */
+function marksOf(size: number, shared: Set<number>): boolean[] {
+  const marks = Array.from({ length: size }, (_, place) => !shared.has(place));
+  let last = -1;
+  for (const [place, isMarked] of [...marks].entries()) {
+    if (!isMarked) continue;
+    if (last >= 0 && place - last - 1 <= SMALL_GAP) marks.fill(true, last, place);
+    last = place;
+  }
+  return marks;
 }
 
 const whole = (text: string): Part[] => [{ text, isDifferent: false }];
@@ -68,10 +94,10 @@ function longestCommon(a: string[], b: string[]): [number, number][] {
 }
 
 /** Neighbours of the same kind become one part. */
-function joined(words: string[], shared: Set<number>): Part[] {
+function joined(words: string[], marks: boolean[]): Part[] {
   const parts: Part[] = [];
   words.forEach((word, place) => {
-    const isDifferent = !shared.has(place);
+    const isDifferent = marks[place] === true;
     const last = parts.at(-1);
     if (last?.isDifferent === isDifferent) last.text += ` ${word}`;
     else parts.push({ text: word, isDifferent });
