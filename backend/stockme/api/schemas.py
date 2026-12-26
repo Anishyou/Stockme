@@ -451,8 +451,9 @@ class RunOut(BaseModel):
     reserved_usd: Plain = Field(description="Set aside for the calls in flight")
     documents: list[DocumentOut]
     left_out: list[LeftOutDocument] | None = Field(
-        description="Stored documents that this run did not get, and why. Null for runs from "
-        "before this was kept"
+        description="Stored documents that this run did not get, and why. Empty as well if its "
+        "documents came with the request or from another run, because then nothing was chosen. "
+        "Null for runs from before this was kept"
     )
     agents: list[RunAgentOut]
     forecasts: list[ForecastOut]

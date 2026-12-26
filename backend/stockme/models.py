@@ -416,7 +416,7 @@ class Run(Base):
     currency: Mapped[str] = mapped_column(String(3))
     started_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
     finished_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
-    # Stored documents that it did not get, as the API shows them. Empty for runs from before.
+    # Stored documents that it did not get, as the API shows them. Null for runs from before.
     left_out: Mapped[list[dict[str, Any]] | None] = mapped_column(JSONB(none_as_null=True))
 
     # One of the two is there.

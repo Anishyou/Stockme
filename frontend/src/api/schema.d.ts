@@ -2999,7 +2999,7 @@ export interface components {
             documents: components["schemas"]["DocumentOut"][];
             /**
              * Left Out
-             * @description Stored documents that this run did not get, and why. Null for runs from before this was kept
+             * @description Stored documents that this run did not get, and why. Empty as well if its documents came with the request or from another run, because then nothing was chosen. Null for runs from before this was kept
              */
             left_out: components["schemas"]["LeftOutDocument"][] | null;
             /** Agents */
