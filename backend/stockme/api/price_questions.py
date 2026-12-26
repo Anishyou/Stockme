@@ -46,8 +46,7 @@ from stockme.api.runs import (
     locked_during_trading,
 )
 from stockme.api.same_reading import sizes_of
-from stockme.api.schemas import AskedCloseOut, CompanyOut, RunIn
-from stockme.api.source_schemas import RunStarted
+from stockme.api.schemas import AskedCloseOut, CompanyOut, RunIn, RunOut
 from stockme.chat.desk import Desk
 from stockme.chat.estimate import (
     DocumentSize,
@@ -312,7 +311,7 @@ async def start_price_run(
     settings: SettingsInUse,
     runner: CurrentRunner,
     desk: CurrentDesk,
-) -> RunStarted:
+) -> RunOut:
     question = await find_question(session, question_id)
     ready = await check_request(session, body, settings, runner)
     now = await database_clock(session)

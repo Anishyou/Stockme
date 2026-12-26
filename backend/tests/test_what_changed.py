@@ -65,7 +65,9 @@ async def run(client: AsyncClient, app: FastAPI, *roles: str, **body: Any) -> di
     await app.state.runner.wait(started.json()["id"])
     shown: dict[str, Any] = (await client.get(f"/api/runs/{started.json()['id']}")).json()
     assert shown["status"] == "done", shown["error"]
-    return {**shown, "left_out": started.json()["left_out"]}
+    # What was left out is still known later.
+    assert shown["left_out"] == started.json()["left_out"]
+    return shown
 
 
 def asked(fake: ScriptedFake, start: str) -> list[Prompt]:

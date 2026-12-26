@@ -11,7 +11,6 @@ import type {
   CompanyListed,
   EarningsEvent,
   Horizon,
-  LeftOutDocument,
   NewDocument,
   Run,
   SubjectKind,
@@ -112,8 +111,6 @@ export function useRunScreen() {
   const [papers, setPapers] = useState<Record<string, NewDocument[]>>({});
   /** Those that a run has read already, so they were not added to the draft that comes after it */
   const [sent, setSent] = useState<Record<string, NewDocument[]>>({});
-  /** The service names them only once, in its answer to the start */
-  const [leftOut, setLeftOut] = useState<Record<number, LeftOutDocument[]>>({});
   const [log, setLog] = useState<Message[]>([hello(null)]);
   /** Why the team has changed although nobody touched it */
   const [teamNote, setTeamNote] = useState<string | null>(null);
@@ -457,14 +454,13 @@ export function useRunScreen() {
       const started = await startRun(kind, id, team, reads === null ? documents : { ofRun: reads }, unscored);
       setDraft(lineup);
       setConfirmed(null);
-      setLeftOut((all) => ({ ...all, [started.run.id]: started.leftOut }));
       // The next run gets a price of its own, and this one may have got a newer estimate.
       checkAgain();
       subject.reloadFacts();
-      take(started.run);
+      take(started);
       keep(id);
       if (documents.length > 0) setSent((all) => ({ ...all, [`${kind} ${id}`]: documents }));
-      setPlace({ ...there, run: started.run.id });
+      setPlace({ ...there, run: started.id });
     } catch (error) {
       // The question is stored now, so the page holds on to it.
       if (eventId === null) {
@@ -555,7 +551,7 @@ export function useRunScreen() {
     documents: run ? run.documents : reads === null ? documents : alone.documents,
     /** The draft reads what the agents have read, and nothing else. */
     readsTheSame: reads !== null,
-    leftOut: (run && leftOut[run.id]) ?? [],
+    leftOut: run?.left_out ?? [],
     /** A run of this event that is on, but not on the screen */
     elsewhere: elsewhere?.id ?? null,
     log: log.map((one) => (one.id === HELLO ? hello(example) : one)),

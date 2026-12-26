@@ -2997,64 +2997,15 @@ export interface components {
             reserved_usd: string;
             /** Documents */
             documents: components["schemas"]["DocumentOut"][];
-            /** Agents */
-            agents: components["schemas"]["RunAgentOut"][];
-            /** Forecasts */
-            forecasts: components["schemas"]["ForecastOut"][];
-        };
-        /** RunStarted */
-        RunStarted: {
-            /** Id */
-            id: number;
-            /**
-             * Event Id
-             * @description Of the report, or of the price question. See kind
-             */
-            event_id: number;
-            /** @default earnings */
-            kind: components["schemas"]["SubjectKind"];
-            /** @description What a run of the kind price is about */
-            price_question?: components["schemas"]["AskedCloseOut"] | null;
-            /** Lineup Id */
-            lineup_id: number;
-            /** Prompt Version */
-            prompt_version: string | null;
-            /**
-             * Version
-             * @description The lineup and its prompts, as the Lab names it. Empty for very old runs without calls
-             * @example 12:1
-             */
-            version: string | null;
-            status: components["schemas"]["RunStatus"];
-            /** Error */
-            error: string | null;
-            /**
-             * Started At
-             * Format: date-time
-             */
-            started_at: string;
-            /** Finished At */
-            finished_at: string | null;
-            /** Budget Usd */
-            budget_usd: string;
-            /** Spent Usd */
-            spent_usd: string;
-            /**
-             * Reserved Usd
-             * @description Set aside for the calls in flight
-             */
-            reserved_usd: string;
-            /** Documents */
-            documents: components["schemas"]["DocumentOut"][];
-            /** Agents */
-            agents: components["schemas"]["RunAgentOut"][];
-            /** Forecasts */
-            forecasts: components["schemas"]["ForecastOut"][];
             /**
              * Left Out
-             * @description Stored documents that this run does not get, and why
+             * @description Stored documents that this run did not get, and why. Null for runs from before this was kept
              */
-            left_out: components["schemas"]["LeftOutDocument"][];
+            left_out: components["schemas"]["LeftOutDocument"][] | null;
+            /** Agents */
+            agents: components["schemas"]["RunAgentOut"][];
+            /** Forecasts */
+            forecasts: components["schemas"]["ForecastOut"][];
         };
         /**
          * RunStatus
@@ -3869,7 +3820,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["RunStarted"];
+                    "application/json": components["schemas"]["RunOut"];
                 };
             };
             /** @description Validation Error */
@@ -4411,7 +4362,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["RunStarted"];
+                    "application/json": components["schemas"]["RunOut"];
                 };
             };
             /** @description Validation Error */

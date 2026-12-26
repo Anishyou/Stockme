@@ -368,7 +368,8 @@ it("says which stored documents were too long for a run", async () => {
   const left_out = [
     { title: "Annual report", url: "https://example.com/ar", published_at: "2026-02-01T08:00:00Z", because: "too_long" },
   ];
-  serve({ [START]: { ...sampleRun(), left_out } });
+  const run = { ...sampleRun(), left_out };
+  serve({ [START]: run, "GET /runs/3": run });
   await openReady();
   await user.click(button("Start the run"));
   expect(await screen.findByText("1 stored document left out, too long for this run")).toBeVisible();
