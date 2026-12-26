@@ -252,7 +252,7 @@ def test_what_was_there_before_0011_and_0012_stays_as_it_is(server: URL) -> None
                 connection.execute(text(line))
         before = rows()
         assert before["agent_calls"]
-        migrate(server.set(database=name), "head")
+        migrate(server.set(database=name), "0012")
         assert rows() == before
         with engine.connect() as connection:
             assert not list(connection.execute(text("SELECT id FROM look_backs")))

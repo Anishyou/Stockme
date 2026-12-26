@@ -54,6 +54,7 @@ been called and no real season has begun.** Each part has a spec with the same n
 | 036 to 038 README, mocked first run, the light and blue look | Merged |
 | 039 What changed since last quarter | Merged. No real model has done it yet |
 | 040 Looking back after a result | Merged. No real model has done it yet |
+| 043 A run keeps which stored documents it left out | Merged. See spec 006 |
 
 ## Before the first season
 1. **Finnhub key.** Free, set as `FINNHUB_API_KEY`. Then go through "Built without a key" in
@@ -100,12 +101,12 @@ been called and no real season has begun.** Each part has a spec with the same n
 3. **Company reports without the SEC.** One free candidate, FinancialFilings, see `REPORT-SOURCES.md`.
    It waits for the owner: a key, and a written yes to private use.
 4. **Kalshi as a second market to compare with.** Prepared, but without open markets on 24 December
-   2026: Microsoft, Texas Instruments, Pfizer, Verizon and JPMorgan. Look again in January. They ask
+   2026: Microsoft, Texas Instruments, Pfizer, Verizon and JPMorgan. On 26 December there was still no
+   market about EPS at all, for any company, also no closed one. Look again in January. They ask
    about GAAP diluted EPS, so the basis has to match ours. No key is needed.
 5. **What changed (039) needs reports.** Only own results statements among the news are compared, and of
    nine German companies two had one in three months. US companies mostly have none. A source of
    reports without a personal contact (point 3) would help most here.
-6. **Small, known:** the note on which stored documents a run left out is gone after a reload.
 
 ## The owner's direction of 24 December 2026
 - Ask whether a share will go up, let several models predict, compare with Polymarket and other

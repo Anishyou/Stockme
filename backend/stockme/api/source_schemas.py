@@ -1,9 +1,8 @@
 from datetime import date, datetime
-from enum import StrEnum
 
 from pydantic import BaseModel, ConfigDict, Field
 
-from stockme.api.schemas import Plain, RunOut
+from stockme.api.schemas import Plain
 from stockme.models import Country
 
 
@@ -37,29 +36,6 @@ class CollectedOut(BaseModel):
     source: str
     new: int | None
     error: str | None
-
-
-class LeftOutBecause(StrEnum):
-    """Why a run does not get a stored document."""
-
-    TOO_LONG = "too_long"
-    EARLIER_REPORT = "earlier_report"  # Its old figures could be taken for new ones.
-
-
-class LeftOutDocument(BaseModel):
-    title: str
-    url: str
-    published_at: datetime
-    because: LeftOutBecause = Field(
-        description="earlier_report: the report before the newest one, which only an agent that "
-        "compares the two may read"
-    )
-
-
-class RunStarted(RunOut):
-    left_out: list[LeftOutDocument] = Field(
-        description="Stored documents that this run does not get, and why"
-    )
 
 
 class EstimateOut(BaseModel):

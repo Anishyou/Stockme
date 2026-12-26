@@ -18,13 +18,14 @@ from stockme.api.schemas import (
     DocumentIn,
     DocumentOut,
     ForecastOut,
+    LeftOutBecause,
+    LeftOutDocument,
     RunAgentOut,
     RunIn,
     RunOut,
     ScoringOut,
     VoteOut,
 )
-from stockme.api.source_schemas import LeftOutBecause, LeftOutDocument, RunStarted
 from stockme.chat.desk import Desk
 from stockme.chat.estimate import AskPrices, DocumentSize, Estimate, estimate, named_papers
 from stockme.chat.phrases import exact
@@ -114,7 +115,7 @@ async def start_run(
     settings: SettingsInUse,
     runner: CurrentRunner,
     desk: CurrentDesk,
-) -> RunStarted:
+) -> RunOut:
     event = await session.get(EarningsEvent, event_id, options=[joinedload(EarningsEvent.company)])
     if event is None:
         raise HTTPException(404, "No event with this id")
@@ -178,7 +179,7 @@ async def begin(
     subject: EarningsEvent | PriceQuestion,
     runner: Runner,
     ask_prices: AskPrices,
-) -> RunStarted:
+) -> RunOut:
     """The same for every kind of question: documents, whether the money would be well spent, the
     monthly budget, and off it goes. `run` says which prompts its agents get."""
     roles = {Role(agent.role) for agent in ready.lineup.agents}
@@ -210,6 +211,7 @@ async def begin(
         )
         for number, (document, report) in enumerate(reading.documents, start=1)
     ]
+    run.left_out = [document.model_dump(mode="json") for document in reading.left_out]
     run.agents = [
         RunAgent(
             agent_id=agent.id,
@@ -221,8 +223,7 @@ async def begin(
     session.add(run)
     await session.commit()
     runner.start(run.id)
-    shown = await read_run(session, run.id)
-    return RunStarted(**dict(shown), left_out=reading.left_out)
+    return await read_run(session, run.id)
 
 
 async def foresee_cost(
@@ -400,6 +401,11 @@ async def read_run(session: AsyncSession, run_id: int, *, working: bool = False)
         spent_usd=sum((cost for _, cost, _ in costs.values()), Decimal(0)),
         reserved_usd=sum((open_ for _, _, open_ in costs.values()), Decimal(0)),
         documents=[DocumentOut.model_validate(document) for document in run.documents],
+        left_out=(
+            None
+            if run.left_out is None
+            else [LeftOutDocument.model_validate(document) for document in run.left_out]
+        ),
         agents=[
             show_agent(agent, *costs.get(agent.agent_id, nothing)[:2])
             for agent in sorted(run.agents, key=lambda a: a.agent.position)

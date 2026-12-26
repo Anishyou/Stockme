@@ -364,6 +364,15 @@ async def test_what_does_not_fit_is_left_out_and_named(enter: Enter) -> None:
         run = (await world.run(event_id)).json()
         assert [d["title"] for d in run["documents"]] == ["1.1", "3.1"]
         assert [d["title"] for d in run["left_out"]] == ["2.1"]
+        change = "UPDATE runs SET left_out = NULL"
+        with pytest.raises(DBAPIError, match="Only the status"):
+            async with world.app.state.sessions.begin() as session:
+                await session.execute(text(change))
+        async with world.app.state.sessions.begin() as session:
+            for step in ("DISABLE TRIGGER USER", change, "ENABLE TRIGGER USER"):
+                await session.execute(text(step if step == change else f"ALTER TABLE runs {step}"))
+        old = (await world.client.get(f"/api/runs/{run['id']}")).json()
+        assert old["left_out"] is None  # A run from before this was kept does not claim "none".
 
         # A flood of news leaves the filings their own room.
         world.items.append(item(kind="filing", days_ago=4, html="x" * 200_000))

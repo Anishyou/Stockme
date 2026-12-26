@@ -98,7 +98,7 @@ started. The first version of the item, whatever was in it, sets the day.
 
 **Who reads the earlier report.** It is stored with a run only if somebody reads it: the agent that
 compares, or a team without analysts. In a team with one analyst or more, nobody else gets it. If it
-lies within the time that an ordinary run reads, the start names it among the documents left out,
+lies within the time that an ordinary run reads, the run names it among the documents left out,
 with the reason.
 
 **Findings that are dropped as well**

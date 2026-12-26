@@ -1,6 +1,7 @@
 from collections.abc import Sequence
 from datetime import date, datetime
 from decimal import Decimal
+from enum import StrEnum
 from typing import Annotated, Self
 
 from pydantic import (
@@ -414,6 +415,23 @@ class AskedCloseOut(BaseModel):
     created_at: datetime
 
 
+class LeftOutBecause(StrEnum):
+    """Why a run does not get a stored document."""
+
+    TOO_LONG = "too_long"
+    EARLIER_REPORT = "earlier_report"  # Its old figures could be taken for new ones.
+
+
+class LeftOutDocument(BaseModel):
+    title: str
+    url: str
+    published_at: datetime
+    because: LeftOutBecause = Field(
+        description="earlier_report: the report before the newest one, which only an agent that "
+        "compares the two may read"
+    )
+
+
 class RunOut(BaseModel):
     id: int
     event_id: int = Field(description="Of the report, or of the price question. See kind")
@@ -432,6 +450,11 @@ class RunOut(BaseModel):
     spent_usd: Plain
     reserved_usd: Plain = Field(description="Set aside for the calls in flight")
     documents: list[DocumentOut]
+    left_out: list[LeftOutDocument] | None = Field(
+        description="Stored documents that this run did not get, and why. Empty as well if its "
+        "documents came with the request or from another run, because then nothing was chosen. "
+        "Null for runs from before this was kept"
+    )
     agents: list[RunAgentOut]
     forecasts: list[ForecastOut]
 

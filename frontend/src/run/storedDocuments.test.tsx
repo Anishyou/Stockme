@@ -149,7 +149,8 @@ it("says before the start that a team reads the earlier report too, and what for
 it("names the earlier report if the team has nobody to compare it", async () => {
   const report = { title: "Statement before", url: "https://example.com/before", published_at: "2027-01-01T08:00:00Z" };
   const long = { ...report, title: "Annual report", because: "too_long" };
-  serve({ "POST /chat": chatAnswer({ reading: reads(3) }), [START]: { ...sampleRun(), left_out: [{ ...report, because: "earlier_report" }, long] } });
+  const run = { ...sampleRun(), left_out: [{ ...report, because: "earlier_report" }, long] };
+  serve({ "POST /chat": chatAnswer({ reading: reads(3) }), [START]: run, "GET /runs/3": run });
   render(<RunPage />);
   await pickEvent();
   await papers().findByText(/the 3 documents/);
@@ -157,6 +158,14 @@ it("names the earlier report if the team has nobody to compare it", async () => 
   expect(await screen.findByText("2 stored documents left out")).toBeVisible();
   expect(papers().getByText(/1 Jan 2027, the report before the newest one, which this team has nobody to compare/)).toBeInTheDocument();
   expect(papers().getByText(/1 Jan 2027, too long for this run/)).toBeInTheDocument();
+});
+
+it("still names what a run left out when the page is opened again", async () => {
+  const report = { title: "Statement before", url: "https://example.com/before", published_at: "2027-01-01T08:00:00Z" };
+  window.history.replaceState(null, "", "/?run=3");
+  serve({ "GET /runs/3": { ...lockedRun(), left_out: [{ ...report, because: "too_long" }] } });
+  render(<RunPage />);
+  expect(await screen.findByText("1 stored document left out, too long for this run")).toBeVisible();
 });
 
 it("says in the chat only what a message has changed", async () => {

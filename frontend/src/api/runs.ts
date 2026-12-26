@@ -5,7 +5,6 @@ import type {
   EarningsEvent,
   EventRun,
   Forecast,
-  LeftOutDocument,
   Lineup,
   NewDocument,
   Run,
@@ -13,7 +12,6 @@ import type {
 } from "./types";
 
 type RunAnswer = components["schemas"]["RunOut"];
-type StartAnswer = components["schemas"]["RunStarted"];
 
 /** Drops each statement, so that no part of the page can show it by mistake. */
 function withoutStatements(run: RunAnswer): Run {
@@ -53,12 +51,6 @@ export const saveLineup = (name: string, agents: Agent[]) =>
 
 export const listLineups = () => request<Lineup[]>("GET", "/lineups?limit=500");
 
-export interface Started {
-  run: Run;
-  /** Stored documents that this run does not get */
-  leftOut: LeftOutDocument[];
-}
-
 export async function startRun(
   kind: SubjectKind,
   id: number,
@@ -67,8 +59,8 @@ export async function startRun(
   documents: NewDocument[] | { ofRun: number },
   /** It costs money and will not be scored, and the user wants it all the same. */
   unscored: boolean,
-): Promise<Started> {
-  const { left_out: leftOut, ...run } = await request<StartAnswer>(
+): Promise<Run> {
+  const run = await request<RunAnswer>(
     "POST",
     runsOf(kind, id),
     // An empty list is refused. Without one, the run gets the stored documents.
@@ -82,5 +74,5 @@ export async function startRun(
       },
     },
   );
-  return { run: withoutStatements(run), leftOut };
+  return withoutStatements(run);
 }

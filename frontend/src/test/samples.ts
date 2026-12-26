@@ -75,6 +75,7 @@ export function sampleRun(change: Partial<RunAnswer> = {}): RunAnswer {
     budget_usd: "2.00000000",
     spent_usd: "0.12345678",
     reserved_usd: "0.00000000",
+    left_out: [],
     documents: [
       {
         name: "D1",
