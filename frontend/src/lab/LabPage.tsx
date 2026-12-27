@@ -102,8 +102,8 @@ export function LabPage() {
             <Parts arrival={arrivalOf(prices)} lab={lab} names={names} place={place} choose={choose} reload={reload} />
           </div>
         )}
-        <Tests topic={place} terms={termsOf(place)} />
         <InLab ready={lab !== null || error !== null} />
+        <Tests topic={place} terms={termsOf(place)} />
       </main>
     </div>
   );
