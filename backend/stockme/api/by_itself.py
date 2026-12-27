@@ -2,6 +2,7 @@
 
 from collections.abc import Iterable
 from dataclasses import dataclass
+from datetime import datetime
 from decimal import Decimal
 
 from fastapi import APIRouter, HTTPException
@@ -21,8 +22,8 @@ from stockme.api.by_itself_schemas import (
 )
 from stockme.api.runs import CurrentStarter
 from stockme.api.schemas import LineupOut
-from stockme.api.starting import Starter
-from stockme.by_itself.loop import foresee, highest
+from stockme.api.starting import Starter, highest
+from stockme.by_itself.loop import foresee
 from stockme.by_itself.outlook import DIARY, Outlook, Start, read, why
 from stockme.db import Session, one_moment
 from stockme.forecasting.monthly import foresee_refusal, wait_for_turn
@@ -77,12 +78,15 @@ async def estimate_forecasts_by_itself(
     once something is due, so the only refusals here are those that keep it from going on."""
     chosen = await _find(session, team, one_model)
     cost = await _work_out(session, chosen, starter)
-    expected = (await read(session, kind)).expected(team)
+    outlook = await read(session, kind)
+    slots = outlook.expected(team)
+    expected = len(slots)
     return ForecastsCostOut(
         usual_usd=cost.usual[0],
         one_model_usual_usd=cost.usual[1] if chosen.alone else None,
         at_most_usd=cost.most_of_one,
         expected=expected,
+        due_now=any(slot.window.opens <= outlook.now for slot in slots),
         week_usual_usd=_times(expected, cost.usual),
         week_at_most_usd=_times(expected, cost.most),
         refusal=NoSwitchOut(text=cost.obstacle.text, code=cost.obstacle.word)
@@ -273,42 +277,63 @@ async def _show_diary(session: AsyncSession, outlook: Outlook) -> list[DiaryOut]
                 period=slot.event.period if slot.event else None,
                 one_model=start.after is not None,
                 at=slot.window.ends,
+                by_hand=False,
                 run_id=None,
                 status=None,
                 team=name,
                 made_up=made_up,
                 missed_because=why(start, note),
                 text=note.text if note else None,
+                try_until=None,
             )
         )
+    by_hand = {one.run.id: one.one_model for one in outlook.by_hand()}
+    recent = Run.by_itself & (Run.started_at > outlook.now - DIARY)
     runs = await session.scalars(
         select(Run)
         .join(Subject, Subject.id == Run.event_id)
-        .where(Run.by_itself, Run.started_at > outlook.now - DIARY, Subject.kind == outlook.kind)
+        .where(recent | Run.id.in_(by_hand), Subject.kind == outlook.kind)
         .options(
             joinedload(Run.event).joinedload(EarningsEvent.company),
             joinedload(Run.price_question).joinedload(PriceQuestion.company),
         )
     )
-    started = [_show_started(outlook, run, *names[run.lineup_id]) for run in runs]
+    until = outlook.try_until()
+    started = [
+        _show_started(
+            run,
+            *names[run.lineup_id],
+            one_model=by_hand[run.id] if run.id in by_hand else _is_one_model(outlook, run),
+            until=until.get(run.id),
+        )
+        for run in runs
+    ]
     return sorted([*started, *missed], key=lambda entry: entry.at, reverse=True)
 
 
-def _show_started(outlook: Outlook, run: Run, name: str, made_up: bool) -> DiaryOut:
+def _is_one_model(outlook: Outlook, run: Run) -> bool:
+    time = outlook.switch.at(run.started_at)
+    return time is not None and run.lineup_id == time.alone
+
+
+def _show_started(
+    run: Run, name: str, made_up: bool, *, one_model: bool, until: datetime | None
+) -> DiaryOut:
     about = run.price_question or run.event
     assert about is not None  # noqa: S101  (a run has one of the two)
-    time = outlook.switch.at(run.started_at)
     return DiaryOut(
         company_id=about.company.id,
         company=about.company.name,
         subject_id=about.id,
         period=run.event.period if run.event else None,
-        one_model=time is not None and run.lineup_id == time.alone,
+        one_model=one_model,
         at=run.started_at,
+        by_hand=not run.by_itself,
         run_id=run.id,
         status=RunStatus(run.status),
         team=name,
         made_up=made_up,
         missed_because=None,
-        text=None,
+        text=run.error,
+        try_until=until,
     )

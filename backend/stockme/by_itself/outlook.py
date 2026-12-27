@@ -2,7 +2,7 @@
 reports, the trading days, the switch and the runs."""
 
 from collections import defaultdict
-from collections.abc import Mapping, Sequence
+from collections.abc import Iterator, Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import date, datetime
 from enum import StrEnum
@@ -80,6 +80,18 @@ class Start:
 
 
 @dataclass(frozen=True)
+class ByHand:
+    """The owner started this one, and it ended without a forecast. It is not started again."""
+
+    slot: Slot
+    run: PastRun
+    one_model: bool
+
+
+NO_FORECAST = (RunStatus.FAILED, RunStatus.CANCELLED)
+
+
+@dataclass(frozen=True)
 class Outlook:
     kind: SubjectKind
     now: datetime
@@ -90,20 +102,38 @@ class Outlook:
 
     def coming(self) -> list[Start]:
         """What will start, or would by now if nothing were in the way."""
-        time = self.switch.now
-        ahead = [slot for slot in self.slots if slot.window.ends > self.now]
-        found = [self._left(slot, time) for slot in ahead] if time else []
-        return [start for start in found if start]
+        return [one for one in self._left() if isinstance(one, Start) and self._has_time(one.slot)]
 
     def missed(self) -> list[Start]:
-        found = [
-            self._left(slot, time)
-            for slot in self.slots
-            if slot.window.ends <= self.now and (time := self.switch.at(slot.window.ends))
+        return [
+            one for one in self._left() if isinstance(one, Start) and not self._has_time(one.slot)
         ]
-        return [start for start in found if start]
 
-    def _left(self, slot: Slot, time: Time) -> Start | None:
+    def by_hand(self) -> list[ByHand]:
+        return [one for one in self._left() if isinstance(one, ByHand)]
+
+    def try_until(self) -> dict[int, datetime]:
+        """The runs of teams without a forecast, while there is time for one by hand."""
+        found: dict[int, datetime] = {}
+        for slot in filter(self._has_time, self.slots):
+            of_lineup = defaultdict(list)
+            for run in self.runs.get(slot.key, ()):
+                of_lineup[run.lineup_id].append(run)
+            for runs in of_lineup.values():
+                if all(run.status in NO_FORECAST for run in runs):
+                    found |= dict.fromkeys((run.id for run in runs), slot.window.ends)
+        return found
+
+    def _has_time(self, slot: Slot) -> bool:
+        return slot.window.ends > self.now
+
+    def _left(self) -> Iterator[Start | ByHand]:
+        for slot in self.slots:
+            time = self.switch.now if self._has_time(slot) else self.switch.at(slot.window.ends)
+            if time and (left := self._left_of(slot, time)):
+                yield left
+
+    def _left_of(self, slot: Slot, time: Time) -> Start | ByHand | None:
         runs = self.runs.get(slot.key, ())
         # An earlier team has had this one. Two would only be there to choose from.
         if any(run.by_itself and run.started_at < time.since for run in runs):
@@ -111,16 +141,23 @@ class Outlook:
         of_team = [run for run in runs if run.lineup_id == time.team]
         if not of_team:
             return Start(slot, time, time.team)
-        if time.alone is None or any(run.lineup_id == time.alone for run in runs):
-            return None
-        # After a run by hand, the owner decides about the rest as well.
+        if not any(run.by_itself for run in of_team):
+            # The owner decides about this one, and about the rest of it as well.
+            return _without_forecast(slot, of_team, one_model=False)
         first = next((run for run in of_team if run.by_itself and run.locked), None)
-        return Start(slot, time, time.alone, first) if first else None
+        if first is None or time.alone is None:
+            return None
+        if of_alone := [run for run in runs if run.lineup_id == time.alone]:
+            return _without_forecast(slot, of_alone, one_model=True)
+        return Start(slot, time, time.alone, first)
 
     def last_note(self, start: Start) -> StartNote | None:
         """Only from this window: a report can have moved."""
+        window = start.slot.window
         for note in reversed(self.notes.get(start.slot.key, ())):
-            if note.lineup_id == start.lineup_id and note.noted_at >= start.slot.window.opens:
+            # That it was moved is noted after the end. Before it, there was time again.
+            since = window.ends if note.reason == NotStarted.MOVED else window.opens
+            if note.lineup_id == start.lineup_id and note.noted_at >= since:
                 return note
         return None
 
@@ -129,20 +166,28 @@ class Outlook:
         note = self.last_note(start)
         return note if note and note.noted_at >= start.time.agreed_at else None
 
-    def expected(self, team: int) -> int:
-        """How many questions this team would get within seven days if it were switched on now."""
-        return sum(
-            slot.window.ends > self.now
+    def expected(self, team: int) -> list[Slot]:
+        """What this team would get within seven days if it were switched on now."""
+        return [
+            slot
+            for slot in self.slots
+            if self._has_time(slot)
             and slot.window.opens < self.now + WEEK
             and not any(
                 run.by_itself or run.lineup_id == team for run in self.runs.get(slot.key, ())
             )
-            for slot in self.slots
-        )
+        ]
+
+
+def _without_forecast(slot: Slot, runs: Sequence[PastRun], *, one_model: bool) -> ByHand | None:
+    if any(run.by_itself or run.status not in NO_FORECAST for run in runs):
+        return None
+    return ByHand(slot, runs[-1], one_model)
 
 
 def why(start: Start, note: StartNote | None) -> NotStarted | Unnoted:
-    """Why this one was missed."""
+    """Why this one was missed. A note says what it met at the last try, and nobody knows
+    whether that was still so at the end."""
     if note:
         return NotStarted(note.reason)
     event = start.slot.event

@@ -57,15 +57,22 @@ class PlannedOut(SubjectOut):
 
 
 class DiaryOut(SubjectOut):
-    """One run that has started by itself, or one that was missed."""
+    """One run that has started by itself, one that was missed, or one that the owner started
+    and that ended without a forecast, because nothing starts by itself after it."""
 
     at: datetime = Field(description="When it started, or when it was too late")
+    by_hand: bool = Field(description="Whether the owner started it")
     run_id: int | None = Field(description="Null if it was missed")
     status: RunStatus | None
     team: str = Field(description="Its name")
     made_up: bool = Field(description="Whether at least one of its agents is a fake one")
     missed_because: NotStarted | Unnoted | None
-    text: str | None = Field(description="What was in the way at the last try")
+    text: str | None = Field(
+        description="What was in the way at the last try, or why the run has failed"
+    )
+    try_until: datetime | None = Field(
+        description="It has no forecast, and the owner has until then to start another run"
+    )
 
 
 class ForecastsByItselfOut(BaseModel):
@@ -99,6 +106,7 @@ class ForecastsCostOut(BaseModel):
     expected: int = Field(
         description="How many reports or price questions this would start on in the next 7 days"
     )
+    due_now: bool = Field(description="Whether one of them could start at once")
     week_usual_usd: Plain | None = Field(description="All of these together")
     week_at_most_usd: Plain | None
     refusal: NoSwitchOut | None

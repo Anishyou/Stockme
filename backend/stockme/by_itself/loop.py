@@ -3,7 +3,7 @@
 import asyncio
 from collections import Counter
 from collections.abc import Sequence
-from datetime import datetime
+from datetime import datetime, timedelta
 from decimal import Decimal
 from enum import StrEnum
 from functools import partial
@@ -11,14 +11,13 @@ from functools import partial
 from sqlalchemy import exists, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy.orm import selectinload
+from sqlalchemy.orm import joinedload, selectinload
 
 from stockme.api.schemas import RunIn
-from stockme.api.starting import Starter, start_on_price, start_on_report
+from stockme.api.starting import NoPress, Starter, highest, start_on_price, start_on_report
 from stockme.by_itself import switch
 from stockme.by_itself.outlook import Outlook, Start, read
 from stockme.chat.estimate import ASSUMED, Estimate, estimate
-from stockme.chat.phrases import CENT
 from stockme.db import (
     UNIQUE_VIOLATION,
     SessionFactory,
@@ -30,7 +29,6 @@ from stockme.forecasting.monthly import wait_for_turn
 from stockme.forecasting.obstacles import BlockedBy, CannotStart
 from stockme.forecasting.repeats import CountingWord, foresee_counting
 from stockme.looking_back.by_itself import log_without_message
-from stockme.looking_back.desk import in_cents
 from stockme.models import (
     Company,
     EarningsEvent,
@@ -53,6 +51,8 @@ from stockme.sources.models import CollectedDay
 
 CHECK_EVERY = 300.0
 TIME_TO_CLOSE = 2.0
+# A run without a task here is a leftover by then, and not one that another loop has just started.
+LEFT_BEHIND = timedelta(minutes=10)
 
 REASONS: dict[StrEnum | None, NotStarted] = {
     BlockedBy.NO_KEY: NotStarted.NO_KEY,
@@ -66,7 +66,6 @@ REASONS: dict[StrEnum | None, NotStarted] = {
     Refusal.NO_SOURCE: NotStarted.NO_CLOSE,
     Refusal.NO_CLOSE: NotStarted.NO_CLOSE,
     Refusal.CLOSE_TOO_OLD: NotStarted.NO_CLOSE,
-    Refusal.OTHER_CURRENCY: NotStarted.NO_CLOSE,
 }
 
 
@@ -87,14 +86,6 @@ async def foresee(lineup: Lineup, starter: Starter) -> Estimate:
     """What one run costs, before there is anything to read. Needs the agents."""
     agents = Counter((Role(agent.role), agent.model) for agent in lineup.agents)
     return await estimate(agents, None, ASSUMED, starter.ask_prices, starter.run_budget_usd)
-
-
-def highest(price: Estimate, starter: Starter) -> Decimal | None:
-    """As the owner agrees to it. No run can go beyond RUN_BUDGET_USD, and none starts without any
-    money, although some models of a paid provider cost nothing."""
-    if price.at_most_usd is None:
-        return None
-    return max(in_cents(min(price.at_most_usd, starter.run_budget_usd)), CENT)
 
 
 class ForecastsByItself:
@@ -135,6 +126,7 @@ class ForecastsByItself:
 
     async def look_around(self) -> int | None:
         """Starts the most urgent run that can start, and returns its number."""
+        await self._end_leftovers()
         async with self._sessions() as session:
             await one_moment(session)
             outlooks = [await read(session, kind) for kind in SubjectKind]
@@ -147,7 +139,7 @@ class ForecastsByItself:
                 for start in outlook.coming()
                 if not busy
                 and start.slot.window.opens <= outlook.now
-                and await self._has_settled(session, start, outlook.now)
+                and await self._is_ready(session, start, outlook.now)
             ]
         for outlook in outlooks:
             if outlook.kind is SubjectKind.EARNINGS:
@@ -160,14 +152,37 @@ class ForecastsByItself:
             except NotNeeded:
                 continue
             except InTheWay as reason:
-                if reason.agree_usd:
-                    reason.agree_usd = await self._for_both(start, reason.agree_usd)
-                await self._note(outlook, start, reason)
+                met = reason
             except Exception as fault:  # One odd company must not hold up the others.
                 log_without_message(f"Starting a forecast for {start.slot.key}", fault)
                 text = "Something went wrong inside the service. Its log says more"
-                await self._note(outlook, start, InTheWay(NotStarted.OTHER, text))
+                met = InTheWay(NotStarted.OTHER, text)
+            if met.agree_usd:
+                met.agree_usd = await self._for_both(start, met.agree_usd)
+            await self._note(outlook, start, met)
         return None
+
+    async def _end_leftovers(self) -> None:
+        """A run that says it is at work although nobody works on it would block all others until
+        the next restart."""
+        async with self._sessions() as session:
+            open_runs = await session.scalars(
+                select(Run.id).where(
+                    Run.by_itself,
+                    Run.status == RunStatus.RUNNING,
+                    Run.started_at < await database_clock(session) - LEFT_BEHIND,
+                )
+            )
+        for run_id in open_runs:
+            if not self._starter.runner.is_working(run_id):
+                await self._starter.runner.stop(run_id)
+
+    async def _is_ready(self, session: AsyncSession, start: Start, now: datetime) -> bool:
+        try:
+            return await self._has_settled(session, start, now)
+        except Exception as fault:
+            log_without_message(f"Checking what has come in for {start.slot.key}", fault)
+            return False
 
     async def _has_settled(self, session: AsyncSession, start: Start, now: datetime) -> bool:
         """Whether the news of the day are in, and for a share price the close of the week."""
@@ -198,11 +213,15 @@ class ForecastsByItself:
         )
         try:
             async with self._sessions() as session:
-                last_look = partial(self._look_once_more, session, start)
+                no_press = NoPress(
+                    partial(self._look_once_more, session, start),
+                    # The amount is for either. One model must not hold back what a team needs.
+                    own_cost_only=start.after is not None,
+                )
                 if event := start.slot.event:
-                    return await start_on_report(session, event.id, body, self._starter, last_look)
+                    return await start_on_report(session, event.id, body, self._starter, no_press)
                 question = await self._ask(session, start)
-                return await start_on_price(session, question, body, self._starter, last_look)
+                return await start_on_price(session, question, body, self._starter, no_press)
         except (CannotStart, CannotAsk) as refusal:
             word = refusal.word if isinstance(refusal, CannotStart) else refusal.refusal
             reason = REASONS.get(word, NotStarted.OTHER)
@@ -219,6 +238,12 @@ class ForecastsByItself:
         if self._closes is None:
             raise CannotAsk(Refusal.NO_SOURCE, "No source of daily prices is set up")
         company = await session.get_one(Company, start.slot.company.id)
+        last = await self._closes.latest_close(session, company)
+        # Every company starts from the same day, and nobody asks about a week that is half over.
+        if last is None or (start.slot.week and last.day < start.slot.week):
+            raise InTheWay(
+                NotStarted.NO_CLOSE, f"The close of {start.slot.week} has not come in yet"
+            )
         wish = Wish(Horizon.WEEK, day=None, level=None)
         now = await database_clock(session)
         try:
@@ -251,9 +276,17 @@ class ForecastsByItself:
             # Asked before this week was over, so the outlook does not count it for this one.
             raise InTheWay(NotStarted.OTHER, "This team has worked on the same question before")
         if slot.event:
-            event = await session.get_one(EarningsEvent, slot.event.id)
-            if event.report_at != slot.event.report_at:
-                raise NotNeeded  # The next look knows its new time.
+            company = joinedload(EarningsEvent.company)
+            event = await session.get_one(  # Read again, because the start has read it before.
+                EarningsEvent, slot.event.id, options=[company], populate_existing=True
+            )
+            read_by_run = (run.eps_estimate, run.eps_basis, run.currency)
+            if event.report_at != slot.event.report_at or read_by_run != (
+                event.eps_estimate,
+                event.eps_basis,
+                event.currency,
+            ):
+                raise NotNeeded  # The next look knows what is new.
             if event.eps_estimate is None:
                 raise InTheWay(
                     NotStarted.NO_ESTIMATE, "Nobody knows yet what analysts expect to be earned"
@@ -282,9 +315,13 @@ class ForecastsByItself:
         """An amount that is enough for the team and one model alone, so that the next of them
         does not ask again."""
         chosen = select(Lineup).where(Lineup.id.in_([start.time.team, start.time.alone]))
-        async with self._sessions() as session:
-            lineups = (await session.scalars(chosen.options(selectinload(Lineup.agents)))).all()
-        costs = [highest(await foresee(one, self._starter), self._starter) for one in lineups]
+        try:
+            async with self._sessions() as session:
+                lineups = (await session.scalars(chosen.options(selectinload(Lineup.agents)))).all()
+            costs = [highest(await foresee(one, self._starter), self._starter) for one in lineups]
+        except Exception as fault:  # Then it asks again.
+            log_without_message(f"Working out an amount for {start.slot.key}", fault)
+            return most
         return max(most, *(cost for cost in costs if cost is not None))
 
     async def _note_moved(self, outlook: Outlook) -> None:
@@ -306,20 +343,24 @@ class ForecastsByItself:
         self._too_late, self._last_look = frozenset(late), outlook.now
 
     async def _note(self, outlook: Outlook, start: Start, reason: InTheWay) -> None:
-        """Only what is new, because it is tried again every few minutes."""
+        """Only what is new, because it is tried again every few minutes. A fault in here does not
+        hold up the others either."""
         last = outlook.in_the_way(start)
         if last and (last.reason, last.agree_usd) == (reason.reason, reason.agree_usd):
             return
         slot = start.slot
-        async with self._sessions.begin() as session:
-            session.add(
-                StartNote(
-                    company_id=slot.company.id,
-                    lineup_id=start.lineup_id,
-                    event_id=slot.event.id if slot.event else None,
-                    week=slot.week,
-                    reason=reason.reason,
-                    text=str(reason),
-                    agree_usd=reason.agree_usd,
+        try:
+            async with self._sessions.begin() as session:
+                session.add(
+                    StartNote(
+                        company_id=slot.company.id,
+                        lineup_id=start.lineup_id,
+                        event_id=slot.event.id if slot.event else None,
+                        week=slot.week,
+                        reason=reason.reason,
+                        text=str(reason),
+                        agree_usd=reason.agree_usd,
+                    )
                 )
-            )
+        except Exception as fault:
+            log_without_message(f"Noting what is in the way of {slot.key}", fault)

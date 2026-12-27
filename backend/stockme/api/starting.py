@@ -13,7 +13,7 @@ from sqlalchemy.orm import joinedload, selectinload
 from stockme.api.same_reading import documents_of
 from stockme.api.schemas import DocumentIn, LeftOutBecause, LeftOutDocument, RunIn
 from stockme.chat.estimate import AskPrices, DocumentSize, Estimate, estimate, named_papers
-from stockme.chat.phrases import exact
+from stockme.chat.phrases import CENT, exact
 from stockme.db import database_clock
 from stockme.forecasting.monthly import only_free, take_turn
 from stockme.forecasting.obstacles import BlockedBy, CannotStart
@@ -22,6 +22,7 @@ from stockme.forecasting.price_prompts import PRICE_PROMPT_VERSION
 from stockme.forecasting.prompts import PROMPT_VERSION
 from stockme.forecasting.repeats import foresee_counting
 from stockme.forecasting.runner import Runner
+from stockme.looking_back.desk import in_cents
 from stockme.models import (
     AgentState,
     EarningsEvent,
@@ -68,9 +69,24 @@ class Starter:
     run_budget_usd: Decimal  # RUN_BUDGET_USD, the most that any run may spend.
 
 
-# Whoever starts runs by itself looks once more, when it is its turn and what the run can cost is
-# known (None: it is free). It raises CannotStart.
-type LastLook = Callable[[Run, Estimate | None], Awaitable[None]]
+def highest(price: Estimate, starter: Starter) -> Decimal | None:
+    """The most that one run can cost, as the owner of a switch agrees to it. No run can go beyond
+    RUN_BUDGET_USD, and none starts without any money, although some models of a paid provider
+    cost nothing."""
+    if price.at_most_usd is None:
+        return None
+    return max(in_cents(min(price.at_most_usd, starter.run_budget_usd)), CENT)
+
+
+@dataclass(frozen=True)
+class NoPress:
+    """For a run that starts by itself."""
+
+    # Looks once more, when it is its turn and what the run can cost is known (None: it is free).
+    # It raises CannotStart.
+    last_look: Callable[[Run, Estimate | None], Awaitable[None]]
+    # Takes no more from the month than this run can cost, if less than the budget.
+    own_cost_only: bool = False
 
 
 async def start_on_report(
@@ -78,7 +94,7 @@ async def start_on_report(
     event_id: int,
     body: RunIn,
     starter: Starter,
-    last_look: LastLook | None = None,
+    no_press: NoPress | None = None,
 ) -> int:
     """Returns the number of the run, which is at work by then."""
     event = await session.get(EarningsEvent, event_id, options=[joinedload(EarningsEvent.company)])
@@ -100,7 +116,7 @@ async def start_on_report(
         currency=event.currency,
         started_at=now,
     )
-    return await _begin(session, run, body, ready, event, starter, last_look)
+    return await _begin(session, run, body, ready, event, starter, no_press)
 
 
 async def start_on_price(
@@ -108,7 +124,7 @@ async def start_on_price(
     question: PriceQuestion,
     body: RunIn,
     starter: Starter,
-    last_look: LastLook | None = None,
+    no_press: NoPress | None = None,
 ) -> int:
     """The same for a question about the share price. It needs its company."""
     ready = await _check(session, body, starter)
@@ -121,7 +137,7 @@ async def start_on_price(
         currency=question.currency,
         started_at=now,
     )
-    return await _begin(session, run, body, ready, question, starter, last_look)
+    return await _begin(session, run, body, ready, question, starter, no_press)
 
 
 @dataclass(frozen=True)
@@ -157,7 +173,7 @@ async def _begin(
     ready: Ready,
     subject: EarningsEvent | PriceQuestion,
     starter: Starter,
-    last_look: LastLook | None,
+    no_press: NoPress | None,
 ) -> int:
     """The same for every kind of question: documents, whether the money would be well spent, the
     monthly budget, and off it goes. `run` says which prompts its agents get."""
@@ -174,16 +190,19 @@ async def _begin(
     price = None
     if not only_free(models, providers):
         price = await _foresee_cost(ready, subject, reading, starter.ask_prices)
-    if obstacle := await take_turn(session, models, ready.budget, providers):
+    budget = ready.budget
+    if no_press and no_press.own_cost_only and price and (most := highest(price, starter)):
+        budget = min(budget, most)
+    if obstacle := await take_turn(session, models, budget, providers):
         raise CannotStart(409, obstacle.text, obstacle.word)
     run.lineup_id = ready.lineup.id
-    if last_look:
-        await last_look(run, price)
+    if no_press:
+        await no_press.last_look(run, price)
     if price is not None:
         await _refuse_waste(session, body, subject, price)
-    run.by_itself = last_look is not None
+    run.by_itself = no_press is not None
     run.status = RunStatus.RUNNING
-    run.budget_usd = ready.budget
+    run.budget_usd = budget
     run.documents = [
         RunDocument(
             name=f"D{number}",

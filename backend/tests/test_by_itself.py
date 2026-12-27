@@ -427,6 +427,64 @@ async def test_nothing_starts_where_the_owner_was_faster(client: AsyncClient, ap
     assert (await show_run(client, await look(app)))["event_id"] == other
 
 
+@pytest.mark.parametrize("how", ["failed", "cancelled"])
+async def test_a_run_by_hand_without_a_forecast_is_in_the_diary(
+    client: AsyncClient, app: FastAPI, fake: ScriptedFake, how: str
+) -> None:
+    event_id = await add_report(client, app)
+    team = (await switch(client, alone=True))["team"]["id"]
+    body = {"lineup_id": team, "documents": [document()]}
+    if how == "failed":
+        fake.answer = lambda *_: "nonsense"
+    else:
+        fake.delay = 5
+    run_id = (await client.post(f"/api/events/{event_id}/runs", json=body)).json()["id"]
+    if how == "cancelled":
+        shown = await show(client)
+        assert (shown["plan"], shown["diary"]) == ([], [])  # It is still at work.
+        await client.post(f"/api/runs/{run_id}/cancel")
+    await app.state.runner.wait(run_id)
+    fake.delay = 0
+    assert await look(app) is None  # The owner has decided.
+    shown = await show(client)
+    [entry] = shown["diary"]
+    assert (entry["run_id"], entry["status"], entry["by_hand"]) == (run_id, how, True)
+    assert (entry["one_model"], entry["missed_because"]) == (False, None)
+    assert entry["try_until"] is not None
+    assert shown["plan"] == []
+    # Later there is no time left, but it still says what has become of it.
+    await on_for(app, timedelta(days=1))
+    await move(app, event_id, timedelta(hours=1))
+    [entry] = (await show(client))["diary"]
+    assert (entry["run_id"], entry["try_until"]) == (run_id, None)
+    # Once there is a forecast, there is nothing to say any more.
+    await move(app, event_id, SOON)
+    fake.answer = lambda *_: None
+    run_id = (await client.post(f"/api/events/{event_id}/runs", json=body)).json()["id"]
+    await app.state.runner.wait(run_id)
+    assert (await show(client))["diary"] == []
+
+
+async def test_a_failed_run_says_why_and_until_when_somebody_can_start_one(
+    client: AsyncClient, app: FastAPI, fake: ScriptedFake
+) -> None:
+    event_id = await add_report(client, app)
+    fake.answer = lambda *_: "nonsense"
+    team = (await switch(client))["team"]["id"]
+    run = await show_run(client, await look(app))
+    [entry] = (await show(client))["diary"]
+    assert (entry["by_hand"], entry["text"]) == (False, run["error"])
+    assert entry["text"]
+    ends = datetime.fromisoformat(entry["try_until"])
+    assert timedelta(hours=1, minutes=55) < ends - datetime.now(UTC) < timedelta(hours=2)
+    fake.answer = lambda *_: None
+    body = {"lineup_id": team, "documents": [document()]}
+    by_hand = (await client.post(f"/api/events/{event_id}/runs", json=body)).json()["id"]
+    await app.state.runner.wait(by_hand)
+    [entry] = (await show(client))["diary"]
+    assert (entry["run_id"], entry["try_until"]) == (run["id"], None)
+
+
 async def test_a_start_by_hand_is_not_held_up(
     client: AsyncClient, app: FastAPI, fake: ScriptedFake
 ) -> None:
@@ -504,8 +562,10 @@ async def test_a_moved_report_gets_a_new_window(client: AsyncClient, app: FastAP
     assert await look(app) is None
     [entry] = (await show(client))["diary"]
     assert entry["missed_because"] == "moved"
-    # And back again: now there is time.
+    # And back again: now there is time, and that it was moved is no reason any more.
     await move(app, event_id, SOON)
+    [planned] = (await show(client))["plan"]
+    assert planned["in_the_way"] is None
     assert await look(app)
     [entry] = (await show(client))["diary"]
     assert (entry["status"], entry["missed_because"]) == ("done", None)
@@ -560,10 +620,31 @@ async def test_it_waits_for_the_news_of_the_day_but_not_for_ever(
     closes.prices.clear()
     closes.put(older, "410")
     assert await look(app) is None
-    # In the second half it starts with what there is, as somebody by hand could.
+    assert await in_the_way(client, "price") is None
+    # In the second half it does without the news, but never without the close of the week.
     weekend.window = replace(first_half, opens=now - timedelta(hours=3))
+    await execute(app, "DELETE FROM collected_days")
+    assert await look(app) is None
+    assert await in_the_way(client, "price") == "no_close"
+    assert (await client.get("/api/price-questions")).json() == []
+    closes.put(LAST_DAY, "420")
     run = await show_run(client, await look(app))
-    assert run["price_question"]["last_close_day"] == older.isoformat()
+    assert run["price_question"]["last_close_day"] == LAST_DAY.isoformat()
+
+
+async def test_a_week_without_its_close_is_missed(
+    client: AsyncClient, app: FastAPI, weekend: Weekend, closes: FakeCloses
+) -> None:
+    await something_to_read(app, await add_microsoft(client))
+    await switch(client, kind="price")
+    older = EXCHANGES[Country.US].sessions(LAST_DAY - timedelta(days=9), LAST_DAY)[-2]
+    closes.prices.clear()
+    closes.put(older, "410")
+    assert await look(app) is None
+    await on_for(app, timedelta(days=1))
+    weekend.window = replace(weekend.window, ends=datetime.now(UTC))
+    [entry] = (await show(client, "price"))["diary"]
+    assert (entry["missed_because"], entry["run_id"]) == ("no_close", None)
 
 
 # 4. What is in the way
@@ -638,6 +719,91 @@ async def test_a_fault_is_written_down_and_does_not_hold_up_the_next(
     assert "Never shown" not in planned["in_the_way"]["text"]
 
 
+async def test_a_fault_while_it_is_noted_does_not_hold_up_the_next(
+    client: AsyncClient, app: FastAPI, paid: Priced, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    await set_budget(client)
+    await add_report(client, app, "A", timedelta(hours=3))
+    await switch(client, model=PAID, alone=True)
+    paid.highest = Decimal("0.20")
+    foresee = loop.foresee
+
+    async def fail(*_: Any) -> None:
+        raise RuntimeError("Never shown")
+
+    # Without the amount for both, it asks for that of this one.
+    monkeypatch.setattr(loop, "foresee", fail)
+    assert await look(app) is None
+    [planned] = (await show(client))["plan"]
+    assert Decimal(planned["in_the_way"]["agree_usd"]) == Decimal("0.60")
+
+    monkeypatch.setattr(loop, "foresee", foresee)
+    await add_report(client, app, "B", timedelta(hours=2, minutes=30), eps_estimate=None)
+    fine = await add_report(client, app, "C")
+    paid.highest = Decimal("0.10")
+    monkeypatch.setattr(loop, "StartNote", fail)
+    assert (await show_run(client, await look(app)))["event_id"] != fine  # A, and B had a fault.
+    assert await look(app)
+
+
+async def test_a_fault_while_it_checks_one_does_not_hold_up_the_next(
+    client: AsyncClient, app: FastAPI, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    broken = await add_report(client, app, "A", timedelta(hours=3))
+    fine = await add_report(client, app, "B")
+    await switch(client)
+    by_itself = app.state.forecasts_by_itself
+    has_settled = by_itself._has_settled
+
+    async def fail_once(session: Any, start: Any, now: datetime) -> bool:
+        if start.slot.event.id == broken:
+            raise RuntimeError("Never shown")
+        return bool(await has_settled(session, start, now))
+
+    monkeypatch.setattr(by_itself, "_has_settled", fail_once)
+    assert (await show_run(client, await look(app)))["event_id"] == fine
+
+
+async def test_a_run_that_nobody_works_on_does_not_block_the_others(
+    client: AsyncClient, app: FastAPI, fake: ScriptedFake, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    await add_report(client, app, "A", timedelta(hours=3))
+    await add_report(client, app, "B")
+    await switch(client)
+    fake.delay = 5
+    first = await app.state.forecasts_by_itself.look_around()
+    task = app.state.runner._tasks.pop(first)  # As if it had been lost.
+    assert await look(app) is None  # It can still be that of another loop.
+    monkeypatch.setattr(loop, "LEFT_BEHIND", timedelta(0))
+    fake.delay = 0
+    second = await look(app)
+    assert second not in (None, first)
+    lost = await show_run(client, first)
+    assert (lost["status"], lost["error"]) == ("failed", "The service stopped during this run")
+    task.cancel()
+    await asyncio.wait([task])
+
+
+async def test_an_estimate_that_changes_during_the_start_waits_for_the_next_look(
+    client: AsyncClient, app: FastAPI, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    event_id = await add_report(client, app)
+    await switch(client)
+    wait_for_turn = loop.wait_for_turn
+
+    async def change_first(session: Any) -> None:
+        await execute(
+            app, "UPDATE earnings_events SET eps_estimate = 9 WHERE id = :id", id=event_id
+        )
+        await wait_for_turn(session)
+
+    monkeypatch.setattr(loop, "wait_for_turn", change_first)
+    assert await look(app) is None  # The run would not know the new one.
+    assert await look(app)
+    async with app.state.sessions() as session:
+        assert await session.scalar(text("SELECT eps_estimate FROM runs")) == 9
+
+
 async def test_news_are_collected_for_companies_that_will_be_asked_about(
     client: AsyncClient, app: FastAPI
 ) -> None:
@@ -686,7 +852,7 @@ async def test_the_cost_is_there_before_it_is_switched_on(
         "week_usual_usd": Decimal("0.40"),  # Two reports, with the team and one model each.
         "week_at_most_usd": Decimal("0.80"),
     }
-    assert (shown["expected"], shown["refusal"]) == (2, None)
+    assert (shown["expected"], shown["due_now"], shown["refusal"]) == (2, True, None)
     assert (await cost(client, await add_lineup(client, *TEAM)))["at_most_usd"] == "0"
 
 
@@ -717,6 +883,16 @@ async def test_no_run_can_cost_more_than_was_agreed(
     run = await show_run(client, await look(app))
     assert Decimal(run["budget_usd"]) == Decimal("0.30")
     assert run["status"] == "failed"
+
+
+async def test_one_model_alone_takes_no_more_from_the_month_than_it_can_cost(
+    client: AsyncClient, app: FastAPI
+) -> None:
+    await set_budget(client)
+    await add_report(client, app)
+    await switch(client, model=PAID, alone=True)
+    budgets = [(await show_run(client, await look(app)))["budget_usd"] for _ in range(2)]
+    assert [Decimal(budget) for budget in budgets] == [Decimal("0.30"), Decimal("0.10")]
 
 
 async def test_a_dearer_run_waits_for_a_new_yes(
