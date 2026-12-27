@@ -28,7 +28,7 @@ for the owner to confirm.
     without a report ahead: it asks or says so. Ordinary words are not taken for tickers.
   - numbers of agents per role, as digits or words: "5 judges", "two bears"
   - leaving a role out: "without news", "no bull"
-  - "single agent": one judge and nobody else
+  - "single agent", "one model alone": one judge and nobody else
   - models: "use fake:steady for the judges"
   - several models in one role: "2 judges on fake:a and 3 judges on fake:b"
   - models by a plain name: "use opus for the judges", if exactly one known model fits. A
@@ -37,6 +37,7 @@ for the owner to confirm.
     three months", "Siemens earnings"
   - follow-ups on the draft: "make it 7 judges", "add a news analyst", "remove 2 judges",
     "only the judges", "what about DHL"
+  - a role again (046): "add news back", "put the news analyst back". At least one is there then
 - Questions change nothing, except requests such as "can you add a bear?".
 - Starts from the default lineup: four analysts, bull, bear, five judges. The fourth compares two reports
   and is called the changes analyst (039). "Agent" works for "analyst" too: "without the news agent".

@@ -7,7 +7,7 @@ months of results. Pages, words and small behaviour. No migration.
    the back button, another page, or the note that somebody has just asked the same. If a document cannot be
    kept, the page says so before it is lost. Starting the run or "Start over" clears it.
 2. **From test agents to Claude in one step.** Today a key alone changes nothing: every new team is still
-   fake. If a real provider is connected, the Ask page offers "Use Claude for all agents" with what a run then
+   fake. If Anthropic is connected, the Ask page offers "Use Claude for all agents" with what a run then
    usually costs and at most. It starts nothing. The choice is remembered for new teams on this computer, and
    can be undone the same way. The dialog "How to connect it" says that this step follows.
 3. **Leaderboard and comparison** leave test models out unless there is nothing else.
@@ -23,7 +23,38 @@ months of results. Pages, words and small behaviour. No migration.
    and the page and the result say so. An earnings run still needs a document, since prices say little about it.
 9. **Teams in the Lab can be told apart:** if two have the same roles, their name shows which models differ.
 10. **Small:** the budget field explains what to type, an unknown address has a page that says so, and the
-    document of past prices has its date written like all others (the old title stays in old runs).
+    document of past prices shows its date written like all others (what is stored keeps its title).
+
+## Decided while building
+- **The draft is kept for the tab, not for the computer** (`sessionStorage`). Two tabs with two questions
+  would otherwise overwrite each other, and texts that somebody pasted do not stay on the computer after the
+  tab is closed. Each document has an entry of its own, so one that is too large does not take the others with
+  it. Whatever is read back is checked. If the storage is full, blocked or of an old shape, the page works as
+  before, and names the documents that a reload would lose. A key is never typed into the page, so none is kept.
+- **An address that names something wins** over the kept question, and the kept team stays. Documents
+  belong to the question that they were added for. A draft of one model alone is made for one question and is
+  no team for another. "Start over" asks first if documents would go.
+- **The usual team of Claude:** Haiku 5.5 for the four analysts, Sonnet 5.6 for bull and bear, and Opus 5.6,
+  Sonnet 5.6 and Haiku 5.5 in turn for the judges. The analysts read the most by far, so they get the
+  cheapest model. The two sides are argued by the middle one, since the judges depend on their work. One
+  provider has no five models of like quality, but three different judges still differ more than five equal
+  ones, and the strongest is there twice. By the price list of 027 such a run usually costs about $0.40 on
+  past prices alone, and more with many documents. It is never more than the budget of one run. The number of
+  agents stays as it is.
+- **Only Anthropic** has this step. OpenRouter has hundreds of models and no usual team that could be named
+  here, so its dialog says where to choose one.
+- **The step only edits the draft.** Every guard of a start is as before, among them the monthly budget
+  (010, 032). Its wish is kept in `localStorage`, holds only while the key is there, and never changes a
+  team that is already real. An agent that joins a team of Claude is no test agent (`GET /api/claude-team`).
+- **In the Lab only what nobody chose** leaves test versions out. An address or a press can still name them.
+- **What differs between teams** is said in few words, the judges first: "judges on Claude Opus 5.6". If
+  that does not tell two apart, their numbers do, as before.
+- **"Again"** means that there is at least one. "Put the news analyst back" changes nothing if one is there,
+  and never brings back more than one, since the chat remembers no earlier message (007).
+- **Past prices alone** are for questions about the share price, also in the estimate. The wording of the
+  prompts and their versions stay the same. Only the list of documents is shorter.
+- **The title of the past prices** is part of the prompts and of what decides whether two runs read the same
+  (034). So it stays as it is in new runs too, and only the page writes the date differently.
 
 ## Done when
 - Each point has a test, all checks are clean, and one code review and a test in the browser found nothing

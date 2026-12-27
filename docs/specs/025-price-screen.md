@@ -60,7 +60,7 @@ another price to beat. Built on the API of specs 022 and 027 and the screens of 
 - **The cost** of a price run is worked out by the API for a saved lineup. The page saves a changed
   lineup after a short pause, and takes one that is there already if the agents are the same.
 - **No documents by hand** for price questions, because the shown cost would not cover them. If
-  nothing is stored, the page says how to get news.
+  nothing is stored, the page says how to get news. Past prices alone are enough to start (046).
 - **The chat** knows only reports. On a price question it changes the lineup, and a company that it
   finds does not lead away from the question.
 - **Trading hours** are worked out from the clocks of the exchange and shown in German time, because
