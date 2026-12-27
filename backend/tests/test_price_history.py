@@ -290,6 +290,8 @@ async def test_a_share_price_can_be_forecast_from_past_prices_alone(
             "warning": None,
         }
         assert "past share prices of the company alone" in cost["estimate"]["assumptions"][0]
+        said = "are too long for a run" if news == "too long" else "No news and no filing is stored"
+        assert said in cost["estimate"]["assumptions"][0]
         assert cost["estimate"]["warnings"] == []
 
     lineup_id = await add_lineup(client, *ALL_ROLES)

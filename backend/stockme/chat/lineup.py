@@ -59,18 +59,28 @@ class Defaults:
         return self._models[role]
 
     def beside(self, agents: Sequence[LineupAgentIn]) -> "Defaults":
-        """For agents that join these. No fake one slips into a team that is all Claude."""
-        all_claude = all(split_model(agent.model)[0] == Anthropic.name for agent in agents)
-        if not (all_claude and any(is_fake(m) for models in self._models.values() for m in models)):
+        """For agents that join these. No fake one slips into a team that is real."""
+        fakes = [role for role, models in self._models.items() if any(map(is_fake, models))]
+        if not agents or not fakes or any(is_fake(agent.model) for agent in agents):
             return self
-        claude = copy(self)
-        claude._models = CLAUDE_TEAM
-        return claude
+        if all(split_model(agent.model)[0] == Anthropic.name for agent in agents):
+            real = CLAUDE_TEAM
+        else:
+            real = {role: [_nearest(role, agents)] for role in fakes}
+        joined = copy(self)
+        joined._models = self._models | {role: real[role] for role in fakes}
+        return joined
 
     def lineup(self) -> LineupIn:
         return build_lineup(
             {role: _in_turn(self.models(role), n) for role, n in DEFAULT_COUNTS.items()}
         )
+
+
+def _nearest(role: Role, agents: Sequence[LineupAgentIn]) -> str:
+    """The model of an agent with a like task, or else of any."""
+    like = next((roles for roles in (FIRST_STAGE, DEBATERS) if role in roles), ())
+    return next((agent.model for agent in agents if agent.role in like), agents[0].model)
 
 
 # A name as describe() makes it.

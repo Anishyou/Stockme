@@ -92,6 +92,19 @@ async def test_who_joins_a_team_of_claude_is_no_test_agent(with_claude: AsyncCli
     assert {"role": "news", "model": "fake:steady"} in mixed["agents"]
 
 
+async def test_no_test_agent_joins_any_team_that_is_real(client: AsyncClient) -> None:
+    models = {"news": "openrouter:v/small", "bull": "openrouter:v/big", "judge": "openrouter:v/top"}
+    agents = [{"role": role, "model": model} for role, model in models.items()]
+    draft = {"lineup": {"name": "Own", "agents": agents}}
+    body = {"message": "add filings and the bear back", "draft": draft}
+    answer = (await client.post("/api/chat", json=body)).json()
+    assert {agent["role"]: agent["model"] for agent in answer["draft"]["lineup"]["agents"]} == {
+        **models,
+        "filings": "openrouter:v/small",
+        "bear": "openrouter:v/big",
+    }
+
+
 def test_real_models_of_the_settings_come_first() -> None:
     defaults = Defaults(
         Settings(
