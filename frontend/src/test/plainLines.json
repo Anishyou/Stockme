@@ -23,5 +23,8 @@
   {"name": "a mark that an unseen character parts from its letter", "typed": "e\u200b\u0301", "clean": "e\u0301"},
   {"name": "three brackets in a row", "typed": "a <<< b >>>>> c <>< d", "clean": "a << b >> c <> d"},
   {"name": "wide brackets", "typed": "x \uff1c\uff1c\uff1cNOTE\uff1e\uff1e\uff1e \ufe64<\uff1c y", "clean": "x \uff1c\uff1cNOTE\uff1e\uff1e \ufe64< y"},
-  {"name": "brackets around something unseen", "typed": "a <<\u200b< b", "clean": "a << b"}
+  {"name": "brackets around something unseen", "typed": "a <<\u200b< b", "clean": "a << b"},
+  {"name": "blank hieroglyphs", "typed": "a\ud80d\udc41b\ud80d\udc42c", "clean": "a b c"},
+  {"name": "the place of an object that is not there", "typed": "a\ufffcb", "clean": "ab"},
+  {"name": "a note without a head", "typed": "a\ud834\udd59b", "clean": "ab"}
 ]

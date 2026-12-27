@@ -96,7 +96,7 @@ is asked for one lineup. An instruction for another agent leaves the judges in i
   estimate, and no exchange opened or closed between the two locks. What is left out is counted with its
   reason. It is counted for the kind of question that is chosen at the top of the Lab.
 - **Comparing the two by hand in the Lab follows the same rules,** so it cannot say anything else than the
-  test does.
+  test does. So does comparing a version with any other team behind it, since the newer one was saved.
 - **"Run both"** is offered on the page of the run and of the report or question, only for tests that are still
   open, before the deadline, and only beside a forecast that counts for its team. It says why it is not
   possible, for example because the first forecast is older than the version. If the other one has answered

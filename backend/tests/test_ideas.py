@@ -484,6 +484,28 @@ async def test_both_are_asked_the_same_and_the_lab_compares_them(
     assert (index["comparison"]["shared_events"], index["waiting"]) == (0, 3)
 
 
+async def test_a_version_is_compared_as_strictly_with_every_team_behind_it(
+    client: AsyncClient, app: FastAPI, fake: ScriptedFake
+) -> None:
+    idea = await an_idea(client, app, fake)
+    middle = await saved(client, idea, 1)
+    early = await add_event(client, "EAR")
+    await run(client, app, early, 1)
+    new = await saved(client, idea, middle["id"], instruction="Be brief.")
+    late = await add_event(client, "LAT")
+    await run(client, app, late, 1)
+    for number in (early, late):
+        await run(client, app, number, new["id"], documents=[document(text="Something else.")])
+        await report_is_out(app, number)
+        await add_result(client, number, EPS_RESULT)
+    # The team in between was never asked, so the Lab does not know it.
+    for first, second in ((new["id"], 1), (1, new["id"])):
+        pair = {"first": f"{first}:1", "second": f"{second}:1"}
+        duel = await get(client, "lab/compare", question="eps_beat", **pair)
+        assert duel["comparison"]["shared_events"] == 0
+        assert (duel["before_saved"], duel["different_documents"]) == (1, 1)
+
+
 async def test_the_end_of_a_test_is_sorted_and_can_be_undone(
     client: AsyncClient, app: FastAPI, fake: ScriptedFake
 ) -> None:

@@ -8,7 +8,7 @@ export const lengthOf = (text: string) => Array.from(text).length;
 
 // Line breaks, spaces other than the plain one, and letters that look like a space
 const BLANK =
-  /(?: *[\t-\r\x85\xa0\u1680\u2000-\u200a\u2028\u2029\u202f\u205f\u3000\u115f\u1160\u2800\u3164\uffa0])+ */gu;
+  /(?: *[\t-\r\x85\xa0\u1680\u2000-\u200a\u2028\u2029\u202f\u205f\u3000\u115f\u1160\u2800\u3164\uffa0\u{13441}\u{13442}])+ */gu;
 
 /**
  * Only what can be seen, so what stands on the screen is exactly what is saved and what the agents
@@ -18,7 +18,7 @@ const BLANK =
 export const inOneLine = (text: string) =>
   text
     .replace(BLANK, " ")
-    .replace(/[\p{C}\p{Default_Ignorable_Code_Point}]/gu, "")
+    .replace(/[\p{C}\p{Default_Ignorable_Code_Point}\ufffc\u{1d159}]/gu, "")
     .replace(/(?<!\p{L})\p{M}/gu, "")
     .replace(/[<>\ufe64\ufe65\uff1c\uff1e]{3,}/gu, (brackets) => brackets.slice(0, 2));
 

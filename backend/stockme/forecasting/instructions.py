@@ -21,10 +21,13 @@ LONGEST = 600  # Characters. It is one thing to watch for, and is paid for with 
 # Line breaks, spaces other than the plain one, and letters that look like a space.
 _BLANK = re.compile(
     "(?: *[\t-\r\x85\xa0\u1680\u2000-\u200a\u2028\u2029\u202f\u205f\u3000"
-    "\u115f\u1160\u2800\u3164\uffa0])+ *"
+    "\u115f\u1160\u2800\u3164\uffa0\U00013441\U00013442])+ *"
 )
-# What Unicode calls Default_Ignorable_Code_Point, as far as its category does not say so.
-_UNSEEN = re.compile("[\u034f\u17b4\u17b5\u180b-\u180d\u180f\ufe00-\ufe0f\U000e0100-\U000e01ef]")
+# What Unicode calls Default_Ignorable_Code_Point, as far as its category does not say so, and two
+# that stand for something that is not there: an object and the head of a note.
+_UNSEEN = re.compile(
+    "[\u034f\u17b4\u17b5\u180b-\u180d\u180f\ufe00-\ufe0f\ufffc\U0001d159\U000e0100-\U000e01ef]"
+)
 _BRACKETS = re.compile("[<>\ufe64\ufe65\uff1c\uff1e]{3,}")
 
 
