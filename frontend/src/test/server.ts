@@ -43,6 +43,7 @@ export const chatAnswer = (change: Partial<ChatAnswer> = {}): ChatAnswer => ({
   chosen: true,
   event: EVENT,
   draft: { event_id: EVENT.id, lineup: { name: "Draft", agents: DEFAULT_AGENTS } },
+  made_from: null,
   estimate: {
     estimated_usd: "0.42000000",
     at_most_usd: "1.10000000",

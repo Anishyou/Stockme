@@ -16,6 +16,8 @@ import { WhoSaysWhat } from "../reports/WhoSaysWhat";
 import { runLink, shareLink } from "../run/address";
 import { callOf, chanceOf, levelOf } from "../run/question";
 import { ButtonLink } from "../ui/ButtonLink";
+import { MadeFrom } from "../teams/MadeFrom";
+import { OtherTeam } from "../teams/OtherTeam";
 import { TestBand, testText } from "../ui/TestBand";
 import { Trouble } from "../ui/Trouble";
 import { LIST, writeVersion } from "./address";
@@ -133,6 +135,7 @@ export function PricePage({
           ) : (
             <Missing what="The runs and forecasts" error={work.error} onRetry={work.reload} />
           )}
+          {version && <MadeFrom of={version.run.made_from} team={version.run.lineup_id} />}
           {work.data && version && (
             <WhoSaysWhat kind="price" id={id} voices={voices} versions={work.data.versions} shown={version} />
           )}
@@ -159,6 +162,7 @@ export function PricePage({
       {version && <WhatChanged key={`changes-${version.run.id}`} run={version.run} />}
       <div className={band.band}>
         <div className={band.column}>
+          {version && <OtherTeam key={`other-${version.run.id}`} run={version.run.id} kind="price" subject={id} />}
           {version && forecast && <ModelAnswers key={version.key} run={version.run} forecast={forecast} />}
           {results.data ? (
             <PriceResults

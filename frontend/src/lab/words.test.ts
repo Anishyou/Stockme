@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { TOO_LITTLE, comparison, duel, lineup, version } from "../test/labSamples";
+import { madeFrom } from "../test/teams";
 import { termsOf } from "./terms";
 import { against, nameVersions, needed, obstacle, range, share, signed, size } from "./words";
 
@@ -78,6 +79,13 @@ describe("names", () => {
     expect(names(version(1, "Team", prompts), version(1, "Team"))).toEqual([
       "Team (prompt 2)",
       "Team (prompt 1)",
+    ]);
+  });
+
+  it("say which team has an instruction, even if nothing else has this name", () => {
+    expect(names(version(13, "Team, with an instruction", { made_from: madeFrom() }), version(12, "Team"))).toEqual([
+      "Team, with an instruction (team 13 with your instruction)",
+      "Team",
     ]);
   });
 

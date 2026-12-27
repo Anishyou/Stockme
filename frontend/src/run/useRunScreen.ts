@@ -11,6 +11,7 @@ import type {
   CompanyListed,
   EarningsEvent,
   Horizon,
+  Lineup,
   NewDocument,
   Run,
   SubjectKind,
@@ -26,6 +27,7 @@ import { problemOf } from "../prices/words";
 import { describe, inOrder, setCount } from "./lineup";
 import { findLostRun } from "./lostRun";
 import { narrate } from "./progress";
+import type { Team } from "./TeamChoice";
 import { isAlone, useAlone } from "./useAlone";
 import { useDefaultAgents, useDraftCheck } from "./useDraftCheck";
 import { useRun } from "./useRun";
@@ -70,10 +72,16 @@ const sizeOf = (document: NewDocument) => ({
 
 const plain = ({ role, model }: Agent): Agent => ({ role, model });
 
-const draftOf = (event: number | null, agents: Agent[]) => ({
+const draftOf = (event: number | null, agents: Agent[], team: Team | null) => ({
   event_id: event,
   lineup: { name: describe(agents), agents },
+  lineup_id: team?.id ?? null,
 });
+
+const isSame = (one: Agent[], other: Agent[]) => JSON.stringify(one.map(plain)) === JSON.stringify(other.map(plain));
+
+const noLonger = ({ id }: Team) =>
+  `With other agents this is no longer team ${id}, so it has no instruction of yours.`;
 
 /**
  * Something that can really be typed now: a share with a price, or else the next report. Null if
@@ -107,6 +115,8 @@ export function useRunScreen() {
   const [place, setPlace] = useState<Place>(readAddress);
   /** Null until it is changed for the first time */
   const [draft, setDraft] = useState<Agent[] | null>(null);
+  /** The saved team that the draft is, as long as nobody changes its agents */
+  const [draftTeam, setDraftTeam] = useState<Team | null>(null);
   /** Added by hand, for each thing to forecast */
   const [papers, setPapers] = useState<Record<string, NewDocument[]>>({});
   /** Those that a run has read already, so they were not added to the draft that comes after it */
@@ -175,17 +185,23 @@ export function useRunScreen() {
     event: eventId,
     usual: defaults.agents,
     draft,
+    team: draftTeam,
     hasOwn: added.length > 0 && added !== sent[subjectKey],
   });
   /** Until then nothing says whether the agents are real, and nothing can be done with them. */
   const knowsTeam = run !== null || draft !== null || (defaults.known && alone.known);
   const agents: Agent[] = run ? run.agents.map(plain) : (draft ?? alone.agents);
+  const team: Team | null = !run
+    ? draftTeam
+    : run.made_from
+      ? { id: run.lineup_id, madeFrom: run.made_from }
+      : null;
   /** A run whose documents are read again. Nothing can be added to them. */
   const { reads } = alone;
   const documents = reads === null ? added : NO_DOCUMENTS;
   const sizes = useMemo(() => documents.map(sizeOf), [documents]);
   const { check, checkAgain, checkNow, isStale, checkedAt } = useDraftCheck(
-    run || !chosen || !knowsTeam || !alone.known ? null : draftOf(isPrice ? null : eventId, agents),
+    run || !chosen || !knowsTeam || !alone.known ? null : draftOf(isPrice ? null : eventId, agents, team),
     isPrice ? (eventId ?? (company && terms ? { company: company.id, horizon: place.horizon } : null)) : null,
     sizes,
     reads,
@@ -249,13 +265,14 @@ export function useRunScreen() {
   }
 
   /** Every change of event, draft or run goes through here. */
-  function show(next: Place, agents: Agent[] | null = draft) {
+  function show(next: Place, agents: Agent[] | null = draft, saved: Team | null = draftTeam) {
     changes.current += 1;
     leaveRun(run);
     setProblem(null);
     setConfirmed(null);
     setTeamNote(null);
     setDraft(agents);
+    setDraftTeam(saved);
     setPlace(next);
   }
 
@@ -281,14 +298,22 @@ export function useRunScreen() {
     : { ...place, alone: false, run: null };
 
   /** Why a draft that was one model alone does not go on as one, if it was to stand beside others */
-  const teamAgain = (next: Agent[]) =>
-    isAlone(next) || !(hasAlone || reads !== null) ? null : reads === null ? A_TEAM : `${A_TEAM} ${READS_ANEW}`;
+  const teamAgain = (next: Agent[], saved: Team | null = null) =>
+    isAlone(next, saved) || !(hasAlone || reads !== null) ? null : reads === null ? A_TEAM : `${A_TEAM} ${READS_ANEW}`;
 
   function edit(next: Agent[]) {
     if (busy || running || !knowsTeam) return;
     // Another model alone still stands beside the agents, and reads what they read.
-    show({ ...here, alone: hasAlone && isAlone(next) }, next);
-    setTeamNote(teamAgain(next));
+    const kept = isSame(next, agents) ? team : null;
+    show({ ...here, alone: hasAlone && isAlone(next, kept) }, next, kept);
+    setTeamNote(team?.madeFrom && !kept ? noLonger(team) : teamAgain(next, kept));
+  }
+
+  /** One that was saved, or the usual one. It does not stand beside others as one model alone. */
+  function chooseTeam(saved: Lineup | null) {
+    if (busy || running || !knowsTeam) return;
+    const next = saved?.agents.map(plain) ?? null;
+    show(here, next, saved && { id: saved.id, madeFrom: saved.made_from });
   }
 
   /** A share and how far ahead, or a company whose next report it is about. Nothing is stored. */
@@ -296,7 +321,7 @@ export function useRunScreen() {
     if (busy) return;
     const report = next === "earnings" ? subject.ahead.data?.find((e) => e.company.id === id) : undefined;
     const place = { ...here, kind: next, event: report?.id ?? null, company: report ? null : id, horizon };
-    show(place, hasAlone ? null : draft);
+    show(place, hasAlone ? null : draft, hasAlone ? null : draftTeam);
     if (hasAlone) setTeamNote(NOT_ALONE);
   }
 
@@ -316,7 +341,7 @@ export function useRunScreen() {
       // A question that the address names has a span of its own.
       const span = question?.horizon ?? place.horizon;
       const about: ChatAbout = { kind, company_id: company?.id ?? null, horizon: span };
-      const answer = await sendChat(text, draftOf(isPrice ? null : eventId, agents), sizes, about, isPrice ? null : reads);
+      const answer = await sendChat(text, draftOf(isPrice ? null : eventId, agents, team), sizes, about, isPrice ? null : reads);
       if (changes.current !== before) {
         tell(message("app", TOO_LATE));
       } else {
@@ -336,9 +361,11 @@ export function useRunScreen() {
         const same = JSON.stringify(answer.draft.lineup.agents) === JSON.stringify(agents);
         const goes = hasAlone && same && answer.chosen;
         const next = answer.draft.lineup.agents;
-        const stays = hasAlone && !answer.chosen && isAlone(next);
-        show({ ...there, alone: stays }, goes ? null : next);
-        setTeamNote(goes ? NOT_ALONE : answer.chosen ? null : teamAgain(next));
+        const number = answer.draft.lineup_id ?? null;
+        const saved = number === null ? null : { id: number, madeFrom: answer.made_from };
+        const stays = hasAlone && !answer.chosen && isAlone(next, saved);
+        show({ ...there, alone: stays }, goes ? null : next, goes ? null : saved);
+        setTeamNote(goes ? NOT_ALONE : answer.chosen ? null : teamAgain(next, saved));
       }
     } catch (error) {
       tell(
@@ -427,7 +454,7 @@ export function useRunScreen() {
       checkAgain();
       return;
     }
-    const lineup = inOrder(agents);
+    const lineup = team ? agents : inOrder(agents);
     const unscored = repeatOf(check) !== null; // Without a yes, it would be a hurdle.
     // A question that is only being stored now cannot have a run yet.
     const newest =
@@ -436,9 +463,10 @@ export function useRunScreen() {
     setBusy(true);
     setProblem(null);
     // The team first, because a question can never be taken back.
-    let team: number;
+    let number: number;
     try {
-      team = (await saveLineup(describe(lineup), lineup)).id;
+      // The same agents without their number would be the team without its instruction.
+      number = team?.id ?? (await saveLineup(describe(lineup), lineup)).id;
     } catch (error) {
       report(error instanceof ApiError && error.lost ? LOST_TEAM : wentWrong(error));
       setBusy(false);
@@ -451,7 +479,7 @@ export function useRunScreen() {
     }
     const there: Place = { ...here, event: id, company: null };
     try {
-      const started = await startRun(kind, id, team, reads === null ? documents : { ofRun: reads }, unscored);
+      const started = await startRun(kind, id, number, reads === null ? documents : { ofRun: reads }, unscored);
       setDraft(lineup);
       setConfirmed(null);
       // The next run gets a price of its own, and this one may have got a newer estimate.
@@ -541,6 +569,10 @@ export function useRunScreen() {
     runs: runs.data ?? [],
     agents,
     knowsTeam,
+    team,
+    /** Nobody has changed the team that a new draft begins with */
+    isUsual: !team && isSame(agents, defaults.agents),
+    chooseTeam,
     /** Why a draft of one model alone has this one */
     aloneNote: alone.note,
     /** What helps if the page could not look up who has answered alone */

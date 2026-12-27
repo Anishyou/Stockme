@@ -67,6 +67,7 @@ export function sampleRun(change: Partial<RunAnswer> = {}): RunAnswer {
     kind: "earnings",
     lineup_id: 1,
     version: "1:1",
+    made_from: null,
     prompt_version: "1",
     status: "running",
     error: null,

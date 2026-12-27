@@ -21,15 +21,23 @@ interface Props {
   everyone: Part<Leaderboard>;
   /** The models that the address names. An empty list stands for all of them. */
   wanted: string[];
+  /** Some versions have an instruction of the owner. */
+  hasInstructed: boolean;
   onChoose: (models: string[]) => void;
   onRetry: () => void;
 }
 
 /** The models as judges. Only a difference that the data supports separates them. */
-export function Models({ topic, everyone, wanted, onChoose, onRetry }: Props) {
+export function Models({ topic, everyone, wanted, hasInstructed, onChoose, onRetry }: Props) {
   return (
     <section aria-labelledby="models" className={css.models}>
       <h2 id="models">Model leaderboard</h2>
+      {hasInstructed && (
+        <p className={css.lead}>
+          Answers of judges with an instruction of yours are left out, since they say more about the
+          instruction than about the model.
+        </p>
+      )}
       {everyone.data ? (
         <Board topic={topic} everyone={everyone.data} wanted={wanted} onChoose={onChoose} />
       ) : (

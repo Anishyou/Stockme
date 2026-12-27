@@ -1,5 +1,6 @@
 import type { EventRun, SubjectKind } from "../api/types";
 import { showMoment } from "../lib/dates";
+import { MadeFromFold } from "../teams/MadeFrom";
 import { ButtonLink } from "../ui/ButtonLink";
 import { TestMark } from "../ui/TestBand";
 import { runLink } from "../run/address";
@@ -51,6 +52,7 @@ export function Runs({ kind, id, runs, out }: Props) {
                 <bdi>{run.lineup_name}</bdi> ({labelOf(run, runs).replace("Team", "team")}), {showMoment(run.started_at)}{" "}
                 {run.made_up && <TestMark />}
               </p>
+              <MadeFromFold of={run.made_from} team={run.lineup_id} />
             </div>
             <a
               className={css.tall}

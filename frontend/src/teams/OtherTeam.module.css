@@ -1,0 +1,50 @@
+.card {
+  composes: card from "../ui/Box.module.css";
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  min-width: 0;
+  padding: 24px 28px 26px;
+}
+
+.card h2 {
+  font-size: var(--type-card);
+}
+
+.card h3 {
+  font-weight: 600;
+  font-size: var(--type-body);
+  overflow-wrap: anywhere;
+}
+
+.card li + li {
+  margin-top: 18px;
+  padding-top: 18px;
+  border-top: 1px solid var(--edge-line);
+}
+
+.quiet {
+  max-width: 720px;
+  margin-top: 4px;
+  color: var(--text-quiet);
+}
+
+.other {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.line {
+  overflow-wrap: anywhere;
+}
+
+.problem {
+  composes: bad from "../ui/Box.module.css";
+}
+
+@media (max-width: 600px) {
+  .card {
+    padding: 20px 18px 22px;
+  }
+}

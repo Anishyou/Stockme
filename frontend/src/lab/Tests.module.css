@@ -1,0 +1,88 @@
+.section {
+  composes: card from "../ui/Box.module.css";
+  display: flex;
+  flex-direction: column;
+  gap: 22px;
+  padding: 26px 28px 28px;
+}
+
+.section h2 {
+  font-size: var(--type-section);
+  line-height: 1.25;
+}
+
+.section h3 {
+  font-size: var(--type-body);
+  line-height: 1.4;
+}
+
+.lead {
+  max-width: 760px;
+  color: var(--text-quiet);
+}
+
+h2 + .lead {
+  margin-top: 4px;
+}
+
+.test {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  max-width: 860px;
+  padding: 18px 0;
+  border-top: 1px solid var(--edge-line);
+  overflow-wrap: anywhere;
+}
+
+.list > li:last-child .test {
+  padding-bottom: 0;
+}
+
+.title {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 14px;
+}
+
+/* Nothing is known yet, so none of the four colours fits. */
+.open {
+  composes: state from "../ui/State.module.css";
+
+  --dot: var(--text-quiet);
+
+  background: var(--surface-2);
+  color: var(--text-quiet);
+}
+
+.small {
+  color: var(--text-quiet);
+  font-size: var(--type-small);
+}
+
+.small q {
+  unicode-bidi: isolate;
+}
+
+.test strong {
+  font-weight: 600;
+}
+
+.buttons {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 14px;
+  min-height: 48px;
+}
+
+.problem {
+  composes: bad from "../ui/Box.module.css";
+}
+
+@media (max-width: 600px) {
+  .section {
+    padding: 20px 18px 22px;
+  }
+}

@@ -1,5 +1,6 @@
 import type { Duel, ScoredVersion } from "../api/types";
 import { capital } from "../lib/words";
+import { MadeFrom } from "../teams/MadeFrom";
 import { Field } from "../ui/Field";
 import { AsTable } from "./AsTable";
 import { Failed } from "./Failed";
@@ -55,6 +56,10 @@ export function Compare({ versions, names, first, second, duel, terms, wanted, o
             onChoose(one ?? first.version, key);
           }}
         />
+        {[first, second].map(
+          (version) =>
+            version && <MadeFrom key={version.version} of={version.made_from} team={version.lineup_id} />,
+        )}
       </div>
       {second && duel ? (
         duel.data ? (

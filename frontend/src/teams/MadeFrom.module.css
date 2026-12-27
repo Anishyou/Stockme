@@ -1,0 +1,36 @@
+.made {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  max-width: 720px;
+  padding-left: 14px;
+  border-left: 3px solid var(--edge-button);
+  color: var(--text-quiet);
+  font-weight: 400;
+  font-size: var(--type-small);
+  overflow-wrap: anywhere;
+}
+
+.made strong {
+  color: var(--text);
+  font-weight: 600;
+}
+
+/* What was typed can run from right to left, and must not turn around what stands beside it. */
+.made q {
+  color: var(--text);
+  unicode-bidi: isolate;
+}
+
+.made li {
+  padding: 2px 0;
+}
+
+.fold summary {
+  width: fit-content;
+  padding: 8px 0;
+  color: var(--blue);
+  font-weight: 500;
+  font-size: var(--type-small);
+  cursor: pointer;
+}

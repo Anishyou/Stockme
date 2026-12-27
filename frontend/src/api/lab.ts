@@ -4,11 +4,13 @@ import type {
   Calibration,
   Duel,
   Horizon,
+  IdeaTests,
   Leaderboard,
   LevelKind,
   Lineup,
   Question,
   Scoreboard,
+  VersionDecision,
 } from "./types";
 
 /** What scores are about. Forecasts are never put together across two of these. */
@@ -61,6 +63,13 @@ export const showLeaderboard = (topic: Topic, models: string[] = []) =>
     topic,
     models.map((model): [string, string] => ["model", model]),
   );
+
+/** Every new version of a team against the one that it was made from */
+export const showTests = (topic: Topic) => ask<IdeaTests>("tests", topic);
+
+/** It only sorts the list of tests. "open" takes it back. */
+export const decideTest = (lineup: number, decision: VersionDecision) =>
+  request("PUT", `/lab/tests/${lineup}`, { body: { decision } });
 
 const PAGE = 500;
 

@@ -19,7 +19,7 @@ export interface Version {
   name: string;
   /** Some of its agents make their answers up, so it is a test */
   fake: boolean;
-  /** One model alone: a single judge and nobody else */
+  /** One model alone: a single judge and nobody else, without an instruction of the owner */
   alone: boolean;
   /** Its forecast that counts, for each question. The API says which one that is. */
   counting: Partial<Record<Question, Counting>>;
@@ -68,7 +68,7 @@ async function loadVersion(key: string, counted: EventRun[], runs: EventRun[]): 
     label: labelOf(first, runs),
     name: first.lineup_name,
     fake: run.agents.some((agent) => isFake(agent.model)),
-    alone: run.agents.length === 1 && run.agents[0]?.role === "judge",
+    alone: run.agents.length === 1 && run.agents[0]?.role === "judge" && !run.made_from,
     counting,
     run,
   };

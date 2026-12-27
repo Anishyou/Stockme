@@ -21,6 +21,7 @@ import { OTHER, type Lab } from "./loadLab";
 import { Models } from "./Models";
 import { Names } from "./Names";
 import { termsOf } from "./terms";
+import { Tests } from "./Tests";
 import { TopicChoice } from "./TopicChoice";
 import { useLab } from "./useLab";
 import {
@@ -101,6 +102,7 @@ export function LabPage() {
             <Parts arrival={arrivalOf(prices)} lab={lab} names={names} place={place} choose={choose} reload={reload} />
           </div>
         )}
+        <Tests topic={place} terms={termsOf(place)} />
         <InLab ready={lab !== null || error !== null} />
       </main>
     </div>
@@ -272,6 +274,7 @@ function Parts({
           topic={topic}
           everyone={everyone}
           wanted={place.models}
+          hasInstructed={versions.some((version) => version.made_from)}
           onRetry={reload}
           onChoose={(models) => {
             choose({ models });

@@ -3,6 +3,7 @@ import type { Part } from "../lib/part";
 import { capital, count, sentence } from "../lib/words";
 import { modelName } from "../lib/models";
 import { isFake } from "../run/lineup";
+import { MadeFrom } from "../teams/MadeFrom";
 import { TestMark } from "../ui/TestBand";
 import css from "./Beside.module.css";
 import { Failed } from "./Failed";
@@ -40,6 +41,7 @@ export function Beside({ beside, named, hasOthers, terms, onRetry }: Props) {
           About <bdi>{named?.name}</bdi>, on the {terms.thing}s that both answered. The lower error is
           better.{hasOthers && " You can choose another version below."}
         </p>
+        {data && <MadeFrom of={data.version.made_from} team={data.version.lineup_id} />}
       </div>
       {data ? (
         <ul className={css.boxes}>
