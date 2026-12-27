@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { listAllLineups } from "../api/lab";
 import { saveVersion } from "../api/lookingBack";
 import { listAllCompanies } from "../api/reports";
@@ -133,6 +133,8 @@ function Form({
           {(field) => (
             <select
               {...field}
+              // The dialog was open before the teams arrived, so the keyboard is still at its cross.
+              autoFocus
               value={team?.id ?? ""}
               disabled={busy}
               onChange={(event) => {
@@ -233,8 +235,13 @@ function Text({
 
 /** It has a number now, by which the page and the chat know it. */
 function Saved({ team, onClose }: { team: Lineup; onClose: () => void }) {
+  // The button that was pressed is gone.
+  const words = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    words.current?.focus();
+  }, []);
   return (
-    <div className={css.form} role="status">
+    <div ref={words} tabIndex={-1} className={css.form}>
       <MadeFrom of={team.made_from} team={team.id} />
       <p>
         Nothing has started. To test it, both teams have to answer the same questions. On the page Ask,

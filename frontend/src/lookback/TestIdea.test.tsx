@@ -37,6 +37,7 @@ it("offers a test only for an idea that is worth testing", async () => {
 it("saves exactly what stands on the screen, and nothing before that", async () => {
   const { api, form } = await openForm();
   const text = form.getByLabelText("Instruction");
+  expect(form.getByLabelText("Team")).toHaveFocus();
   expect(text).toHaveValue("Ask about one-off effects.");
   expect(form.getByLabelText("Team")).toHaveValue("12");
   expect(form.getByLabelText("Who gets the instruction")).toHaveValue("judge");
@@ -52,6 +53,7 @@ it("saves exactly what stands on the screen, and nothing before that", async () 
     { lineup_id: 12, agent: "team", instruction: "Name every one-off effect.", expected_effect: "Fewer surprises." },
   ]);
   expect(done.getByText(/type “use team 14”/)).toBeVisible();
+  expect(document.activeElement).toHaveTextContent(/^Team 14 is team 12 with an instruction of yours/);
   await user.click(done.getByRole("button", { name: "Stay here" }));
   expect(screen.getByText("Made from it: team 14.")).toBeVisible();
 });

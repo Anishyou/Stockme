@@ -4,6 +4,10 @@
   gap: 18px;
 }
 
+.form:focus {
+  outline: none;
+}
+
 .lead {
   color: var(--text-quiet);
 }
