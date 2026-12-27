@@ -23,8 +23,8 @@ means 70%. Built on the foundation of spec 008 and the API of spec 005. The mock
 - With no results yet, the page explains what will appear and what is needed for it.
 
 ## Left out
-The mockup also shows ideas from post-mortems to test. No backend writes them yet, so they
-are not on the page.
+The mockup also shows ideas from post-mortems to test. They came later: the ideas
+with 040, and testing them with 045.
 
 ## Rules
 Those of spec 008 count here as well. Every chart can also be read as a table.

@@ -9,7 +9,9 @@ cause. The Lab shows which causes repeat, with ideas that change nothing without
   facts, and what was published between the lock and the end of the day after the result. It is told
   which is which.
 - It never gets a price of a prediction market, as no agent does.
-- **Nothing it writes reaches a forecasting agent.** It is in no document, no prompt and no chat.
+- **Nothing it writes reaches a forecasting agent by itself.** It is in no document, no prompt and no
+  chat. The one way there is 045: the owner reads an idea, changes it and saves it as an instruction of
+  their own, which makes a new version of a team.
 - Locked forecasts, votes, runs and results stay untouched.
 
 ## What it answers
@@ -49,8 +51,8 @@ cause. The Lab shows which causes repeat, with ideas that change nothing without
 - **Lab:** "What our wrong calls have in common". For each cause, in how many of the wrong calls that
   were looked back on it was named, with the ideas under it. Below five wrong calls the page says that
   this is too few to see a pattern.
-- **Each idea:** "Worth testing" or "Drop", with undo. Both only sort the list, and the page says so:
-  a test needs a new version of the team, which is built separately.
+- **Each idea:** "Worth testing" or "Drop", with undo. Both only sort the list, and the page says so.
+  One that is worth testing gets the button "Test this idea" (045).
 - Runs with fake agents are marked as elsewhere, and are not mixed with real ones in the count.
 
 ## Done when

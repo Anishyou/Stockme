@@ -10,7 +10,8 @@ read it, changed it if they like, and saved it.
    instruction, the text to edit, and the expected effect (written down first, as `PRODUCT.md` wants). Saving
    makes the new version. Nothing is saved or run before that.
 2. **The new version is a team like any other:** it shows which team it came from, the instruction word for
-   word, and for which agent, wherever the team is shown. It can be chosen for a run and by the chat.
+   word, and for which agent, wherever the team is shown. It can be chosen for a run and by the chat ("use
+   team 13").
 3. **Run both.** After a forecast of one of the two, one button asks the other the same question with the same
    documents (as one model alone in 034), with its cost before the press.
 4. **The Lab** lists each test: old against new on the questions both have answered, how many there are and how
@@ -43,3 +44,55 @@ read it, changed it if they like, and saved it.
 - The sentences on the pages and in 040 that say that nothing from a look back reaches a forecasting agent
   are true again.
 - Checks, a code review, a UI review and a test in the browser are clean.
+
+## Decided while building
+**What a version is**
+- **It is a saved team (a lineup) like any other,** with the same agents, the number of the team it was made
+  from, all instructions in full, the idea, and the expected effect. So everything that tells versions apart
+  by the number of the lineup does so here as well, and the triggers that protect lineups protect these too.
+- **The database checks it as well** (migration 0015): the instructions are those of the old team and exactly
+  one more, the idea exists, and the time of saving is that of the database.
+- **Teams are never found by their agents if they have an instruction.** Saving the same agents again gives
+  the plain team, and never one with an instruction. A version is only ever meant by its number.
+- **The number is all that a draft carries,** never the text of an instruction. No request of the chat or of
+  the cost of a run takes such a text. If the agents change, the number and the instruction are gone, and
+  the page and the chat say so.
+- **A press twice makes one version.** The same instruction for the same team with another expected effect
+  is refused, because the same prompts under two numbers would be scored apart.
+
+**The instruction**
+- One plain line, at most 600 characters, as is the expected effect. The form turns line breaks and
+  characters that nobody can see into spaces, and the service refuses them, so the owner sees what is stored.
+- In the prompt it stands between marks with a random part, as strangers' text does, with the words that it is
+  a note of the owner, cannot change the form of the answer or what counts as a source, and that the rules
+  below win. Look-alikes of the marks inside it are broken up. Tools depend on the role and never on a text.
+- The commitment of a forecast (002) names the instructions. Without any it is byte for byte as before.
+- The warnings of the form are plain rules that look for the name or ticker of a known company, figures,
+  dates and words such as "missed". They miss some and see too many, and stop nobody.
+
+**One model alone** with an instruction is not one model alone any more (034), because the plain model is
+what teams are measured against. It counts as a team of the owner everywhere: it can stand for "our agents"
+if it locks first, the plain model can still be asked beside it, and it takes no place from it.
+
+**The leaderboard of models** leaves out judges with an instruction, for them or for the whole team, unless it
+is asked for one lineup. An instruction for another agent leaves the judges in it.
+
+**What counts for a test**
+- Both forecasts locked after the version was saved, both read the same documents, were asked about the same
+  estimate, and no exchange opened or closed between the two locks. What is left out is counted with its
+  reason. It is counted for the kind of question that is chosen at the top of the Lab.
+- **"Run both"** is offered on the page of the run and of the report or question, only for tests that are still
+  open, before the deadline, and only beside a forecast that counts for its team. It says why it is not
+  possible, for example because the first forecast is older than the version.
+- "It helped" and "It did not help" are only said when the interval of 003 excludes zero.
+
+## Known gaps
+- **New wording of the prompts starts the count anew,** as for every version (002).
+- **Many tests at once:** each has its own 95%, so one in 20 looks different by luck (003). Nothing corrects
+  for that, or for looking again and again until one looks good.
+- "Keep" does not make the new team the usual one. The owner chooses it for each run.
+- Other agents on top of an instruction are not possible. The idea can be tested on that other team instead.
+- The agent that looks back is not told of the instruction, so it can propose the same once more.
+- The help of the chat has no example with the number of a team.
+- An instruction can still be a bad one: too narrow, or a hint at one company. Only the owner's reading and
+  the count in the Lab stand against that.
