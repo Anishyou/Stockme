@@ -46,6 +46,7 @@ from stockme.api.runs import (
     locked_during_trading,
 )
 from stockme.api.same_reading import sizes_of
+from stockme.api.saved_teams import check_saved
 from stockme.api.schemas import AskedCloseOut, CompanyOut, RunIn, RunOut
 from stockme.chat.desk import Desk
 from stockme.chat.estimate import (
@@ -58,6 +59,7 @@ from stockme.chat.estimate import (
 )
 from stockme.config import Settings
 from stockme.db import TOO_LATE_TO_ASK, UNIQUE_VIOLATION, Session, error_code, one_moment
+from stockme.forecasting.instructions import SavedTeam
 from stockme.forecasting.monthly import foresee_refusal, only_free
 from stockme.forecasting.obstacles import BlockedBy, Obstacle
 from stockme.forecasting.price_prompts import PRICE_PROMPT_VERSION
@@ -355,7 +357,8 @@ async def estimate_price_run(
         )
     else:
         papers = await _papers_of(session, body.documents, question.company_id)
-    return await _work_out_cost(session, question, agents, settings, runner, desk, papers)
+    team = await check_saved(session, body.lineup_id, agents)
+    return await _work_out_cost(session, question, agents, settings, runner, desk, papers, team)
 
 
 @router.post("/companies/{company_id}/price-questions/estimate", responses=REFUSED)
@@ -375,7 +378,8 @@ async def estimate_new_price_run(
     question.company = await find_company(session, company_id)
     papers = await _papers_of(session, body.documents, company_id)
     agents = [(agent.role, agent.model) for agent in body.agents]
-    return await _work_out_cost(session, question, agents, settings, runner, desk, papers)
+    team = await check_saved(session, body.lineup_id, agents)
+    return await _work_out_cost(session, question, agents, settings, runner, desk, papers, team)
 
 
 async def _papers_of(
@@ -397,12 +401,18 @@ async def _work_out_cost(
     runner: Runner,
     desk: Desk,
     papers: Papers,
+    team: SavedTeam | None,
 ) -> RunCostOut:
     models = {model for _, model in agents}
     providers = runner.tools.providers
     now = await database_clock(session)
     price = await estimate(
-        Counter(agents), question, papers, desk.ask_prices, settings.run_budget_usd
+        Counter(agents),
+        question,
+        papers,
+        desk.ask_prices,
+        settings.run_budget_usd,
+        instructions=team.instructions if team else (),
     )
     late = question.lock_before <= now
     obstacle = await _obstacle(session, late, models, price, providers)
@@ -411,7 +421,7 @@ async def _work_out_cost(
         counting = await foresee_counting(
             session,
             question,
-            await find_lineup(session, agents),
+            team.id if team else await find_lineup(session, agents),
             free=only_free(models, providers),
             usual_usd=price.usual_usd,
         )

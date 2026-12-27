@@ -1,3 +1,4 @@
+from collections import defaultdict
 from collections.abc import Collection, Mapping, Sequence
 from decimal import Decimal
 from typing import Annotated, Any
@@ -42,6 +43,7 @@ from stockme.models import (
     DecidedIdea,
     EarningsEvent,
     IdeaDecision,
+    Lineup,
     LookBack,
     LookBackCall,
     LookBackSwitch,
@@ -173,8 +175,11 @@ async def show_in_common(session: Session) -> InCommonOut:
         for one in own
     ]
     subjects = await _load_subjects(session, {one.candidate.forecast.event_id for one in calls})
+    versions = await _load_versions(session)
     return InCommonOut(
-        enough=ENOUGH, real=_show_causes(real, subjects), made_up=_show_causes(made_up, subjects)
+        enough=ENOUGH,
+        real=_show_causes(real, subjects, versions),
+        made_up=_show_causes(made_up, subjects, versions),
     )
 
 
@@ -214,6 +219,7 @@ def _show_refusal(refusal: CannotLookBack) -> LookBackRefusalOut:
     )
 
 
+type Versions = Mapping[int, Sequence[int]]
 type Costs = Mapping[int, tuple[Decimal, bool]]
 
 
@@ -315,7 +321,26 @@ async def _load_subjects(
     }
 
 
-def _show_causes(found: InCommon, subjects: Mapping[int, tuple[Company, str]]) -> CausesOut:
+async def _load_versions(session: AsyncSession) -> Versions:
+    """The teams that were made from the idea of each look back."""
+    rows = await session.execute(
+        select(Lineup.look_back_id, Lineup.id)
+        .where(Lineup.look_back_id.is_not(None))
+        .order_by(Lineup.id)
+    )
+    versions: defaultdict[int, list[int]] = defaultdict(list)
+    for look_back_id, lineup_id in rows:
+        versions[look_back_id or 0].append(lineup_id)
+    return versions
+
+
+def _show_causes(
+    found: InCommon, subjects: Mapping[int, tuple[Company, str]], versions: Versions
+) -> CausesOut:
+    def show(one: WrongCall) -> WrongCallOut:
+        own = versions.get(one.look_back.id, [])
+        return _show_call(one, *subjects[one.candidate.forecast.event_id], own)
+
     return CausesOut(
         wrong_calls=found.calls,
         is_enough=found.is_enough,
@@ -323,15 +348,17 @@ def _show_causes(found: InCommon, subjects: Mapping[int, tuple[Company, str]]) -
             CommonCauseOut(
                 cause=cause,
                 text=say(cause),
-                calls=[_show_call(one, *subjects[one.candidate.forecast.event_id]) for one in own],
+                calls=[show(one) for one in own],
             )
             for cause, own in found.causes.items()
         ],
-        kept=[_show_call(one, *subjects[one.candidate.forecast.event_id]) for one in found.kept],
+        kept=[show(one) for one in found.kept],
     )
 
 
-def _show_call(one: WrongCall, company: Company, about: str) -> WrongCallOut:
+def _show_call(
+    one: WrongCall, company: Company, about: str, versions: Sequence[int]
+) -> WrongCallOut:
     forecast = one.candidate.forecast
     idea = _show_idea(one.look_back, one.decision)
     return WrongCallOut(
@@ -343,5 +370,9 @@ def _show_call(one: WrongCall, company: Company, about: str) -> WrongCallOut:
         ticker=company.ticker,
         about=about,
         chance=Decimal(f"{forecast.median:.6f}"),
-        idea=IdeaOfCallOut(**dict(idea), look_back_id=one.look_back.id) if idea else None,
+        idea=(
+            IdeaOfCallOut(**dict(idea), look_back_id=one.look_back.id, versions=list(versions))
+            if idea
+            else None
+        ),
     )

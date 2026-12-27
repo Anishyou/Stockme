@@ -7,10 +7,12 @@ from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
 from typing import Any
 
-from sqlalchemy import ColumnElement, Row, String, case, false, func, select, true, type_coerce
+from sqlalchemy import ColumnElement, Row, String, case, false, func, or_, select, true, type_coerce
 from sqlalchemy.dialects.postgresql import JSONB, distinct_on
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from stockme.forecasting.instructions import WHOLE_TEAM
+from stockme.lab.made_from import MadeFrom, load_made_from
 from stockme.lab.topics import Topic, period_of
 from stockme.models import (
     DEADLINE,
@@ -111,6 +113,7 @@ class Version:
     cost_usd: Decimal
     one_model: str | None = None  # As for a forecast.
     made_up: bool = False
+    made_from: MadeFrom | None = None  # If it is a new version of a team, with an instruction.
 
     @property
     def key(self) -> str:
@@ -161,12 +164,15 @@ RUN_COSTS = (
 )
 # One judge reads the documents themselves, because nobody has condensed them. That makes it the
 # measure for a team: the same material and no other agent. See docs/specs/034-comparison.md.
+# With an instruction of the owner it is no such measure, but a team of one, see spec 045.
 LINEUPS = (
     select(
         LineupAgent.lineup_id,
         case(
             (
-                (func.count() == 1) & func.bool_and(LineupAgent.role == Role.JUDGE),
+                (func.count() == 1)
+                & func.bool_and(LineupAgent.role == Role.JUDGE)
+                & func.bool_and(Lineup.based_on_id.is_(None)),
                 func.min(LineupAgent.model),
             )
         ).label("one_model"),
@@ -174,8 +180,14 @@ LINEUPS = (
             "made_up"
         ),
     )
+    .join(Lineup, Lineup.id == LineupAgent.lineup_id)
     .group_by(LineupAgent.lineup_id)
     .subquery()
+)
+# Lineups whose judges are told more than others with the same model. Their answers say nothing
+# about the model as it is.
+JUDGES_TOLD_MORE = select(Lineup.id).where(
+    or_(*(Lineup.instructions.contains([{"agent": whom}]) for whom in (Role.JUDGE, WHOLE_TEAM)))
 )
 ANSWER_COSTS = (
     select(
@@ -260,6 +272,7 @@ async def _versions(session: AsyncSession, chosen: ColumnElement[bool]) -> list[
             func.coalesce(func.sum(RUN_COSTS.c.cost_usd), 0),
             LINEUPS.c.one_model,
             LINEUPS.c.made_up,
+            Lineup.based_on_id,
         )
         .join(Lineup, Lineup.id == Run.lineup_id)
         .join(LINEUPS, LINEUPS.c.lineup_id == Run.lineup_id)
@@ -272,10 +285,14 @@ async def _versions(session: AsyncSession, chosen: ColumnElement[bool]) -> list[
             Run.prompt_version,
             LINEUPS.c.one_model,
             LINEUPS.c.made_up,
+            Lineup.based_on_id,
         )
         .order_by(func.min(Run.id).desc())
     )
-    return [Version(*row) for row in rows]
+    found = rows.all()
+    new = {row.lineup_id for row in found if row.based_on_id is not None}
+    made_from = await load_made_from(session, new) if new else {}
+    return [Version(*row[:-1], made_from=made_from.get(row.lineup_id)) for row in found]
 
 
 async def load_forecasts(
@@ -477,7 +494,8 @@ def _known(result: Result, country: str, report_at: datetime) -> KnownResult:
 async def load_answers(
     session: AsyncSession, question: Question, lineup_id: int | None
 ) -> list[JudgeAnswer]:
-    """What each judge said, by its position in the panel."""
+    """What each judge said, by its position in the panel. Over all lineups, those that got an
+    instruction are left out: the first answer of a model counts, and it could be one of theirs."""
     query = (
         select(Vote.forecast_id, LineupAgent.model, Vote.probability, ANSWER_COSTS.c.cost_usd)
         .join(Forecast, Forecast.id == Vote.forecast_id)
@@ -489,7 +507,9 @@ async def load_answers(
         .where(Forecast.question == question)
         .order_by(Vote.forecast_id, LineupAgent.position)
     )
-    if lineup_id is not None:
+    if lineup_id is None:
+        query = query.where(LineupAgent.lineup_id.not_in(JUDGES_TOLD_MORE))
+    else:
         query = query.where(LineupAgent.lineup_id == lineup_id)
     return [
         JudgeAnswer(forecast_id, model, float(probability), cost_usd)

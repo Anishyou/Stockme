@@ -20,6 +20,7 @@ from stockme.db import (
 )
 from stockme.lab.counting import first_to_lock
 from stockme.lab.glance import has_fakes
+from stockme.lab.made_from import load_made_from
 from stockme.lab.records import load_forecasts, version_key
 from stockme.models import AgentCall, EarningsEvent, Forecast, Lineup, Question, Result, Run
 
@@ -145,13 +146,16 @@ async def runs_about(
         for forecast in own:
             if forecast.id in first:
                 counts_for[forecast.run_id].append(question)
+    found = rows.all()
+    made_from = await load_made_from(session, {row.lineup_id for row in found})
     return [
         EventRunOut.model_validate(
             {
                 **row._mapping,
+                "made_from": made_from.get(row.lineup_id),
                 "version": row.prompt_version and version_key(row.lineup_id, row.prompt_version),
                 "counts_for": counts_for[row.id],
             }
         )
-        for row in rows
+        for row in found
     ]

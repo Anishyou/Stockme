@@ -58,6 +58,8 @@ TOO_LATE_TO_ASK = "SM221"
 # And in migration 0012.
 NOT_ITS_RESULT = "SM241"
 NO_IDEA = "SM242"
+NOT_A_NEW_VERSION = "SM261"  # Its instructions are not those of its team and one more.
+NOT_UNDER_TEST = "SM262"
 
 
 def error_code(error: DBAPIError) -> str | None:

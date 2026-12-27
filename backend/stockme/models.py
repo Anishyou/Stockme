@@ -147,6 +147,14 @@ class IdeaDecision(StrEnum):
     UNDECIDED = "undecided"  # After an undo.
 
 
+class VersionDecision(StrEnum):
+    """What became of testing a new version of a team."""
+
+    KEEP = "keep"
+    DROP = "drop"
+    OPEN = "open"  # Also after an undo.
+
+
 def one_of(column: str, values: Iterable[StrEnum]) -> CheckConstraint:
     allowed = ", ".join(f"'{value}'" for value in values)
     return CheckConstraint(f"{column} IN ({allowed})", name=column)
@@ -365,15 +373,52 @@ class Result(Base):
 
 
 class Lineup(Base):
-    """A saved set of agents. Triggers refuse any change, because votes refer to it."""
+    """A saved set of agents. Triggers refuse any change, because votes refer to it.
+
+    Most have no `instructions`. A new version of a saved team has the same agents and, as one
+    `{"agent": ..., "text": ...}` each, the instructions of that team and one more from the owner.
+    So whoever looks for a lineup by its agents has to ask for its instructions as well.
+    """
 
     __tablename__ = "lineups"
+    __table_args__ = (
+        CheckConstraint(
+            "jsonb_typeof(instructions) = 'array' AND "
+            "num_nonnulls(based_on_id, look_back_id, expected_effect) = "
+            "CASE instructions WHEN '[]' THEN 0 ELSE 3 END",
+            name="instructions",
+        ),
+        Index("ix_lineups_based_on_id", "based_on_id"),
+    )
 
     id: Mapped[int] = mapped_column(Identity(), primary_key=True)
     name: Mapped[str] = mapped_column(String(200))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    based_on_id: Mapped[int | None] = mapped_column(ForeignKey("lineups.id"))
+    instructions: Mapped[list[dict[str, str]]] = mapped_column(JSONB, server_default=text("'[]'"))
+    # Whose idea the last instruction was made from. A trigger makes sure that it is there.
+    look_back_id: Mapped[int | None]
+    expected_effect: Mapped[str | None] = mapped_column(Text)  # Written down before the test.
 
     agents: Mapped[list["LineupAgent"]] = relationship(order_by="LineupAgent.position")
+    based_on: Mapped["Lineup | None"] = relationship(remote_side="Lineup.id")
+
+
+class DecidedVersion(Base):
+    """What the owner thinks of a new version after its test. The latest row counts."""
+
+    __tablename__ = "version_decisions"
+    __table_args__ = (
+        one_of("decision", VersionDecision),
+        Index("ix_version_decisions_lineup_id", "lineup_id"),
+    )
+
+    id: Mapped[int] = mapped_column(Identity(always=True), primary_key=True)
+    lineup_id: Mapped[int] = mapped_column(ForeignKey("lineups.id"))
+    decision: Mapped[str] = mapped_column(String(10))
+    decided_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.clock_timestamp()
+    )
 
 
 class LineupAgent(Base):
@@ -575,8 +620,9 @@ class Vote(Base):
 class LookBack(Base):
     """One agent's explanation of how one forecast turned out, about one result.
 
-    Triggers refuse any change once it has ended. Nothing in here may ever reach an agent of a
-    run: it knows what happened.
+    Triggers refuse any change once it has ended. Nothing in here may reach an agent of a run by
+    itself: it knows what happened. An idea can become an instruction, but only with the text that
+    the owner has read and saved, see api/ideas.py.
     """
 
     __tablename__ = "look_backs"

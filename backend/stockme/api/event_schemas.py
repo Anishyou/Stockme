@@ -15,7 +15,16 @@ from pydantic import (
     model_validator,
 )
 
-from stockme.api.schemas import VERSION, CurrencyCode, Eps, EventOut, Plain, storable_text
+from stockme.api.schemas import (
+    MADE_FROM,
+    VERSION,
+    CurrencyCode,
+    Eps,
+    EventOut,
+    MadeFromOut,
+    Plain,
+    storable_text,
+)
 from stockme.models import EpsBasis, Question, RunStatus
 
 # A share cannot lose more than all of its value.
@@ -179,6 +188,7 @@ class EventRunOut(BaseModel):
     made_up: bool = Field(description="Whether at least one of its agents is a fake one")
     prompt_version: str | None
     version: str | None = Field(description=VERSION, examples=["12:1"])
+    made_from: MadeFromOut | None = Field(description=MADE_FROM)
     status: RunStatus
     error: str | None
     started_at: datetime

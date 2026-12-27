@@ -16,6 +16,7 @@ from stockme.api.schemas import (
     CompanyOut,
     DocumentsOfRun,
     Plain,
+    SavedLineup,
     reads_one_or_the_other,
 )
 from stockme.forecasting.obstacles import BlockedBy
@@ -215,6 +216,7 @@ class RunCostIn(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     agents: Agents = Field(description="As they would be saved. Nothing is stored here")
+    lineup_id: SavedLineup = None
     documents: OwnDocuments = []
     documents_of_run: DocumentsOfRun | None = None
 
@@ -228,6 +230,7 @@ class RunCostOfNewIn(PriceWish):
     """The question that would be asked, and the agents that would answer it"""
 
     agents: Agents = Field(description="As they would be saved. Nothing is stored here")
+    lineup_id: SavedLineup = None
     documents: OwnDocuments = []
 
 

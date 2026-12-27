@@ -3,6 +3,7 @@
 from collections import Counter, defaultdict
 from collections.abc import Collection, Iterable, Iterator, Mapping, Sequence
 from dataclasses import dataclass, field, replace
+from datetime import datetime
 from decimal import Decimal
 from typing import Protocol
 
@@ -99,6 +100,7 @@ class Duel:
     # Only between a team and one model alone, see docs/specs/034-comparison.md.
     answered_before: int | None
     different_documents: int | None
+    before_saved: int | None  # Only for the test of a new version.
     comparison: Comparison
     further_results: FurtherResults | None
 
@@ -212,32 +214,42 @@ def is_team_against_model(first: Version, second: Version) -> bool:
     return (first.one_model is None) != (second.one_model is None)
 
 
-def compare_versions(records: Records, first: Version, second: Version) -> Duel:
-    """Of a team and one model alone, the records need to say what was read."""
+def compare_versions(
+    records: Records, first: Version, second: Version, *, saved_at: datetime | None = None
+) -> Duel:
+    """Of a team and one model alone, the records need to say what was read. So they do for the
+    test of a new version, which begins at `saved_at`: what was answered before can have led to
+    its instruction."""
     counted = count_forecasts(records)
     one = counted.get(first.key, Counted())
     two = counted.get(second.key, Counted())
+    early = {
+        event_id
+        for event_id in one.scored.keys() & two.scored.keys()
+        if saved_at is not None
+        and min(own.scored[event_id].forecast.locked_at for own in (one, two)) <= saved_at
+    }
     # Different estimates are different questions, even when both have the same answer.
     different = {
         event_id
-        for event_id in one.scored.keys() & two.scored.keys()
+        for event_id in (one.scored.keys() & two.scored.keys()) - early
         if one.scored[event_id].forecast.asked != two.scored[event_id].forecast.asked
     }
     repeated = set()
-    if fair := is_team_against_model(first, second):
+    if fair := saved_at is not None or is_team_against_model(first, second):
         again = answered_before(records.forecasts)
         repeated = {
             event_id
-            for event_id in (one.scored.keys() & two.scored.keys()) - different
+            for event_id in (one.scored.keys() & two.scored.keys()) - early - different
             if again & {one.scored[event_id].forecast.id, two.scored[event_id].forecast.id}
         }
     # Whoever locked later knew more, and that is no skill.
     later = {
         event_id
-        for event_id in (one.scored.keys() & two.scored.keys()) - different - repeated
+        for event_id in (one.scored.keys() & two.scored.keys()) - early - different - repeated
         if one.scored[event_id].forecast.bells != two.scored[event_id].forecast.bells
     }
-    unequal = different | repeated | later
+    unequal = early | different | repeated | later
     otherwise_read = set()
     if fair:
         otherwise_read = {
@@ -254,6 +266,7 @@ def compare_versions(records: Records, first: Version, second: Version) -> Duel:
         different_sessions=len(later),
         answered_before=len(repeated) if fair else None,
         different_documents=len(otherwise_read) if fair else None,
+        before_saved=None if saved_at is None else len(early),
         comparison=comparison,
         further_results=further_results_for(comparison),
     )

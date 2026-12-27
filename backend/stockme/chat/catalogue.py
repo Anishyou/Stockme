@@ -9,6 +9,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import joinedload
 
 from stockme.db import SessionFactory
+from stockme.forecasting.instructions import SavedTeam, load_team
 from stockme.models import Company, EarningsEvent, LineupAgent
 from stockme.questions.closes import Closes
 from stockme.questions.ready import companies_ready
@@ -48,6 +49,10 @@ class Catalogue:
         """Of all saved teams"""
         async with self.reading() as session:
             return (await session.scalars(select(LineupAgent.model).distinct())).all()
+
+    async def team(self, lineup_id: int) -> SavedTeam | None:
+        async with self.reading() as session:
+            return await load_team(session, lineup_id)
 
     async def has_current_close(self, company_id: int) -> bool:
         async with self.reading() as session:

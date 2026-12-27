@@ -185,7 +185,8 @@ async def show_leaderboard(
     ] = None,
 ) -> LeaderboardOut:
     """Only events that every listed model judged count, so one rarely used model can
-    empty the board. Name the models to leave it out."""
+    empty the board. Name the models to leave it out. Judges with an instruction of the owner only
+    count with a `lineup_id`, where all of them have it: they say little about the model."""
     await one_moment(session)
     records = await load_records(session, topic)
     answers = await load_answers(session, topic.question, lineup_id)
@@ -244,6 +245,7 @@ def version_fields(summary: summaries.VersionSummary) -> dict[str, Any]:
         "lineup_name": version.lineup_name,
         "prompt_version": version.prompt_version,
         "one_model": version.one_model,
+        "made_from": version.made_from,
         "events": summary.events,
         "left_out": {reason.value: summary.left_out[reason] for reason in LeftOut},
     }

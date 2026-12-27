@@ -135,3 +135,32 @@ def test_reports_from_before_0009_keep_their_numbers_and_forecasts(server: URL) 
     finally:
         engine.dispose()
         run_on_server(server, f"DROP DATABASE {name} WITH (FORCE)")
+
+
+def test_teams_from_before_0015_have_no_instruction(server: URL) -> None:
+    name = f"stockme_test_{uuid.uuid4().hex[:12]}"
+    run_on_server(server, f"CREATE DATABASE {name}")
+    engine = create_engine(server.set(database=name))
+    try:
+        migrate(server.set(database=name), "0006")
+        with engine.begin() as connection:
+            for statement in IN_USE.split(";\n"):
+                connection.execute(text(statement))
+        migrate(server.set(database=name), "0013")
+        before = "SELECT id, name, created_at FROM lineups"
+        with engine.connect() as connection:
+            known = connection.execute(text(before)).all()
+        migrate(server.set(database=name))
+        with engine.connect() as connection:
+            assert connection.execute(text(before)).all() == known
+            added = "based_on_id, instructions, look_back_id, expected_effect"
+            row = connection.execute(text(f"SELECT {added} FROM lineups")).one()
+            assert tuple(row) == (None, [], None, None)
+            connection.commit()
+            connection.execute(text("SET session_replication_role = replica"))
+            with pytest.raises(DBAPIError) as caught:
+                connection.execute(text("UPDATE lineups SET instructions = '[1]'"))
+            assert error_code(caught.value) == ROW_NEVER_CHANGES
+    finally:
+        engine.dispose()
+        run_on_server(server, f"DROP DATABASE {name} WITH (FORCE)")

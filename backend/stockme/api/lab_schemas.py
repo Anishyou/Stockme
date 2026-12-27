@@ -1,9 +1,11 @@
+from datetime import datetime
+
 from pydantic import BaseModel, ConfigDict, Field
 
-from stockme.api.schemas import Plain
+from stockme.api.schemas import MADE_FROM, MadeFromOut, Plain
 from stockme.evaluation import Standing, Verdict
 from stockme.lab.beside import Reason, Who
-from stockme.models import Horizon, LevelKind, Question
+from stockme.models import Horizon, LevelKind, Question, VersionDecision
 
 
 class _Out(BaseModel):
@@ -48,8 +50,10 @@ class VersionOut(_Out):
     prompt_version: str
     one_model: str | None = Field(
         description="The model, if this version is one model alone: a single judge that reads the "
-        "documents itself. Null for a team"
+        "documents itself. Null for a team, and for one with an instruction of the owner, which "
+        "is no plain model any more"
     )
+    made_from: MadeFromOut | None = Field(description=MADE_FROM)
     events: int = Field(description="Scored events")
     left_out: LeftOutOut
 
@@ -246,4 +250,33 @@ class BesideAllOut(_About):
     beside: list[BesideOut] = Field(
         description="First the base rate, then Polymarket, then each version that is one model "
         "alone, newest first. Fake ones only stand beside a version with fake agents"
+    )
+
+
+class TestLeftOutOut(_Out):
+    events: int
+    text: str = Field(description="Why, without a full stop")
+
+
+class IdeaTestOut(_Out):
+    """A new version beside the team that it was made from. Only questions count that both have
+    answered after it was saved, with the same documents."""
+
+    lineup_id: int = Field(description="Of the new version. Names the test")
+    lineup_name: str
+    made_from: MadeFromOut
+    made_up: bool = Field(description="Whether a fake agent takes part")
+    decision: VersionDecision
+    decided_at: datetime | None
+    waiting: int = Field(description="Questions that both have answered and nobody can score yet")
+    left_out: list[TestLeftOutOut] = Field(
+        description="Scored questions that both have answered, but that do not count here"
+    )
+    comparison: ComparisonOut = Field(description="The new version is the first")
+    further_results: FurtherResultsOut | None = Field(description="Empty once it is decided")
+
+
+class IdeaTestsOut(_About):
+    tests: list[IdeaTestOut] = Field(
+        description="Open ones first, then those to keep and those that were dropped"
     )

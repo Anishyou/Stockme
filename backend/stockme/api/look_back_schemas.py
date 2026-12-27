@@ -45,7 +45,8 @@ class PointOut(BaseModel):
 
 
 class IdeaOut(BaseModel):
-    """Changes nothing by itself. A test needs a new version of the team."""
+    """Changes nothing by itself. Only the owner makes a new version of a team from it, with
+    POST /api/looking-back/ideas/{look_back_id}/version."""
 
     change: str
     agent: str = Field(description="A role, or `team` for all of it", examples=["judge", "team"])
@@ -165,6 +166,7 @@ class SwitchOut(BaseModel):
 
 class IdeaOfCallOut(IdeaOut):
     look_back_id: int
+    versions: list[int] = Field(description="The numbers of the teams that were made from it")
 
 
 class WrongCallOut(BaseModel):

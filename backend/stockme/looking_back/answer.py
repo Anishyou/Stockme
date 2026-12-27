@@ -7,10 +7,10 @@ from typing import Annotated
 from pydantic import BaseModel, Field, StringConstraints
 
 from stockme.forecasting.answers import BadAnswer, Text, parse
+from stockme.forecasting.instructions import WHOLE_TEAM
 from stockme.lab.counting import Call
 from stockme.looking_back.causes import CAUSES
 from stockme.looking_back.material import KnownClaim, Material
-from stockme.looking_back.prompt import WHOLE_TEAM
 from stockme.models import Cause
 
 # Far beyond four sentences. Whoever writes more has not understood what was asked for.

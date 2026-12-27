@@ -13,6 +13,7 @@ from sqlalchemy.orm import defer, joinedload, selectinload
 from stockme.api.chat import get_desk
 from stockme.api.market_schemas import show_market
 from stockme.api.same_reading import documents_of
+from stockme.api.saved_teams import show_made_from
 from stockme.api.schemas import (
     AskedCloseOut,
     DocumentIn,
@@ -31,12 +32,14 @@ from stockme.chat.estimate import AskPrices, DocumentSize, Estimate, estimate, n
 from stockme.chat.phrases import exact
 from stockme.config import Settings
 from stockme.db import Session, one_moment
+from stockme.forecasting.instructions import read_instructions
 from stockme.forecasting.monthly import only_free, refuse_run
 from stockme.forecasting.pipeline import reads_earlier_report
 from stockme.forecasting.prompts import PROMPT_VERSION
 from stockme.forecasting.repeats import foresee_counting
 from stockme.forecasting.runner import Runner
 from stockme.lab.counting import LeftOut, Scored, judge_forecasts
+from stockme.lab.made_from import load_made_from
 from stockme.lab.records import load_event, version_key
 from stockme.markets import MarketPrice
 from stockme.models import (
@@ -244,6 +247,7 @@ async def foresee_cost(
         ask_prices,
         ready.budget,
         own_budget=ready.own_budget,
+        instructions=read_instructions(ready.lineup.instructions),
     )
 
 
@@ -382,6 +386,7 @@ async def read_run(session: AsyncSession, run_id: int, *, working: bool = False)
             .where(Forecast.run_id == run_id)
         )
     }
+    made_from = await load_made_from(session, [run.lineup_id])
     nothing = (0, Decimal(0), Decimal(0))
     return RunOut(
         id=run.id,
@@ -393,6 +398,7 @@ async def read_run(session: AsyncSession, run_id: int, *, working: bool = False)
         lineup_id=run.lineup_id,
         prompt_version=run.prompt_version,
         version=run.prompt_version and version_key(run.lineup_id, run.prompt_version),
+        made_from=show_made_from(made_from.get(run.lineup_id)),
         status=RunStatus(run.status),
         error=run.error,
         started_at=run.started_at,

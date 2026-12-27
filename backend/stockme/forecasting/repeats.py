@@ -17,6 +17,7 @@ from stockme.forecasting.prompts import PROMPT_VERSION
 from stockme.models import (
     EarningsEvent,
     Forecast,
+    Lineup,
     LineupAgent,
     PriceQuestion,
     Question,
@@ -48,12 +49,15 @@ class Counting:
 
 
 async def find_lineup(session: AsyncSession, agents: Sequence[tuple[Role, str]]) -> int | None:
-    """The newest one with exactly these agents in this order."""
+    """The newest one with exactly these agents in this order, and without an instruction. A
+    version that has one is only ever found by its number."""
     a = LineupAgent
     names = func.array_agg(aggregate_order_by(a.role + " " + a.model, a.position))
     same = literal([f"{role} {model}" for role, model in agents], ARRAY(Text))
     found: int | None = await session.scalar(
         select(a.lineup_id)
+        .join(Lineup, Lineup.id == a.lineup_id)
+        .where(Lineup.based_on_id.is_(None))
         .group_by(a.lineup_id)
         .having(names == same)
         .order_by(a.lineup_id.desc())
