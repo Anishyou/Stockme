@@ -1,27 +1,89 @@
-import type { ByItselfCost, Lineup, NotStarted, SubjectKind } from "../api/types";
-import { usd, usdUp } from "../lib/decimal";
+import type { ByItselfCost, DiaryEntry, Lineup, NotStarted, Planned, SubjectKind } from "../api/types";
+import { usd } from "../lib/decimal";
 import { modelName, withModelNames } from "../lib/models";
-import { count, sentence } from "../lib/words";
+import { capital, count, sentence } from "../lib/words";
+import { reportLink } from "../reports/address";
+import { runLink, shareLink } from "../run/address";
 import { isFake, modelsOf } from "../run/lineup";
 
-/** Why nothing started, as it reads both while it waits and once it was missed */
-const REASONS: Record<Exclude<NotStarted, "other">, string> = {
-  no_estimate: "There is no estimate of the analysts to compare with.",
-  nothing_to_read: "There is nothing recent to read about this company.",
-  no_close: "No recent closing price is known.",
-  no_key: "The key for one of the models is missing.",
-  no_budget: "There is no monthly budget.",
-  budget_too_low: "There is no room for it in the monthly budget.",
-  dearer: "A run can cost more than you agreed to.",
-  no_price: "What a run costs is not known, or it is more than one run may spend.",
-  reported: "The source says that the report is out already.",
+type Untried = "moved" | "not_running" | "added_late";
+type Met = Exclude<NotStarted, Untried | "other">;
+
+/** What was in the way of a try: while it waits, and as it was at the last try */
+const MET: Record<Met, [now: string, then: string]> = {
+  no_estimate: [
+    "There is no estimate of the analysts to compare with.",
+    "there was no estimate of the analysts to compare with.",
+  ],
+  nothing_to_read: [
+    "There is nothing recent to read about this company.",
+    "there was nothing recent to read about this company.",
+  ],
+  no_close: [
+    "The closing price of the last trading day is not known yet.",
+    "the closing price of the last trading day was not known.",
+  ],
+  no_key: ["The key for one of the models is missing.", "the key for one of the models was missing."],
+  no_budget: ["There is no monthly budget.", "there was no monthly budget."],
+  budget_too_low: [
+    "There is no room for it in the monthly budget.",
+    "there was no room for it in the monthly budget.",
+  ],
+  dearer: ["A run can cost more than you agreed to.", "a run could cost more than you had agreed to."],
+  no_price: [
+    "What a run costs is not known, or it is more than one run may spend.",
+    "what a run costs was not known, or it was more than one run may spend.",
+  ],
+  reported: ["The source says that the report is out already.", "the source said that the report was out already."],
+};
+
+const UNTRIED: Record<Untried, string> = {
   moved: "The report was moved to an earlier time, which left no time to start.",
   not_running: "The app was off, or busy with others until it was too late.",
   added_late: "The report only became known when it was too late.",
 };
 
-export const reasonText = (reason: NotStarted, text: string | null) =>
-  reason === "other" ? sentence(withModelNames(text ?? "Something went wrong")) : REASONS[reason];
+const isMet = (reason: string): reason is Met => reason in MET;
+const fromService = (text: string | null) => capital(sentence(withModelNames(text ?? "Something went wrong")));
+
+/** Why something waits */
+export function waitingText(reason: NotStarted, text: string | null): string {
+  if (isMet(reason)) return MET[reason][0];
+  return reason === "other" ? fromService(text) : UNTRIED[reason];
+}
+
+/** Why something was missed. Nobody knows whether what it met last was still so at the end. */
+export function missedText(reason: NotStarted, text: string | null): string {
+  if (isMet(reason)) return `When it was last tried, ${MET[reason][1]}`;
+  return reason === "other" ? `When it was last tried: ${fromService(text)}` : UNTRIED[reason];
+}
+
+/** Why the switch cannot go on */
+export function refusalText({ code, text }: NonNullable<ByItselfCost["refusal"]>): string {
+  if (!isMet(code)) return `It cannot be switched on yet. ${fromService(text)}`;
+  const [now] = MET[code];
+  return `It cannot be switched on yet: ${now.charAt(0).toLowerCase()}${now.slice(1)}`;
+}
+
+/** Only the owner can do something about these. The others can still come in by themselves. */
+const NEEDS_OWNER: NotStarted[] = ["dearer", "no_budget", "budget_too_low", "no_key", "no_price"];
+
+export const needsOwner = ({ in_the_way: way }: Planned) => way !== null && NEEDS_OWNER.includes(way.reason);
+
+/** Where what is missing can be added, or the run started by hand. Without a reason it is too late
+ * to add anything. */
+export function wayOut(
+  kind: SubjectKind,
+  reason: NotStarted | null,
+  { company_id: company, subject_id: subject }: Planned | DiaryEntry,
+): { text: string; href: string } {
+  if (kind === "price" || subject === null) {
+    return { text: reason === "no_close" ? "Get the closing price" : "Ask it yourself", href: shareLink(company) };
+  }
+  if (reason === "no_estimate") return { text: "Add the estimate", href: reportLink(subject) };
+  if (reason === "nothing_to_read") return { text: "Add something to read", href: runLink(kind, subject) };
+  return { text: "See the report", href: reportLink(subject) };
+}
 
 /** Few names tell teams apart, so the models stand behind them. */
 export function teamName({ name, agents }: Lineup): string {
@@ -35,27 +97,7 @@ export function teamName({ name, agents }: Lineup): string {
   return `${name}, ${who}`;
 }
 
-const aboutUsd = (amount: string) => {
+export const aboutUsd = (amount: string) => {
   const text = usd(amount);
   return text.startsWith("$") ? `about ${text}` : text;
 };
-
-/** What each run costs. A fake team is free, and says what that is worth. */
-export function costText(cost: ByItselfCost, isTest: boolean): string {
-  if (isTest) return "Free, because these test agents make their answers up.";
-  const { usual_usd: usual, one_model_usual_usd: alone, at_most_usd: most } = cost;
-  if (usual === null || most === null) return "";
-  const more = alone === null ? "" : `, and one model alone ${aboutUsd(alone)} more`;
-  return `One run usually costs ${aboutUsd(usual)}${more}. No run costs more than ${usdUp(most)}: that is what you agree to.`;
-}
-
-const WHAT: Record<SubjectKind, string> = { earnings: "report", price: "price question" };
-
-/** What the next seven days would bring, and what that makes */
-export function weekText(kind: SubjectKind, cost: ByItselfCost, isTest: boolean): string {
-  const { expected, week_usual_usd: usual, week_at_most_usd: most } = cost;
-  if (expected === 0) return `In the next 7 days, no ${WHAT[kind]} is expected.`;
-  const what = `In the next 7 days, ${count(expected, WHAT[kind])} ${expected === 1 ? "is" : "are"} expected`;
-  if (isTest || usual === null || most === null) return `${what}.`;
-  return `${what}. Together that is usually ${aboutUsd(usual)}, and at most ${usdUp(most)}.`;
-}

@@ -1,4 +1,4 @@
-import { useCallback, useId, useRef, useState } from "react";
+import { useCallback, useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { showBudget } from "../api/budget";
 import { costByItself, showByItself, startByItself, stopByItself, type Chosen } from "../api/byItself";
 import { messageOf } from "../api/request";
@@ -6,7 +6,7 @@ import { listLineups, saveLineup } from "../api/runs";
 import type { Budget, ByItself as Saved, Lineup, SubjectKind } from "../api/types";
 import { useVisits } from "../lib/browser";
 import { showMoment } from "../lib/dates";
-import { isMore, usd, usdUp } from "../lib/decimal";
+import { isMore, usdUp } from "../lib/decimal";
 import { modelName, withModelNames } from "../lib/models";
 import { useAnswer } from "../lib/useAnswer";
 import { sentence } from "../lib/words";
@@ -20,8 +20,9 @@ import { State } from "../ui/State";
 import { TestMark } from "../ui/TestBand";
 import { Trouble } from "../ui/Trouble";
 import css from "./ByItself.module.css";
+import { Cost } from "./Cost";
 import { Diary, Plan } from "./Lists";
-import { costText, teamName, weekText } from "./words";
+import { aboutUsd, needsOwner, refusalText, teamName, waitingText } from "./words";
 
 const TITLES: Record<SubjectKind, string> = {
   earnings: "Before every earnings report",
@@ -29,9 +30,9 @@ const TITLES: Record<SubjectKind, string> = {
 };
 const RULES: Record<SubjectKind, string> = {
   earnings:
-    "Each report gets one run in the last day before it, as soon as the news of that day are in. Nothing starts in the last two hours, so that a run has time to lock.",
+    "Each report gets one run in the last day before it, as soon as that day's news is in. Nothing starts in the last two hours before the report, so that a run has time to finish.",
   price:
-    "Each company gets one question a week: will its share close above its last price a week later? It is asked at the weekend, while the exchange is closed.",
+    "Each company gets one question a week: will its share close above its last price about a week later? It is asked between the last close of the week and the next opening. Around holidays the days shift, so the plan shows the exact ones.",
 };
 
 /** One switch, with its plan and its diary. Off until the owner wants it. */
@@ -52,7 +53,7 @@ export function ByItself({ kind }: { kind: SubjectKind }) {
       {error && <Trouble what="The switch" error={error} old={data !== null} onRetry={reload} />}
       {teams.error && !teams.data && <Trouble what="The saved teams" error={teams.error} onRetry={teams.reload} />}
       {data && teams.data && <Choice kind={kind} saved={data} lineups={teams.data} onSaved={reload} />}
-      {data?.is_on && <Plan plan={data.plan} />}
+      {data?.is_on && <Plan kind={kind} plan={data.plan} />}
       {data && (data.is_on || data.diary.length > 0) && <Diary kind={kind} diary={data.diary} />}
     </section>
   );
@@ -60,7 +61,7 @@ export function ByItself({ kind }: { kind: SubjectKind }) {
 
 function Pill({ saved: { is_on: isOn, plan } }: { saved: Saved }) {
   if (!isOn) return <span className={box.off}>Off</span>;
-  return plan.some((one) => one.in_the_way) ? <State tone="warn">Waiting</State> : <State tone="good">On</State>;
+  return plan.some(needsOwner) ? <State tone="warn">Needs you</State> : <State tone="good">On</State>;
 }
 
 interface ChoiceProps {
@@ -95,6 +96,15 @@ function Choice({ kind, saved, lineups, onSaved }: ChoiceProps) {
     return { choice, cost: await costByItself(kind, choice.team, oneModel) };
   }, [kind, teamId, withAlone, model]);
   const { data: offer, error, reload } = useAnswer(teamId === undefined ? null : ask, saved.since ?? "");
+  const refusal = offer?.cost.refusal ?? null;
+
+  // The link to the budget goes away once there is one. Then the keyboard goes on at the switch.
+  const budgetSet = useRef(false);
+  useEffect(() => {
+    if (!budgetSet.current || refusal) return;
+    budgetSet.current = false;
+    if (document.activeElement === document.body) toggle.current?.focus();
+  }, [refusal]);
 
   if (!team || !model) {
     return (
@@ -104,15 +114,12 @@ function Choice({ kind, saved, lineups, onSaved }: ChoiceProps) {
     );
   }
   const isTest = team.agents.every((agent) => isFake(agent.model));
-  const refusal = offer?.cost.refusal ?? null;
   const most = refusal ? null : (offer?.cost.at_most_usd ?? null);
   const blocked = sending || most === null;
   const isOther = saved.is_on && (team.id !== saved.team?.id || withAlone !== (saved.one_model !== null));
-  const needed = saved.plan.reduce<string | null>((highest, { in_the_way: way }) => {
-    const amount = way?.agree_usd ?? null;
-    return amount !== null && (highest === null || isMore(amount, highest)) ? amount : highest;
-  }, null);
+  const limit = isTest || most === null ? "" : `, at most ${usdUp(most)} a run`;
   const savedChoice: Chosen = { team: saved.team?.id ?? team.id, one_model: saved.one_model?.id ?? null };
+  const aloneCost = isTest ? null : (offer?.cost.one_model_usual_usd ?? null);
 
   async function save(change: () => Promise<unknown>) {
     setSending(true);
@@ -132,27 +139,32 @@ function Choice({ kind, saved, lineups, onSaved }: ChoiceProps) {
     if (offer && most !== null) void save(() => startByItself(kind, offer.choice, most));
   }
 
+  const money = (
+    <Money
+      budget={budget.data}
+      onChange={() => {
+        budgetSet.current = true;
+        budget.reload();
+        reload();
+      }}
+    />
+  );
+
   return (
     <>
       <p>{stateOf(saved)}</p>
-      {saved.is_on && needed !== null && (
-        <div className={box.waiting}>
-          <p className={box.warn}>
-            A forecast is waiting. One run can now cost up to {usdUp(needed)}
-            {saved.at_most_usd !== null && `, more than the ${usdUp(saved.at_most_usd)} that you agreed to`}.
-          </p>
-          <Button
-            idle={sending}
-            onClick={() => {
-              toggle.current?.focus(); // This button goes away.
-              void save(() => startByItself(kind, savedChoice, needed));
-            }}
-          >
-            Agree to {usdUp(needed)}
-          </Button>
-        </div>
+      {saved.is_on && !isOther && (
+        <Needed
+          saved={saved}
+          idle={sending}
+          money={money}
+          onAgree={(amount) => {
+            toggle.current?.focus(); // That button goes away.
+            void save(() => startByItself(kind, savedChoice, amount));
+          }}
+        />
       )}
-      <div className={`${box.choice ?? ""} ${css.choice ?? ""}`}>
+      <div className={css.team}>
         <Field label="Which team">
           {(field) => (
             <select
@@ -171,31 +183,6 @@ function Choice({ kind, saved, lineups, onSaved }: ChoiceProps) {
             </select>
           )}
         </Field>
-        <div className={box.buttons}>
-          {isOther && (
-            <Button
-              idle={blocked}
-              aria-describedby={`${about} ${luck}`}
-              onClick={() => {
-                toggle.current?.focus(); // This button goes away once it has done its work.
-                turnOn();
-              }}
-            >
-              Use this from now on
-            </Button>
-          )}
-          <Button
-            ref={toggle}
-            idle={saved.is_on ? sending : blocked}
-            aria-describedby={about}
-            onClick={() => {
-              if (saved.is_on) void save(() => stopByItself(kind, savedChoice));
-              else turnOn();
-            }}
-          >
-            {saved.is_on ? "Switch off" : "Switch on"}
-          </Button>
-        </div>
       </div>
       <label className={css.check}>
         <input
@@ -209,21 +196,24 @@ function Choice({ kind, saved, lineups, onSaved }: ChoiceProps) {
         <span>
           Ask one model alone as well
           <span className={css.about}>
-            {modelName(model)} gets the same question and documents right after the team, to compare the two.
+            {modelName(model)} gets the same question and documents right after the team, to compare the two
+            {withAlone && aloneCost !== null && `, usually for ${aboutUsd(aloneCost)} each time`}. This is not for
+            forecasts that you start yourself.
           </span>
         </span>
       </label>
-      <div id={about} className={box.small}>
-        <div role="status">
+      <div className={box.waiting}>
+        <div id={about} role="status" className={css.cost}>
           {refusal ? (
-            <p className={box.warn}>Not possible now: {sentence(withModelNames(refusal.text))}</p>
+            <p className={box.warn}>{refusalText(refusal)}</p>
           ) : offer ? (
             <>
-              <p>{costText(offer.cost, isTest)}</p>
-              <p>
-                {weekText(kind, offer.cost, isTest)}
-                {!isTest && budget.data && ` ${leftText(budget.data, offer.cost.week_usual_usd)}`}
-              </p>
+              <Cost kind={kind} cost={offer.cost} isTest={isTest} budget={budget.data} />
+              {!saved.is_on && offer.cost.due_now && (
+                <p>
+                  If you switch it on, what is due now starts within a few minutes, once that day&apos;s news is in.
+                </p>
+              )}
             </>
           ) : error ? (
             <p className={box.warn}>{sentence(withModelNames(error.message))}</p>
@@ -231,51 +221,111 @@ function Choice({ kind, saved, lineups, onSaved }: ChoiceProps) {
             <p>Working out the cost.</p>
           )}
         </div>
+        {refusal?.code === "no_budget" && money}
       </div>
-      <p id={luck} className={box.small}>
-        Keep one team for a whole season. A new one starts from zero, and picking the best of many
-        teams afterwards would reward luck.
-      </p>
-      {(refusal?.code === "no_budget" || saved.plan.some(isAboutTheBudget)) && (
-        <Money budget={budget.data} onChange={() => { budget.reload(); reload(); }} />
-      )}
+      <div className={box.buttons}>
+        {isOther && (
+          <Button
+            look="main"
+            idle={blocked}
+            aria-describedby={`${about} ${luck}`}
+            onClick={() => {
+              toggle.current?.focus(); // This button goes away once it has done its work.
+              turnOn();
+            }}
+          >
+            Use this {team.id === saved.team?.id ? "" : "team "}from now on{limit}
+          </Button>
+        )}
+        <Button
+          ref={toggle}
+          idle={saved.is_on ? sending : blocked}
+          aria-describedby={about}
+          onClick={() => {
+            if (saved.is_on) void save(() => stopByItself(kind, savedChoice));
+            else turnOn();
+          }}
+        >
+          {saved.is_on ? "Switch off" : `Switch on${limit}`}
+        </Button>
+      </div>
       {problem && (
         <p role="alert" className={box.problem}>
           {sentence(withModelNames(problem))}
         </p>
       )}
+      <p id={luck} className={box.small}>
+        Keep one team for a whole season. A new team starts from zero. Picking the best of many teams
+        afterwards would only reward luck.
+      </p>
     </>
   );
 }
 
-const isAboutTheBudget = ({ in_the_way: way }: Saved["plan"][number]) =>
-  way?.reason === "no_budget" || way?.reason === "budget_too_low";
+/** What is due and waits for the owner, with the way out where there is one */
+function Needed({
+  saved: { plan, at_most_usd: agreed },
+  idle,
+  money,
+  onAgree,
+}: {
+  saved: Saved;
+  idle: boolean;
+  money: ReactNode;
+  onAgree: (amount: string) => void;
+}) {
+  const ways = plan.flatMap((one) => (needsOwner(one) && one.in_the_way ? [one.in_the_way] : []));
+  const needed = ways.reduce<string | null>(
+    (highest, { agree_usd: amount }) =>
+      amount !== null && (highest === null || isMore(amount, highest)) ? amount : highest,
+    null,
+  );
+  const [other] = ways.filter((way) => way.reason !== "dearer");
+  return (
+    <>
+      {needed !== null && (
+        <div className={box.waiting}>
+          <p className={box.warn}>
+            A forecast is waiting. One run can now cost up to {usdUp(needed)}
+            {agreed !== null && `, more than the ${usdUp(agreed)} that you agreed to`}.
+          </p>
+          <Button
+            idle={idle}
+            onClick={() => {
+              onAgree(needed);
+            }}
+          >
+            Agree to {usdUp(needed)}
+          </Button>
+        </div>
+      )}
+      {other && (
+        <div className={box.waiting}>
+          <p className={box.warn}>A forecast is waiting. {waitingText(other.reason, other.text)}</p>
+          {(other.reason === "no_budget" || other.reason === "budget_too_low") && money}
+        </div>
+      )}
+    </>
+  );
+}
 
 /** The way out if the monthly budget is the problem */
 function Money({ budget, onChange }: { budget: Budget | null; onChange: () => void }) {
   const [open, setOpen] = useState(false);
   return (
-    <div>
-      <MonthlyBudget
-        budget={budget}
-        besideRun={false}
-        open={open}
-        onOpen={() => {
-          setOpen(true);
-        }}
-        onClose={() => {
-          setOpen(false);
-        }}
-        onChange={onChange}
-      />
-    </div>
+    <MonthlyBudget
+      budget={budget}
+      besideRun={false}
+      open={open}
+      onOpen={() => {
+        setOpen(true);
+      }}
+      onClose={() => {
+        setOpen(false);
+      }}
+      onChange={onChange}
+    />
   );
-}
-
-function leftText({ limit_usd: limit, left_usd: left }: Budget, week: string | null): string {
-  if (limit === null) return "";
-  const short = week !== null && isMore(week, left) ? ", which is not enough for all of them" : "";
-  return `The monthly budget of ${usd(limit)} has ${usd(left)} left${short}.`;
 }
 
 function stateOf({ is_on: isOn, team, one_model: alone, since, at_most_usd: agreed }: Saved): string {

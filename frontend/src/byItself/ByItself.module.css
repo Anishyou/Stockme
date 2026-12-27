@@ -6,9 +6,28 @@
   max-width: 760px;
 }
 
-/* Names of teams are longer than names of models. */
-.choice {
-  grid-template-columns: minmax(0, 420px) auto;
+.intro {
+  max-width: 760px;
+}
+
+.intro + .intro {
+  margin-top: 8px;
+}
+
+.team {
+  width: 100%;
+}
+
+.team select {
+  max-width: 420px;
+}
+
+.cost p + p {
+  margin-top: 4px;
+}
+
+.cost strong {
+  font-weight: 600;
 }
 
 .check {
@@ -74,12 +93,14 @@
 }
 
 .alone {
+  white-space: nowrap;
   color: var(--text-quiet);
   font-weight: 400;
   font-size: var(--type-small);
 }
 
 .when {
+  white-space: nowrap;
   color: var(--text-quiet);
   font-size: var(--type-small);
 }
@@ -89,9 +110,27 @@
   font-size: var(--type-small);
 }
 
+.way {
+  white-space: nowrap;
+}
+
 @media (max-width: 760px) {
-  .choice,
   .item {
     grid-template-columns: minmax(0, 1fr);
+  }
+
+  .when {
+    white-space: normal;
+  }
+
+  /* High enough for a finger. Inside a sentence, the padding does not push the lines apart. */
+  .name a {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
+  }
+
+  .way {
+    padding: 14px 0;
   }
 }

@@ -42,6 +42,7 @@ export const cost = (change: Partial<ByItselfCost> = {}): ByItselfCost => ({
   one_model_usual_usd: null,
   at_most_usd: "0.80",
   expected: 3,
+  due_now: false,
   week_usual_usd: "0.93",
   week_at_most_usd: "2.40",
   refusal: null,
@@ -68,12 +69,14 @@ export const entry = (change: Partial<DiaryEntry> = {}): DiaryEntry => ({
   period: "2027-Q1",
   one_model: false,
   at: "2027-01-06T10:00:00Z",
+  by_hand: false,
   run_id: 3,
   status: "done",
   team: "Team 1",
   made_up: false,
   missed_because: null,
   text: null,
+  try_until: null,
   ...change,
 });
 

@@ -1378,7 +1378,8 @@ export interface components {
         };
         /**
          * DiaryOut
-         * @description One run that has started by itself, or one that was missed.
+         * @description One run that has started by itself, one that was missed, or one that the owner started
+         *     and that ended without a forecast, because nothing starts by itself after it.
          */
         DiaryOut: {
             /** Company Id */
@@ -1408,6 +1409,11 @@ export interface components {
              */
             at: string;
             /**
+             * By Hand
+             * @description Whether the owner started it
+             */
+            by_hand: boolean;
+            /**
              * Run Id
              * @description Null if it was missed
              */
@@ -1427,9 +1433,14 @@ export interface components {
             missed_because: components["schemas"]["NotStarted"] | components["schemas"]["Unnoted"] | null;
             /**
              * Text
-             * @description What was in the way at the last try
+             * @description What was in the way at the last try, or why the run has failed
              */
             text: string | null;
+            /**
+             * Try Until
+             * @description It has no forecast, and the owner has until then to start another run
+             */
+            try_until: string | null;
         };
         /**
          * Direction
@@ -1949,6 +1960,11 @@ export interface components {
              * @description How many reports or price questions this would start on in the next 7 days
              */
             expected: number;
+            /**
+             * Due Now
+             * @description Whether one of them could start at once
+             */
+            due_now: boolean;
             /**
              * Week Usual Usd
              * @description All of these together

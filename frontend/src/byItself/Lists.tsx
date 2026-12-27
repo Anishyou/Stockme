@@ -1,53 +1,77 @@
 import type { DiaryEntry, Planned, RunStatus, SubjectKind } from "../api/types";
-import { showMoment } from "../lib/dates";
+import { showNear } from "../lib/dates";
+import { withModelNames } from "../lib/models";
 import { useShowAll } from "../lib/useShowAll";
+import { capital, sentence } from "../lib/words";
 import { runLink } from "../run/address";
 import { Button } from "../ui/Button";
 import { State, type Tone } from "../ui/State";
 import { TestMark } from "../ui/TestBand";
 import css from "./ByItself.module.css";
-import { reasonText } from "./words";
+import { missedText, needsOwner, waitingText, wayOut } from "./words";
 
 /** A long list opens in parts. */
 const FIRST = 5;
 
-const nameOf = ({ company, period, one_model: alone }: Planned | DiaryEntry) => (
-  <>
-    <bdi>{company}</bdi>
-    {period && `, ${period}`}
-    {alone && <span className={css.alone}> One model alone</span>}
-  </>
-);
+function Name({ of: { company, period, one_model: alone }, href }: { of: Planned | DiaryEntry; href?: string | null }) {
+  const name = (
+    <>
+      <bdi>{company}</bdi>
+      {period && `, ${period}`}
+    </>
+  );
+  return (
+    <>
+      {href ? <a href={href}>{name}</a> : name}
+      {alone && (
+        <>
+          {" "}
+          <span className={css.alone}>One model alone</span>
+        </>
+      )}
+    </>
+  );
+}
+
+function WayOut({ to: { text, href } }: { to: ReturnType<typeof wayOut> }) {
+  return (
+    <a className={css.way} href={href}>
+      {text}
+    </a>
+  );
+}
 
 /** What comes next, and when */
-export function Plan({ plan }: { plan: Planned[] }) {
+export function Plan({ kind, plan }: { kind: SubjectKind; plan: Planned[] }) {
   const { list, shown, isCut, showAll } = useShowAll(plan, FIRST);
   return (
     <div className={css.part}>
-      <h3>Coming up</h3>
+      <h3>What comes next</h3>
       {plan.length === 0 && <p className={css.quiet}>Nothing is planned.</p>}
       <ul ref={list}>
         {shown.map((one) => (
           <li key={`${String(one.company_id)} ${one.opens_at} ${String(one.one_model)}`} className={css.item}>
-            <p className={css.name}>{nameOf(one)}</p>
+            <p className={css.name}>
+              <Name of={one} />
+            </p>
             <p className={css.when}>{whenText(one)}</p>
             {one.in_the_way && (
               <p className={css.why}>
-                <State tone="warn">Waiting</State> {reasonText(one.in_the_way.reason, one.in_the_way.text)}
+                {needsOwner(one) ? <State tone="warn">Needs you</State> : <State tone="on">Not yet</State>}{" "}
+                {waitingText(one.in_the_way.reason, one.in_the_way.text)}{" "}
+                <WayOut to={wayOut(kind, one.in_the_way.reason, one)} />
               </p>
             )}
           </li>
         ))}
       </ul>
-      {isCut && <Button onClick={showAll}>Show all {plan.length} that come up</Button>}
+      {isCut && <Button onClick={showAll}>Show all {plan.length}</Button>}
     </div>
   );
 }
 
 const whenText = ({ opens_at: opens, ends_at: ends }: Planned) =>
-  new Date(opens) <= new Date()
-    ? `Due now, and before ${showMoment(ends)}`
-    : `Between ${showMoment(opens)} and ${showMoment(ends)}`;
+  new Date(opens) <= new Date() ? `Can start now, until ${showNear(ends)}` : `${showNear(opens)} to ${showNear(ends)}`;
 
 const ENDED: Record<RunStatus, [Tone, string]> = {
   running: ["on", "At work"],
@@ -61,36 +85,70 @@ export function Diary({ kind, diary }: { kind: SubjectKind; diary: DiaryEntry[] 
   const { list, shown, isCut, showAll } = useShowAll(diary, FIRST);
   return (
     <div className={css.part}>
-      <h3>The last five weeks</h3>
+      <h3>What happened in the last five weeks</h3>
       {diary.length === 0 && <p className={css.quiet}>Nothing has started by itself yet, and nothing was missed.</p>}
       <ul ref={list}>
         {shown.map((one) => {
-          const [tone, word] = one.status ? ENDED[one.status] : (["warn", "Missed"] as const);
+          const { run_id: run, subject_id: subject, status } = one;
+          const [tone, word] = status ? ENDED[status] : (["warn", "Missed"] as const);
           return (
-            <li key={`${String(one.run_id)} ${String(one.company_id)} ${one.at}`} className={css.item}>
+            <li key={`${String(run)} ${String(one.company_id)} ${one.at}`} className={css.item}>
               <p className={css.name}>
-                {one.run_id !== null && one.subject_id !== null ? (
-                  <a href={runLink(kind, one.subject_id, one.run_id)}>{nameOf(one)}</a>
-                ) : (
-                  nameOf(one)
-                )}
-                {one.made_up && one.run_id !== null && (
+                <Name of={one} href={run !== null && subject !== null ? runLink(kind, subject, run) : null} />
+                {one.made_up && run !== null && (
                   <>
                     {" "}
                     <TestMark />
                   </>
                 )}
               </p>
-              <p className={css.when}>{showMoment(one.at)}</p>
+              <p className={css.when}>
+                {run === null ? "Until" : "Started"} {showNear(one.at)}
+              </p>
               <p className={css.why}>
                 <State tone={tone}>{word}</State>{" "}
-                {one.missed_because && reasonText(one.missed_because, one.text)}
+                {one.missed_because && (
+                  <>
+                    {missedText(one.missed_because, one.text)} <WayOut to={wayOut(kind, null, one)} />
+                  </>
+                )}
+                <WithoutForecast kind={kind} entry={one} />
               </p>
             </li>
           );
         })}
       </ul>
-      {isCut && <Button onClick={showAll}>Show all {diary.length} of the last weeks</Button>}
+      {isCut && <Button onClick={showAll}>Show all {diary.length}</Button>}
     </div>
+  );
+}
+
+/** Why a run left no forecast, and until when somebody can start another one */
+function WithoutForecast({
+  kind,
+  entry: { status, by_hand: byHand, text, try_until: until, subject_id: subject },
+}: {
+  kind: SubjectKind;
+  entry: DiaryEntry;
+}) {
+  if (status !== "failed" && status !== "cancelled") return null;
+  const cancelled = status === "cancelled";
+  const why = cancelled ? "It was cancelled." : capital(sentence(withModelNames(text ?? "No reason was recorded")));
+  return (
+    <>
+      {byHand
+        ? `You started this one yourself. It ${cancelled ? "was cancelled" : "failed"}, so there is no forecast.`
+        : `${why} It is not tried again by itself.`}
+      {until !== null && subject !== null && (
+        <>
+          {" "}
+          You can{" "}
+          <a className={css.way} href={runLink(kind, subject)}>
+            start it yourself
+          </a>{" "}
+          until {showNear(until)}.
+        </>
+      )}
+    </>
   );
 }
