@@ -123,14 +123,6 @@ def only_free(models: Collection[str], providers: Providers) -> bool:
     return all(provider is not None and provider.free for provider in found)
 
 
-async def refuse_run(
-    session: AsyncSession, models: Collection[str], budget: Decimal, providers: Providers
-) -> str | None:
-    """Why a run may not start now, or None if its whole budget still fits."""
-    obstacle = await take_turn(session, models, budget, providers)
-    return obstacle.text if obstacle else None
-
-
 async def take_turn(
     session: AsyncSession,
     models: Collection[str],

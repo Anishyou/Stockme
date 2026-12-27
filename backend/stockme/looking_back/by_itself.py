@@ -57,7 +57,7 @@ class ByItself:
             try:
                 await self.look_around()
             except Exception as fault:  # Such as a database that is away.
-                _log_without_message("Looking for new results", fault)
+                log_without_message("Looking for new results", fault)
             await asyncio.sleep(self.check_every)
 
     async def look_around(self) -> list[int]:
@@ -81,7 +81,7 @@ class ByItself:
             except CannotLookBack as refusal:
                 self.problem = refusal  # It stays due, and nothing was spent.
             except Exception as fault:  # One odd forecast must not hold up the others.
-                _log_without_message(f"Looking back on forecast {forecast_id}", fault)
+                log_without_message(f"Looking back on forecast {forecast_id}", fault)
         return started
 
     async def awaited_news(self) -> Mapping[int, date]:
@@ -181,7 +181,7 @@ def _ours(candidates: Sequence[Candidate]) -> list[Candidate]:
     return ours
 
 
-def _log_without_message(what: str, fault: Exception) -> None:
+def log_without_message(what: str, fault: Exception) -> None:
     """Where it happened, but not the message: that can hold what a model wrote."""
     where = "".join(traceback.format_tb(fault.__traceback__))
     log.error("%s failed with %s\n%s", what, type(fault).__name__, where)

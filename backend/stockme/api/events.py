@@ -123,6 +123,7 @@ async def runs_about(
             Lineup.name.label("lineup_name"),
             has_fakes(Run.lineup_id).label("made_up"),
             Run.prompt_version,
+            Run.by_itself,
             Run.status,
             Run.error,
             Run.started_at,

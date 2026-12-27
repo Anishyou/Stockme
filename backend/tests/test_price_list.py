@@ -19,7 +19,8 @@ from stockme.api import price_questions
 from stockme.config import Settings
 from stockme.lab.glance import Glance, glance_at
 from stockme.main import create_app
-from stockme.models import Country
+from stockme.models import Country, PriceQuestion
+from stockme.questions.asking import refuse_the_same
 from stockme.questions.calendar import EXCHANGES
 from stockme.sources import Http
 from tests.helpers import PaidFake, ScriptedFake, add_event, add_lineup, start_run
@@ -238,11 +239,17 @@ async def test_what_was_seen_has_to_be_complete(client: AsyncClient) -> None:
 async def test_two_who_ask_the_same_at_once(
     client: AsyncClient, app: FastAPI, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    async def sees_nothing(*_: object) -> None:
+    looks = 0
+
+    async def first_sees_nothing(session: AsyncSession, question: PriceQuestion) -> None:
         """As if both had looked before either of them had stored it."""
+        nonlocal looks
+        looks += 1
+        if looks > 2:
+            await refuse_the_same(session, question)
 
     company_id = await add_microsoft(client)
-    monkeypatch.setattr("stockme.questions.asking.refuse_the_same", sees_nothing)
+    monkeypatch.setattr("stockme.questions.asking.refuse_the_same", first_sees_nothing)
     answers = await asyncio.gather(*(ask(client, company_id, **WEEK) for _ in range(2)))
     won, lost = sorted(answers, key=lambda answer: answer.status_code)
     assert (won.status_code, lost.status_code) == (201, 409)
