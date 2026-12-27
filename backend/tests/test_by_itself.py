@@ -33,7 +33,14 @@ from tests.helpers import (
     document,
     report_is_out,
 )
-from tests.price_helpers import LAST_DAY, FakeCloses, add_microsoft, let_the_day_end
+from tests.price_helpers import (
+    LAST_DAY,
+    FakeCloses,
+    add_microsoft,
+    every_day_one_percent,
+    let_the_day_end,
+)
+from tests.test_price_history import store
 
 PAID = "openrouter:vendor/model"
 TEAM = ("news", "judge", "judge")
@@ -676,6 +683,32 @@ async def test_nothing_to_read_is_missed_with_that_reason(
     assert "No stored document" in entry["text"]
 
 
+async def test_a_share_price_needs_no_news_but_a_report_does(
+    client: AsyncClient, app: FastAPI, weekend: Weekend
+) -> None:
+    company_id = await add_microsoft(client)
+    await switch(client, kind="price")
+    assert await look(app) is None
+    assert await in_the_way(client, "price") == "nothing_to_read"  # No past prices either.
+    past = every_day_one_percent(LAST_DAY, 420)
+    await store(app, {day: (close, close) for day, close in past.items()}, company_id=company_id)
+    run = await show_run(client, await look(app))
+    assert run["status"] == "done"
+    [paper] = run["documents"]
+    assert paper["title"].startswith("Closing prices of Microsoft until")
+    [entry] = (await show(client, "price"))["diary"]
+    assert (entry["run_id"], entry["missed_because"]) == (run["id"], None)
+
+    report_at = (datetime.now(UTC) + SOON).isoformat()
+    report = {"period": "2027-Q1", "report_at": report_at, "eps_estimate": "1.2"}
+    report |= {"eps_basis": "gaap", "currency": "USD"}
+    added = await client.post(f"/api/companies/{company_id}/events", json=report)
+    assert added.status_code == 201, added.text
+    await switch(client)
+    assert await look(app) is None
+    assert await in_the_way(client) == "nothing_to_read"
+
+
 async def test_one_with_a_problem_does_not_hold_up_the_next(
     client: AsyncClient, app: FastAPI
 ) -> None:
@@ -865,6 +898,29 @@ async def test_the_cost_is_there_before_it_is_switched_on(
     }
     assert (shown["expected"], shown["due_now"], shown["refusal"]) == (2, True, None)
     assert (await cost(client, await add_lineup(client, *TEAM)))["at_most_usd"] == "0"
+
+
+async def test_the_week_can_cost_what_was_agreed_while_it_is_on(
+    client: AsyncClient, app: FastAPI
+) -> None:
+    await set_budget(client)
+    await add_report(client, app)
+    team = await add_lineup(client, *TEAM, model=PAID)
+    alone = await add_lineup(client, "judge", model=PAID)
+
+    async def week(one_model: int | None = alone) -> Decimal:
+        return Decimal((await cost(client, team, one_model))["week_at_most_usd"])
+
+    assert await week() == Decimal("0.50")  # 0.30, and two answers for 0.10 each.
+    assert (await press(client, team, alone, at_most_usd="0.70")).status_code == 200
+    assert await week() == Decimal("0.90")
+    assert await week(None) == Decimal("0.30")  # Not what is switched on.
+    assert (await press(client, team, alone, is_on=False)).status_code == 200
+    assert await week() == Decimal("0.50")
+    # And that is what they get.
+    assert (await press(client, team, alone, at_most_usd="0.70")).status_code == 200
+    budgets = [(await show_run(client, await look(app)))["budget_usd"] for _ in range(2)]
+    assert sum(map(Decimal, budgets)) == Decimal("0.90")
 
 
 async def test_a_team_that_costs_money_needs_an_amount(client: AsyncClient, app: FastAPI) -> None:

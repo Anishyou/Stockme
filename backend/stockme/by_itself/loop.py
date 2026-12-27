@@ -53,7 +53,8 @@ from stockme.sources.models import CollectedDay
 CHECK_EVERY = 300.0
 TIME_TO_CLOSE = 2.0
 # A run that has called no model for so long is a leftover, and not one at work in another loop.
-LEFT_BEHIND = timedelta(minutes=10)
+# Before its first call it can wait for three price lists that do not answer, about 9 minutes.
+LEFT_BEHIND = timedelta(minutes=15)
 
 REASONS: dict[StrEnum | None, NotStarted] = {
     BlockedBy.NO_KEY: NotStarted.NO_KEY,

@@ -32,7 +32,7 @@ const RULES: Record<SubjectKind, string> = {
   earnings:
     "Each report gets one run in the last day before it, as soon as that day's news is in. Nothing starts in the last two hours before the report, so that a run has time to finish.",
   price:
-    "Each company gets one question a week: will its share close above its last price about a week later? It is asked between the last close of the week and the next opening. Around holidays the days shift, so the plan shows the exact ones.",
+    "Each company gets one question a week: will its share close above its last price about a week later? It is asked between the last close of the week and the next opening. Without news, the agents read the past share prices alone. Around holidays the days shift, so the plan shows the exact ones.",
 };
 
 /** One switch, with its plan and its diary. Off until the owner wants it. */
