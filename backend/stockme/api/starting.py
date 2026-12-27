@@ -15,6 +15,7 @@ from stockme.api.schemas import DocumentIn, LeftOutBecause, LeftOutDocument, Run
 from stockme.chat.estimate import AskPrices, DocumentSize, Estimate, estimate, named_papers
 from stockme.chat.phrases import CENT, exact
 from stockme.db import database_clock
+from stockme.forecasting.calls import ANSWERS
 from stockme.forecasting.monthly import only_free, take_turn
 from stockme.forecasting.obstacles import BlockedBy, CannotStart
 from stockme.forecasting.pipeline import reads_earlier_report
@@ -85,7 +86,7 @@ class NoPress:
     # Looks once more, when it is its turn and what the run can cost is known (None: it is free).
     # It raises CannotStart.
     last_look: Callable[[Run, Estimate | None], Awaitable[None]]
-    # Takes no more from the month than this run can cost, if less than the budget.
+    # Takes no more from the month than each agent needs to answer twice, if less than the budget.
     own_cost_only: bool = False
 
 
@@ -192,7 +193,7 @@ async def _begin(
         price = await _foresee_cost(ready, subject, reading, starter.ask_prices)
     budget = ready.budget
     if no_press and no_press.own_cost_only and price and (most := highest(price, starter)):
-        budget = min(budget, most)
+        budget = min(budget, ANSWERS * most)
     if obstacle := await take_turn(session, models, budget, providers):
         raise CannotStart(409, obstacle.text, obstacle.word)
     run.lineup_id = ready.lineup.id

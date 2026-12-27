@@ -772,8 +772,19 @@ async def test_a_run_that_nobody_works_on_does_not_block_the_others(
     await switch(client)
     fake.delay = 5
     first = await app.state.forecasts_by_itself.look_around()
+    async with asyncio.timeout(5):
+        while not fake.active:  # noqa: ASYNC110
+            await asyncio.sleep(0.01)
     task = app.state.runner._tasks.pop(first)  # As if it had been lost.
-    assert await look(app) is None  # It can still be that of another loop.
+    for step in (
+        "ALTER TABLE runs DISABLE TRIGGER USER",
+        "UPDATE runs SET started_at = started_at - interval '1 hour'",
+        "ALTER TABLE runs ENABLE TRIGGER USER",
+    ):
+        await execute(app, step)
+    # It has just called a model, so it can be at work in another loop, however long ago it began.
+    assert await look(app) is None
+    assert (await show_run(client, first))["status"] == "running"
     monkeypatch.setattr(loop, "LEFT_BEHIND", timedelta(0))
     fake.delay = 0
     second = await look(app)
@@ -850,7 +861,7 @@ async def test_the_cost_is_there_before_it_is_switched_on(
         "one_model_usual_usd": Decimal("0.05"),
         "at_most_usd": Decimal("0.30"),
         "week_usual_usd": Decimal("0.40"),  # Two reports, with the team and one model each.
-        "week_at_most_usd": Decimal("0.80"),
+        "week_at_most_usd": Decimal("1.00"),  # One model can answer twice.
     }
     assert (shown["expected"], shown["due_now"], shown["refusal"]) == (2, True, None)
     assert (await cost(client, await add_lineup(client, *TEAM)))["at_most_usd"] == "0"
@@ -892,7 +903,20 @@ async def test_one_model_alone_takes_no_more_from_the_month_than_it_can_cost(
     await add_report(client, app)
     await switch(client, model=PAID, alone=True)
     budgets = [(await show_run(client, await look(app)))["budget_usd"] for _ in range(2)]
-    assert [Decimal(budget) for budget in budgets] == [Decimal("0.30"), Decimal("0.10")]
+    assert [Decimal(budget) for budget in budgets] == [Decimal("0.30"), Decimal("0.20")]
+
+
+async def test_one_model_alone_can_answer_a_second_time(
+    client: AsyncClient, app: FastAPI, paid: Priced
+) -> None:
+    await set_budget(client)
+    await add_report(client, app)
+    await switch(client, model=PAID, alone=True)
+    assert await look(app)
+    first = len(paid.prompts) + 1
+    paid.answer = lambda prompt, number: "no" if len(paid.prompts) == first else None
+    alone = await show_run(client, await look(app))
+    assert (alone["status"], Decimal(alone["spent_usd"])) == ("done", Decimal("0.10"))
 
 
 async def test_a_dearer_run_waits_for_a_new_yes(
