@@ -384,7 +384,8 @@ async def _papers_of(
     """What a run would read: its own documents with the past share prices, or what is stored."""
     now = await database_clock(session)
     if not own:
-        return stored_papers(await choose_documents(session, company_id, now))
+        choice = await choose_documents(session, company_id, now, prices_can_do=True)
+        return stored_papers(choice)
     sizes = [DocumentSize(size.text_bytes, size.title_bytes) for size in own]
     return named_papers(sizes, await price_history(session, company_id, now))
 

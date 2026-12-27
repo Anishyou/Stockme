@@ -187,7 +187,12 @@ async def begin(
         reading = Reading.of_run(await documents_of(session, body.documents_of_run, subject.id))
     else:
         reading = await gather_documents(
-            session, body.documents, subject.company_id, run.started_at, roles
+            session,
+            body.documents,
+            subject.company_id,
+            run.started_at,
+            roles,
+            prices_can_do=isinstance(subject, PriceQuestion),
         )
     models = {agent.model for agent in ready.lineup.agents}
     free = only_free(models, runner.tools.providers)
@@ -278,6 +283,8 @@ async def gather_documents(
     company_id: int,
     now: datetime,
     roles: Collection[Role],
+    *,
+    prices_can_do: bool,
 ) -> Reading:
     """Those of the request, or else the stored ones, with those that did not fit. Both with how
     the share price moved, so that all runs know the same about it."""
@@ -293,7 +300,7 @@ async def gather_documents(
         read: list[Readable] = [*given, *([history] if history else [])]
         return Reading([(document, None) for document in read], BY_HAND)
 
-    choice = await choose_documents(session, company_id, now)
+    choice = await choose_documents(session, company_id, now, prices_can_do=prices_can_do)
     if refusal := choice.refusal:
         raise HTTPException(409, refusal)
     with_earlier = reads_earlier_report(roles)
