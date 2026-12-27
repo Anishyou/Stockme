@@ -13,6 +13,7 @@ import { percent } from "../lib/decimal";
 import { capital, count, sentence } from "../lib/words";
 import { isFake } from "../run/lineup";
 import type { Lab } from "./loadLab";
+import { whatDiffers } from "./teams";
 import { termsOf, things, type Terms } from "./terms";
 
 /** "0.181". Nobody can use more digits, and fewer would hide most differences. */
@@ -98,7 +99,7 @@ export interface Named {
   madeUp: MadeUp;
 }
 
-function madeUp(lineup: Lineup | undefined): MadeUp {
+export function madeUp(lineup: Lineup | undefined): MadeUp {
   if (!lineup) return "unknown";
   const fakes = lineup.agents.filter((agent) => isFake(agent.model)).length;
   return fakes === 0 ? "none" : fakes === lineup.agents.length ? "all" : "some";
@@ -106,14 +107,15 @@ function madeUp(lineup: Lineup | undefined): MadeUp {
 
 /**
  * Lineups are named after what is in them, so many have the same name. What tells them
- * apart is added, but only where it is needed.
+ * apart is added, but only where it is needed: the models that differ, or else their number.
  */
 export function nameVersions(versions: ScoredVersion[], lineups: Lineup[]): Map<string, Named> {
   return new Map(
     versions.map((version) => {
       const same = versions.filter((v) => short(plain(v.lineup_name)) === short(plain(version.lineup_name)));
+      const differs = whatDiffers(same.map((v) => v.lineup_id), lineups).get(version.lineup_id);
       const parts = [
-        same.some((v) => v.lineup_id !== version.lineup_id) ? `team ${version.lineup_id}` : "",
+        same.some((v) => v.lineup_id !== version.lineup_id) ? (differs ?? `team ${version.lineup_id}`) : "",
         same.some(
           (v) => v.lineup_id === version.lineup_id && v.prompt_version !== version.prompt_version,
         )

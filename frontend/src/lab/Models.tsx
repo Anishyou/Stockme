@@ -19,7 +19,7 @@ interface Props {
   topic: Topic;
   /** All models that judged, whether they are on the board or not */
   everyone: Part<Leaderboard>;
-  /** The models that the address names. An empty list stands for all of them. */
+  /** The models that the address names. An empty list stands for all that are real. */
   wanted: string[];
   onChoose: (models: string[]) => void;
   onRetry: () => void;
@@ -60,6 +60,9 @@ function useBoard(topic: Topic, everyone: Leaderboard, chosen: string[]) {
   return { board: board ?? old, loading: board === null, error: some ? error : null, reload };
 }
 
+/** All of them. Always the same list, so that nothing is asked again. */
+const NONE: string[] = [];
+
 function Board({
   topic,
   everyone,
@@ -69,16 +72,20 @@ function Board({
   const terms = termsOf(topic);
   const [choosing, setChoosing] = useState(false);
   const all = everyone.entries.map((entry) => entry.model).sort();
-  const known = all.filter((model) => wanted.includes(model));
+  // The answers of test models are made up, so they only show if there is nothing else.
+  const real = all.filter((model) => !isFake(model));
+  const usual = real.length > 0 ? real : all;
+  const named = all.filter((model) => wanted.includes(model));
+  const known = named.length > 0 ? named : usual;
   const unknown = wanted.filter((model) => !all.includes(model));
-  const { board, loading, error, reload } = useBoard(topic, everyone, known);
-  const chosen = new Set(known.length > 0 ? known : all);
+  const { board, loading, error, reload } = useBoard(topic, everyone, known.length < all.length ? known : NONE);
+  const chosen = new Set(known);
   const alone = chosen.size === 1;
   const left = all.length - chosen.size;
 
   function toggle(model: string) {
     const next = all.filter((other) => (other === model ? !chosen.has(other) : chosen.has(other)));
-    onChoose(next.length === all.length ? [] : next);
+    onChoose(String(next) === String(usual) ? [] : next);
   }
 
   return (
@@ -91,7 +98,7 @@ function Board({
       {unknown.length > 0 && (
         <p className={css.lead}>
           The address names <Names all={unknown} />, but no such model has a scored answer here.
-          {known.length === 0 && all.length > 0 && " So this shows all models."}
+          {named.length === 0 && all.length > 0 && (real.length > 0 && real.length < all.length ? " So this shows all real models." : " So this shows all models.")}
         </p>
       )}
       {error && loading ? (
@@ -100,19 +107,28 @@ function Board({
         <p className={css.lead}>No judge has a scored answer yet.</p>
       ) : (
         <>
-          <Ranks board={board} loading={loading} terms={terms} />
+          <Ranks
+            // Whoever is not on the new board does not have to show until it is there.
+            board={loading ? { ...board, entries: board.entries.filter(({ model }) => chosen.has(model)) } : board}
+            loading={loading}
+            terms={terms}
+          />
           {loading ? (
             <p role="status" className={css.lead}>
               Loading the leaderboard of these models.
             </p>
           ) : (
-            <Remarks board={board} some={left > 0} terms={terms} />
+            <Remarks board={board} some={named.length > 0 && left > 0} terms={terms} />
           )}
         </>
       )}
       {left > 0 && (
         <p className={css.lead}>
-          <strong>{count(left, "model is", "models are")} left out of this leaderboard.</strong>
+          {named.length === 0 ? (
+            `${count(left, "test model is", "test models are")} left out, because their answers are made up.`
+          ) : (
+            <strong>{count(left, "model is", "models are")} left out of this leaderboard.</strong>
+          )}
         </p>
       )}
       {all.length > 1 && (

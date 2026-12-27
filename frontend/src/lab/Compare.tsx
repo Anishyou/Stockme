@@ -17,6 +17,8 @@ interface Props {
   first: ScoredVersion;
   second: ScoredVersion | null;
   duel: Lab["duel"];
+  /** So many test versions could be chosen as the second one */
+  passedOver: number;
   terms: Terms;
   /** What was just chosen, while its answer is on the way */
   wanted: { first: string | null; second: string | null };
@@ -25,7 +27,7 @@ interface Props {
 }
 
 /** Two versions on the events that both forecast, and what the difference is worth. */
-export function Compare({ versions, names, first, second, duel, terms, wanted, onChoose, onRetry }: Props) {
+export function Compare({ versions, names, first, second, duel, passedOver, terms, wanted, onChoose, onRetry }: Props) {
   const name = (version: ScoredVersion) => names.get(version.version)?.name ?? version.version;
   const choice = { versions, names, terms };
   const pick = (key: string | null, now: ScoredVersion | null) =>
@@ -64,8 +66,9 @@ export function Compare({ versions, names, first, second, duel, terms, wanted, o
         )
       ) : (
         <p className={css.none}>
-          Only one version has a score so far. The comparison needs a second one that forecast the
-          same {terms.subject}s.
+          {passedOver > 0
+            ? `Only one version with real models has a score so far. The comparison needs a second one that forecast the same ${terms.subject}s. You can choose a test version above, but its answers are made up.`
+            : `Only one version has a score so far. The comparison needs a second one that forecast the same ${terms.subject}s.`}
         </p>
       )}
     </section>
