@@ -8,7 +8,7 @@ the approved pictures are built on it.
 - **Three voices for one question:** our agents (the median that counts), Polymarket's price as it
   was saved right after that lock, and one model alone. In the Lab the base rate is the fourth.
 - **One model alone** is a run of a lineup that has a single judge and nobody else. It costs money, so
-  it never starts by itself. The answer says whether there is one, who gave it, and whether it can
+  it never starts by itself, unless the owner switches that on (044). The answer says whether there is one, who gave it, and whether it can
   still be asked.
 - **Always the same events for both.** An event that the version has answered and the other one has
   not is left out and counted, with the reason. An event that only the other one has answered plays no
