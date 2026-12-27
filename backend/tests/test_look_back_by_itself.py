@@ -58,7 +58,8 @@ from tests.price_helpers import (
 )
 
 NO = 0.3
-SETTLED = 4  # So many days after the report, all news of the day after are there.
+# So many days after a report, all news of the day after are there, also over Christmas and Easter.
+SETTLED = 10
 
 
 @pytest.fixture
@@ -181,7 +182,7 @@ async def test_ten_teams_do_not_cost_ten_look_backs(client: AsyncClient, app: Fa
     for roles in (["judge"], ["news", "judge"], ["filings", "judge"], ["news", "judge"]):
         run = await start_run(client, event_id, *roles)
         await app.state.runner.wait(run["id"])
-        await move_lock(app, run["id"], datetime.now(UTC) - timedelta(days=9 - len(runs)))
+        await move_lock(app, run["id"], datetime.now(UTC) - timedelta(days=16 - len(runs)))
         runs.append(run)
     await report_is_out(app, event_id, timedelta(days=SETTLED))
     await add_result(client, event_id, EPS_RESULT)
@@ -197,7 +198,7 @@ async def test_it_waits_for_the_news_of_the_day_after(client: AsyncClient, app: 
     run = await scored(client, app)
     assert await look_around(app) == []
     assert (await state(client))["problem"] is None
-    await move_lock(app, run["id"], datetime.now(UTC) - timedelta(days=9))
+    await move_lock(app, run["id"], datetime.now(UTC) - timedelta(days=16))
     await report_is_out(app, run["event_id"], timedelta(days=SETTLED))
     assert len(await look_around(app)) == 1
 
