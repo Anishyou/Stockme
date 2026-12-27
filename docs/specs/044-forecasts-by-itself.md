@@ -129,6 +129,6 @@ was started, so that a collection goes first.
   usual.
 - Tests cover: the window with report times before and after trading in both countries, weekends and
   holidays, a restart in between, once only, two loops at once, the agreed amount, a full budget, a
-  missing key, no estimate, no documents, a moved report, a changed team, and that it is off by
+  missing key, no estimate, no documents for a report, a moved report, a changed team, and that it is off by
   default.
 - Checks, a code review, a UI review and a test in the browser are clean.
