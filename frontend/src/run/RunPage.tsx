@@ -203,6 +203,7 @@ export function RunPage() {
           <Flow
             kind={kind}
             draft={agents}
+            instructions={(run ? run.made_from : screen.team?.madeFrom)?.instructions ?? []}
             run={run}
             still={locked && !playable}
             selected={selected}

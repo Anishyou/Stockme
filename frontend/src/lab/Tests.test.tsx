@@ -1,7 +1,7 @@
 import { render, screen, within } from "@testing-library/react";
 import { expect, it } from "vitest";
 import type { IdeaTest } from "../api/types";
-import { comparison } from "../test/labSamples";
+import { TOO_LITTLE, comparison } from "../test/labSamples";
 import { user } from "../test/page";
 import { refuse, serve } from "../test/server";
 import { ideaTest, madeFrom } from "../test/teams";
@@ -41,21 +41,32 @@ it("says what is tested, how far it is, and what is still needed", async () => {
   expect(test.getByText("Cannot be told yet")).toBeVisible();
   expect(test.getByText("Test")).toBeVisible();
   expect(test.getByText(/9 events so far that both answered/).closest("p")).toHaveTextContent(
-    "It takes at least 21 more to tell whether it helped. 2 events more wait for the result.",
+    "It takes at least 21 more to tell whether it helped. 2 more events wait for their result.",
   );
   expect(test.getByText("1 event left out: the two did not read the same documents.")).toBeVisible();
-  expect(screen.getByText(/between two seasons only/)).toBeVisible();
+  expect(screen.getByText(/^“Keep” and “Drop” end the test: the app no longer offers to ask both teams/)).toBeVisible();
 });
 
 it("keeps, drops and takes it back", async () => {
-  const api = open(ideaTest());
-  api.set(LIST, { question: "eps_beat", tests: [ideaTest({ decision: "drop" })] });
+  const api = open(ideaTest(), ideaTest({ lineup_id: 11 }));
+  // The service puts it behind the open one. Here it stays where it was until the next visit.
+  api.set(LIST, { question: "eps_beat", tests: [ideaTest({ lineup_id: 11 }), ideaTest({ decision: "drop" })] });
   await user.click((await one()).getByRole("button", { name: "Drop team 13" }));
   const undo = await screen.findByRole("button", { name: "Undo for team 13" });
   expect(undo).toHaveFocus();
   expect(screen.getByText("Dropped")).toBeVisible();
+  const names = () => screen.getAllByRole("article").map((test) => test.getAttribute("aria-label"));
+  expect(names()).toEqual(["Team 13 against team 12", "Team 11 against team 12"]);
   await user.click(undo);
   expect(api.sent("PUT /lab/tests/13")).toEqual([{ decision: "drop" }, { decision: "open" }]);
+});
+
+it.each([
+  [0, 1, "No event yet that both answered. It takes at least 21 more to tell whether it helped. 1 more event waits for its result."],
+  [1, 0, "1 event so far that both answered. It takes at least 21 more to tell whether it helped."],
+])("counts %i answered and %i waiting", async (shared, waiting, text) => {
+  open(ideaTest({ waiting, comparison: comparison({ ...TOO_LITTLE, shared_events: shared }) }));
+  expect((await one()).getByText(/that both answered\./).closest("p")).toHaveTextContent(text);
 });
 
 it("shows nothing without a test or with an older service", async () => {
@@ -68,8 +79,8 @@ it("shows nothing without a test or with an older service", async () => {
 });
 
 it.each([
-  [comparison({ verdict: "first_better", interval: { low: -0.03, high: -0.01 } }), "It helped", /lower by 0.012.*0.010 to 0.030 lower/],
-  [comparison({ verdict: "second_better", mean_difference: 0.02 }), "It did not help", /higher by 0.020/],
+  [comparison({ verdict: "first_better", interval: { low: -0.03, high: -0.01 } }), "It helped", /^The new team was closer to what happened: its error is lower by 0.012\..*0.010 to 0.030 lower/],
+  [comparison({ verdict: "second_better", mean_difference: 0.02 }), "It did not help", /^The new team was further from what happened: its error is higher by 0.020/],
   [comparison(), "Cannot be told yet", /lower error, by 0.012, but chance can explain that. About 140 more/],
   [comparison({ interval: { low: 0, high: 0 }, mean_difference: 0 }), "Cannot be told yet", /same error each time/],
   [

@@ -1,4 +1,4 @@
-import { useCallback, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { messageOf } from "../api/request";
 import { listOtherVersions, startRun } from "../api/runs";
 import type { OtherVersion, SubjectKind } from "../api/types";
@@ -71,6 +71,11 @@ function Other({
   const [started, setStarted] = useState<number | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
   const there = known ?? started;
+  const link = useRef<HTMLDivElement>(null);
+  // The button that was pressed is gone.
+  useEffect(() => {
+    if (started !== null) link.current?.querySelector("a")?.focus();
+  }, [started]);
 
   async function start() {
     setSending(true);
@@ -92,7 +97,11 @@ function Other({
       </h3>
       <MadeFrom of={other.made_from} team={team} />
       <div role="status" className={css.line}>
-        {there !== null ? (
+        {there !== null && reason ? (
+          <p>
+            Team {team} has been asked about this too, but that does not count for the test. {sentence(reason)}
+          </p>
+        ) : there !== null ? (
           <p>Team {team} has been asked the same.</p>
         ) : canStart ? (
           <p>{costOf(other.estimate)}</p>
@@ -101,7 +110,7 @@ function Other({
         )}
       </div>
       {there !== null ? (
-        <div>
+        <div ref={link}>
           <ButtonLink look="outline" href={runLink(kind, subject, there)}>
             See the run of team {team}
           </ButtonLink>

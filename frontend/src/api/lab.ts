@@ -67,7 +67,7 @@ export const showLeaderboard = (topic: Topic, models: string[] = []) =>
 /** Every new version of a team against the one that it was made from */
 export const showTests = (topic: Topic) => ask<IdeaTests>("tests", topic);
 
-/** It only sorts the list of tests. "open" takes it back. */
+/** "keep" and "drop" end the test, and "open" takes it back. Nothing else changes. */
 export const decideTest = (lineup: number, decision: VersionDecision) =>
   request("PUT", `/lab/tests/${lineup}`, { body: { decision } });
 

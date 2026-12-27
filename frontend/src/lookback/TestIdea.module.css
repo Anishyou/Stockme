@@ -8,8 +8,19 @@
   outline: none;
 }
 
-.lead {
+.form strong {
+  font-weight: 600;
+}
+
+.quiet {
   color: var(--text-quiet);
+  font-size: var(--type-small);
+}
+
+.kept {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
 }
 
 .pair {

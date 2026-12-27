@@ -1,6 +1,7 @@
 import type { EventRun, RunStatus } from "../api/types";
 import { showMoment } from "../lib/dates";
 import { usd } from "../lib/decimal";
+import { labelOf } from "../reports/versions";
 import { MadeFromFold } from "../teams/MadeFrom";
 import { Button } from "../ui/Button";
 import { TestMark } from "../ui/TestBand";
@@ -34,7 +35,7 @@ export function EarlierRuns({ runs, shown, disabled, onOpen }: Props) {
             <div>
               {STATUS[run.status]}, {showMoment(run.started_at)} {run.made_up && <TestMark />}
               <span className={css.name}>
-                {run.lineup_name}, {usd(run.spent_usd)}
+                <bdi>{run.lineup_name}</bdi> ({labelOf(run, runs).replace("Team", "team")}), {usd(run.spent_usd)}
               </span>
               <MadeFromFold of={run.made_from} team={run.lineup_id} />
             </div>

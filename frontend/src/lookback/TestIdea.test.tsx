@@ -7,6 +7,7 @@ import { EVENT } from "../test/samples";
 import { listedCompany, refuse, serve } from "../test/server";
 import { TEAMS, madeFrom } from "../test/teams";
 import { InLab } from "./InLab";
+import plainLines from "../test/plainLines.json";
 import { doubtsAbout, inOneLine } from "./instruction";
 
 const SAVE = "POST /looking-back/ideas/1/version";
@@ -41,7 +42,8 @@ it("saves exactly what stands on the screen, and nothing before that", async () 
   expect(text).toHaveValue("Ask about one-off effects.");
   expect(form.getByLabelText("Team")).toHaveValue("12");
   expect(form.getByLabelText("Who gets the instruction")).toHaveValue("judge");
-  expect(form.getByText(/Please read and change it/)).toBeVisible();
+  expect(form.getByText("Read this text before you save.")).toBeVisible();
+  expect(form.getByText(/^Saving makes a new team and leaves team 12 as it is\. Nothing starts/)).toBeVisible();
   fireEvent.change(text, { target: { value: "Name every\u200b one-off\neffect. " } });
   expect(text).toHaveValue("Name every one-off effect. ");
   await user.selectOptions(form.getByLabelText("Who gets the instruction"), "The whole team");
@@ -65,7 +67,10 @@ it("shows what a team was told before, and asks who gets it if the agent is not 
   expect(form.getByLabelText("Who gets the instruction")).toHaveValue("");
   expect(form.queryByText(/with an instruction of yours/)).toBeNull();
   await user.selectOptions(form.getByLabelText("Team"), "13");
+  expect(form.getByText("The new team keeps what team 13 was told already:")).toBeVisible();
   expect(form.getByText("Name the <b>one-off</b> effects.")).toBeVisible();
+  await user.click(form.getByRole("button", { name: BUTTON }));
+  expect(form.getByRole("alert")).toHaveTextContent("Choose who gets the instruction first.");
 });
 
 it("stops a text that is too long and says what the service refuses", async () => {
@@ -104,6 +109,44 @@ it.each([
   expect(doubtsAbout(text, [company(name, ticker)])).toHaveLength(doubts);
 });
 
-it("leaves only what can be seen", () => {
-  expect(inOneLine("a\r\n\tb\u2028c\u202ed e  f")).toBe("a b c d e  f");
+// The service refuses by the same cases, see backend/tests/test_ideas.py.
+it.each(plainLines)("leaves only what can be seen: $name", ({ typed, clean }) => {
+  expect(inOneLine(typed)).toBe(clean);
+  expect(inOneLine(clean)).toBe(clean);
+});
+
+it("says what is missing until the owner writes it", async () => {
+  const { api, form } = await openForm();
+  const [text, effect] = [form.getByLabelText("Instruction"), form.getByLabelText("What you expect from it")];
+  fireEvent.change(text, { target: { value: "  " } });
+  fireEvent.change(effect, { target: { value: "" } });
+  await user.click(form.getByRole("button", { name: BUTTON }));
+  expect(form.getByRole("alert")).toHaveTextContent("Write the instruction first.");
+  expect(text).toHaveFocus();
+  await user.type(text, "Short.");
+  expect(form.queryByRole("alert")).toBeNull();
+  await user.click(form.getByRole("button", { name: BUTTON }));
+  expect(form.getByRole("alert")).toHaveTextContent("Write what you expect from it first.");
+  expect(effect).toHaveFocus();
+  expect(api.sent(SAVE)).toEqual([]);
+});
+
+it.each(["Cancel", "Close"])("keeps what was typed after %s", async (name) => {
+  const { api, form } = await openForm();
+  fireEvent.change(form.getByLabelText("Instruction"), { target: { value: "My own words." } });
+  await user.selectOptions(form.getByLabelText("Team"), "13");
+  await user.click(form.getByRole("button", { name }));
+  expect(screen.queryByRole("dialog")).toBeNull();
+  await user.click(screen.getByRole("button", { name: "Test this idea" }));
+  expect(await screen.findByLabelText("Instruction")).toHaveValue("My own words.");
+  expect(screen.getByLabelText("Team")).toHaveValue("13");
+  expect(api.sent(SAVE)).toEqual([]);
+});
+
+it("offers no whole team where there are only judges", async () => {
+  const [team] = TEAMS;
+  const alone = { ...team, agents: team.agents.slice(-1) };
+  const { form } = await openForm({ "GET /lineups": [alone] });
+  expect(within(form.getByLabelText("Who gets the instruction")).getAllByRole("option")).toHaveLength(2);
+  expect(form.getByLabelText("Who gets the instruction")).toHaveValue("judge");
 });

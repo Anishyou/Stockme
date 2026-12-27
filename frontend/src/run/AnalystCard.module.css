@@ -70,6 +70,12 @@
   overflow-wrap: anywhere;
 }
 
+.told {
+  color: var(--blue);
+  font-weight: 500;
+  font-size: var(--type-small);
+}
+
 .scan {
   position: absolute;
   left: 0;

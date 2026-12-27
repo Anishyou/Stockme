@@ -5,7 +5,7 @@ import type { Idea, IdeaDecision } from "../api/types";
 import { list, sentence } from "../lib/words";
 import { Button } from "../ui/Button";
 import css from "./InLab.module.css";
-import { TestIdea } from "./TestIdea";
+import { TestIdea, draftOf } from "./TestIdea";
 import { whoFor } from "./words";
 
 /**
@@ -31,6 +31,8 @@ export function IdeaCard({
   const [sending, setSending] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
   const [testing, setTesting] = useState(false);
+  // Until it is saved or the page is left, also with the form closed.
+  const [draft, setDraft] = useState(() => draftOf(idea, team));
   const [made, setMade] = useState<number[]>([]);
   const versions = [...new Set([...idea.versions, ...made])];
   const buttons = useRef<HTMLDivElement>(null);
@@ -105,8 +107,10 @@ export function IdeaCard({
       {testing && (
         <TestIdea
           idea={idea}
-          team={team}
+          draft={draft}
+          onDraft={setDraft}
           onSaved={(id) => {
+            setDraft(draftOf(idea, team));
             setMade((before) => [...before, id]);
           }}
           onClose={() => {

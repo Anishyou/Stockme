@@ -357,11 +357,12 @@ export function useRunScreen() {
             : !answer.chosen
               ? here
               : { ...here, kind: now.kind, event: null, company: now.company_id ?? null, horizon: now.horizon };
-        // Whoever only names another question gets the usual team for it, as with the lists.
-        const same = JSON.stringify(answer.draft.lineup.agents) === JSON.stringify(agents);
-        const goes = hasAlone && same && answer.chosen;
         const next = answer.draft.lineup.agents;
         const number = answer.draft.lineup_id ?? null;
+        // Whoever only names another question gets the usual team for it, as with the lists. A team
+        // that was asked for by its number stays, even if its agents look like the ones before.
+        const same = number === null && JSON.stringify(next) === JSON.stringify(agents);
+        const goes = hasAlone && same && answer.chosen;
         const saved = number === null ? null : { id: number, madeFrom: answer.made_from };
         const stays = hasAlone && !answer.chosen && isAlone(next, saved);
         show({ ...there, alone: stays }, goes ? null : next, goes ? null : saved);

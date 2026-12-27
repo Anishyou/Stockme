@@ -33,6 +33,9 @@ it("offers no choice as long as no idea is tested", async () => {
 it("starts the chosen team by its number, and saves no other one", async () => {
   const api = await openWithTeam();
   expect(screen.getByText(WORDS)).toBeVisible();
+  // Only the judge is told something.
+  expect(screen.getAllByText("With your instruction")).toHaveLength(1);
+  expect(screen.getByRole("button", { name: /^1 judge.*With your instruction/ })).toBeVisible();
   await expect.poll(() => lastDraft(api)).toMatchObject({ lineup_id: 13, lineup: { agents: AGENTS } });
   await settle();
   await user.click(button("Start the run"));
@@ -65,6 +68,23 @@ it("takes the team that the chat has chosen", async () => {
   await ask("use team 13");
   expect(await chat().findByText("This is team 13.")).toBeVisible();
   expect(await screen.findByLabelText("Team")).toHaveValue("13");
+  await expect.poll(() => lastDraft(api)).toMatchObject({ lineup_id: 13 });
+});
+
+it("keeps a team that the chat has chosen instead of one model alone with the same agents", async () => {
+  const api = serve({
+    "GET /lineups": TEAMS,
+    "POST /chat": ({ message, draft }: { message: string; draft: ReturnType<typeof draftOf> }) =>
+      message
+        ? chatAnswer({ chosen: true, made_from: madeFrom(), draft: { ...draft, lineup_id: 13 } })
+        : chatAnswer(),
+  });
+  window.history.replaceState(null, "", "/?event=7&alone");
+  render(<RunPage />);
+  await settle();
+  await expect.poll(() => lastDraft(api)).toMatchObject({ lineup: { agents: [{ role: "judge" }] } });
+  await ask("Research $EXM with team 13");
+  expect(await screen.findByText(WORDS)).toBeVisible();
   await expect.poll(() => lastDraft(api)).toMatchObject({ lineup_id: 13 });
 });
 

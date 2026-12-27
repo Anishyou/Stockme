@@ -19,7 +19,9 @@ it("asks the other team the same, with its cost before the press", async () => {
   expect(api.sent(START)).toEqual([]);
   api.set(LIST, [other({ run_id: 8, can_start: false })]);
   await user.click(screen.getByRole("button", ASK));
-  expect(await screen.findByRole("link", { name: "See the run of team 13" })).toHaveAttribute("href", "/?event=7&run=8");
+  const link = await screen.findByRole("link", { name: "See the run of team 13" });
+  expect(link).toHaveAttribute("href", "/?event=7&run=8");
+  await expect.poll(() => document.activeElement).toBe(link);
   expect(api.sent(START)).toEqual([{ lineup_id: 13, documents_of_run: 3 }]);
   expect(screen.queryByRole("button")).toBeNull();
 });
@@ -29,6 +31,15 @@ it("says why it cannot be asked", async () => {
   show();
   expect(await screen.findByText("Not possible now: The exchange has opened.")).toBeVisible();
   expect(screen.queryByRole("button")).toBeNull();
+});
+
+it("says why an answer that is there does not count", async () => {
+  serve({ [LIST]: [other({ run_id: 8, can_start: false, reason: "The two did not read the same documents" })] });
+  show();
+  expect(
+    await screen.findByText(/asked about this too, but that does not count for the test\. The two did not read/),
+  ).toBeVisible();
+  expect(screen.getByRole("link", { name: "See the run of team 13" })).toBeVisible();
 });
 
 it("looks again after a failed start, since the run may be on", async () => {

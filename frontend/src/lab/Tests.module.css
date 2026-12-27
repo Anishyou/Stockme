@@ -25,6 +25,10 @@ h2 + .lead {
   margin-top: 4px;
 }
 
+.lead + .lead {
+  margin-top: 10px;
+}
+
 .test {
   display: flex;
   flex-direction: column;
@@ -55,6 +59,16 @@ h2 + .lead {
   --dot: var(--text-quiet);
 
   background: var(--surface-2);
+  color: var(--text-quiet);
+}
+
+.title strong {
+  font-size: var(--type-small);
+}
+
+.ended,
+.test.ended strong,
+.test.ended q {
   color: var(--text-quiet);
 }
 

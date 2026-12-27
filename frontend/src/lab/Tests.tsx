@@ -4,7 +4,7 @@ import { messageOf } from "../api/request";
 import type { IdeaTest, VersionDecision } from "../api/types";
 import { useVisits } from "../lib/browser";
 import { useAnswer } from "../lib/useAnswer";
-import { capital, count, sentence } from "../lib/words";
+import { count, sentence } from "../lib/words";
 import { MadeFrom } from "../teams/MadeFrom";
 import { Button } from "../ui/Button";
 import { State, type Tone } from "../ui/State";
@@ -19,6 +19,13 @@ export function Tests({ topic, terms }: { topic: Topic; terms: Terms }) {
   const { question, horizon, level } = topic;
   const load = useMemo(() => () => showTests({ question, horizon, level }), [question, horizon, level]);
   const { data, error, reload } = useAnswer(load, String(useVisits()));
+  // A test that was just kept or dropped stays under the eyes. The next visit sorts it.
+  const [order, setOrder] = useState<number[]>([]);
+  const fresh = (data?.tests ?? []).flatMap(({ lineup_id: id }) => (order.includes(id) ? [] : [id]));
+  if (fresh.length > 0) setOrder([...fresh, ...order]);
+  const tests = [...(data?.tests ?? [])].sort(
+    (a, b) => order.indexOf(a.lineup_id) - order.indexOf(b.lineup_id),
+  );
   if (error?.unknownAddress || (!data && !error) || data?.tests.length === 0) return null;
   return (
     <section aria-labelledby="tests" className={css.section}>
@@ -29,21 +36,21 @@ export function Tests({ topic, terms }: { topic: Topic; terms: Terms }) {
           page. Only {terms.thing}s count that both answered after the new team was saved, with the same
           documents.
         </p>
+        <p className={css.lead}>
+          “Keep” and “Drop” end the test: the app no longer offers to ask both teams. Nothing else
+          changes, and you can undo it. Change the team you rely on only between two seasons.
+        </p>
       </div>
       {error && <Trouble what="The tests" error={error} old={data !== null} onRetry={reload} />}
       {data && (
         <ul className={css.list}>
-          {data.tests.map((test) => (
+          {tests.map((test) => (
             <li key={test.lineup_id}>
               <One test={test} terms={terms} onNews={reload} />
             </li>
           ))}
         </ul>
       )}
-      <p className={css.lead}>
-        “Keep” and “Drop” only sort this list. You still choose the team for each forecast. Change the team
-        that you rely on between two seasons only, so that one season is not a mix of two teams.
-      </p>
     </section>
   );
 }
@@ -56,7 +63,7 @@ function One({ test, terms, onNews }: { test: IdeaTest; terms: Terms; onNews: ()
   const [problem, setProblem] = useState<string | null>(null);
   const buttons = useRef<HTMLDivElement>(null);
   const pressed = useRef(false);
-  // The button that was pressed goes away, and the test may move in the list.
+  // The button that was pressed goes away.
   useEffect(() => {
     if (pressed.current) buttons.current?.querySelector("button")?.focus();
     pressed.current = false;
@@ -79,21 +86,26 @@ function One({ test, terms, onNews }: { test: IdeaTest; terms: Terms; onNews: ()
   const both = test.comparison.shared_events;
   const name = `team ${team}`;
   return (
-    <article aria-label={`Team ${team} against team ${madeFrom.lineup_id}`} className={css.test}>
+    <article aria-label={`Team ${team} against team ${madeFrom.lineup_id}`} className={`${css.test ?? ""} ${decision === "open" ? "" : (css.ended ?? "")}`}>
       <div className={css.title}>
         <h3>
           Team {team} against team {madeFrom.lineup_id}
         </h3>
         {tone ? <State tone={tone}>{word}</State> : <span className={css.open}>{word}</span>}
         {test.made_up && <TestMark />}
+        <span role="status">{decision !== "open" && <strong>{DECIDED[decision]}</strong>}</span>
       </div>
       <MadeFrom of={madeFrom} team={team} />
       <p className={css.small}>
         You expected: <q>{madeFrom.expected_effect}</q>
       </p>
       <p>
-        <strong>{capital(things(both, terms))} so far that both answered.</strong> {text}
-        {waiting > 0 && ` ${capital(things(waiting, terms))} more ${waiting === 1 ? "waits" : "wait"} for the result.`}
+        <strong>
+          {both === 0 ? `No ${terms.thing} yet` : `${things(both, terms)} so far`} that both answered.
+        </strong>{" "}
+        {text}
+        {waiting > 0 &&
+          ` ${count(waiting, `more ${terms.thing}`)} ${waiting === 1 ? "waits for its" : "wait for their"} result.`}
       </p>
       {leftOut.length > 0 && (
         <ul className={css.small}>
@@ -115,17 +127,14 @@ function One({ test, terms, onNews }: { test: IdeaTest; terms: Terms; onNews: ()
             </Button>
           </>
         ) : (
-          <>
-            <strong role="status">{DECIDED[decision]}</strong>
-            <Button
-              look="quiet"
-              idle={sending}
-              aria-label={`Undo for ${name}`}
-              onClick={() => void decide("open")}
-            >
-              Undo
-            </Button>
-          </>
+          <Button
+            look="quiet"
+            idle={sending}
+            aria-label={`Undo for ${name}`}
+            onClick={() => void decide("open")}
+          >
+            Undo
+          </Button>
         )}
       </div>
       {problem && (
@@ -164,7 +173,7 @@ export function foundBy({ comparison, further_results: further }: IdeaTest, term
     tone: helped ? "good" : "bad",
     word: helped ? "It helped" : "It did not help",
     text: [
-      `The error of the new team is ${helped ? "lower" : "higher"} by ${size(mean)}. Chance alone would hardly explain that${interval ? `: the 95% range is ${range(interval)}` : ""}.`,
+      `The new team was ${helped ? "closer to" : "further from"} what happened: its error is ${helped ? "lower" : "higher"} by ${size(mean)}. Chance alone would hardly explain that${interval ? `: the 95% range is ${range(interval)}` : ""}.`,
       caution(both, terms),
     ]
       .filter(Boolean)

@@ -8,6 +8,8 @@
   box-shadow: var(--shadow-high);
   color: var(--text);
   overflow-y: auto;
+  /* What gets the focus is not hidden below the title */
+  scroll-padding-top: 72px;
 }
 
 .dialog::backdrop {
@@ -19,7 +21,13 @@
   align-items: flex-start;
   justify-content: space-between;
   gap: 16px;
-  margin-bottom: 16px;
+  position: sticky;
+  z-index: 1;
+  /* It covers the padding of the dialog, where the rest would show above it. */
+  top: -24px;
+  margin: -24px -24px 8px;
+  padding: 24px 24px 8px;
+  background: var(--surface);
 }
 
 .top button {
