@@ -115,6 +115,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/claude-team": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Show Claude Team
+         * @description What a team on Claude alone usually looks like. It only names models: nothing is asked of
+         *     them, stored or spent.
+         */
+        get: operations["show_claude_team_api_claude_team_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/lineups": {
         parameters: {
             query?: never;
@@ -1211,6 +1232,21 @@ export interface components {
             document: string;
             /** @description Only of the agent that compares two reports */
             change?: components["schemas"]["ChangeOut"] | null;
+        };
+        /** ClaudeTeamOut */
+        ClaudeTeamOut: {
+            /**
+             * Connected
+             * @description Whether a key of Anthropic is set. Nobody has tried it
+             */
+            connected: boolean;
+            /**
+             * Models
+             * @description For the agents of each role. Several of a role take them in turn
+             */
+            models: {
+                [key: string]: string[];
+            };
         };
         /**
          * CollectedOut
@@ -2728,6 +2764,11 @@ export interface components {
              */
             with_earlier_report: boolean;
             /**
+             * Prices Alone
+             * @description Whether the past share prices are all that they would read. Only a question about a share price can be forecast from them
+             */
+            prices_alone: boolean;
+            /**
              * Left Out
              * @description Too long for a run beside the others
              */
@@ -3687,6 +3728,26 @@ export interface operations {
                 };
                 content: {
                     "application/json": string[];
+                };
+            };
+        };
+    };
+    show_claude_team_api_claude_team_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ClaudeTeamOut"];
                 };
             };
         };

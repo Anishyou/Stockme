@@ -1,0 +1,26 @@
+.step {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px 22px;
+  padding-top: 14px;
+  border-top: 1px solid var(--edge-line);
+  color: var(--text-quiet);
+  font-size: var(--type-small);
+}
+
+.step p {
+  flex: 1 1 320px;
+  max-width: 640px;
+}
+
+@media (max-width: 600px) {
+  .step p {
+    flex-basis: 100%;
+  }
+
+  .step button {
+    width: 100%;
+  }
+}

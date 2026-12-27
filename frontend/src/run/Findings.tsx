@@ -2,6 +2,7 @@ import type { Question, Run, RunAgent } from "../api/types";
 import { showDate } from "../lib/dates";
 import { percent, usd } from "../lib/decimal";
 import { useShowAll } from "../lib/useShowAll";
+import { titleOf } from "../lib/pastPrices";
 import { sentence } from "../lib/words";
 import { modelName } from "../lib/models";
 import { Button } from "../ui/Button";
@@ -69,7 +70,7 @@ function Claims({ agent, run }: { agent: RunAgent; run: Run }) {
               <bdi>{claim.text}</bdi>
               {source && (
                 <span className={css.source}>
-                  Source: <ExternalLink address={source.url}>{source.title}</ExternalLink>,{" "}
+                  Source: <ExternalLink address={source.url}>{titleOf(source)}</ExternalLink>,{" "}
                   {showDate(source.published_at)}
                 </span>
               )}

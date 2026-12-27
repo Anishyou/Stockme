@@ -23,6 +23,7 @@ export const refuseToAsk = (status: number, code: Refusal, facts: Partial<Refuse
 export const reads = (documents: number, change: Partial<Reading> = {}): Reading => ({
   documents,
   with_earlier_report: false,
+  prices_alone: false,
   left_out: 0,
   since: "2026-12-26T07:00:00Z",
   problem: null,

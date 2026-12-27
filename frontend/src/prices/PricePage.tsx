@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import type { ApiError } from "../api/request";
 import type { PriceQuestion, PriceState } from "../api/types";
 import { showDay } from "../lib/dates";
+import { ONLY_PRICES, readOnlyPrices } from "../lib/pastPrices";
 import { LookingBack } from "../lookback/LookingBack";
 import { Arguments } from "../reports/Arguments";
 import band from "../reports/Band.module.css";
@@ -109,6 +110,9 @@ export function PricePage({
               This forecast locked during trading hours, when a newer price than the last close could be
               known. It still gets its score, but the Lab does not compare it with the price alone.
             </p>
+          )}
+          {version && forecast && readOnlyPrices(version.run.documents) && (
+            <p className={css.next}>{ONLY_PRICES}</p>
           )}
           {work.data && work.data.versions.length > 1 && version && (
             <Versions

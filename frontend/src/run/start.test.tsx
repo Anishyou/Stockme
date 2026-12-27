@@ -402,6 +402,9 @@ it.each([
   api.set("GET /budget", MONTH);
   // The same words as in the header, which leads there as well.
   await user.click(asking().getByRole("button", { name: limit_usd === null ? "Set a monthly budget" : "Change the monthly budget" }));
+  expect(screen.getByLabelText(/Most the models may cost/)).toHaveAccessibleDescription(
+    /^Type an amount such as 20 or 12\.50, without a sign\./,
+  );
   await user.clear(screen.getByLabelText(/Most the models may cost/));
   await user.type(screen.getByLabelText(/Most the models may cost/), "20");
   await user.click(screen.getByRole("button", { name: "Save" }));

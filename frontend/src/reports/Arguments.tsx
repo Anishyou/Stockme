@@ -2,6 +2,7 @@ import { useState } from "react";
 import type { Role, Run } from "../api/types";
 import { useInView } from "../lib/browser";
 import { showDate } from "../lib/dates";
+import { titleOf } from "../lib/pastPrices";
 import { useShowAll } from "../lib/useShowAll";
 import { count } from "../lib/words";
 import { Button } from "../ui/Button";
@@ -62,7 +63,7 @@ function Side({ role, run }: { role: Debater; run: Run }) {
               <bdi className={css.claim}>{claim.text}</bdi>
               {source && (
                 <span className={css.source}>
-                  Source: <ExternalLink address={source.url}>{source.title}</ExternalLink>,{" "}
+                  Source: <ExternalLink address={source.url}>{titleOf(source)}</ExternalLink>,{" "}
                   {showDate(source.published_at)}
                 </span>
               )}

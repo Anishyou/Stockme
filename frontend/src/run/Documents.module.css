@@ -34,6 +34,11 @@
   overflow-wrap: anywhere;
 }
 
+.unkept {
+  composes: warn from "../ui/Box.module.css";
+  overflow-wrap: anywhere;
+}
+
 .date {
   display: block;
   font-size: var(--type-small);

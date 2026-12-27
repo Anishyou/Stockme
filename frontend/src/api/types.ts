@@ -14,6 +14,7 @@ export type EventState = Schemas["EventState"];
 export type Role = Schemas["Role"];
 export type AgentState = Schemas["AgentState"];
 export type Agent = Schemas["LineupAgentIn"];
+export type ClaudeTeam = Schemas["ClaudeTeamOut"];
 export type Lineup = Schemas["LineupOut"];
 /** A stored document that a run does not get */
 export type LeftOutDocument = Schemas["LeftOutDocument"];

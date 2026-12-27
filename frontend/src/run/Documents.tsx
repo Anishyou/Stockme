@@ -1,7 +1,8 @@
 import { useEffect, useRef, type ReactNode } from "react";
 import type { LeftOutDocument, NewDocument, Reading, RunDocument } from "../api/types";
 import { showDate } from "../lib/dates";
-import { count } from "../lib/words";
+import { ONLY_PRICES, readOnlyPrices, titleOf } from "../lib/pastPrices";
+import { count, list } from "../lib/words";
 import { Button } from "../ui/Button";
 import { ExternalLink } from "../ui/ExternalLink";
 import css from "./Documents.module.css";
@@ -29,6 +30,8 @@ interface Props {
   compares: boolean;
   /** They are those of a draft and not of a run */
   isNext: boolean;
+  /** Those of the draft that would be gone after a reload */
+  unkept?: NewDocument[];
   /** What helps if there is nothing to read */
   children?: ReactNode;
 }
@@ -52,6 +55,10 @@ function nextRunReads({ documents, reading, looking, sameAsAgents, compares }: P
     return "What is stored about this company is too long for a run. The agents cannot search the web.";
   }
   if (reading.problem) return "None yet. The agents cannot search the web.";
+  if (reading.prices_alone) {
+    const kept = reading.left_out > 0 ? "What is stored about this company is too long for a run" : "No news and no filing is stored about this company";
+    return `${kept}, so the agents only read its past share prices. If you add your own documents, they read those as well.`;
+  }
   const { documents: stored, left_out: tooMany } = reading;
   const earlier = reading.with_earlier_report ? `, among them ${earlierReport(compares)}` : "";
   const without = tooMany > 0 ? `${tooMany} more would not fit. ` : "";
@@ -59,7 +66,7 @@ function nextRunReads({ documents, reading, looking, sameAsAgents, compares }: P
 }
 
 export function Documents(props: Props) {
-  const { documents, leftOut, disabled, onAdd, onRemove, isNext, sameAsAgents, compares, children } = props;
+  const { documents, leftOut, disabled, onAdd, onRemove, isNext, sameAsAgents, compares, children, unkept = [] } = props;
   const allTooLong = leftOut.every(({ because }) => because === "too_long");
   const section = useRef<HTMLElement>(null);
   const heading = useRef<HTMLHeadingElement>(null);
@@ -81,7 +88,9 @@ export function Documents(props: Props) {
           <p>
             {isNext
               ? nextRunReads(props)
-              : "What the agents of this run have read."}
+              : readOnlyPrices(documents)
+                ? ONLY_PRICES
+                : "What the agents of this run have read."}
           </p>
         </div>
         {isNext && !sameAsAgents && (
@@ -91,6 +100,12 @@ export function Documents(props: Props) {
         )}
       </div>
       {children}
+      {unkept.length > 0 && (
+        <p role="status" className={css.unkept}>
+          This browser has no room to keep {list(unkept.map(({ title }) => `“${title}”`))}. A run you start now still gets{" "}
+          {unkept.length > 1 ? "them, but they are" : "it, but it is"} gone when you reload or leave this page.
+        </p>
+      )}
       {onRemove && documents.length >= MOST && (
         <p className={css.date}>A run takes at most {MOST} documents.</p>
       )}
@@ -103,7 +118,7 @@ export function Documents(props: Props) {
                 <Button
                   look="quiet"
                   disabled={disabled}
-                  aria-label={`Remove ${document.title}`}
+                  aria-label={`Remove ${titleOf(document)}`}
                   onClick={() => {
                     removed.current = place;
                     onRemove(place);
@@ -153,7 +168,7 @@ function Source({
 }) {
   return (
     <span>
-      <ExternalLink address={document.url}>{document.title}</ExternalLink>
+      <ExternalLink address={document.url}>{titleOf(document)}</ExternalLink>
       <span className={css.date}>
         {showDate(document.published_at)}
         {"report" in document && document.report === "earlier" && `, ${earlierReport(compares)}`}
