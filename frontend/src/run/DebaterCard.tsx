@@ -10,11 +10,14 @@ const SHOWN = 2;
 export function DebaterCard({
   kind,
   group: { role, agents, ran },
+  told,
   selected,
   onSelect,
 }: {
   kind: SubjectKind;
   group: Group;
+  /** The owner gives it an instruction */
+  told: boolean;
   selected: boolean;
   onSelect: (role: Role) => void;
 }) {
@@ -39,6 +42,7 @@ export function DebaterCard({
         <span className={css.name}>{NAMES[role]}</span>
         {tone ? <State tone={tone}>{state.text}</State> : <span className={css.state}>{state.text}</span>}
       </span>
+      {told && <span className={css.told}>With your instruction</span>}
       {claims.length === 0 && (
         <span className={css.job}>
           {absent

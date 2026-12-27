@@ -8,12 +8,16 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator, model_valida
 from sqlalchemy import func, select
 
 from stockme.api.same_reading import sizes_of
+from stockme.api.saved_teams import check_saved, show_made_from
 from stockme.api.schemas import (
+    MADE_FROM,
     DocumentsOfRun,
     EventOut,
     LineupAgentIn,
     LineupIn,
+    MadeFromOut,
     Plain,
+    SavedLineup,
     reads_one_or_the_other,
 )
 from stockme.chat.catalogue import Catalogue
@@ -27,6 +31,7 @@ from stockme.forecasting.monthly import foresee_refusal, only_free
 from stockme.forecasting.obstacles import BlockedBy, Obstacle
 from stockme.forecasting.pipeline import reads_earlier_report
 from stockme.forecasting.repeats import Counting, CountingWord, find_lineup, foresee_counting
+from stockme.lab.made_from import load_made_from
 from stockme.models import EarningsEvent, Horizon, Role, SubjectKind
 from stockme.providers import Prices, ProviderError, Providers, split_model
 from stockme.questions.closes import Closes
@@ -40,12 +45,15 @@ LARGEST_ID = 2**31 - 1
 
 class Draft(BaseModel):
     """Send it back with the next message, changed or not. To confirm it, save `lineup` with
-    POST /api/lineups and start a run of it with POST /api/events/{event_id}/runs."""
+    POST /api/lineups and start a run of it with POST /api/events/{event_id}/runs. With a
+    `lineup_id` it is saved already, so start a run of that one. Whoever changes the agents has to
+    leave the number out."""
 
     model_config = ConfigDict(extra="forbid")
 
     event_id: Annotated[int, Field(ge=1, le=LARGEST_ID)] | None = None
     lineup: LineupIn
+    lineup_id: SavedLineup = None
 
     @field_validator("lineup")
     @classmethod
@@ -150,6 +158,7 @@ class ChatOut(BaseModel):
         "not understood. Empty if the draft was only priced again"
     )
     draft: Draft
+    made_from: MadeFromOut | None = Field(description=MADE_FROM)
     about: AboutChat = Field(description="What the draft is about after the message")
     chosen: bool = Field(
         description="Whether the message itself named the company, the kind of question or how far "
@@ -222,10 +231,14 @@ def open_desk(
             return await foresee_refusal(session, models, settings.run_budget_usd, providers)
 
     async def count(
-        event: EarningsEvent, agents: Sequence[LineupAgentIn], usual_usd: Decimal | None
+        event: EarningsEvent,
+        agents: Sequence[LineupAgentIn],
+        lineup: int | None,
+        usual_usd: Decimal | None,
     ) -> Counting | None:
         async with catalogue.reading() as session:
-            lineup = await find_lineup(session, [(agent.role, agent.model) for agent in agents])
+            if lineup is None:
+                lineup = await find_lineup(session, [(agent.role, agent.model) for agent in agents])
             free = only_free({agent.model for agent in agents}, providers)
             return await foresee_counting(session, event, lineup, free=free, usual_usd=usual_usd)
 
@@ -252,7 +265,11 @@ async def chat(body: ChatIn, session: Session, desk: Annotated[Desk, Depends(get
     if body.documents_of_run is not None:
         about = body.draft.event_id if body.draft else None
         sizes = await sizes_of(session, body.documents_of_run, about)
-        await session.rollback()  # The desk looks for itself, and can take its time.
+    team = None
+    if body.draft:
+        agents = [(agent.role, agent.model) for agent in body.draft.lineup.agents]
+        team = await check_saved(session, body.draft.lineup_id, agents)
+    await session.rollback()  # The desk looks for itself, and can take its time.
     answer = await desk.answer(
         body.message,
         body.draft.lineup if body.draft else None,
@@ -260,12 +277,19 @@ async def chat(body: ChatIn, session: Session, desk: Annotated[Desk, Depends(get
         sizes,
         About(body.about.kind, body.about.company_id, body.about.horizon),
         of_a_run=body.documents_of_run is not None,
+        team=team,
     )
     price = answer.estimate
+    made_from = await load_made_from(session, [answer.team.id]) if answer.team else {}
     return ChatOut(
         reply=answer.reply,
         changed=answer.changed,
-        draft=Draft(event_id=answer.event.id if answer.event else None, lineup=answer.lineup),
+        draft=Draft(
+            event_id=answer.event.id if answer.event else None,
+            lineup=answer.lineup,
+            lineup_id=answer.team.id if answer.team else None,
+        ),
+        made_from=show_made_from(made_from.get(answer.team.id)) if answer.team else None,
         about=AboutChat(
             kind=answer.about.kind,
             company_id=answer.about.company_id,

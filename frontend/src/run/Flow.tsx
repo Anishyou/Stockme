@@ -1,5 +1,5 @@
 import type { RefCallback } from "react";
-import type { Agent, Question, Role, Run, SubjectKind } from "../api/types";
+import type { Agent, MadeFrom, Question, Role, Run, SubjectKind } from "../api/types";
 import { useInView, useWidth } from "../lib/browser";
 import { AnalystCard } from "./AnalystCard";
 import { DebaterCard } from "./DebaterCard";
@@ -15,6 +15,8 @@ import { Wires } from "./Wires";
 export interface FlowProps {
   kind: SubjectKind;
   draft: Agent[];
+  /** What the owner tells this team */
+  instructions: MadeFrom["instructions"];
   run: Run | null;
   /** A finished picture: nothing moves */
   still: boolean;
@@ -49,6 +51,8 @@ export function Flow(props: FlowProps) {
   const stage = stageOf(run);
   const group = (role: Role) => groupOf(role, draft, run);
   const present = (role: Role) => group(role).agents.length > 0;
+  const told = (role: Role) =>
+    present(role) && props.instructions.some(({ agent }) => agent === role || agent === "team");
   const columns = width < ONE_ROW ? 2 : ANALYSTS.length;
   /** Whether anybody works in a column, in either row */
   const above = Array.from({ length: columns }, (_, column) =>
@@ -64,6 +68,7 @@ export function Flow(props: FlowProps) {
           <AnalystCard
             key={role}
             group={group(role)}
+            told={told(role)}
             selected={selected === role}
             onSelect={onSelect}
           />
@@ -81,6 +86,7 @@ export function Flow(props: FlowProps) {
             key={role}
             kind={props.kind}
             group={group(role)}
+            told={told(role)}
             selected={selected === role}
             onSelect={onSelect}
           />
@@ -96,6 +102,7 @@ export function Flow(props: FlowProps) {
         viewRef={props.judgesRef}
         kind={props.kind}
         group={group("judge")}
+        told={told("judge")}
         stage={stage}
         width={width}
         selected={selected === "judge"}

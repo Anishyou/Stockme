@@ -215,7 +215,9 @@ it.each([
   [40, "different_documents", "So far New version has the lower error", "5 events left out here, because"],
   [0, "answered_before", "Both have a score for the same 5 events, but each time", "They share 5 events, but each time"],
   [40, "answered_before", "So far New version has the lower error", "5 events left out here, because"],
-] as const)("says why a team and one model are not compared: %i shared, %s", async (shared, reason, summary, finding) => {
+  [0, "before_saved", "Both have a score for the same 5 events, but each time", "They share 5 events, but each time"],
+  [40, "before_saved", "So far New version has the lower error", "5 events left out here, because"],
+] as const)("says why two are not compared: %i shared, %s", async (shared, reason, summary, finding) => {
   const none = { ...TOO_LITTLE, shared_events: 0, mean_difference: null };
   open([NEW, { ...TEAM, one_model: "openrouter:v/a" }], {
     "GET /lab/compare": duel(NEW, TEAM, {
@@ -223,10 +225,11 @@ it.each([
       [reason]: 5,
     }),
   });
-  const why =
-    reason === "answered_before"
-      ? "the same model had answered alone before, and only its first answer can count."
-      : "the two did not read the same documents, so one of them could know more.";
+  const why = {
+    answered_before: "the same model had answered alone before, and only its first answer can count.",
+    different_documents: "the two did not read the same documents, so one of them could know more.",
+    before_saved: "one of the two had answered before the new team was saved.",
+  }[reason];
   expect(await screen.findByText(new RegExp(`${finding} ${why}`))).toBeVisible();
   expect(page()).toHaveTextContent(summary);
   expect(page()).not.toHaveTextContent("in common");

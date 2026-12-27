@@ -25,6 +25,7 @@ from stockme.db import (
     error_code,
     one_moment,
 )
+from stockme.forecasting.instructions import read_instructions
 from stockme.forecasting.monthly import wait_for_turn
 from stockme.forecasting.obstacles import BlockedBy, CannotStart
 from stockme.forecasting.repeats import CountingWord, foresee_counting
@@ -86,7 +87,14 @@ class NotNeeded(Exception):
 async def foresee(lineup: Lineup, starter: Starter) -> Estimate:
     """What one run costs, before there is anything to read. Needs the agents."""
     agents = Counter((Role(agent.role), agent.model) for agent in lineup.agents)
-    return await estimate(agents, None, ASSUMED, starter.ask_prices, starter.run_budget_usd)
+    return await estimate(
+        agents,
+        None,
+        ASSUMED,
+        starter.ask_prices,
+        starter.run_budget_usd,
+        instructions=read_instructions(lineup.instructions),
+    )
 
 
 class ForecastsByItself:

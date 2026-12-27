@@ -110,6 +110,15 @@ export type Causes = Schemas["CausesOut"];
 export type WrongCall = Schemas["WrongCallOut"];
 export type Idea = Schemas["IdeaOfCallOut"];
 export type IdeaDecision = Schemas["IdeaDecision"];
+/** What became of testing a new version of a team */
+export type VersionDecision = Schemas["VersionDecision"];
+/** Where a new version of a team comes from, with every instruction that the owner gave it */
+export type MadeFrom = Schemas["MadeFromOut"];
+export type NewVersion = Schemas["NewVersionIn"];
+/** The other team of a test, for a question that one of the two has answered */
+export type OtherVersion = Schemas["OtherVersionOut"];
+export type IdeaTests = Schemas["IdeaTestsOut"];
+export type IdeaTest = Schemas["IdeaTestOut"];
 
 /** Forecasts of one kind that start without a press: the switch, the plan and the diary */
 export type ByItself = Schemas["ForecastsByItselfOut"];

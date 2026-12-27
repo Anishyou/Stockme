@@ -48,10 +48,13 @@ export const estimatePriceRun = (
   documents: DocumentSize[],
   /** A run whose documents these agents would read again, in place of any others */
   documentsOfRun: number | null,
+  /** The saved team that these agents are, if they are one */
+  team: number | null,
 ) =>
   request<RunCost>("POST", `/price-questions/${id}/estimate`, {
     body: {
       agents,
+      ...(team !== null && { lineup_id: team }),
       ...(documentsOfRun === null ? { documents } : { documents_of_run: documentsOfRun }),
     },
   });
@@ -62,9 +65,10 @@ export const estimateNewPriceRun = (
   wish: PriceWish,
   agents: Agent[],
   documents: DocumentSize[],
+  team: number | null,
 ) =>
   request<RunCost>("POST", `${aboutPrices(company)}/estimate`, {
-    body: { ...wish, agents, documents },
+    body: { ...wish, agents, documents, ...(team !== null && { lineup_id: team }) },
   });
 
 /** Newest first, with everything that was corrected later */

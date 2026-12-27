@@ -67,6 +67,10 @@ NO_IDEA = "SM242"
 # And in migration 0014.
 NOT_SWITCHED_ON = "SM441"
 NO_AMOUNT = "SM442"
+# And in migration 0015.
+NOT_A_NEW_VERSION = "SM261"  # Its instructions are not those of its team and one more.
+NOT_UNDER_TEST = "SM262"
+TOLD_ALONE = "SM263"  # One model alone never has an instruction.
 
 
 def error_code(error: DBAPIError) -> str | None:

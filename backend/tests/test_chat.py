@@ -2,6 +2,7 @@
 
 import asyncio
 import json
+import re
 from collections import Counter
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
@@ -37,6 +38,7 @@ from stockme.providers import (
 from stockme.sources import Document, Kind
 from stockme.sources.documents import store
 from tests.helpers import ScriptedFake, document
+from tests.look_back_helpers import instruct
 
 PRICES = Prices(
     usual=Rate(Decimal("0.0000001"), Decimal("0.0000005")),
@@ -415,17 +417,21 @@ async def test_without_stored_documents_it_warns_with_the_words_of_the_run(
     answer = await say(client, "SAP")
     run = await start(client, answer)
     assert run.status_code == 409
-    assert "No stored document of this company" in run.json()["detail"]
-    assert answer["estimate"]["warnings"] == [f"{run.json()['detail']}."]
+    detail = run.json()["detail"]
+    assert "No stored document of this company" in detail
+    # Both name the minute from which on it looks, and that can have changed in between.
+    minute = re.compile(r"\d\d:\d\d UTC")
+    [warning] = answer["estimate"]["warnings"]
+    assert minute.sub("", warning) == minute.sub("", f"{detail}.")
     assert answer["reading"] == {
         "documents": 0,
         "with_earlier_report": False,
         "left_out": 0,
         "since": answer["reading"]["since"],
         "problem": "nothing_stored",
-        "warning": f"{run.json()['detail']}.",
+        "warning": warning,
     }
-    assert run.json()["detail"] in answer["reply"]
+    assert warning in answer["reply"]
     assert "5 documents with about 100 pages" in answer["estimate"]["assumptions"][0]
     # They can still be sent with the run.
     assert answer["can_start"]
@@ -550,6 +556,33 @@ async def test_the_usual_estimate_is_what_a_usual_run_costs(
         _, price, _ = await run_draft(client, f"SAP, {message}", papers, sizes)
     cost = sum(PRICES.usual.cost(prompt.size // 4, 1500) for prompt in fake.prompts)
     assert float(price["estimated_usd"]) == pytest.approx(float(cost), rel=0.01)
+
+
+async def test_the_estimate_counts_the_instructions_of_a_team(settings: Settings) -> None:
+    """In the prompts of those that they are for, as often as the run pays for them."""
+    fake = PricedFake()
+    fake.answer = lambda prompt, _: None if prompt.schema_name == "verdict" else USUAL
+    wait = "It is a long instruction. " * 20
+    async with serving(settings, {"fake": fake}) as client:
+        await add_report(client)
+        plain = (await say(client, "SAP, no changes analyst"))["draft"]
+        lineup = (await client.post("/api/lineups", json=plain["lineup"])).json()
+        app: FastAPI = client.app  # type: ignore[attr-defined]
+        number = await instruct(app, lineup["id"], "judge", wait.strip())
+        title, url = "x" * 100, "https://example.com/" + "x" * 80
+        sizes = [{"text_bytes": 30_000, "title_bytes": 100}] * 3
+        without = await say(client, "", draft=plain, documents=sizes)
+        told = await say(client, "", draft={**plain, "lineup_id": number}, documents=sizes)
+        papers = [document(title=title, url=url, text="x" * 30_000)] * 3
+        body = {"lineup_id": number, "documents": papers}
+        run = await client.post(f"/api/events/{plain['event_id']}/runs", json=body)
+        spent = await finish(client, run.json()["id"])
+    assert sum(wait.strip() in prompt.system for prompt in fake.prompts) == FULL["judge"]
+    cost = sum(PRICES.usual.cost(prompt.size // 4, 1500) for prompt in fake.prompts)
+    assert float(told["estimate"]["estimated_usd"]) == pytest.approx(float(cost), rel=0.01)
+    for name in ("estimated_usd", "at_most_usd"):
+        assert Decimal(told["estimate"][name]) > Decimal(without["estimate"][name])
+    assert spent["reserved"] <= Decimal(told["estimate"]["at_most_usd"])
 
 
 async def keep(client: AsyncClient, number: int, kind: Kind, size: int, **changes: Any) -> None:

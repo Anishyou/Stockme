@@ -7,9 +7,10 @@ the approved pictures are built on it.
 ## Rules
 - **Three voices for one question:** our agents (the median that counts), Polymarket's price as it
   was saved right after that lock, and one model alone. In the Lab the base rate is the fourth.
-- **One model alone** is a run of a lineup that has a single judge and nobody else. It costs money, so
-  it never starts by itself, unless the owner switches that on (044). The answer says whether there is
-  one, who gave it, and whether it can still be asked.
+- **One model alone** is a run of a lineup that has a single judge and nobody else. With an instruction
+  of the owner (045) it is a team and not this. It costs money, so it never starts by itself, unless the
+  owner switches that on (044). The answer says whether there is one, who gave it, and whether it can
+  still be asked.
 - **Always the same events for both.** An event that the version has answered and the other one has
   not is left out and counted, with the reason. An event that only the other one has answered plays no
   part in that line, and is not counted there.
@@ -162,7 +163,8 @@ they got. With 033 it also reads how the share moved, since that is one more doc
 - **Two teams, or two models alone, are still compared in the Lab (`/api/lab/compare`) if they read
   different documents.** Only events with different estimates or with a bell in between are left out
   there. So of two teams, the one that was asked later can look better only for that reason. A team
-  against one model alone follows the rule above.
+  against one model alone follows the rule above, and so does a new version of a team against the team
+  that it was made from (045).
 - One try after the agents also means that a mistake costs the place: a model that is asked too late,
   or one that has answered this alone before, is shown there for good and does not count. The Lab still
   counts every other one that read the same.

@@ -14,7 +14,7 @@ const ORDER: Question[] = ["eps_beat", "beats_index", "closes_above"];
 
 /**
  * Why the forecast on this page was right or wrong, once that is known. It asks for itself, so
- * the rest of the page does not wait for it. Nothing in here ever reaches an agent of a run.
+ * the rest of the page does not wait for it. Nothing in here reaches an agent of a run by itself.
  */
 export function LookingBack({
   id,
@@ -45,7 +45,7 @@ export function LookingBack({
           <h2>Looking back</h2>
           <p className={css.quiet}>
             One agent explains why it turned out as it did. It knows the result, so nothing it writes
-            ever reaches an agent that makes forecasts.
+            reaches an agent that makes forecasts, unless you save it as an instruction of your own.
           </p>
         </div>
         {error && <Trouble what="The explanation" error={error} old={data !== null} onRetry={reload} />}

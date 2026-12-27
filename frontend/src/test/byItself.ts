@@ -9,6 +9,7 @@ export const team = (id: number, model = "openrouter:v/a", name = `Team ${String
     { role: "news", model, position: 1 },
     { role: "judge", model, position: 1 },
   ],
+  made_from: null,
 });
 
 export const aloneOf = (id: number, model = "openrouter:v/a"): Lineup => ({
@@ -16,6 +17,7 @@ export const aloneOf = (id: number, model = "openrouter:v/a"): Lineup => ({
   name: "1 judge",
   created_at: "2027-01-01T10:00:00Z",
   agents: [{ role: "judge", model, position: 1 }],
+  made_from: null,
 });
 
 export const OFF: ByItself = {
@@ -54,6 +56,7 @@ export const planned = (change: Partial<Planned> = {}): Planned => ({
   company: "Example AG",
   subject_id: 7,
   period: "2027-Q1",
+  lineup_id: 1,
   one_model: false,
   report_at: "2099-04-22T22:00:00Z",
   opens_at: "2099-04-22T00:00:00Z",
@@ -67,6 +70,7 @@ export const entry = (change: Partial<DiaryEntry> = {}): DiaryEntry => ({
   company: "Example AG",
   subject_id: 7,
   period: "2027-Q1",
+  lineup_id: 1,
   one_model: false,
   at: "2027-01-06T10:00:00Z",
   by_hand: false,

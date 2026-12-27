@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
+import type { ScoredVersion } from "../api/types";
 import { TOO_LITTLE, comparison, duel, lineup, version } from "../test/labSamples";
+import { madeFrom } from "../test/teams";
 import { termsOf } from "./terms";
 import { against, nameVersions, needed, obstacle, range, share, signed, size } from "./words";
 
@@ -79,6 +81,24 @@ describe("names", () => {
       "Team (prompt 2)",
       "Team (prompt 1)",
     ]);
+  });
+
+  it("say which team has an instruction, even if nothing else has this name", () => {
+    expect(names(version(13, "Team, with an instruction", { made_from: madeFrom() }), version(12, "Team"))).toEqual([
+      "Team, with an instruction (team 13 with your instruction)",
+      "Team (team 12)",
+    ]);
+  });
+
+  it("are never cut in a headline, which takes the number of the team instead", () => {
+    const brief = (...versions: ScoredVersion[]) => [...nameVersions(versions, []).values()].map((one) => one.brief);
+    const long = "One analyst with a debate and five judges on three models";
+    expect(brief(version(13, long, { made_from: madeFrom() }), version(12, "Team"), version(9, "Other"))).toEqual([
+      "team 13",
+      "team 12",
+      "Other",
+    ]);
+    expect(brief(version(4, long))).toEqual(["team 4"]);
   });
 
   it("are told apart even if only their hidden ends differ", () => {

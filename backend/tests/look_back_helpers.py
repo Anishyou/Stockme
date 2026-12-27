@@ -137,6 +137,30 @@ async def look_back(
     return await looks(client, run)
 
 
+async def instruct(app: FastAPI, lineup_id: int, agent: str, instruction: str) -> int:
+    """A new version of this team, without the look back that a real one comes from."""
+    check = "ALTER TABLE lineups {} TRIGGER lineups_instructed"
+    async with app.state.sessions.begin() as session:
+        await session.execute(text(check.format("DISABLE")))
+        number: int = await session.scalar(
+            text(
+                "INSERT INTO lineups (name, based_on_id, look_back_id, expected_effect, "
+                "instructions) SELECT name, id, 1, 'x', CAST(:told AS jsonb) FROM lineups "
+                "WHERE id = :id RETURNING id"
+            ),
+            {"id": lineup_id, "told": json.dumps([{"agent": agent, "text": instruction}])},
+        )
+        await session.execute(
+            text(
+                "INSERT INTO lineup_agents (lineup_id, position, role, model) "
+                "SELECT :new, position, role, model FROM lineup_agents WHERE lineup_id = :id"
+            ),
+            {"id": lineup_id, "new": number},
+        )
+        await session.execute(text(check.format("ENABLE ALWAYS")))
+    return number
+
+
 async def switch(client: AsyncClient, model: str = FAKE, *, is_on: bool = True) -> dict[str, Any]:
     path = "/api/looking-back/switch"
     body = {"is_on": is_on, "model": model, "at_most_usd": await _shown(client, path, model)}

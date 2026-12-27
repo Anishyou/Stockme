@@ -1,0 +1,69 @@
+.form {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+
+.form:focus {
+  outline: none;
+}
+
+.form strong {
+  font-weight: 600;
+}
+
+.quiet {
+  color: var(--text-quiet);
+  font-size: var(--type-small);
+}
+
+.kept {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.pair {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 18px 14px;
+}
+
+.pair select {
+  text-overflow: ellipsis;
+}
+
+.text.text {
+  min-height: 104px;
+}
+
+.doubts {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+/* Nothing to say, no gap */
+.doubts:empty {
+  display: none;
+}
+
+.warn {
+  composes: warn from "../ui/Box.module.css";
+}
+
+.problem {
+  composes: bad from "../ui/Box.module.css";
+}
+
+.buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+
+@media (max-width: 480px) {
+  .pair {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

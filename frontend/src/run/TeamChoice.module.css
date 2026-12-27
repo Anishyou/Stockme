@@ -1,0 +1,10 @@
+.team {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.team select {
+  max-width: 560px;
+  text-overflow: ellipsis;
+}

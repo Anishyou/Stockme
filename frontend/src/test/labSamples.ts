@@ -50,6 +50,7 @@ export function version(
     lineup_name: name,
     prompt_version: "1",
     one_model: null,
+    made_from: null,
     events: 42,
     left_out: { ...NOTHING, result_missing: missing },
     runs: 45,
@@ -142,5 +143,6 @@ export const lineup = (id: number, ...models: string[]): Lineup => ({
   id,
   name: "As the scoreboard says",
   created_at: "2027-01-01T00:00:00Z",
+  made_from: null,
   agents: models.map((model, i) => ({ position: i + 1, role: "judge", model })),
 });

@@ -17,6 +17,7 @@ from decimal import Decimal
 from stockme.chat.phrases import apart, count, dollars
 from stockme.forecasting.budget import usd
 from stockme.forecasting.changes import build_changes_prompt
+from stockme.forecasting.instructions import Instruction
 from stockme.forecasting.pipeline import (
     ANALYSTS,
     DEBATERS,
@@ -207,6 +208,7 @@ async def estimate(
     budget_usd: Decimal,
     *,
     own_budget: bool = False,  # The request itself set a lower one than RUN_BUDGET_USD.
+    instructions: Sequence[Instruction] = (),
 ) -> Estimate:
     missing = [papers.warning] if papers.warning else []
     try:
@@ -226,8 +228,8 @@ async def estimate(
     compares = any(size.report for size in sizes)
     if not compares:  # Then nobody asks this agent.
         numbers[Role.CHANGES] = 0
-    usual = _prompt_sizes(numbers, case, sizes, worst=False)
-    worst = _prompt_sizes(numbers, case, sizes, worst=True)
+    usual = _prompt_sizes(numbers, case, sizes, instructions, worst=False)
+    worst = _prompt_sizes(numbers, case, sizes, instructions, worst=True)
 
     usual_usd = at_most_usd = Decimal(0)
     spent = dict.fromkeys(STAGES, Decimal(0))  # By each stage,
@@ -293,7 +295,12 @@ async def _read_prices(models: set[str], ask_prices: AskPrices) -> dict[str, Pri
 
 
 def _prompt_sizes(
-    numbers: Counter[Role], case: Case | PriceCase, sizes: Sequence[DocumentSize], *, worst: bool
+    numbers: Counter[Role],
+    case: Case | PriceCase,
+    sizes: Sequence[DocumentSize],
+    instructions: Sequence[Instruction],
+    *,
+    worst: bool,
 ) -> dict[Role, int]:
     """The bytes that an agent of each role reads."""
     longest_title = LONGEST_TITLE_BYTES if worst else USUAL_TITLE_BYTES
@@ -352,9 +359,9 @@ def _prompt_sizes(
     return {
         role: reads[role]
         + (
-            build_changes_prompt(papers, nothing)
+            build_changes_prompt(papers, nothing, instructions)
             if role is Role.CHANGES
-            else build_prompt(role, nothing)
+            else build_prompt(role, nothing, instructions)
         ).size
         for role in Role
     }

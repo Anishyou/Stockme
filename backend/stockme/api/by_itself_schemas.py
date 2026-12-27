@@ -19,8 +19,8 @@ class SwitchForecastsIn(BaseModel):
     team: LineupId = Field(description="The number of a saved team")
     one_model: LineupId | None = Field(
         default=None,
-        description="A saved team of a single judge. It is asked the same with the same documents, "
-        "right after the team",
+        description="A saved team of a single judge without an instruction. It is asked the same "
+        "with the same documents, right after the team",
     )
     at_most_usd: Annotated[Decimal, Field(ge=0, max_digits=14, decimal_places=8)] | None = Field(
         default=None,
@@ -44,6 +44,7 @@ class SubjectOut(BaseModel):
         description="The report or price question. Null as long as a price question is not asked"
     )
     period: str | None = Field(description="Of a report", examples=["2027-Q1"])
+    lineup_id: int = Field(description="The number of the team, or of one model alone")
     one_model: bool = Field(description="Whether it is for one model alone, and not for the team")
 
 

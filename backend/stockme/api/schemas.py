@@ -211,13 +211,49 @@ class LineupAgentOut(BaseModel):
     model: str
 
 
-class LineupOut(BaseModel):
+class InstructionOut(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
+    agent: str = Field(description="A role, or `team` for all of it", examples=["judge", "team"])
+    text: str = Field(description="Word for word as it stands in the prompt")
+
+
+class MadeFromOut(BaseModel):
+    """For a new version of a saved team: the same agents with one more instruction."""
+
+    model_config = ConfigDict(from_attributes=True)
+
+    lineup_id: int = Field(description="Of the team that it was made from")
+    lineup_name: str
+    instructions: list[InstructionOut] = Field(
+        description="All that the owner adds to the prompts of this team. The last one is what the "
+        "two teams differ in, and the others are those of the old team"
+    )
+    expected_effect: str = Field(description="As the owner wrote it down before the test")
+    look_back_id: int = Field(description="Whose idea it was")
+    saved_at: datetime
+
+
+MADE_FROM = "Null for a team without an instruction of the owner"
+
+
+class LineupOut(BaseModel):
     id: int
     name: str
     created_at: datetime
     agents: list[LineupAgentOut]
+    made_from: MadeFromOut | None = Field(description=MADE_FROM)
+
+
+SavedLineup = Annotated[
+    int | None,
+    Field(
+        ge=1,
+        le=2**31 - 1,
+        description="The number of the saved team that these agents are. Only this way its "
+        "instructions count. It is refused if that team has other agents",
+    ),
+]
 
 
 class DocumentIn(BaseModel):
@@ -242,7 +278,7 @@ DocumentsOfRun = Annotated[
         le=2**31 - 1,
         description="The number of a run about the same report or price question that has locked. "
         "This one then reads exactly what that one read, and nothing that came later. For one "
-        "model alone, which counts beside the agents only if it knew the same",
+        "model alone and for the test of a new version, which only count if both knew the same",
     ),
 ]
 
@@ -442,6 +478,7 @@ class RunOut(BaseModel):
     lineup_id: int
     prompt_version: str | None
     version: str | None = Field(description=VERSION, examples=["12:1"])
+    made_from: MadeFromOut | None = Field(description=MADE_FROM)
     by_itself: bool = Field(description="Nobody pressed start, see `/api/by-itself`")
     status: RunStatus
     error: str | None

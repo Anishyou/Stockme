@@ -129,7 +129,7 @@ export interface paths {
          * Add Lineup
          * @description Lineups never change. To edit one, save the new version as another lineup. If there is one
          *     with exactly these agents in this order, it is the answer, with the name that it has: the Lab
-         *     tells versions apart by their lineup.
+         *     tells versions apart by their lineup. None that is saved or found here has an instruction.
          */
         post: operations["add_lineup_api_lineups_post"];
         delete?: never;
@@ -639,7 +639,8 @@ export interface paths {
         /**
          * Show Leaderboard
          * @description Only events that every listed model judged count, so one rarely used model can
-         *     empty the board. Name the models to leave it out.
+         *     empty the board. Name the models to leave it out. Judges with an instruction of the owner only
+         *     count with a `lineup_id`, where all of them have it: they say little about the model.
          */
         get: operations["show_leaderboard_api_lab_leaderboard_get"];
         put?: never;
@@ -786,6 +787,92 @@ export interface paths {
          * @description Only sorts the list. Earlier decisions are kept.
          */
         put: operations["decide_about_idea_api_looking_back_ideas__look_back_id__put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/looking-back/ideas/{look_back_id}/version": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Save New Version
+         * @description The same agents with one more instruction, as the owner has read and written it. It is a
+         *     team of its own from then on, and never changes. Nothing runs.
+         */
+        post: operations["save_new_version_api_looking_back_ideas__look_back_id__version_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/lab/tests": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Tests
+         * @description Each new version beside the team that it was made from, for one kind of question. Those not
+         *     decided yet come first.
+         */
+        get: operations["list_tests_api_lab_tests_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/lab/tests/{lineup_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * End Test
+         * @description `keep` and `drop` end the test: nobody is offered to ask both teams any more. Nothing else
+         *     changes, and `open` takes it back. Earlier decisions are kept.
+         */
+        put: operations["end_test_api_lab_tests__lineup_id__put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/runs/{run_id}/other-versions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Show Other Versions
+         * @description Who else could answer the question of this run for a test that is still open: the team that
+         *     its team was made from, and the new versions of it. With what it would cost. It is empty as
+         *     long as this run has not locked, once it is too late, and for a run that does not count for its
+         *     team. To ask one, start a run of it with `documents_of_run`.
+         */
+        get: operations["show_other_versions_api_runs__run_id__other_versions_get"];
+        put?: never;
         post?: never;
         delete?: never;
         options?: never;
@@ -1223,6 +1310,8 @@ export interface components {
              */
             changed: string;
             draft: components["schemas"]["Draft"];
+            /** @description Null for a team without an instruction of the owner */
+            made_from: components["schemas"]["MadeFromOut"] | null;
             /** @description What the draft is about after the message */
             about: components["schemas"]["AboutChat"];
             /**
@@ -1398,6 +1487,11 @@ export interface components {
              */
             period: string | null;
             /**
+             * Lineup Id
+             * @description The number of the team, or of one model alone
+             */
+            lineup_id: number;
+            /**
              * One Model
              * @description Whether it is for one model alone, and not for the team
              */
@@ -1503,12 +1597,19 @@ export interface components {
         /**
          * Draft
          * @description Send it back with the next message, changed or not. To confirm it, save `lineup` with
-         *     POST /api/lineups and start a run of it with POST /api/events/{event_id}/runs.
+         *     POST /api/lineups and start a run of it with POST /api/events/{event_id}/runs. With a
+         *     `lineup_id` it is saved already, so start a run of that one. Whoever changes the agents has to
+         *     leave the number out.
          */
         Draft: {
             /** Event Id */
             event_id?: number | null;
             lineup: components["schemas"]["LineupIn"];
+            /**
+             * Lineup Id
+             * @description The number of the saved team that these agents are. Only this way its instructions count. It is refused if that team has other agents
+             */
+            lineup_id?: number | null;
         };
         /** DuelOut */
         DuelOut: {
@@ -1529,14 +1630,19 @@ export interface components {
             different_sessions?: number | null;
             /**
              * Answered Before
-             * @description Only between a team and one model alone: events left out because the same model had answered them alone before, in another lineup. Only its first answer can count
+             * @description Only between a team and one model alone, or a new version and the team that it was made from: events left out because the same model had answered them alone before, in another lineup. Only its first answer can count
              */
             answered_before?: number | null;
             /**
              * Different Documents
-             * @description Only between a team and one model alone: events left out because the two did not read the same documents, and so one could know more
+             * @description Only between a team and one model alone, or a new version and the team that it was made from: events left out because the two did not read the same documents, and so one could know more
              */
             different_documents?: number | null;
+            /**
+             * Before Saved
+             * @description Only between a new version and the team that it was made from: events left out because one of them had answered before the new version was saved
+             */
+            before_saved?: number | null;
             comparison: components["schemas"]["ComparisonOut"];
             /** @description Empty once it is decided */
             further_results: components["schemas"]["FurtherResultsOut"] | null;
@@ -1776,6 +1882,8 @@ export interface components {
              * @example 12:1
              */
             version: string | null;
+            /** @description Null for a team without an instruction of the owner */
+            made_from: components["schemas"]["MadeFromOut"] | null;
             /**
              * By Itself
              * @description Nobody pressed start, see `/api/by-itself`
@@ -2026,10 +2134,16 @@ export interface components {
             decision: components["schemas"]["IdeaDecision"];
             /** Look Back Id */
             look_back_id: number;
+            /**
+             * Versions
+             * @description The numbers of the teams that were made from it
+             */
+            versions: number[];
         };
         /**
          * IdeaOut
-         * @description Changes nothing by itself. A test needs a new version of the team.
+         * @description Changes nothing by itself. Only the owner makes a new version of a team from it, with
+         *     POST /api/looking-back/ideas/{look_back_id}/version.
          */
         IdeaOut: {
             /** Change */
@@ -2047,6 +2161,54 @@ export interface components {
              */
             effect: string;
             decision: components["schemas"]["IdeaDecision"];
+        };
+        /**
+         * IdeaTestOut
+         * @description A new version beside the team that it was made from. Only questions count that both have
+         *     answered after it was saved, with the same documents.
+         */
+        IdeaTestOut: {
+            /**
+             * Lineup Id
+             * @description Of the new version. Names the test
+             */
+            lineup_id: number;
+            /** Lineup Name */
+            lineup_name: string;
+            made_from: components["schemas"]["MadeFromOut"];
+            /**
+             * Made Up
+             * @description Whether a fake agent takes part
+             */
+            made_up: boolean;
+            decision: components["schemas"]["VersionDecision"];
+            /** Decided At */
+            decided_at: string | null;
+            /**
+             * Waiting
+             * @description Questions that both have answered and nobody can score yet
+             */
+            waiting: number;
+            /**
+             * Left Out
+             * @description Scored questions that both have answered, but that do not count here
+             */
+            left_out: components["schemas"]["TestLeftOutOut"][];
+            /** @description The new version is the first */
+            comparison: components["schemas"]["ComparisonOut"];
+            /** @description Empty once it is decided */
+            further_results: components["schemas"]["FurtherResultsOut"] | null;
+        };
+        /** IdeaTestsOut */
+        IdeaTestsOut: {
+            question: components["schemas"]["Question"];
+            horizon?: components["schemas"]["Horizon"] | null;
+            level?: components["schemas"]["LevelKind"] | null;
+            /**
+             * Tests
+             * @description Open ones first, then those to keep and those that were dropped
+             */
+            tests: components["schemas"]["IdeaTestOut"][];
         };
         /**
          * InCommonOut
@@ -2108,6 +2270,21 @@ export interface components {
              * @example -0.4
              */
             index_change_pct: number | string;
+        };
+        /** InstructionOut */
+        InstructionOut: {
+            /**
+             * Agent
+             * @description A role, or `team` for all of it
+             * @example judge
+             * @example team
+             */
+            agent: string;
+            /**
+             * Text
+             * @description Word for word as it stands in the prompt
+             */
+            text: string;
         };
         /** IntervalOut */
         IntervalOut: {
@@ -2279,6 +2456,8 @@ export interface components {
             created_at: string;
             /** Agents */
             agents: components["schemas"]["LineupAgentOut"][];
+            /** @description Null for a team without an instruction of the owner */
+            made_from: components["schemas"]["MadeFromOut"] | null;
         };
         /**
          * ListedForecastOut
@@ -2454,6 +2633,39 @@ export interface components {
          */
         LookBackStatus: "running" | "done" | "failed";
         /**
+         * MadeFromOut
+         * @description For a new version of a saved team: the same agents with one more instruction.
+         */
+        MadeFromOut: {
+            /**
+             * Lineup Id
+             * @description Of the team that it was made from
+             */
+            lineup_id: number;
+            /** Lineup Name */
+            lineup_name: string;
+            /**
+             * Instructions
+             * @description All that the owner adds to the prompts of this team. The last one is what the two teams differ in, and the others are those of the old team
+             */
+            instructions: components["schemas"]["InstructionOut"][];
+            /**
+             * Expected Effect
+             * @description As the owner wrote it down before the test
+             */
+            expected_effect: string;
+            /**
+             * Look Back Id
+             * @description Whose idea it was
+             */
+            look_back_id: number;
+            /**
+             * Saved At
+             * Format: date-time
+             */
+            saved_at: string;
+        };
+        /**
          * MarketOut
          * @description What Polymarket thought of the same question right after the lock.
          */
@@ -2588,6 +2800,32 @@ export interface components {
          */
         ModelStatus: "locked" | "running" | "other_question" | "none";
         /**
+         * NewVersionIn
+         * @description What stood on the screen when the owner pressed Save.
+         */
+        NewVersionIn: {
+            /**
+             * Lineup Id
+             * @description The team that gets the instruction
+             */
+            lineup_id: number;
+            /**
+             * Agent
+             * @description Whose prompt it goes into. `team` is every agent
+             */
+            agent: components["schemas"]["Role"] | "team";
+            /**
+             * Instruction
+             * @description One plain line. It is stored and used as it is
+             */
+            instruction: string;
+            /**
+             * Expected Effect
+             * @description What it should change, written down before the test. No agent reads it
+             */
+            expected_effect: string;
+        };
+        /**
          * NoAnswer
          * @description Why one model alone has no answer to an event that the version was scored on.
          * @enum {string}
@@ -2700,6 +2938,32 @@ export interface components {
              */
             answered: string[];
         };
+        /**
+         * OtherVersionOut
+         * @description The other team of an open test, for a question that one of the two has answered.
+         */
+        OtherVersionOut: {
+            /** Lineup Id */
+            lineup_id: number;
+            /** Lineup Name */
+            lineup_name: string;
+            /** @description Null for a team without an instruction of the owner */
+            made_from: components["schemas"]["MadeFromOut"] | null;
+            /**
+             * Run Id
+             * @description Its run about the same question, if it has answered or is at work on it
+             */
+            run_id: number | null;
+            /** @description With the documents that the first one read */
+            estimate: components["schemas"]["stockme__api__chat__EstimateOut"];
+            /** Can Start */
+            can_start: boolean;
+            /**
+             * Reason
+             * @description Why it cannot start, or why its answer does not count for the test
+             */
+            reason: string | null;
+        };
         /** PassageOut */
         PassageOut: {
             /**
@@ -2730,6 +2994,11 @@ export interface components {
              * @example 2027-Q1
              */
             period: string | null;
+            /**
+             * Lineup Id
+             * @description The number of the team, or of one model alone
+             */
+            lineup_id: number;
             /**
              * One Model
              * @description Whether it is for one model alone, and not for the team
@@ -3131,6 +3400,11 @@ export interface components {
              */
             agents: components["schemas"]["LineupAgentIn"][];
             /**
+             * Lineup Id
+             * @description The number of the saved team that these agents are. Only this way its instructions count. It is refused if that team has other agents
+             */
+            lineup_id?: number | null;
+            /**
              * Documents
              * @description For the estimate. Without them, stored ones count
              * @default []
@@ -3161,6 +3435,11 @@ export interface components {
              * @description As they would be saved. Nothing is stored here
              */
             agents: components["schemas"]["LineupAgentIn"][];
+            /**
+             * Lineup Id
+             * @description The number of the saved team that these agents are. Only this way its instructions count. It is refused if that team has other agents
+             */
+            lineup_id?: number | null;
             /**
              * Documents
              * @description For the estimate. Without them, stored ones count
@@ -3230,6 +3509,8 @@ export interface components {
              * @example 12:1
              */
             version: string | null;
+            /** @description Null for a team without an instruction of the owner */
+            made_from: components["schemas"]["MadeFromOut"] | null;
             /**
              * By Itself
              * @description Nobody pressed start, see `/api/by-itself`
@@ -3303,9 +3584,11 @@ export interface components {
             prompt_version: string;
             /**
              * One Model
-             * @description The model, if this version is one model alone: a single judge that reads the documents itself. Null for a team
+             * @description The model, if this version is one model alone: a single judge that reads the documents itself. Null for a team, and for one with an instruction of the owner, which is no plain model any more
              */
             one_model: string | null;
+            /** @description Null for a team without an instruction of the owner */
+            made_from: components["schemas"]["MadeFromOut"] | null;
             /**
              * Events
              * @description Scored events
@@ -3433,7 +3716,7 @@ export interface components {
             team: number;
             /**
              * One Model
-             * @description A saved team of a single judge. It is asked the same with the same documents, right after the team
+             * @description A saved team of a single judge without an instruction. It is asked the same with the same documents, right after the team
              */
             one_model?: number | null;
             /**
@@ -3475,6 +3758,16 @@ export interface components {
             at_most_usd: string | null;
             /** @description Why a result that is due has to wait, such as a used up monthly budget */
             problem: components["schemas"]["LookBackRefusalOut"] | null;
+        };
+        /** TestLeftOutOut */
+        TestLeftOutOut: {
+            /** Events */
+            events: number;
+            /**
+             * Text
+             * @description Why, without a full stop
+             */
+            text: string;
         };
         /**
          * TimeDecisionOut
@@ -3521,6 +3814,26 @@ export interface components {
          * @enum {string}
          */
         Verdict: "first_better" | "second_better" | "no_clear_difference" | "not_enough_data";
+        /**
+         * VersionDecision
+         * @description What became of testing a new version of a team.
+         * @enum {string}
+         */
+        VersionDecision: "keep" | "drop" | "open";
+        /** VersionDecisionIn */
+        VersionDecisionIn: {
+            /** @description open takes an earlier decision back */
+            decision: components["schemas"]["VersionDecision"];
+        };
+        /** VersionDecisionOut */
+        VersionDecisionOut: {
+            decision: components["schemas"]["VersionDecision"];
+            /**
+             * Decided At
+             * Format: date-time
+             */
+            decided_at: string;
+        };
         /** VersionOut */
         VersionOut: {
             /**
@@ -3537,9 +3850,11 @@ export interface components {
             prompt_version: string;
             /**
              * One Model
-             * @description The model, if this version is one model alone: a single judge that reads the documents itself. Null for a team
+             * @description The model, if this version is one model alone: a single judge that reads the documents itself. Null for a team, and for one with an instruction of the owner, which is no plain model any more
              */
             one_model: string | null;
+            /** @description Null for a team without an instruction of the owner */
+            made_from: components["schemas"]["MadeFromOut"] | null;
             /**
              * Events
              * @description Scored events
@@ -5322,6 +5637,151 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["IdeaOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    save_new_version_api_looking_back_ideas__look_back_id__version_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                look_back_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NewVersionIn"];
+            };
+        };
+        responses: {
+            /** @description Exactly this was saved before */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LineupOut"];
+                };
+            };
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LineupOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_tests_api_lab_tests_get: {
+        parameters: {
+            query: {
+                question: components["schemas"]["Question"];
+                /** @description For closes_above, which needs it. Never mixed */
+                horizon?: components["schemas"]["Horizon"] | null;
+                /** @description For closes_above. Without it last_close, which asks who goes up */
+                level?: components["schemas"]["LevelKind"] | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IdeaTestsOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    end_test_api_lab_tests__lineup_id__put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                lineup_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["VersionDecisionIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VersionDecisionOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    show_other_versions_api_runs__run_id__other_versions_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                run_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OtherVersionOut"][];
                 };
             };
             /** @description Validation Error */

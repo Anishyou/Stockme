@@ -7,10 +7,10 @@ from typing import Annotated
 from pydantic import BaseModel, Field, StringConstraints
 
 from stockme.forecasting.answers import BadAnswer, Text, parse
+from stockme.forecasting.instructions import WHOLE_TEAM, clean_line
 from stockme.lab.counting import Call
 from stockme.looking_back.causes import CAUSES
 from stockme.looking_back.material import KnownClaim, Material
-from stockme.looking_back.prompt import WHOLE_TEAM
 from stockme.models import Cause
 
 # Far beyond four sentences. Whoever writes more has not understood what was asked for.
@@ -74,10 +74,12 @@ def read_answer(text: str, material: Material) -> Explanation:
 
 
 def _idea(ideas: Sequence[_Idea], material: Material) -> Idea | None:
-    """Only the first. One for an agent that the team does not have is no use."""
+    """Only the first. One for an agent that the team does not have is no use. It can become an
+    instruction, so the owner has to see all that it holds."""
     if not ideas or ideas[0].agent not in {*material.roles, WHOLE_TEAM}:
         return None
-    return Idea(ideas[0].change, ideas[0].agent, ideas[0].effect)
+    change, effect = clean_line(ideas[0].change), clean_line(ideas[0].effect)
+    return Idea(change, ideas[0].agent, effect) if change and effect else None
 
 
 def _sources(material: Material) -> dict[str, dict[str, str | None]]:

@@ -76,7 +76,9 @@ const apart = (name: string) => `\u2068${name}\u2069`;
 function say(words: TemplateStringsArray, ...parts: (string | { name: string })[]): ReactNode {
   const pieces = words.flatMap((word, i) => {
     const part = parts[i] ?? "";
-    return [word, typeof part === "string" ? part : createElement("bdi", null, part.name)];
+    if (typeof part === "string") return [word, part];
+    const starts = i === 0 && word === "" && /^team \d/.test(part.name);
+    return [word, createElement("bdi", null, starts ? capital(part.name) : part.name)];
   });
   return createElement(Fragment, null, ...pieces);
 }
@@ -93,6 +95,8 @@ export interface Named {
   /** Short, and the only one of its kind on the page */
   name: string;
   full: string;
+  /** For a sentence: a name that is not cut, or else the number of the team */
+  brief: string;
   /** For lists, which cut the end off where there is no room */
   option: string;
   madeUp: MadeUp;
@@ -111,23 +115,32 @@ function madeUp(lineup: Lineup | undefined): MadeUp {
 export function nameVersions(versions: ScoredVersion[], lineups: Lineup[]): Map<string, Named> {
   return new Map(
     versions.map((version) => {
-      const same = versions.filter((v) => short(plain(v.lineup_name)) === short(plain(version.lineup_name)));
-      const parts = [
-        same.some((v) => v.lineup_id !== version.lineup_id) ? `team ${version.lineup_id}` : "",
+      const name = plain(version.lineup_name);
+      const isCut = short(name) !== name;
+      const same = versions.filter((v) => short(plain(v.lineup_name)) === short(name));
+      const needsNumber =
+        isCut ||
+        same.some((v) => v.lineup_id !== version.lineup_id) ||
+        versions.some((v) => v.made_from?.lineup_id === version.lineup_id);
+      const number = `team ${version.lineup_id}`;
+      const prompts = [
         same.some(
           (v) => v.lineup_id === version.lineup_id && v.prompt_version !== version.prompt_version,
         )
           ? `prompt ${version.prompt_version}`
           : "",
-      ].filter(Boolean);
-      const what = parts.join(", ");
+      ];
+      const inOne = (...parts: string[]) => parts.filter(Boolean).join(", ");
+      // Its agents are those of another team, and a cut name does not say so.
+      const which = version.made_from ? `${number} with your instruction` : needsNumber ? number : "";
+      const what = inOne(which, ...prompts);
       const suffix = what ? ` (${what})` : "";
-      const name = plain(version.lineup_name);
       return [
         version.version,
         {
           name: short(name) + suffix,
           full: name + suffix,
+          brief: which ? inOne(number, ...prompts) : name + suffix,
           option: (what && `${what.charAt(0).toUpperCase()}${what.slice(1)}: `) + apart(short(name)),
           madeUp: madeUp(lineups.find((lineup) => lineup.id === version.lineup_id)),
         },
@@ -204,7 +217,7 @@ export function summarise(
 ): Summary {
   const terms = termsOf(topic);
   const { versions } = scoreboard;
-  const who = (version: ScoredVersion) => names.get(version.version) ?? { name: version.version };
+  const who = (version: ScoredVersion) => ({ name: names.get(version.version)?.brief ?? version.version });
   if (!first || !versions.some((v) => v.events > 0)) {
     return versions.length === 0
       ? {
@@ -220,35 +233,39 @@ export function summarise(
 }
 
 /** Both were asked the same, but the later one could know a newer price. */
-export const LATER = "the exchange opened or closed between the two locks, so the later one could know more";
+const LATER = "the exchange opened or closed between the two locks, so the later one could know more";
 
-/** The same rule as on the page of a question, for a team and one model alone. */
-export const OTHERWISE_READ = "the two did not read the same documents, so one of them could know more";
+/** For a team and one model alone, as on the page of a question, and for the test of an idea */
+const OTHERWISE_READ = "the two did not read the same documents, so one of them could know more";
 
-/** A new lineup is no new model. Only for a team and one model alone, too. */
-export const ANSWERED_BEFORE = "the same model had answered alone before, and only its first answer can count";
+/** A new lineup is no new model. For the same pairs only. */
+const ANSWERED_BEFORE = "the same model had answered alone before, and only its first answer can count";
+
+/** What the old team did before can have led to the instruction of the new one. */
+const BEFORE_SAVED = "one of the two had answered before the new team was saved";
+
+/** Why events with the same question are left out of a comparison, and how many */
+export const unfair = (duel: Duel): { n: number; why: string; also: string }[] =>
+  [
+    { n: duel.before_saved, why: BEFORE_SAVED, also: "So they say nothing about the instruction." },
+    { n: duel.different_sessions, why: LATER, also: "So a comparison would not be fair." },
+    { n: duel.different_documents, why: OTHERWISE_READ, also: "So a comparison would not be fair." },
+    { n: duel.answered_before, why: ANSWERED_BEFORE, also: "" },
+  ].flatMap(({ n, ...rest }) => (n ? [{ n, ...rest }] : []));
 
 /** What stands in the way of comparing the newest two versions */
 export function obstacle(duel: Duel, terms: Terms): string {
   const { shared_events: shared, no_interval_because: why } = duel.comparison;
-  const { different_estimates: different, different_sessions } = duel;
-  const later = different_sessions ?? 0;
-  const read = duel.different_documents ?? 0;
-  const again = duel.answered_before ?? 0;
+  const { different_estimates: different } = duel;
+  const [unlike] = unfair(duel);
   if (shared === 0 && different > 0) return "The newest two were asked about different estimates.";
-  if (shared === 0 && later > 0) return `The newest two cannot be compared: each time, ${LATER}.`;
-  if (shared === 0 && read > 0) return `The newest two cannot be compared: each time, ${OTHERWISE_READ}.`;
-  if (shared === 0 && again > 0) return `The newest two cannot be compared: each time, ${ANSWERED_BEFORE}.`;
+  if (shared === 0 && unlike) return `The newest two cannot be compared: each time, ${unlike.why}.`;
   const more =
     different > 0
       ? ` For ${things(different, terms)} more, they were asked about different estimates.`
-      : later > 0
-        ? ` For ${things(later, terms)} more, ${LATER}.`
-        : read > 0
-          ? ` For ${things(read, terms)} more, ${OTHERWISE_READ}.`
-          : again > 0
-            ? ` For ${things(again, terms)} more, ${ANSWERED_BEFORE}.`
-            : "";
+      : unlike
+        ? ` For ${things(unlike.n, terms)} more, ${unlike.why}.`
+        : "";
   return `About the newest two: ${sentence(because(why ?? "There is no range yet", terms))}${more}`;
 }
 
@@ -278,9 +295,7 @@ export function needed(more: number, { block }: Terms): string {
 
 function ofTwo(duel: Duel, first: Who, second: Who, terms: Terms): Summary {
   const { comparison, further_results: further, different_estimates: different } = duel;
-  const later = duel.different_sessions ?? 0;
-  const read = duel.different_documents ?? 0;
-  const again = duel.answered_before ?? 0;
+  const [unlike] = unfair(duel);
   const { verdict, mean_difference: mean, interval, shared_events: shared } = comparison;
   const more = further?.more;
   if (shared === 0 && different > 0) {
@@ -289,22 +304,10 @@ function ofTwo(duel: Duel, first: Who, second: Who, terms: Terms): Summary {
       text: `Both have a score for the same ${things(different, terms)}, but they were asked about different estimates there. So they did not answer the same question.`,
     };
   }
-  if (shared === 0 && later > 0) {
+  if (shared === 0 && unlike) {
     return {
       headline: say`${first} and ${second} cannot be compared yet`,
-      text: `Both have a score for the same ${things(later, terms)}, but each time ${LATER}. So a comparison would not be fair.`,
-    };
-  }
-  if (shared === 0 && read > 0) {
-    return {
-      headline: say`${first} and ${second} cannot be compared yet`,
-      text: `Both have a score for the same ${things(read, terms)}, but each time ${OTHERWISE_READ}. So a comparison would not be fair.`,
-    };
-  }
-  if (shared === 0 && again > 0) {
-    return {
-      headline: say`${first} and ${second} cannot be compared yet`,
-      text: `Both have a score for the same ${things(again, terms)}, but each time ${ANSWERED_BEFORE}.`,
+      text: `Both have a score for the same ${things(unlike.n, terms)}, but each time ${unlike.why}. ${unlike.also}`.trim(),
     };
   }
   if (verdict === "not_enough_data" || mean === null) {

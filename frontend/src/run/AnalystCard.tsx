@@ -7,10 +7,13 @@ import { State } from "../ui/State";
 
 export function AnalystCard({
   group: { role, agents, ran },
+  told,
   selected,
   onSelect,
 }: {
   group: Group;
+  /** The owner gives it an instruction */
+  told: boolean;
   selected: boolean;
   onSelect: (role: Role) => void;
 }) {
@@ -39,6 +42,7 @@ export function AnalystCard({
         </span>
       </span>
       <span className={css.text}>{text}</span>
+      {told && <span className={css.told}>With your instruction</span>}
       {state.busy && <span className={css.scan} />}
     </button>
   );

@@ -1,5 +1,6 @@
 import type { Duel, ScoredVersion } from "../api/types";
 import { capital } from "../lib/words";
+import { MadeFrom } from "../teams/MadeFrom";
 import { Field } from "../ui/Field";
 import { AsTable } from "./AsTable";
 import { Failed } from "./Failed";
@@ -9,7 +10,7 @@ import { Mark } from "./Mark";
 import { limitFor } from "./scale";
 import { things, type Terms } from "./terms";
 import { Scale, Track } from "./Track";
-import { ANSWERED_BEFORE, LATER, OTHERWISE_READ, against, caution, isDecided, isSame, range, signed, type Named } from "./words";
+import { against, caution, isDecided, isSame, range, signed, unfair, type Named } from "./words";
 
 interface Props {
   versions: ScoredVersion[];
@@ -55,6 +56,10 @@ export function Compare({ versions, names, first, second, duel, terms, wanted, o
             onChoose(one ?? first.version, key);
           }}
         />
+        {[first, second].map(
+          (version) =>
+            version && <MadeFrom key={version.version} of={version.made_from} team={version.lineup_id} />,
+        )}
       </div>
       {second && duel ? (
         duel.data ? (
@@ -132,9 +137,7 @@ function Finding({
   terms: Terms;
 }) {
   const { comparison, further_results: further, different_estimates: different } = duel;
-  const later = duel.different_sessions ?? 0;
-  const read = duel.different_documents ?? 0;
-  const again = duel.answered_before ?? 0;
+  const unlike = unfair(duel);
   const { mean_difference: mean, interval, shared_events: shared, clusters, verdict } = comparison;
   const limit = limitFor(mean === null ? [] : [{ mean, interval }]);
   return (
@@ -179,12 +182,8 @@ function Finding({
         ) : shared === 0 ? (
           different > 0 ? (
             `They share ${things(different, terms)}, but were asked about different estimates there. Only answers to the same question can be compared.`
-          ) : later > 0 ? (
-            `They share ${things(later, terms)}, but each time ${LATER}. Only what was forecast from the same knowledge can be compared.`
-          ) : read > 0 ? (
-            `They share ${things(read, terms)}, but each time ${OTHERWISE_READ}. Only what was forecast from the same knowledge can be compared.`
-          ) : again > 0 ? (
-            `They share ${things(again, terms)}, but each time ${ANSWERED_BEFORE}.`
+          ) : unlike[0] ? (
+            `They share ${things(unlike[0].n, terms)}, but each time ${unlike[0].why}. ${unlike[0].also}`.trim()
           ) : (
             `The two have no scored ${terms.thing} in common, so nothing can be compared.`
           )
@@ -210,21 +209,12 @@ function Finding({
           {things(different, terms)} left out here, because the two were asked about different estimates.
         </p>
       )}
-      {later > 0 && shared > 0 && (
-        <p className={css.note}>
-          {things(later, terms)} left out here, because {LATER}.
-        </p>
-      )}
-      {read > 0 && shared > 0 && (
-        <p className={css.note}>
-          {things(read, terms)} left out here, because {OTHERWISE_READ}.
-        </p>
-      )}
-      {again > 0 && shared > 0 && (
-        <p className={css.note}>
-          {things(again, terms)} left out here, because {ANSWERED_BEFORE}.
-        </p>
-      )}
+      {shared > 0 &&
+        unlike.map(({ n, why }) => (
+          <p key={why} className={css.note}>
+            {things(n, terms)} left out here, because {why}.
+          </p>
+        ))}
       <AsTable
         caption={`Error of ${first} compared with ${second}`}
         head={["Measure", "Value"]}

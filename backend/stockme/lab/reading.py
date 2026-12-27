@@ -62,18 +62,23 @@ def compared_runs(records: Records, version: str, others: Collection[str]) -> se
     return runs
 
 
+async def load_fingerprints(session: AsyncSession, runs: Collection[int]) -> Mapping[int, str]:
+    """Of all documents that each run read. A run without any is missing."""
+    rows = await session.execute(
+        select(RunDocument.run_id, _ALL_DOCUMENTS)
+        .where(RunDocument.run_id.in_(runs))
+        .group_by(RunDocument.run_id)
+    )
+    return {run_id: fingerprint for run_id, fingerprint in rows}
+
+
 async def with_readings(
     session: AsyncSession, several: Sequence[Records], runs: Collection[int]
 ) -> list[Records]:
     """With a fingerprint of the documents of these runs, in one query, or none without a run."""
     if not runs:
         return list(several)
-    rows = await session.execute(
-        select(RunDocument.run_id, _ALL_DOCUMENTS)
-        .where(RunDocument.run_id.in_(runs))
-        .group_by(RunDocument.run_id)
-    )
-    read: Mapping[int, str] = {run_id: fingerprint for run_id, fingerprint in rows}
+    read = await load_fingerprints(session, runs)
     return [
         replace(records, forecasts=[replace(f, read=read.get(f.run_id)) for f in records.forecasts])
         for records in several

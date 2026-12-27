@@ -12,6 +12,7 @@ from typing import Annotated, Any
 from pydantic import AfterValidator, BaseModel
 
 from stockme.forecasting.answers import Findings, Text, parse, storable
+from stockme.forecasting.instructions import Instruction, told_to
 from stockme.forecasting.plan import Change, Claim, Document, Passage
 from stockme.forecasting.prompts import (
     MAX_OUTPUT_TOKENS,
@@ -98,14 +99,22 @@ def can_compare(documents: Sequence[Document]) -> bool:
     return all(of_report(documents, mark) for mark in ReportMark)
 
 
-def build_changes_prompt(documents: Sequence[Document], material: Material) -> Prompt:
+def build_changes_prompt(
+    documents: Sequence[Document], material: Material, instructions: Sequence[Instruction] = ()
+) -> Prompt:
     """The material holds the two reports and nothing else."""
     which = " ".join(
         f"The {mark} report: {', '.join(document.name for document in of_report(documents, mark))}."
         for mark in (ReportMark.EARLIER, ReportMark.NEWEST)
     )
     return Prompt(
-        system=system_text(TASK, f"{RULES}\n\n{which}", material.mark, SCHEMA),
+        system=system_text(
+            TASK,
+            f"{RULES}\n\n{which}",
+            material.mark,
+            SCHEMA,
+            told_to(Role.CHANGES, instructions),
+        ),
         user=material.text,
         schema_name="changes",
         schema=SCHEMA,

@@ -3,6 +3,7 @@
 from collections import Counter, defaultdict
 from collections.abc import Collection, Iterable, Iterator, Mapping, Sequence
 from dataclasses import dataclass, field, replace
+from datetime import datetime
 from decimal import Decimal
 from typing import Protocol
 
@@ -96,9 +97,11 @@ class Duel:
     second: VersionSummary
     different_estimates: int
     different_sessions: int
-    # Only between a team and one model alone, see docs/specs/034-comparison.md.
+    # Only between a team and one model alone, or a new version and the team that it was made from.
+    # See docs/specs/034-comparison.md and 045-test-an-idea.md.
     answered_before: int | None
     different_documents: int | None
+    before_saved: int | None  # Only for a new version and the team that it was made from.
     comparison: Comparison
     further_results: FurtherResults | None
 
@@ -212,32 +215,53 @@ def is_team_against_model(first: Version, second: Version) -> bool:
     return (first.one_model is None) != (second.one_model is None)
 
 
+def trial_begins(first: Version, second: Version) -> datetime | None:
+    """When the newer one was saved, if it was made from the other, in one step or more. What
+    was answered before can have led to its instruction."""
+    for new, old in ((first, second), (second, first)):
+        if new.made_from and old.lineup_id in new.made_from.ancestors:
+            return new.made_from.saved_at
+    return None
+
+
+def needs_readings(first: Version, second: Version) -> bool:
+    """Of these two, only answers from the same documents are compared."""
+    return is_team_against_model(first, second) or trial_begins(first, second) is not None
+
+
 def compare_versions(records: Records, first: Version, second: Version) -> Duel:
-    """Of a team and one model alone, the records need to say what was read."""
+    """If the two need it, the records have to say what was read."""
+    saved_at = trial_begins(first, second)
     counted = count_forecasts(records)
     one = counted.get(first.key, Counted())
     two = counted.get(second.key, Counted())
+    early = {
+        event_id
+        for event_id in one.scored.keys() & two.scored.keys()
+        if saved_at is not None
+        and min(own.scored[event_id].forecast.locked_at for own in (one, two)) <= saved_at
+    }
     # Different estimates are different questions, even when both have the same answer.
     different = {
         event_id
-        for event_id in one.scored.keys() & two.scored.keys()
+        for event_id in (one.scored.keys() & two.scored.keys()) - early
         if one.scored[event_id].forecast.asked != two.scored[event_id].forecast.asked
     }
     repeated = set()
-    if fair := is_team_against_model(first, second):
+    if fair := needs_readings(first, second):
         again = answered_before(records.forecasts)
         repeated = {
             event_id
-            for event_id in (one.scored.keys() & two.scored.keys()) - different
+            for event_id in (one.scored.keys() & two.scored.keys()) - early - different
             if again & {one.scored[event_id].forecast.id, two.scored[event_id].forecast.id}
         }
     # Whoever locked later knew more, and that is no skill.
     later = {
         event_id
-        for event_id in (one.scored.keys() & two.scored.keys()) - different - repeated
+        for event_id in (one.scored.keys() & two.scored.keys()) - early - different - repeated
         if one.scored[event_id].forecast.bells != two.scored[event_id].forecast.bells
     }
-    unequal = different | repeated | later
+    unequal = early | different | repeated | later
     otherwise_read = set()
     if fair:
         otherwise_read = {
@@ -254,6 +278,7 @@ def compare_versions(records: Records, first: Version, second: Version) -> Duel:
         different_sessions=len(later),
         answered_before=len(repeated) if fair else None,
         different_documents=len(otherwise_read) if fair else None,
+        before_saved=None if saved_at is None else len(early),
         comparison=comparison,
         further_results=further_results_for(comparison),
     )

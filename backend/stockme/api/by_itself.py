@@ -20,6 +20,7 @@ from stockme.api.by_itself_schemas import (
     PlannedOut,
     SwitchForecastsIn,
 )
+from stockme.api.lineups import show_lineup
 from stockme.api.runs import CurrentStarter
 from stockme.api.schemas import LineupOut
 from stockme.api.starting import Starter, highest
@@ -30,6 +31,7 @@ from stockme.forecasting.calls import ANSWERS
 from stockme.forecasting.monthly import foresee_refusal, wait_for_turn
 from stockme.forecasting.obstacles import BlockedBy, Obstacle
 from stockme.lab.glance import has_fakes
+from stockme.lab.made_from import load_made_from
 from stockme.looking_back.desk import in_cents
 from stockme.models import (
     EarningsEvent,
@@ -167,6 +169,12 @@ async def _find(session: AsyncSession, team: int, alone: int | None) -> Chosen:
     if chosen.alone:
         if [agent.role for agent in chosen.alone.agents] != [Role.JUDGE]:
             raise HTTPException(422, "One model alone is a single judge")
+        if chosen.alone.instructions:
+            raise HTTPException(
+                422,
+                "One model alone has no instruction, because teams are measured against the plain "
+                "model. A single judge with an instruction can be chosen as the team",
+            )
         if alone == team:
             raise HTTPException(422, "The team is one model alone already")
         if len({any(is_fake(a.model) for a in lineup.agents) for lineup in chosen.lineups}) > 1:
@@ -246,7 +254,8 @@ async def _show_lineup(session: AsyncSession, lineup_id: int | None) -> LineupOu
     if lineup_id is None:
         return None
     lineup = await session.get_one(Lineup, lineup_id, options=[selectinload(Lineup.agents)])
-    return LineupOut.model_validate(lineup)
+    made_from = await load_made_from(session, [lineup_id])
+    return show_lineup(lineup, made_from.get(lineup_id))
 
 
 def _show_planned(outlook: Outlook, start: Start) -> PlannedOut:
@@ -257,6 +266,7 @@ def _show_planned(outlook: Outlook, start: Start) -> PlannedOut:
         company=slot.company.name,
         subject_id=slot.event.id if slot.event else after,
         period=slot.event.period if slot.event else None,
+        lineup_id=start.lineup_id,
         one_model=start.after is not None,
         report_at=slot.event.report_at if slot.event else None,
         opens_at=slot.window.opens,
@@ -286,6 +296,7 @@ async def _show_diary(session: AsyncSession, outlook: Outlook) -> list[DiaryOut]
                 company=slot.company.name,
                 subject_id=slot.event.id if slot.event else None,
                 period=slot.event.period if slot.event else None,
+                lineup_id=start.lineup_id,
                 one_model=start.after is not None,
                 at=slot.window.ends,
                 by_hand=False,
@@ -337,6 +348,7 @@ def _show_started(
         company=about.company.name,
         subject_id=about.id,
         period=run.event.period if run.event else None,
+        lineup_id=run.lineup_id,
         one_model=one_model,
         at=run.started_at,
         by_hand=not run.by_itself,

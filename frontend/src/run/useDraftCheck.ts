@@ -61,15 +61,17 @@ async function lookUp(asked: string): Promise<DraftCheck> {
   const { draft, price, sizes, ofRun } = JSON.parse(asked) as Asked;
   try {
     // In the order in which they would be saved, or the service would not know them again.
-    const agents = inOrder(draft.lineup.agents);
+    // A saved team keeps its order, whatever that is.
+    const team = draft.lineup_id ?? null;
+    const agents = team === null ? inOrder(draft.lineup.agents) : draft.lineup.agents;
     if (price === null) {
       const sorted = { ...draft, lineup: { ...draft.lineup, agents } };
       return read(await sendChat("", sorted, sizes, undefined, ofRun));
     }
     return read(
       typeof price === "number"
-        ? await estimatePriceRun(price, agents, sizes, ofRun)
-        : await estimateNewPriceRun(price.company, { horizon: price.horizon }, agents, sizes),
+        ? await estimatePriceRun(price, agents, sizes, ofRun, team)
+        : await estimateNewPriceRun(price.company, { horizon: price.horizon }, agents, sizes, team),
     );
   } catch (error) {
     if (error instanceof ApiError && error.unknownAddress) return { state: "none" };

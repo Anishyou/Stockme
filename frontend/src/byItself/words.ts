@@ -85,8 +85,8 @@ export function wayOut(
   return { text: "See the report", href: reportLink(subject) };
 }
 
-/** Few names tell teams apart, so the models stand behind them. */
-export function teamName({ name, agents }: Lineup): string {
+/** The number tells teams apart, as two can have the same agents. Few names say what is in them. */
+export function teamName({ id, name, agents }: Lineup): string {
   const models = modelsOf(agents);
   const [first = ""] = models;
   const who = models.every(isFake)
@@ -94,7 +94,7 @@ export function teamName({ name, agents }: Lineup): string {
     : models.length > 1
       ? `${modelName(first)} and ${count(models.length - 1, "other")}`
       : modelName(first);
-  return `${name}, ${who}`;
+  return `Team ${id}: ${name}, ${who}`;
 }
 
 export const aboutUsd = (amount: string) => {
