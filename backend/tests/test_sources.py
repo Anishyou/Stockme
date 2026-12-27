@@ -350,7 +350,7 @@ async def test_the_start_of_a_run_is_read_from_the_database(
     async with enter() as world:
         event_id = await add_event(world.client)
         await store(world, 1, "now()")
-        monkeypatch.setattr("stockme.api.runs.datetime", Wrong)
+        monkeypatch.setattr("stockme.api.starting.datetime", Wrong)
         run = (await world.run(event_id)).json()
         assert datetime.fromisoformat(run["started_at"]) > NOW
 

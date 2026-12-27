@@ -10,7 +10,7 @@ from sqlalchemy import func, select
 from sqlalchemy.dialects.postgresql import insert
 
 from stockme.db import SessionFactory
-from stockme.models import Company, EarningsEvent, PriceQuestion
+from stockme.models import Company, EarningsEvent, ForecastSwitch, PriceQuestion, SubjectKind
 from stockme.sources.after_result import still_wanted
 from stockme.sources.base import Allowance, RoundOverError, Source
 from stockme.sources.client import SourceError
@@ -144,8 +144,17 @@ class Collector:
                 asked = select(PriceQuestion.id).where(
                     PriceQuestion.company_id == Company.id, PriceQuestion.lock_before > now
                 )
+                # With that switch on, there will soon be a question about every company.
+                asks_weekly = (
+                    select(ForecastSwitch.is_on)
+                    .where(ForecastSwitch.kind == SubjectKind.PRICE)
+                    .order_by(ForecastSwitch.id.desc())
+                    .limit(1)
+                    .scalar_subquery()
+                )
                 missing = missing.where(
-                    Company.events.any(EarningsEvent.report_at > now)
+                    func.coalesce(asks_weekly, False)
+                    | Company.events.any(EarningsEvent.report_at > now)
                     | asked.exists()
                     | Company.id.in_(await still_wanted(session))
                 )

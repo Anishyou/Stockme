@@ -8,8 +8,10 @@ from datetime import date, datetime
 from decimal import Decimal
 
 from sqlalchemy import select
+from sqlalchemy.exc import DBAPIError
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from stockme.db import TOO_LATE_TO_ASK, UNIQUE_VIOLATION, error_code
 from stockme.models import Company, Country, Horizon, LevelKind, PriceQuestion
 from stockme.questions.calendar import EXCHANGES
 from stockme.questions.closes import Closes, ClosingPrice
@@ -18,6 +20,7 @@ from stockme.questions.terms import CannotAsk, Refusal, is_fresh, set_terms, usu
 # A level ten times as high is a slip of the hand, or prices from before a split.
 FURTHEST_LEVEL = 10
 PLACES = Decimal("0.0001")  # As a price is stored.
+TOO_LATE = "The deadline of this question has passed, so it can no longer be forecast"
 
 
 @dataclass(frozen=True)
@@ -62,6 +65,20 @@ async def work_out(
     )
     await refuse_the_same(session, question)
     return question
+
+
+async def store(session: AsyncSession, question: PriceQuestion) -> None:
+    """Whoever calls it has to commit."""
+    session.add(question)
+    try:
+        await session.flush()
+    except DBAPIError as error:
+        await session.rollback()
+        if error_code(error) == TOO_LATE_TO_ASK:
+            raise CannotAsk(Refusal.DEADLINE_PASSED, TOO_LATE) from error
+        if error_code(error) == UNIQUE_VIOLATION:  # Somebody asked it at the same moment.
+            await refuse_the_same(session, question)
+        raise
 
 
 async def refuse_the_same(session: AsyncSession, question: PriceQuestion) -> None:

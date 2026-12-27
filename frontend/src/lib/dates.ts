@@ -35,3 +35,11 @@ export function showDay(day: string): string {
 /** "Tue, 5 Jan 2027", only where it helps to know the day of the week */
 export const showWeekday = (day: string) =>
   `${DAYS[new Date(`${day}T00:00:00Z`).getUTCDay()] ?? ""}, ${showDay(day)}`;
+
+/** "28 Dec, 05:30". The year only stands there if it is neither this one nor the next. */
+export function showNear(moment: string, now = new Date()): string {
+  const at = new Date(moment);
+  const ahead = at.getFullYear() - now.getFullYear();
+  const day = ahead === 0 || ahead === 1 ? `${at.getDate()} ${MONTHS[at.getMonth()] ?? ""}` : showDate(moment);
+  return `${day}, ${showTime(moment)}`;
+}

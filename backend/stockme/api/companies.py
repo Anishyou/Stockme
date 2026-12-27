@@ -17,9 +17,8 @@ from stockme.api.event_schemas import (
     ReportForecastOut,
     TimeDecisionOut,
 )
-from stockme.api.runs import database_clock
 from stockme.api.schemas import CompanyIn, CompanyListed, CompanyOut, EventIn, EventOut, EventPatch
-from stockme.db import REPORT_CANNOT_REOPEN, Session, error_code, one_moment
+from stockme.db import REPORT_CANNOT_REOPEN, Session, database_clock, error_code, one_moment
 from stockme.lab.glance import glance_at_reports, has_fakes
 from stockme.lab.records import LockedForecast
 from stockme.models import (
