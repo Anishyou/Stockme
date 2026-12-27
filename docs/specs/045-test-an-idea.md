@@ -17,8 +17,9 @@ read it, changed it if they like, and saved it.
 4. **The Lab** lists each test: old against new on the questions both have answered, how many there are and how
    many are still needed, and in plain words whether it helped, did not, or cannot be told yet. It uses the
    comparison that is there already, with its interval and least number of events.
-5. **The end of a test** is the owner's: keep the new version or drop it. It only sorts the list, says that a
-   version should change between seasons only, and can be undone.
+5. **The end of a test** is the owner's: keep the new version or drop it. Both end the test: the app no longer
+   offers to ask both teams. Nothing else changes, and it can be undone. The page says so, and that the team
+   the owner relies on should change only between two seasons.
 
 ## Rules
 - **Only approved text.** No code path takes the text of an idea into a prompt without the owner's save. What
@@ -51,21 +52,34 @@ read it, changed it if they like, and saved it.
   from, all instructions in full, the idea, and the expected effect. So everything that tells versions apart
   by the number of the lineup does so here as well, and the triggers that protect lineups protect these too.
 - **The database checks it as well** (migration 0015): the instructions are those of the old team and exactly
-  one more, the idea exists, and the time of saving is that of the database.
+  one more, which is a known agent and a text and nothing else, the idea exists, and the time of saving is
+  that of the database.
 - **Teams are never found by their agents if they have an instruction.** Saving the same agents again gives
   the plain team, and never one with an instruction. A version is only ever meant by its number.
 - **The number is all that a draft carries,** never the text of an instruction. No request of the chat or of
   the cost of a run takes such a text. If the agents change, the number and the instruction are gone, and
   the page and the chat say so.
 - **A press twice makes one version.** The same instruction for the same team with another expected effect
-  is refused, because the same prompts under two numbers would be scored apart.
+  is refused, because the same prompts under two numbers would be scored apart. The answer says that nothing
+  new was saved.
+- **For a team of judges alone, "the whole team" is stored as "the judges",** for the same reason.
 
 **The instruction**
-- One plain line, at most 600 characters, as is the expected effect. The form turns line breaks and
-  characters that nobody can see into spaces, and the service refuses them, so the owner sees what is stored.
+- One plain line, at most 600 characters, as is the expected effect.
+- **Nothing in it is invisible.** It can have letters, digits, punctuation, symbols, plain spaces, and one
+  mark, such as an accent, directly after a letter. Anything else could hide a text from the owner: control
+  characters, what Unicode calls "default ignorable" (variation selectors, joiners, tags), fillers that look
+  like a space, other kinds of spaces, and piles of marks. The form takes them out or turns them into a
+  space, the service refuses them, and both are tested with one list of cases
+  (`frontend/src/test/plainLines.json`). An idea is cleaned in the same way when it is stored, and older ones
+  when they are shown.
+- **The prompt has the instruction word for word as it is stored.** Look-alikes of the marks around it are
+  three or more < or > in a row. The form makes two of them and the service refuses them, so there is nothing
+  left to shorten in the prompt.
+- Closing the form keeps what was typed until the page is left.
 - In the prompt it stands between marks with a random part, as strangers' text does, with the words that it is
   a note of the owner, cannot change the form of the answer or what counts as a source, and that the rules
-  below win. Look-alikes of the marks inside it are broken up. Tools depend on the role and never on a text.
+  below win. Tools depend on the role and never on a text.
 - The commitment of a forecast (002) names the instructions. Without any it is byte for byte as before.
 - The warnings of the form are plain rules that look for the name or ticker of a known company, figures,
   dates and words such as "missed". They miss some and see too many, and stop nobody.
@@ -81,9 +95,12 @@ is asked for one lineup. An instruction for another agent leaves the judges in i
 - Both forecasts locked after the version was saved, both read the same documents, were asked about the same
   estimate, and no exchange opened or closed between the two locks. What is left out is counted with its
   reason. It is counted for the kind of question that is chosen at the top of the Lab.
+- **Comparing the two by hand in the Lab follows the same rules,** so it cannot say anything else than the
+  test does.
 - **"Run both"** is offered on the page of the run and of the report or question, only for tests that are still
   open, before the deadline, and only beside a forecast that counts for its team. It says why it is not
-  possible, for example because the first forecast is older than the version.
+  possible, for example because the first forecast is older than the version. If the other one has answered
+  already and that does not count, it says why beside the link.
 - "It helped" and "It did not help" are only said when the interval of 003 excludes zero.
 
 ## Known gaps
@@ -91,6 +108,12 @@ is asked for one lineup. An instruction for another agent leaves the judges in i
 - **Many tests at once:** each has its own 95%, so one in 20 looks different by luck (003). Nothing corrects
   for that, or for looking again and again until one looks good.
 - "Keep" does not make the new team the usual one. The owner chooses it for each run.
+- **A test gets one verdict per kind of question,** and these can differ: it can help with the earnings and
+  not with the first session. Nothing puts them together, and the end of a test is one for all of them.
+- The number of events that still wait for their result in the list of tests also has those that will be left
+  out later, for example because of other documents. The page of the run says so already.
+- Letters that need two marks, as in some languages of Asia, lose the second one in the form. Characters
+  newer than the Unicode of the service are refused, with a message.
 - Other agents on top of an instruction are not possible. The idea can be tested on that other team instead.
 - The agent that looks back is not told of the instruction, so it can propose the same once more.
 - The help of the chat has no example with the number of a team.
