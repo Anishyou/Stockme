@@ -1,4 +1,5 @@
-import type { Agent, Budget, NewDocument } from "../api/types";
+import type { Agent, Budget, Estimate, NewDocument } from "../api/types";
+import { isMore, usd } from "../lib/decimal";
 import { isFake } from "./lineup";
 import type { DraftCheck } from "./useDraftCheck";
 
@@ -39,6 +40,20 @@ const noBudget = (budget: Budget | null) =>
   budget?.limit_usd != null && !/[1-9]/.test(budget.limit_usd)
     ? "These models cost money, and the monthly budget is $0. Raise it, or use free fake agents."
     : "These models cost money, and there is no monthly budget yet. Until you set one, only free fake agents can run.";
+
+/**
+ * Why agents that cost money could not start in this month. The service sets the whole budget of a
+ * run aside, so it is not enough if the usual cost is left.
+ */
+export function shortOf(budget: Budget | null, figures: Estimate | null): string | null {
+  if (budget === null) return null;
+  if (budget.limit_usd === null || !/[1-9]/.test(budget.limit_usd)) {
+    return `A run with Claude cannot start yet: ${budget.limit_usd === null ? "there is no monthly budget" : "the monthly budget is $0"}.`;
+  }
+  return figures && isMore(figures.budget_usd, budget.left_usd)
+    ? `A run with Claude cannot start yet: it needs ${usd(figures.budget_usd)} free in the monthly budget, and only ${usd(budget.left_usd)} is left.`
+    : null;
+}
 
 export const figuresOf = (check: DraftCheck) =>
   check.state === "checked" || check.state === "failed" ? check.estimate : null;

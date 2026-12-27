@@ -235,6 +235,8 @@ export function RunPage() {
               reading={reading}
               looking={screen.looking}
               unkept={screen.unkept}
+              elsewhere={screen.addedElsewhere}
+              onUseElsewhere={screen.chosen ? screen.useThemHere : null}
               leftOut={screen.leftOut}
               disabled={busy}
               onAdd={openDocument}

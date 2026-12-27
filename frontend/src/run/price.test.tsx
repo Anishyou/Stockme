@@ -262,6 +262,16 @@ it("runs on past prices alone, and says so before and after", async () => {
   expect(screen.getAllByRole("link", { name: /^Closing prices of Sample Inc until 23 Dec 2026/ })[0]).toBeVisible();
 }, 10_000);
 
+it("says that there is no such question, also on the first day", async () => {
+  open("/?price=99", {
+    "GET /companies": [listedCompany(OPEN.company, false)],
+    "GET /price-questions/99": refuse(404, "No question with this id"),
+    "GET /sources": [PRICES_OFF],
+  });
+  expect(await line(/^There is no such question/)).toBeVisible();
+  expect(screen.queryByText(/^A share price cannot be asked about yet/)).toBeNull();
+});
+
 it("says that no report date is known, and where to add one", async () => {
   open("/?share=2", NEW);
   await line(EXACT);

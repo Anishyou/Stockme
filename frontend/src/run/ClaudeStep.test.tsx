@@ -97,6 +97,41 @@ it("keeps the size of the team, and gives a role that comes back the model of it
   expect(step().getByLabelText("Model")).toHaveValue(HAIKU);
 });
 
+it.each([
+  [null, "0", /^.*cannot start yet: there is no monthly budget\./, "Set a monthly budget"],
+  ["0.00", "0", /^.*cannot start yet: the monthly budget is \$0\./, "Change the monthly budget"],
+  ["20.00", "1.50", /it needs \$2\.00 free in the monthly budget, and only \$1\.50 is left/, "Change the monthly budget"],
+])("says beforehand that the budget is not enough: %s", async (limit_usd, left_usd, words, way) => {
+  open({ "GET /budget": { limit_usd, spent_usd: "0", open_runs_usd: "0", left_usd, month_ends_at: "2027-01-01T00:00:00Z" } });
+  await pickEvent();
+  expect(await asking().findByText(words, undefined, { timeout: 4000 })).toBeVisible();
+  await user.click(asking().getByRole("button", { name: way }));
+  expect(screen.getByRole("dialog", { name: "Monthly budget" })).toBeVisible();
+});
+
+it("says nothing about a budget that is enough", async () => {
+  open({ "GET /budget": { limit_usd: "20", spent_usd: "0", open_runs_usd: "0", left_usd: "20", month_ends_at: "2027-01-01T00:00:00Z" } });
+  await pickEvent();
+  await asking().findByText(/With Claude, a run usually costs/, undefined, { timeout: 4000 });
+  expect(asking().queryByText(/cannot start yet/)).toBeNull();
+});
+
+it("gives back the agents that were there before, also after a reload", async () => {
+  const own = DEFAULT_AGENTS.map(({ role, model }) => ({ role, model: role === "bull" ? "openrouter:vendor/a" : model === "fake:two" ? "fake:four" : model }));
+  const mixed = { "POST /chat": (body: Sent) => (body.draft ? priced(body) : chatAnswer({ draft: draftOf(own) })) };
+  open(mixed);
+  await user.click(await screen.findByRole("button", { name: OFFER }));
+  expect(await judges()).toEqual(JUDGES);
+  await user.click(screen.getByRole("button", { name: "One judge fewer" }));
+  cleanup();
+  open(mixed);
+  await user.click(await screen.findByRole("button", { name: BACK }));
+  // What was changed meanwhile stays.
+  expect(await judges()).toEqual(["fake:one", "fake:four", "fake:three", "fake:four"]);
+  await user.click(screen.getByRole("button", { name: /^Bull/ }));
+  expect(step().getByLabelText("Model")).toHaveValue("openrouter:vendor/a");
+});
+
 it("offers nothing without a key, on an older server, and in a team that is real already", async () => {
   open({ "GET /claude-team": { ...TEAM, connected: false } });
   await pickEvent();

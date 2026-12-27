@@ -15,14 +15,36 @@ const DRAFT = "stockme:draft:1";
 /** Each document stands alone, so that one without room does not take the others with it. */
 const PAPER = "stockme:paper:1:";
 
-/** Added by hand, for each thing to forecast */
-export type Papers = Record<string, NewDocument[]>;
+/** What was added by hand for one thing to forecast */
+export interface Added {
+  company: number;
+  documents: NewDocument[];
+  /** A run has read them, so they were not added to the draft that comes after it. */
+  isRead: boolean;
+}
+
+export type Papers = Record<string, Added>;
 
 export interface Kept {
   place: Place;
   /** Null for the usual team */
   team: Agent[] | null;
+  /** The agents that Claude took the place of */
+  before: Agent[] | null;
   papers: Papers;
+}
+
+/**
+ * As it is stored. One model alone is made for one question beside a team, so it has a place of its
+ * own and never takes that of the draft.
+ */
+interface Stored {
+  /** Null if there is no draft but the documents */
+  address: string | null;
+  team: unknown;
+  before: unknown;
+  alone: { address: string; team: unknown } | null;
+  papers: unknown;
 }
 
 /** The API takes no more in a draft, and no more documents in a run. */
@@ -83,44 +105,57 @@ const newName = () => `${Date.now().toString(36)}-${++made}`;
 
 function papersOf(value: unknown): Papers {
   if (!isObject(value)) return {};
+  // One document can stand in two lists, and stays one.
+  const known = new Map<string, NewDocument | null>();
+  const find = (name: unknown) => {
+    if (typeof name !== "string") return [];
+    const document = known.get(name) ?? documentOf(read(PAPER + name));
+    known.set(name, document);
+    if (document) names.set(document, name);
+    return document ?? [];
+  };
   const all: Papers = {};
-  for (const [subject, listed] of Object.entries(value)) {
-    if (!Array.isArray(listed)) continue;
-    const found = listed.slice(0, MOST_DOCUMENTS).flatMap((name: unknown) => {
-      const document = typeof name === "string" ? documentOf(read(PAPER + name)) : null;
-      if (document) names.set(document, name as string);
-      return document ?? [];
-    });
-    if (found.length > 0) all[subject] = found;
+  for (const [subject, one] of Object.entries(value)) {
+    if (!isObject(one) || typeof one.company !== "number" || !Array.isArray(one.names)) continue;
+    const documents = one.names.slice(0, MOST_DOCUMENTS).flatMap(find);
+    if (documents.length > 0) all[subject] = { company: one.company, documents, isRead: one.isRead === true };
   }
   return all;
 }
 
-function load(): Kept | null {
+function load(): Stored {
   const value = read(DRAFT);
-  if (!isObject(value) || typeof value.address !== "string") return null;
+  if (!isObject(value)) return { address: null, team: null, before: null, alone: null, papers: null };
+  const { address, team, before, alone, papers } = value;
   return {
-    // Read as an address is, since anything can stand in there.
-    place: { ...readAddress(value.address), run: null },
-    team: teamOf(value.team),
-    papers: papersOf(value.papers),
+    address: typeof address === "string" ? address : null,
+    team,
+    before,
+    alone: isObject(alone) && typeof alone.address === "string" ? { address: alone.address, team: alone.team } : null,
+    papers,
   };
 }
 
+const plainAddress = (place: Place) => addressOf({ ...place, run: null });
+
 /**
- * What the page begins with. An address that names something counts more than what was kept. A
- * draft of one model alone was made for one question, so it never becomes the team of another.
+ * What the page begins with. An address that names something counts more than what was kept. One
+ * model alone is only there again where it was made for.
  */
 export function beginDraft(): Kept {
   const named = readAddress();
   const kept = load();
-  if (!kept) return { place: named, team: null, papers: {} };
-  const namesNothing = window.location.search === "";
-  const place = namesNothing ? kept.place : named;
-  const isSame = addressOf(place) === addressOf(kept.place);
-  const isForAny = !kept.place.alone && !place.alone;
-  return { place, team: isForAny || isSame ? kept.team : null, papers: kept.papers };
+  const isAnywhere = window.location.search === "" && kept.address !== null;
+  // Read as an address is, since anything can stand in there.
+  const place = isAnywhere ? { ...readAddress(kept.address ?? ""), alone: false, run: null } : named;
+  const papers = papersOf(kept.papers);
+  if (!place.alone) return { place, team: teamOf(kept.team), before: teamOf(kept.before), papers };
+  const own = kept.alone?.address === plainAddress(place) ? teamOf(kept.alone.team) : null;
+  return { place, team: own?.length === 1 ? own : null, before: null, papers };
 }
+
+/** The team of the draft that waits while the page is about one model alone */
+export const waitingTeam = () => teamOf(load().team);
 
 const stored = () =>
   attempt(
@@ -137,12 +172,22 @@ const forget = (key: string) => {
   }, undefined);
 };
 
-/** The documents of the draft that there was no room for */
-let lost: NewDocument[] = [];
+/** What a reload would lose, because it cannot be stored */
+interface Lost {
+  team: boolean;
+  documents: NewDocument[];
+}
+
+const NOTHING: Lost = { team: false, documents: [] };
+let lost = NOTHING;
 const listeners = new Set<() => void>();
 
-function setLost(next: NewDocument[]) {
-  if (next.length === lost.length && next.every((document) => lost.includes(document))) return;
+function setLost(next: Lost) {
+  const isSame =
+    next.team === lost.team &&
+    next.documents.length === lost.documents.length &&
+    next.documents.every((document) => lost.documents.includes(document));
+  if (isSame) return;
   lost = next;
   for (const tell of listeners) tell();
 }
@@ -154,39 +199,69 @@ function follow(tell: () => void) {
   };
 }
 
-/** Keeps this draft as long as it is on. Gives back the documents without room. */
-export function useKeptDraft({ place, team, papers }: Kept, isOn: boolean): NewDocument[] {
+/** Keeps this draft as long as it is on. Gives back what a reload would lose. */
+export function useKeptDraft({ place, team, before, papers }: Kept, isOn: boolean): Lost {
   useEffect(() => {
-    if (isOn) keepDraft({ place, team, papers });
-  }, [isOn, place, team, papers]);
+    if (isOn) keepDraft({ place, team, before, papers });
+  }, [isOn, place, team, before, papers]);
   return useSyncExternalStore(follow, () => lost);
 }
 
-function keepDraft({ place, team, papers }: Kept) {
-  const without = new Set<NewDocument>();
-  const there = new Set(stored());
-  const wanted: Record<string, string[]> = {};
-  const all = Object.entries(papers).flatMap(([subject, documents]) => {
+function keepDraft({ place, team, before, papers }: Kept) {
+  const old = load();
+  const address = plainAddress(place);
+  const next = place.alone
+    ? { ...old, alone: team ? { address, team } : old.alone }
+    : { ...old, address: team || address !== "/" ? address : null, team, before };
+  const without = store(next, papers);
+  setLost({ ...without, team: without.team && team !== null });
+}
+
+/** Writes all of it, and gives back what there was no room for. */
+function store(draft: Omit<Stored, "papers">, papers: Papers): Lost {
+  const all = new Map<string, NewDocument>();
+  const listed: Record<string, { company: number; names: string[]; isRead: boolean }> = {};
+  for (const [subject, { company, documents, isRead }] of Object.entries(papers)) {
+    if (documents.length === 0) continue;
     const own = documents.map((document) => {
       const name = names.get(document) ?? newName();
       names.set(document, name);
-      return { document, name };
+      all.set(name, document);
+      return name;
     });
-    if (own.length > 0) wanted[subject] = own.map(({ name }) => name);
-    return own;
-  });
-  // First what makes room, then the little that says what belongs together, then the documents.
-  const used = new Set(all.map(({ name }) => name));
-  for (const name of there) if (!used.has(name)) forget(PAPER + name);
-  const isWritten = write(DRAFT, { address: addressOf({ ...place, run: null }), team, papers: wanted });
-  for (const { document, name } of all) {
-    if (!isWritten || !(there.has(name) || write(PAPER + name, document))) without.add(document);
+    listed[subject] = { company, names: own, isRead };
   }
-  setLost([...without]);
+  const there = new Set(stored());
+  // First what makes room, then the little that says what belongs together, then the documents.
+  for (const name of there) if (!all.has(name)) forget(PAPER + name);
+  if (draft.address === null && draft.alone === null && all.size === 0) {
+    forget(DRAFT);
+    return NOTHING;
+  }
+  const isWritten = write(DRAFT, { ...draft, papers: listed });
+  // An older one that comes back without a word would be worse than none.
+  if (!isWritten) forget(DRAFT);
+  const documents = [...all]
+    .filter(([name, document]) => !isWritten || !(there.has(name) || write(PAPER + name, document)))
+    .map(([, document]) => document);
+  return { team: !isWritten, documents };
+}
+
+/**
+ * Forgets the draft that a run was started from. What is left are the documents of other questions,
+ * and the draft that waits if one model alone was asked.
+ */
+export function forgetStarted(place: Place, others: Papers) {
+  const old = load();
+  store(
+    place.alone ? { ...old, alone: null } : { ...old, address: null, team: null, before: null },
+    others,
+  );
+  setLost(NOTHING);
 }
 
 export function forgetDraft() {
-  setLost([]);
+  setLost(NOTHING);
   forget(DRAFT);
   for (const name of stored()) forget(PAPER + name);
 }

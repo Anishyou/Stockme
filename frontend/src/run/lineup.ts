@@ -116,7 +116,16 @@ export function onModels(agents: Agent[], models: Partial<Record<Role, string[]>
   });
 }
 
-export const onTestModels = (agents: Agent[]) => onModels(agents, FREE_MODELS);
+/** On the models that these had. If they are all real, on test models. */
+export function onModelsOf(agents: Agent[], others: Agent[]): Agent[] {
+  if (!others.some((agent) => isFake(agent.model))) return onModels(agents, FREE_MODELS);
+  const models = Object.fromEntries(
+    ROLES.map((role) => [role, agentsOf(others, role).map((agent) => agent.model)] as const).filter(
+      ([, own]) => own.length > 0,
+    ),
+  );
+  return onModels(agents, { ...FREE_MODELS, ...models });
+}
 
 /** "4 analysts, a bull, a bear and 5 judges" */
 export function describe(agents: Agent[]): string {

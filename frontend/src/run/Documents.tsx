@@ -32,6 +32,10 @@ interface Props {
   isNext: boolean;
   /** Those of the draft that would be gone after a reload */
   unkept?: NewDocument[];
+  /** Added by hand for another question about the same company. They stay there. */
+  elsewhere?: NewDocument[];
+  /** Null if there is no question yet that they could be used for */
+  onUseElsewhere?: (() => void) | null;
   /** What helps if there is nothing to read */
   children?: ReactNode;
 }
@@ -66,7 +70,7 @@ function nextRunReads({ documents, reading, looking, sameAsAgents, compares }: P
 }
 
 export function Documents(props: Props) {
-  const { documents, leftOut, disabled, onAdd, onRemove, isNext, sameAsAgents, compares, children, unkept = [] } = props;
+  const { documents, leftOut, disabled, onAdd, onRemove, isNext, sameAsAgents, compares, children, unkept = [], elsewhere = [] } = props;
   const allTooLong = leftOut.every(({ because }) => because === "too_long");
   const section = useRef<HTMLElement>(null);
   const heading = useRef<HTMLHeadingElement>(null);
@@ -102,9 +106,29 @@ export function Documents(props: Props) {
       {children}
       {unkept.length > 0 && (
         <p role="status" className={css.unkept}>
-          This browser has no room to keep {list(unkept.map(({ title }) => `“${title}”`))}. A run you start now still gets{" "}
+          This browser cannot keep {list(unkept.map(({ title }) => `“${title}”`))}. A run you start now still gets{" "}
           {unkept.length > 1 ? "them, but they are" : "it, but it is"} gone when you reload or leave this page.
         </p>
+      )}
+      {elsewhere.length > 0 && (
+        <div className={css.elsewhere}>
+          <p role="status">
+            {elsewhere.length > 1 ? `${elsewhere.length} documents that you added are` : `“${elsewhere[0]?.title ?? ""}” is`} kept
+            with another question about this company.
+          </p>
+          {props.onUseElsewhere && (
+            <Button
+              disabled={disabled}
+              onClick={() => {
+                // This button goes away with what it offers.
+                heading.current?.focus();
+                props.onUseElsewhere?.();
+              }}
+            >
+              Use {elsewhere.length > 1 ? "them" : "it"} here too
+            </Button>
+          )}
+        </div>
       )}
       {onRemove && documents.length >= MOST && (
         <p className={css.date}>A run takes at most {MOST} documents.</p>

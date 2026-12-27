@@ -95,6 +95,9 @@ export function NextStep({ screen, phase, revealed, button, phaseRef, onAddDocum
           {counting && <p>{counting}</p>}
           {offered && screen.knowsTeam && screen.aloneNote && <p>{screen.aloneNote}</p>}
           {screen.teamNote && <p>{screen.teamNote}</p>}
+          {screen.isTeamUnkept && (
+            <p>This browser cannot keep your team. It is gone when you reload or leave this page.</p>
+          )}
         </div>
       )}
       {elsewhere !== null && (
@@ -135,7 +138,7 @@ export function NextStep({ screen, phase, revealed, button, phaseRef, onAddDocum
           {withModelNames(problem)}
         </p>
       )}
-      <ClaudeStep screen={screen} />
+      <ClaudeStep screen={screen} onBudget={has("budget") && offered ? null : helping(onBudget)} />
       {run && !running && (
         <div className={css.more}>
           <a href="/">Ask something else</a>
@@ -176,7 +179,7 @@ function Hurdle({ children }: { children: ReactNode }) {
 /** One line: the exact question with its agents and their cost, or why there is none yet. */
 function Line({ screen }: { screen: RunScreen }) {
   const { kind, event, company, terms, question, refusal, agents, knowsTeam, check } = screen;
-  if (screen.cannotAskShares) return <NoPrices screen={screen} />;
+  if (screen.cannotAskShares && !screen.questionError) return <NoPrices screen={screen} />;
   if (refusal && company) {
     return (
       <>
