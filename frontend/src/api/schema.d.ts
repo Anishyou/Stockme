@@ -846,8 +846,8 @@ export interface paths {
         get?: never;
         /**
          * End Test
-         * @description Only sorts the list. Which team runs is still chosen for each run. Earlier decisions are
-         *     kept.
+         * @description `keep` and `drop` end the test: nobody is offered to ask both teams any more. Nothing else
+         *     changes, and `open` takes it back. Earlier decisions are kept.
          */
         put: operations["end_test_api_lab_tests__lineup_id__put"];
         post?: never;
@@ -1512,14 +1512,19 @@ export interface components {
             different_sessions?: number | null;
             /**
              * Answered Before
-             * @description Only between a team and one model alone: events left out because the same model had answered them alone before, in another lineup. Only its first answer can count
+             * @description Only between a team and one model alone, or a new version and the team that it was made from: events left out because the same model had answered them alone before, in another lineup. Only its first answer can count
              */
             answered_before?: number | null;
             /**
              * Different Documents
-             * @description Only between a team and one model alone: events left out because the two did not read the same documents, and so one could know more
+             * @description Only between a team and one model alone, or a new version and the team that it was made from: events left out because the two did not read the same documents, and so one could know more
              */
             different_documents?: number | null;
+            /**
+             * Before Saved
+             * @description Only between a new version and the team that it was made from: events left out because one of them had answered before the new version was saved
+             */
+            before_saved?: number | null;
             comparison: components["schemas"]["ComparisonOut"];
             /** @description Empty once it is decided */
             further_results: components["schemas"]["FurtherResultsOut"] | null;
@@ -2738,7 +2743,7 @@ export interface components {
             can_start: boolean;
             /**
              * Reason
-             * @description Why it cannot start, or would not count for the test
+             * @description Why it cannot start, or why its answer does not count for the test
              */
             reason: string | null;
         };

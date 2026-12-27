@@ -94,7 +94,7 @@ async def compare_two_versions(
     await one_moment(session)
     records = await load_records(session, topic)
     one, two = find_version(records, first), find_version(records, second)
-    if summaries.is_team_against_model(one, two):
+    if summaries.needs_readings(one, two):
         runs = compared_runs(records, first, [second])
         [records] = await with_readings(session, [records], runs)
     await session.close()
@@ -108,6 +108,7 @@ async def compare_two_versions(
             "different_sessions": only_for_prices(topic, duel.different_sessions),
             "answered_before": duel.answered_before,
             "different_documents": duel.different_documents,
+            "before_saved": duel.before_saved,
             "comparison": duel.comparison,
             "further_results": duel.further_results,
         }

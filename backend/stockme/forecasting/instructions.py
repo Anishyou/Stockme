@@ -4,6 +4,7 @@ An instruction only ever comes from a saved lineup, and into one only by api/ide
 docs/specs/045-test-an-idea.md.
 """
 
+import re
 import unicodedata
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
@@ -16,6 +17,15 @@ from stockme.models import Lineup, LineupAgent, Role
 # Whom an instruction or an idea is for if it is for more than one role.
 WHOLE_TEAM = "team"
 LONGEST = 600  # Characters. It is one thing to watch for, and is paid for with each call.
+
+# Line breaks, spaces other than the plain one, and letters that look like a space.
+_BLANK = re.compile(
+    "(?: *[\t-\r\x85\xa0\u1680\u2000-\u200a\u2028\u2029\u202f\u205f\u3000"
+    "\u115f\u1160\u2800\u3164\uffa0])+ *"
+)
+# What Unicode calls Default_Ignorable_Code_Point, as far as its category does not say so.
+_UNSEEN = re.compile("[\u034f\u17b4\u17b5\u180b-\u180d\u180f\ufe00-\ufe0f\U000e0100-\U000e01ef]")
+_BRACKETS = re.compile("[<>\ufe64\ufe65\uff1c\uff1e]{3,}")
 
 
 @dataclass(frozen=True)
@@ -33,10 +43,28 @@ def told_to(role: Role, instructions: Iterable[Instruction]) -> tuple[str, ...]:
     return tuple(one.text for one in instructions if one.agent in (role, WHOLE_TEAM))
 
 
+def clean_line(text: str) -> str:
+    """Only what can be seen, in one line: letters, digits, punctuation, symbols and plain spaces,
+    and marks that stand on a letter. Three < or > in a row become two, so that `fence` never has
+    to change an instruction. frontend/src/lookback/instruction.ts does the same."""
+    text = _BLANK.sub(" ", text)
+    text = "".join(one for one in _UNSEEN.sub("", text) if unicodedata.category(one)[0] != "C")
+    kinds = [unicodedata.category(one)[0] for one in text]
+    text = "".join(
+        one
+        for one, kind, before in zip(text, kinds, ["", *kinds], strict=False)
+        if kind != "M" or before == "L"
+    )
+    return _BRACKETS.sub(lambda found: found[0][:2], text).strip(" ")
+
+
 def one_plain_line(text: str) -> str:
     """Raises ValueError for anything that the owner could not see on the screen."""
-    if any(unicodedata.category(letter)[0] == "C" or letter in "\u2028\u2029" for letter in text):
-        raise ValueError("write it in one line, without control or invisible characters")
+    if text != clean_line(text):
+        raise ValueError(
+            "write it in one line, without control or invisible characters, and without three < "
+            "or > in a row"
+        )
     return text
 
 

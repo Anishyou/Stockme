@@ -27,6 +27,7 @@ from stockme.api.look_back_schemas import (
 )
 from stockme.api.schemas import Model
 from stockme.db import Session, one_moment
+from stockme.forecasting.instructions import clean_line
 from stockme.forecasting.monthly import foresee_refusal
 from stockme.forecasting.obstacles import Obstacle
 from stockme.lab.counting import Scored
@@ -294,9 +295,9 @@ def _show_idea(look_back: LookBack, decision: IdeaDecision) -> IdeaOut | None:
     if look_back.idea_change is None:
         return None
     return IdeaOut(
-        change=look_back.idea_change,
+        change=clean_line(look_back.idea_change),  # Older ones were stored as they came.
         agent=look_back.idea_agent or "",
-        effect=look_back.idea_effect or "",
+        effect=clean_line(look_back.idea_effect or ""),
         decision=decision,
     )
 

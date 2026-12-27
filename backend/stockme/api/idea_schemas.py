@@ -43,7 +43,9 @@ class OtherVersionOut(BaseModel):
     )
     estimate: EstimateOut = Field(description="With the documents that the first one read")
     can_start: bool
-    reason: str | None = Field(description="Why it cannot start, or would not count for the test")
+    reason: str | None = Field(
+        description="Why it cannot start, or why its answer does not count for the test"
+    )
 
 
 class VersionDecisionIn(BaseModel):

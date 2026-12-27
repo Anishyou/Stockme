@@ -11,11 +11,20 @@ depends_on = None
 
 FUNCTIONS = """
 -- Whatever the code does: an instruction is only stored with a new version of a saved team, on top
--- of those that this team has, and with the idea that it was made from.
+-- of those that this team has, and with the idea that it was made from. It is an agent and a text,
+-- and nothing else.
 CREATE FUNCTION check_instructed_lineup() RETURNS trigger
 LANGUAGE plpgsql SET search_path = public, pg_temp AS $$
+DECLARE
+    added jsonb := NEW.instructions -> -1;
 BEGIN
-    IF NOT EXISTS (
+    IF (
+        added = jsonb_build_object('agent', added ->> 'agent', 'text', added ->> 'text')
+        AND added ->> 'text' <> ''
+        AND added ->> 'agent' IN (
+            'filings', 'news', 'numbers', 'changes', 'bull', 'bear', 'judge', 'team'
+        )
+    ) IS NOT TRUE OR NOT EXISTS (
         SELECT FROM lineups WHERE id = NEW.based_on_id
         AND instructions = NEW.instructions - (-1)
     ) OR NOT EXISTS (

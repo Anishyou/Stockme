@@ -7,6 +7,7 @@ The save here is the only way for text into the prompts of a team.
 import asyncio
 import re
 from collections.abc import Sequence
+from dataclasses import replace
 from datetime import datetime
 
 from fastapi import APIRouter, HTTPException, Response
@@ -41,10 +42,10 @@ from stockme.forecasting.instructions import WHOLE_TEAM
 from stockme.forecasting.monthly import foresee_refusal
 from stockme.forecasting.price_prompts import PRICE_PROMPT_VERSION
 from stockme.forecasting.prompts import PROMPT_VERSION
-from stockme.lab.beside import WHY, NoAnswer
+from stockme.lab.beside import WHY, NoAnswer, unequal
 from stockme.lab.made_from import load_made_from
-from stockme.lab.reading import compared_runs, with_readings
-from stockme.lab.records import load_records
+from stockme.lab.reading import compared_runs, load_fingerprints, with_readings
+from stockme.lab.records import load_forecasts, load_records
 from stockme.lab.trials import Trial, judge_trials, load_decisions, load_new_versions, pair_of
 from stockme.looking_back.common import load_decisions as load_idea_decisions
 from stockme.models import (
@@ -94,8 +95,11 @@ async def save_new_version(
         raise HTTPException(404, "No team with this id")
     if body.agent not in {WHOLE_TEAM, *(agent.role for agent in old.agents)}:
         raise HTTPException(422, f"This team has no agent for {body.agent}, so nobody to instruct")
+    # With judges alone, "team" and "judge" are the same prompts, which must not get two numbers.
+    [agent, *others] = {agent.role for agent in old.agents}
+    instructed = body.agent if others else agent
 
-    instructions = [*old.instructions, {"agent": body.agent, "text": body.instruction}]
+    instructions = [*old.instructions, {"agent": instructed, "text": body.instruction}]
     known = await session.scalar(
         select(Lineup)
         .where(Lineup.based_on_id == old.id, Lineup.instructions == instructions)
@@ -119,7 +123,11 @@ async def save_new_version(
     elif (known.look_back_id, known.expected_effect) == (look_back_id, body.expected_effect):
         response.status_code = 200
     else:
-        raise HTTPException(409, f"Team {known.id} is this team with exactly this instruction")
+        raise HTTPException(
+            409,
+            f"Nothing new was saved, because team {known.id} already is this team with exactly "
+            "this instruction. It keeps the expected effect and the idea that it was saved with",
+        )
     made_from = await load_made_from(session, [known.id])
     return show_lineup(known, made_from[known.id])
 
@@ -177,8 +185,8 @@ def _show_trial(trial: Trial) -> IdeaTestOut:
 
 @router.put("/lab/tests/{lineup_id}")
 async def end_test(lineup_id: int, body: VersionDecisionIn, session: Session) -> VersionDecisionOut:
-    """Only sorts the list. Which team runs is still chosen for each run. Earlier decisions are
-    kept."""
+    """`keep` and `drop` end the test: nobody is offered to ask both teams any more. Nothing else
+    changes, and `open` takes it back. Earlier decisions are kept."""
     lineup = await session.get(Lineup, lineup_id)
     if lineup is None or lineup.based_on_id is None:
         raise HTTPException(404, "No test with this number")
@@ -226,8 +234,11 @@ async def show_other_versions(
             reading,
             desk.ask_prices,
         )
-        reason = _why_it_would_not_count(run, subject, locked_at, saved_at, now)
-        if reason is None:
+        if there is None:
+            reason = _why_it_would_not_count(run, subject, locked_at, saved_at, now)
+        else:
+            reason = await _why_it_does_not_count(session, run.id, there, saved_at)
+        if there is None and reason is None:
             models = {agent.model for agent in other.agents}
             reason = _why_no_key(models, runner.tools.providers)
             if reason is None:
@@ -243,7 +254,7 @@ async def show_other_versions(
                 run_id=there,
                 estimate=show_estimate(price),
                 can_start=there is None and reason is None,
-                reason=None if there else reason,
+                reason=reason,
             )
         )
     return shown
@@ -290,20 +301,42 @@ async def _counted_since(session: AsyncSession, run: Run) -> datetime | None:
 
 
 async def _answer_of(session: AsyncSession, run: Run, lineup_id: int) -> int | None:
-    """The first run of this team that has answered the same question, or is at work on it."""
-    locked = select(Forecast.id).where(Forecast.run_id == Run.id).exists()
+    """The run of this team that was the first to answer the same question, or is at work on it."""
+    locked_at = (
+        select(func.min(Forecast.locked_at)).where(Forecast.run_id == Run.id).scalar_subquery()
+    )
     found: int | None = await session.scalar(
         select(Run.id)
         .where(
             Run.event_id == run.event_id,
             Run.lineup_id == lineup_id,
             Run.prompt_version == run.prompt_version,
-            or_(locked, Run.status == RunStatus.RUNNING),
+            or_(locked_at.is_not(None), Run.status == RunStatus.RUNNING),
         )
-        .order_by(Run.id)
+        .order_by(locked_at.asc().nulls_last(), Run.id)
         .limit(1)
     )
     return found
+
+
+async def _why_it_does_not_count(
+    session: AsyncSession, run_id: int, other_id: int, saved_at: datetime
+) -> str | None:
+    """By the rules of the Lab, for two that have both been asked. Nothing is known of a run that is
+    still at work."""
+    read = await load_fingerprints(session, [run_id, other_id])
+    reasons = []
+    for forecasts in (
+        await load_forecasts(session, Forecast.run_id.in_([run_id, other_id]))
+    ).values():
+        if len(forecasts) < 2:
+            continue
+        one, two = (replace(forecast, read=read.get(forecast.run_id)) for forecast in forecasts)
+        if min(one.locked_at, two.locked_at) <= saved_at:
+            return BEFORE_SAVED
+        unlike = unequal(one, two, ())
+        reasons.append(WHY[unlike] if unlike else None)
+    return next(iter(reasons), None) if all(reasons) else None
 
 
 def _deadline(subject: EarningsEvent | PriceQuestion) -> datetime:

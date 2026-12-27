@@ -97,10 +97,11 @@ class Duel:
     second: VersionSummary
     different_estimates: int
     different_sessions: int
-    # Only between a team and one model alone, see docs/specs/034-comparison.md.
+    # Only between a team and one model alone, or a new version and the team that it was made from.
+    # See docs/specs/034-comparison.md and 045-test-an-idea.md.
     answered_before: int | None
     different_documents: int | None
-    before_saved: int | None  # Only for the test of a new version.
+    before_saved: int | None  # Only for a new version and the team that it was made from.
     comparison: Comparison
     further_results: FurtherResults | None
 
@@ -214,12 +215,23 @@ def is_team_against_model(first: Version, second: Version) -> bool:
     return (first.one_model is None) != (second.one_model is None)
 
 
-def compare_versions(
-    records: Records, first: Version, second: Version, *, saved_at: datetime | None = None
-) -> Duel:
-    """Of a team and one model alone, the records need to say what was read. So they do for the
-    test of a new version, which begins at `saved_at`: what was answered before can have led to
-    its instruction."""
+def trial_begins(first: Version, second: Version) -> datetime | None:
+    """When the newer one was saved, if it was made from the other one. What was answered before can
+    have led to its instruction."""
+    for new, old in ((first, second), (second, first)):
+        if new.made_from and new.made_from.lineup_id == old.lineup_id:
+            return new.made_from.saved_at
+    return None
+
+
+def needs_readings(first: Version, second: Version) -> bool:
+    """Of these two, only answers from the same documents are compared."""
+    return is_team_against_model(first, second) or trial_begins(first, second) is not None
+
+
+def compare_versions(records: Records, first: Version, second: Version) -> Duel:
+    """If the two need it, the records have to say what was read."""
+    saved_at = trial_begins(first, second)
     counted = count_forecasts(records)
     one = counted.get(first.key, Counted())
     two = counted.get(second.key, Counted())
@@ -236,7 +248,7 @@ def compare_versions(
         if one.scored[event_id].forecast.asked != two.scored[event_id].forecast.asked
     }
     repeated = set()
-    if fair := saved_at is not None or is_team_against_model(first, second):
+    if fair := needs_readings(first, second):
         again = answered_before(records.forecasts)
         repeated = {
             event_id

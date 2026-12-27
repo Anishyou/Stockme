@@ -6,11 +6,21 @@ export const LONGEST = 600;
 /** As the API counts: a character outside the basic plane is one, not two. */
 export const lengthOf = (text: string) => Array.from(text).length;
 
+// Line breaks, spaces other than the plain one, and letters that look like a space
+const BLANK =
+  /(?: *[\t-\r\x85\xa0\u1680\u2000-\u200a\u2028\u2029\u202f\u205f\u3000\u115f\u1160\u2800\u3164\uffa0])+ */gu;
+
 /**
- * Every line break and every character that nobody can see becomes a space. So what stands on the
- * screen is exactly what is saved and what the agents get.
+ * Only what can be seen, so what stands on the screen is exactly what is saved and what the agents
+ * get. Three < or > in a row become two, because the prompts mark with three where a text ends. The
+ * API refuses whatever this would change, see backend/stockme/forecasting/instructions.py.
  */
-export const inOneLine = (text: string) => text.replace(/(?: *[\p{C}\p{Zl}\p{Zp}])+ */gu, " ");
+export const inOneLine = (text: string) =>
+  text
+    .replace(BLANK, " ")
+    .replace(/[\p{C}\p{Default_Ignorable_Code_Point}]/gu, "")
+    .replace(/(?<!\p{L})\p{M}/gu, "")
+    .replace(/[<>\ufe64\ufe65\uff1c\uff1e]{3,}/gu, (brackets) => brackets.slice(0, 2));
 
 /** What a company is called without its legal form: "Siemens" for "Siemens AG" */
 const shortName = (name: string) =>

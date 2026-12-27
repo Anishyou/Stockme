@@ -93,9 +93,9 @@ def judge_trials(
     trials = []
     for new in versions:
         one, two = pair_of(records, new, prompt_version)
-        saved_at = new.made_from.saved_at
-        duel = compare_versions(records, one, two, saved_at=saved_at)
-        trials.append(Trial(new, duel, _count_waiting(records, one, two, saved_at)))
+        duel = compare_versions(records, one, two)
+        waiting = _count_waiting(records, one, two, new.made_from.saved_at)
+        trials.append(Trial(new, duel, waiting))
     return trials
 
 
