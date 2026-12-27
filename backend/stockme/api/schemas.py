@@ -196,6 +196,13 @@ def has_a_judge(agents: list[LineupAgentIn]) -> list[LineupAgentIn]:
 Agents = Annotated[list[LineupAgentIn], AfterValidator(has_a_judge)]
 
 
+class ClaudeTeamOut(BaseModel):
+    connected: bool = Field(description="Whether a key of Anthropic is set. Nobody has tried it")
+    models: dict[Role, list[str]] = Field(
+        description="For the agents of each role. Several of a role take them in turn"
+    )
+
+
 class LineupIn(BaseModel):
     model_config = ConfigDict(extra="forbid")
 

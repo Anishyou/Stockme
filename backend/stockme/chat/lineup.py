@@ -3,6 +3,7 @@
 import re
 from collections import Counter
 from collections.abc import Sequence
+from copy import copy
 
 from pydantic import TypeAdapter, ValidationError
 
@@ -10,9 +11,9 @@ from stockme.api.schemas import LineupAgentIn, LineupIn, Model
 from stockme.chat.phrases import count, listed, many, quote, some
 from stockme.chat.understand import Change, How, Refused, Wishes
 from stockme.config import Settings
-from stockme.forecasting.pipeline import ANALYSTS, FIRST_STAGE
+from stockme.forecasting.pipeline import ANALYSTS, DEBATERS, FIRST_STAGE
 from stockme.models import Role
-from stockme.providers import PROVIDERS
+from stockme.providers import PROVIDERS, Anthropic, is_fake, split_model
 
 # A lineup has no limit, its spending has. A draft has one, so that a single sentence
 # cannot make the service build millions of agents.
@@ -32,16 +33,39 @@ NAMES = {
 A_MODEL = TypeAdapter(Model)
 Models = dict[Role, list[str]]  # Of the agents of each role.
 
+# What "Use Claude for all agents" makes of a team, by role and in turn. The analysts read the
+# most by far, so they get the cheapest model. The judges get three different ones: the middle
+# answer of several is worth more if they do not all think alike. See docs/specs/046.
+_OPUS, _SONNET, _HAIKU = (
+    f"{Anthropic.name}:{name}"
+    for name in ("claude-opus-5-6", "claude-sonnet-5-6", "claude-haiku-5-5")
+)
+CLAUDE_TEAM: Models = (
+    {role: [_HAIKU] for role in FIRST_STAGE}
+    | {role: [_SONNET] for role in DEBATERS}
+    | {Role.JUDGE: [_OPUS, _SONNET, _HAIKU]}
+)
+
 
 class Defaults:
     """The models of a new draft. Wrong ones in the settings stop the service from starting."""
 
     def __init__(self, settings: Settings) -> None:
-        self.model = A_MODEL.validate_python(settings.default_model)
-        self.judges = [A_MODEL.validate_python(model) for model in settings.judge_models]
+        model = A_MODEL.validate_python(settings.default_model)
+        self._models: Models = {role: [model] for role in Role}
+        self._models[Role.JUDGE] = [A_MODEL.validate_python(m) for m in settings.judge_models]
 
     def models(self, role: Role) -> list[str]:
-        return self.judges if role is Role.JUDGE else [self.model]
+        return self._models[role]
+
+    def beside(self, agents: Sequence[LineupAgentIn]) -> "Defaults":
+        """For agents that join these. No fake one slips into a team that is all Claude."""
+        all_claude = all(split_model(agent.model)[0] == Anthropic.name for agent in agents)
+        if not (all_claude and any(is_fake(m) for models in self._models.values() for m in models)):
+            return self
+        claude = copy(self)
+        claude._models = CLAUDE_TEAM
+        return claude
 
     def lineup(self) -> LineupIn:
         return build_lineup(
@@ -86,6 +110,7 @@ def rename(lineup: LineupIn) -> LineupIn:
 def edit(current: LineupIn | None, wishes: Wishes, defaults: Defaults) -> LineupIn:
     """Without a current lineup, it starts from the default one. Raises Refused."""
     before = current or defaults.lineup()
+    defaults = defaults.beside(before.agents)
     models: Models = {role: [] for role in Role}
     for agent in before.agents:
         models[agent.role].append(agent.model)
