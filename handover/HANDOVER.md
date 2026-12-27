@@ -1,24 +1,25 @@
-# Handover, 25 December 2026
+# Handover, 28 December 2026
 
 Everything a new session needs to continue. Update this file when a milestone ends.
 
-## Paused on 25 December 2026
-The owner asked to pause here. Everything is merged into `main`, no pull request is open, and nothing is
-half built. The branches named `factory/…` are merged and can go, except `factory/011-edgar` (declined).
+## In short
+The owner asked on 27 December 2026 to finish the product. All that could be built without a real model,
+a new key or another season is built and merged. What is left waits for the owner or for time.
 
-**Done last:** what changed since last quarter (039), looking back after a result (040), and a look for
-sources of company reports. The app runs on the owner's computer, on ports 8480, 8400 and 5480.
+**Built last:** forecasts that start by themselves (044), testing an idea from the Lab (045), and what got
+in the way when somebody used the whole app from an empty database (046). The app runs on the owner's
+computer, on ports 8480, 8400 and 5480.
 
-**Left, waiting for the owner**
+**Waits for the owner**
+- A new Anthropic key with a spending limit, because the present one was pasted into a chat. Then the
+  first run with a real model. Ask before it: it costs money and needs a monthly budget.
+- A Finnhub key, if wanted. Without it, earnings dates and estimates are typed in, and the switch for
+  earnings (044) has little to start.
 - A key for company reports, and a written yes of the provider to private use: `REPORT-SOURCES.md`.
-- The first run with a real model. Ask before it: it costs money and needs a monthly budget.
-- A new Anthropic key, because the present one was pasted into a chat. A Finnhub key, if wanted.
 - The open questions further down.
 
-**Left to build or check,** in the order of "What comes next": the connection for company reports, whether
-EODHD brings the prices of all 20 companies, and Kalshi in January. Not tested: Safari, Firefox, a real phone.
-
-**To go on:** read this file and `CLOUD-BRIEF.md`, then start with "What comes next".
+**Waits for time:** Kalshi in January, the first real season, and calibration for each season.
+**Not tested:** Safari, Firefox, a real phone, a real screen reader.
 
 ## State
 Version 1 runs from start to end with free fake agents, for earnings reports and for share
@@ -55,6 +56,9 @@ been called and no real season has begun.** Each part has a spec with the same n
 | 039 What changed since last quarter | Merged. No real model has done it yet |
 | 040 Looking back after a result | Merged. No real model has done it yet |
 | 043 A run keeps which stored documents it left out | Merged. See spec 006 |
+| 044 Forecasts that start by themselves | Merged. Two switches, both off. No real model has run by itself yet |
+| 045 Testing an idea from the Lab | Merged. No real model has followed an instruction yet |
+| 046 Before real use | Merged. "Use Claude for all agents" has not met a real key yet |
 
 ## Before the first season
 1. **Finnhub key.** Free, set as `FINNHUB_API_KEY`. Then go through "Built without a key" in
@@ -94,7 +98,8 @@ been called and no real season has begun.** Each part has a spec with the same n
    with a stand-in behind Anthropic's own library: budget, typing, start, lock and "Who says what"
    work, and the recorded cost equals the bill of the stand-in. A wrong key, no credit and an overload are
    handled. Not proven: the real key, real answers, and the 4,000 tokens for thinking (032). When the
-   owner wants it: all agents on `anthropic:claude-haiku-5-5`, one judge, about $0.01 to $0.02.
+   owner wants it: all agents on `anthropic:claude-haiku-5-5`, one judge, about $0.01 to $0.02. After it,
+   "Use Claude for all agents" (046) offers a usual team, which costs more. Only then switch on 044.
 2. **EODHD:** the news of the German companies are counted in spec 030. See whether the prices of
    the other nine arrive as well, then decide whether a paid plan (about $20 a month) is worth
    it. The free one has news for two companies a day.
@@ -142,6 +147,8 @@ been called and no real season has begun.** Each part has a spec with the same n
   for tests in the browser. Small changes need only one code review and the automatic tests
   (24 December 2026). Big changes, and all that touches money or locked forecasts, get all three.
 - The builder may merge frontend pull requests as well, once review and checks are clean.
+- Text from a look back may reach forecasting agents only as an instruction that the owner has read,
+  changed if they like, and saved for a new version of a team (27 December 2026). See spec 045.
 
 ## Rules that must hold
 1. A forecast is locked before the report and can never change, not even in the database.
