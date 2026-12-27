@@ -1,0 +1,97 @@
+.card {
+  gap: 16px;
+}
+
+.card > :is(p, div, label) {
+  max-width: 760px;
+}
+
+/* Names of teams are longer than names of models. */
+.choice {
+  grid-template-columns: minmax(0, 420px) auto;
+}
+
+.check {
+  display: grid;
+  grid-template-columns: 22px minmax(0, 1fr);
+  gap: 10px;
+  width: fit-content;
+  padding: 4px 0;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.check input {
+  width: 20px;
+  height: 20px;
+  margin: 2px 0 0;
+  accent-color: var(--blue-fill);
+}
+
+.about {
+  display: block;
+  color: var(--text-quiet);
+  font-weight: 400;
+  font-size: var(--type-small);
+}
+
+.part {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+  padding-top: 18px;
+  border-top: 1px solid var(--edge-line);
+}
+
+.part ul {
+  width: 100%;
+}
+
+.quiet {
+  color: var(--text-quiet);
+}
+
+.item {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 2px 20px;
+  padding: 12px 0;
+}
+
+.item + .item {
+  border-top: 1px solid var(--edge-line);
+}
+
+.name {
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.name a {
+  display: inline-block;
+  padding: 2px 0;
+}
+
+.alone {
+  color: var(--text-quiet);
+  font-weight: 400;
+  font-size: var(--type-small);
+}
+
+.when {
+  color: var(--text-quiet);
+  font-size: var(--type-small);
+}
+
+.why {
+  grid-column: 1 / -1;
+  font-size: var(--type-small);
+}
+
+@media (max-width: 760px) {
+  .choice,
+  .item {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

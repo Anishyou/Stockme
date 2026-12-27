@@ -3,6 +3,7 @@ import "./styles/tokens.css";
 import "./styles/base.css";
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
+import { ByItselfPage } from "./byItself/ByItselfPage";
 import { InvestPage } from "./invest/InvestPage";
 import { LabPage } from "./lab/LabPage";
 import { PricesPage } from "./prices/PricesPage";
@@ -17,6 +18,7 @@ if (!root) throw new Error("index.html has no element with the id root");
 const SCREENS: Record<string, typeof RunPage> = {
   "/reports": ReportsPage,
   "/prices": PricesPage,
+  "/by-itself": ByItselfPage,
   "/lab": LabPage,
   "/invest": InvestPage,
 };

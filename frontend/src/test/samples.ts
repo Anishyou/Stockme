@@ -68,6 +68,7 @@ export function sampleRun(change: Partial<RunAnswer> = {}): RunAnswer {
     lineup_id: 1,
     version: "1:1",
     prompt_version: "1",
+    by_itself: false,
     status: "running",
     error: null,
     started_at: "2027-04-01T10:00:00Z",
