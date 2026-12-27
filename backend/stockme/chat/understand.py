@@ -89,6 +89,8 @@ SHAPES = {
     "step up": f"u{ROLES}bN",
     "step down": f"(?:d{ROLES}|-R)bN",
     "add": f"\\+(?:{ITEM}(?:&{ITEM})*|{ROLES})|=?\\+?(?:[NA]e|o)R(?:[n=]M)?|NRe",
+    # "Add news back", "bring back the bear", "news back in".
+    "back": f"[+s=]?{ROLES}r|[+s]r{ROLES}",
     "remove": "-(?:[NA]R(?:&[NA]R)*|[RS])|-?NlR|[NA]Rl|L(?:[NA]R|[RS])O",
     "without": f"=?[xX](?:{ROLES}|AR(?:[&|]AR)*)",
     "only": f"=?j{ROLES}|{ROLES}j",
@@ -96,7 +98,7 @@ SHAPES = {
     "single": "=?g(?:[n=]M)?",
     "models": "[=s]?M[fn][RSvq]|[=s]?(?:w?f)?[RSvq](?:w?[n=t:]|w)M|[=s]?w?[nt:]?M",
 }
-STEPS = {"set to", "step up", "step down", "add", "remove", "without"}
+STEPS = {"set to", "step up", "step down", "add", "back", "remove", "without"}
 PATTERNS = {name: re.compile(shape) for name, shape in SHAPES.items()}
 # Where one clause can end and the next begin. People leave out the "and" around a company,
 # before "without", and behind it as in "no news 3 judges" and "no news with 3 judges".
@@ -109,7 +111,10 @@ SHARED_MODEL = re.compile(
     "[NAo]?[el]?[RS][el]?(?:,?&)?[NAo]?[el]?[RS][n=]M|(?<![xX])[NAo][el]?R[el]?,[NAo][el]?R[n=]M"
 )
 # What a number means behind one of these, only its writer knows. The verb is for the question.
-STEP_VERBS = {"add": "add", "step up": "add", "remove": "remove", "step down": "remove"}
+STEP_VERBS = {
+    **{"add": "add", "back": "add", "step up": "add"},
+    **{"remove": "remove", "step down": "remove"},
+}
 
 
 def understand(tokens: Sequence[Token], mentions: Sequence[Mention], countries: set[int]) -> Wishes:
@@ -274,8 +279,8 @@ class _Reading:
                 wishes.changes.append(Change(roles, How(shape), given, last.models, article))
         elif shape in ("add", "remove"):  # "Add the bear".
             wishes.changes += [Change(roles, How(shape)) for roles in named]
-        elif shape in ("present", "only"):
-            how = How.PRESENT if shape == "present" else How.ALONE
+        elif shape in ("present", "back", "only"):
+            how = How.ALONE if shape == "only" else How.PRESENT
             wishes.changes += [Change(roles, how) for roles in named]
         elif shape in ("set to", "step up", "step down", "without"):
             how = {"step up": How.ADD, "step down": How.REMOVE}.get(shape, How.SET)

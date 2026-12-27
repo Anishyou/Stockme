@@ -43,6 +43,7 @@ PHRASES = {
     "e": "more|extra|additional",
     "l": "fewer|less",
     "o": "another",
+    "r": "back|again|back in|back again|back to team|back in team|back into team",
     "t": "to|down to",
     "b": "by",
     "f": "for|as",
@@ -54,7 +55,9 @@ PHRASES = {
     "j": "only|just",
     "z": "nobody else|noone else|no one else|nothing else",
     "g": "single agent|a single agent|one agent|1 agent|just one agent|only one agent|"
-    "just a single agent|only a single agent",
+    "just a single agent|only a single agent|one agent alone|1 agent alone|a single agent alone|"
+    "one model alone|1 model alone|a model alone|a single model alone|just one model alone|"
+    "only one model alone|one model on its own|a single model on its own|one model by itself",
     "!": "start|start it|start run|start a run|launch|launch it|go|go ahead|run|run it|"
     "run a forecast|run forecast|save it|confirm",
     "A": "a|an",
