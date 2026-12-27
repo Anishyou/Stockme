@@ -6,6 +6,7 @@ import { withModelNames } from "../lib/models";
 import { GetData } from "../prices/GetData";
 import { about, askOn } from "../prices/words";
 import { Header } from "../ui/Header";
+import { OtherTeam } from "../teams/OtherTeam";
 import { TestBand, testText } from "../ui/TestBand";
 import { Trouble } from "../ui/Trouble";
 import { Chat, type Message } from "./Chat";
@@ -22,6 +23,7 @@ import { narrate, stageOf, type Stage } from "./progress";
 import { askAbout, reportOf } from "./question";
 import css from "./RunPage.module.css";
 import { Spend } from "./Spend";
+import { TeamChoice } from "./TeamChoice";
 import { StepPanel } from "./StepPanel";
 import { useKnownModels } from "./useKnownModels";
 import { FINISHED, useReveal } from "./useReveal";
@@ -199,9 +201,11 @@ export function RunPage() {
           className={`${css.work ?? ""} ${screen.knowsTeam ? "" : (css.unknown ?? "")}`}
           inert={screen.blocked || !screen.knowsTeam}
         >
+          <TeamChoice screen={screen} />
           <Flow
             kind={kind}
             draft={agents}
+            instructions={(run ? run.made_from : screen.team?.madeFrom)?.instructions ?? []}
             run={run}
             still={locked && !playable}
             selected={selected}
@@ -218,6 +222,9 @@ export function RunPage() {
             gaveUp={screen.gaveUp}
             judgesRef={judgesRef}
           />
+          {run && locked && reveal.done && (
+            <OtherTeam key={run.id} run={run.id} kind={kind} subject={run.event_id} />
+          )}
           <StepPanel
             kind={kind}
             role={selected}

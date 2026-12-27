@@ -21,6 +21,8 @@ export interface JudgesProps {
   viewRef: RefCallback<HTMLElement>;
   kind: SubjectKind;
   group: Group;
+  /** The owner gives them an instruction */
+  told: boolean;
   stage: Stage;
   width: number;
   selected: boolean;
@@ -39,6 +41,7 @@ export function Judges({
   viewRef,
   kind,
   group,
+  told,
   stage,
   width,
   selected,
@@ -85,6 +88,7 @@ export function Judges({
           <span className={css.text}>
             {describe(stage, reveal, layout, spoken, modelsOf(group.agents).length)}
           </span>
+          {told && <span className={css.told}>With your instruction</span>}
         </button>
         <div className={css.controls}>
           {toneOf(group.ran) === "bad" && <State tone="bad">Failed</State>}

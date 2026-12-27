@@ -1,8 +1,9 @@
 """What the agent that looks back is told. Raise LOOK_BACK_VERSION with every change of wording:
 it is stored with each look back.
 
-Its answer never reaches an agent of a run. So this may name the result, which nothing in
-forecasting/ ever does.
+Its answer reaches no agent of a run by itself. So this may name the result, which nothing in
+forecasting/ ever does. Only the owner can make an instruction of an idea, by saving it as text of
+their own, see api/ideas.py.
 """
 
 import json
@@ -12,6 +13,7 @@ from datetime import UTC
 from decimal import Decimal
 from typing import Any
 
+from stockme.forecasting.instructions import WHOLE_TEAM
 from stockme.forecasting.pipeline import ANALYSTS
 from stockme.forecasting.plan import Document
 from stockme.forecasting.prompts import (
@@ -31,8 +33,6 @@ from stockme.models import PriceResult, ReportMark, Role
 from stockme.providers import Prompt
 
 LOOK_BACK_VERSION = "b2"
-# Whom an idea is for if it is for more than one role.
-WHOLE_TEAM = "team"
 
 TASK = (
     "You look back on one forecast after its result is known. A team of agents made it, and the "

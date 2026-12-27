@@ -12,6 +12,7 @@ const team = (id: number, ...agents: [Role, string][]): Lineup => ({
   id,
   name: "Team",
   created_at: "2027-01-01T00:00:00Z",
+  made_from: null,
   agents: agents.map(([role, model], i) => ({ position: i + 1, role, model })),
 });
 const differ = (...teams: Lineup[]) => [...whatDiffers(teams.map(({ id }) => id), teams)];

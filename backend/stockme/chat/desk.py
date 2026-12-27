@@ -22,9 +22,11 @@ from stockme.chat.estimate import (
 from stockme.chat.lineup import MODEL_EXAMPLES, Defaults, describe, differences, edit, rename
 from stockme.chat.models import PLAIN_NAME, in_full
 from stockme.chat.phrases import about, count, dollars, listed, quote, some, written_day
+from stockme.chat.saved import describe_instructions, draft_of, take_team
 from stockme.chat.topic import SPAN_NAMES, About, read_topic
 from stockme.chat.understand import Refused, UnknownWords, Wishes, understand
 from stockme.chat.words import Token, tokenize
+from stockme.forecasting.instructions import SavedTeam
 from stockme.forecasting.obstacles import BlockedBy, Obstacle
 from stockme.forecasting.repeats import Counting
 from stockme.models import EarningsEvent, SubjectKind
@@ -34,9 +36,11 @@ from stockme.sources.own_reports import BY_HAND, NOT_READ_BY_THEM
 # Why a run of these models on this event could not start now: the report is already out, or
 # the monthly budget does not allow it.
 ForeseeRefusal = Callable[[EarningsEvent, Collection[str]], Awaitable[Obstacle | None]]
-# Whether a run of these agents would be scored, with its usual cost.
+# Whether a run of these agents would be scored, with the number of the saved team that they are, if
+# that is known, and its usual cost.
 ForeseeCounting = Callable[
-    [EarningsEvent, Sequence[LineupAgentIn], Decimal | None], Awaitable[Counting | None]
+    [EarningsEvent, Sequence[LineupAgentIn], int | None, Decimal | None],
+    Awaitable[Counting | None],
 ]
 
 ASKS_ABOUT = {"research", "forecast", "predict", "about"}
@@ -63,6 +67,8 @@ class Answer:
     counting: Counting | None  # Whether its forecast would be scored.
     about: About  # The kind of question, the company and for a share how far ahead.
     chosen: bool = False  # Whether the message itself said something of that.
+    # The saved team that `lineup` is, if it was named by its number and not changed since.
+    team: SavedTeam | None = None
 
 
 ABOUT_A_REPORT = About()
@@ -110,9 +116,11 @@ class Desk:
         page: About = ABOUT_A_REPORT,
         *,
         of_a_run: bool = False,
+        team: SavedTeam | None = None,
     ) -> Answer:
         """`page` is what is chosen now. The number of a report says more than it. `of_a_run` says
-        that the documents are all that another run has read."""
+        that the documents are all that another run has read. `team` is the saved one that `lineup`
+        is."""
         event, ahead, said = await self._read_current(event_id)
         if event:
             page = replace(page, kind=SubjectKind.EARNINGS, company_id=event.company_id)
@@ -121,11 +129,16 @@ class Desk:
         refusal: Refused | None = None
         about, chosen = page, False
         try:
+            message, number = take_team(message)
             message = await self._with_models_in_full(message, current)
             tokens = tokenize(message)
             understood = await self._read(message, tokens, page)
             wishes, named = understood.wishes, understood.event
-            after = edit(lineup and current, wishes, self.defaults)
+            if number is None:
+                after = edit(lineup and current, wishes, self.defaults)
+            else:
+                picked = await self.catalogue.team(number)
+                after, team = draft_of(picked, number, wishes), picked
             said += understood.guess
             about, chosen = understood.about, understood.names_topic
             if about.kind is SubjectKind.PRICE:
@@ -138,10 +151,18 @@ class Desk:
                         f"This is now about {named.company.name}, not {event.company.name}."
                     )
                 event, ahead = named, True
-            if named or wishes != Wishes():
+            if number is not None:
+                said.append(f"This is team {number} as it was saved.")
+            elif named or wishes != Wishes():
                 said += _describe_changes(current, after, first=lineup is None)
             elif tokens and not understood.names_topic:
                 said.append(EXAMPLES)
+            if team and number is None and after.agents != current.agents:
+                if team.instructions:
+                    said.append(
+                        f"It is no longer team {team.id}, so it has no instruction of yours."
+                    )
+                team = None
         except Refused as reason:
             refusal = reason
 
@@ -161,13 +182,16 @@ class Desk:
             papers,
             self.ask_prices,
             self.budget_usd,
+            instructions=team.instructions if team else (),
         )
         obstacle = None
         if about.kind is SubjectKind.EARNINGS:
             obstacle = await self._obstacle(event, ahead, after, price)
         counting = None
         if event and ahead:
-            counting = await self.foresee_counting(event, after.agents, price.usual_usd)
+            counting = await self.foresee_counting(
+                event, after.agents, team.id if team else None, price.usual_usd
+            )
         if refusal:
             # What is in the way, and not once more what the draft still is.
             if isinstance(refusal, UnknownWords):
@@ -178,13 +202,17 @@ class Desk:
             else:
                 why = f"{refusal} So nothing has changed."
             reply = " ".join([why, *said])
-            return Answer(reply, reply, after, event, papers, price, obstacle, counting, about)
+            return Answer(
+                *(reply, reply, after, event, papers, price, obstacle, counting, about), team=team
+            )
         state: list[str] = []  # What the draft is now, whatever the message was.
         if event:
             subject = f"This draft is about {_describe_report(event)}."
             (state if event.id == event_id else said).append(subject)
             about = replace(about, company_id=event.company_id)
         state.append(_describe_agents(after))
+        if team and team.instructions:
+            state.append(f"It gets {describe_instructions(team.instructions)}.")
         if about.kind is SubjectKind.EARNINGS:  # A share has an estimate of its own.
             state += _describe_cost(price)
         if counting and not obstacle:  # What cannot start will not be scored either.
@@ -198,7 +226,8 @@ class Desk:
             state.append("Nothing starts until you confirm the draft.")
         reply, changed = " ".join([*said, *state, *end]), " ".join([*said, *end])
         return Answer(
-            reply, changed, after, event, papers, price, obstacle, counting, about, chosen
+            *(reply, changed, after, event, papers, price, obstacle, counting, about, chosen),
+            team=team,
         )
 
     async def _with_models_in_full(self, message: str, current: LineupIn) -> str:

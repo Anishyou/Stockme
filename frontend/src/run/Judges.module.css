@@ -49,6 +49,12 @@
   color: var(--text-quiet);
 }
 
+.told {
+  color: var(--blue);
+  font-weight: 500;
+  font-size: var(--type-small);
+}
+
 .controls {
   display: flex;
   flex-wrap: wrap;

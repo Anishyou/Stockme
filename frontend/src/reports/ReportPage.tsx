@@ -7,6 +7,8 @@ import { runLink } from "../run/address";
 import { callOf, chanceOf } from "../run/question";
 import { Button } from "../ui/Button";
 import { ButtonLink } from "../ui/ButtonLink";
+import { MadeFrom } from "../teams/MadeFrom";
+import { OtherTeam } from "../teams/OtherTeam";
 import { TestBand, testText } from "../ui/TestBand";
 import { Trouble } from "../ui/Trouble";
 import { writeVersion } from "./address";
@@ -122,6 +124,7 @@ export function ReportPage({ id, version: first }: { id: number; version: string
             index={index}
             onRecord={setDialog}
           />
+          {version && <MadeFrom of={version.run.made_from} team={version.run.lineup_id} />}
           {version && (
             <WhoSaysWhat
               kind="earnings"
@@ -152,6 +155,7 @@ export function ReportPage({ id, version: first }: { id: number; version: string
       {version && <WhatChanged key={`changes-${version.run.id}`} run={version.run} />}
       <div className={band.band}>
         <div className={band.column}>
+          {version && <OtherTeam key={`other-${version.run.id}`} run={version.run.id} kind="earnings" subject={id} />}
           {eps.forecast && index.forecast && (
             <SecondAnswer
               company={event.company.name}

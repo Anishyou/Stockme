@@ -3,6 +3,7 @@ import { expect, it } from "vitest";
 import type { ByItself as Saved, NotStarted } from "../api/types";
 import { OFF, aloneOf, cost, entry, missed, on, planned, team } from "../test/byItself";
 import { user } from "../test/page";
+import { madeFrom } from "../test/teams";
 import { refuse, serve } from "../test/server";
 import { ByItself } from "./ByItself";
 import { ByItselfPage } from "./ByItselfPage";
@@ -63,8 +64,8 @@ it("offers saved teams only, and one model alone as an extra", async () => {
   const api = open(OFF, { "POST /lineups": aloneOf(3, "openrouter:v/b") });
   const select = await screen.findByLabelText("Which team");
   expect(within(select).getAllByRole("option").map((o) => o.textContent)).toEqual([
-    "Team 1, v/a via OpenRouter",
-    "Team 2, v/b via OpenRouter",
+    "Team 1: Team 1, v/a via OpenRouter",
+    "Team 2: Team 2, v/b via OpenRouter",
   ]);
   await user.selectOptions(select, "2");
   expect(api.sent("POST /lineups")).toEqual([]); // Nothing is saved before it is wanted.
@@ -79,6 +80,36 @@ it("offers saved teams only, and one model alone as an extra", async () => {
   await waitFor(() => {
     expect(api.sent(SET)).toEqual([{ is_on: true, team: 2, one_model: 3, at_most_usd: "0.80" }]);
   });
+});
+
+it("shows what the owner tells a team, and takes a told judge for a team", async () => {
+  const told = { ...team(5), made_from: madeFrom({ lineup_id: 1 }) };
+  const toldJudge = { ...aloneOf(4), name: "1 judge, with an instruction", made_from: madeFrom({ lineup_id: 3 }) };
+  const lineups = [told, toldJudge, aloneOf(3), team(1)];
+  const api = open(OFF, { "GET /lineups": lineups, "POST /lineups": aloneOf(3) });
+  const select = await screen.findByLabelText("Which team");
+  expect(within(select).getAllByRole("option").map((o) => o.getAttribute("value"))).toEqual(["5", "4", "1"]);
+  expect(select).toHaveValue("1"); // A new version is only for whoever chooses it.
+  expect(screen.queryByRole("group", { name: /comes from/ })).toBeNull();
+
+  await user.selectOptions(select, "4");
+  const words = "Name the <b>one-off</b> effects.";
+  expect(within(screen.getByRole("group", { name: "Where team 4 comes from" })).getByText(words)).toBeVisible();
+  await user.click(screen.getByRole("checkbox", { name: /Ask one model alone as well/ }));
+  const running = on({ team: toldJudge, one_model: aloneOf(3), plan: [planned({ lineup_id: 4 })], diary: [entry({ lineup_id: 4 })] });
+  api.set(SET, running);
+  api.set(SHOW, running);
+  await user.click(await button("Switch on, at most $0.80 a run"));
+  // The plain judge is the model alone, never the one with the instruction.
+  expect(api.sent(SET)).toEqual([{ is_on: true, team: 4, one_model: 3, at_most_usd: "0.80" }]);
+  expect(await screen.findByText(/On since .* with team 4: 1 judge, with an instruction, .*one model alone after it/)).toBeVisible();
+  expect(screen.getAllByText(/, team 4$/)).toHaveLength(2); // In the plan and in the diary.
+
+  await user.selectOptions(select, "5"); // What is switched on goes on being shown.
+  expect(screen.getAllByRole("group", { name: /comes from/ }).map((one) => one.getAttribute("aria-label"))).toEqual([
+    "Where team 4 comes from",
+    "Where team 5 comes from",
+  ]);
 });
 
 it("changes the team only with a button of its own", async () => {

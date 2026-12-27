@@ -54,7 +54,10 @@ export function Plan({ kind, plan }: { kind: SubjectKind; plan: Planned[] }) {
             <p className={css.name}>
               <Name of={one} />
             </p>
-            <p className={css.when}>{whenText(one)}</p>
+            <p className={css.when}>
+              {whenText(one)}
+              {byTeam(one)}
+            </p>
             {one.in_the_way && (
               <p className={css.why}>
                 {needsOwner(one) ? <State tone="warn">Needs you</State> : <State tone="on">Not yet</State>}{" "}
@@ -69,6 +72,9 @@ export function Plan({ kind, plan }: { kind: SubjectKind; plan: Planned[] }) {
     </div>
   );
 }
+
+/** The team can have changed since, and the number is what tells two of them apart. */
+const byTeam = ({ one_model: alone, lineup_id: team }: Planned | DiaryEntry) => (alone ? "" : `, team ${team}`);
 
 const whenText = ({ opens_at: opens, ends_at: ends }: Planned) =>
   new Date(opens) <= new Date() ? `Can start now, until ${showNear(ends)}` : `${showNear(opens)} to ${showNear(ends)}`;
@@ -104,6 +110,7 @@ export function Diary({ kind, diary }: { kind: SubjectKind; diary: DiaryEntry[] 
               </p>
               <p className={css.when}>
                 {run === null ? "Until" : "Started"} {showNear(one.at)}
+                {byTeam(one)}
               </p>
               <p className={css.why}>
                 <State tone={tone}>{word}</State>{" "}

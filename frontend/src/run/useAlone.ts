@@ -5,6 +5,7 @@ import type { Agent, RunDocument, SubjectKind } from "../api/types";
 import { modelName } from "../lib/models";
 import { useAnswer } from "../lib/useAnswer";
 import { list } from "../lib/words";
+import type { Team } from "./TeamChoice";
 import { agentsOf, isFake, modelsOf } from "./lineup";
 
 /** The judges first, since one model alone is a judge */
@@ -25,8 +26,9 @@ const LATER =
 const OWN_DOCUMENTS =
   "This reads the documents that were added by hand, and not what the agents have read. So its answer will not count beside theirs. Remove them, and it reads the same.";
 
-/** Whether these agents are one model alone */
-export const isAlone = (agents: Agent[]) => agents.length === 1 && agents[0]?.role === "judge";
+/** Whether these agents are one model alone. A single judge with an instruction is a team. */
+export const isAlone = (agents: Agent[], team: Team | null) =>
+  agents.length === 1 && agents[0]?.role === "judge" && !team?.madeFrom;
 
 const NO_PAPERS: RunDocument[] = [];
 
@@ -47,6 +49,8 @@ interface Draft {
   usual: Agent[];
   /** Null until it is changed for the first time */
   draft: Agent[] | null;
+  /** The saved team that the draft is, if it is one */
+  team: Team | null;
   /** Documents were added to it by hand */
   hasOwn: boolean;
 }
@@ -58,8 +62,8 @@ interface Draft {
  * model gives alone can count, so it offers one that has not answered this yet: from that team,
  * then from the usual one, then from any other that is saved.
  */
-export function useAlone({ wanted, hasRun, kind, event, usual, draft, hasOwn }: Draft) {
-  const isDraft = !hasRun && (wanted || isAlone(draft ?? usual));
+export function useAlone({ wanted, hasRun, kind, event, usual, draft, team: chosenTeam, hasOwn }: Draft) {
+  const isDraft = !hasRun && (wanted || isAlone(draft ?? usual, chosenTeam));
   // Looked up anew whenever a draft becomes one, because runs may have locked meanwhile.
   const load = useMemo(
     () => (isDraft && event !== null ? () => showWhoSaysWhat(kind, event) : null),

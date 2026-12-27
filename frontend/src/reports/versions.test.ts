@@ -2,6 +2,7 @@ import { expect, it } from "vitest";
 import { OUT, listed, reportRun } from "../test/reports";
 import { EVENT } from "../test/samples";
 import { serve } from "../test/server";
+import { madeFrom } from "../test/teams";
 import { choose, labelOf, loadReport } from "./versions";
 
 const RUNS = `GET /events/${EVENT.id}/runs`;
@@ -42,6 +43,22 @@ it("takes the forecast for each question from the run that counts for it", async
   expect(versions).toHaveLength(1);
   expect(versions[0]?.counting.beats_index?.run.id).toBe(3);
   expect(versions[0]?.counting.eps_beat?.run.id).toBe(4);
+});
+
+it("takes a single judge with an instruction for a team", async () => {
+  const judge = (run: ReturnType<typeof reportRun>) => ({ ...run, agents: run.agents.slice(-1) });
+  serve({
+    ...base,
+    [RUNS]: [
+      listed({ id: 4, lineup_id: 13, version: "13:1", locked_at: "2020-04-02T10:00:00Z" }),
+      listed({ id: 3, lineup_id: 12, version: "12:1", locked_at: "2020-04-01T10:00:00Z" }),
+    ],
+    "GET /runs/3": judge(reportRun()),
+    "GET /runs/4": judge(reportRun({ id: 4, made_from: madeFrom() })),
+  });
+  const { versions } = await loadReport(EVENT.id);
+  expect(versions.map(({ alone }) => alone)).toEqual([true, false]);
+  expect(choose(versions, null)?.key).toBe("13:1");
 });
 
 it("begins with the version that locked first, but not with a test", async () => {

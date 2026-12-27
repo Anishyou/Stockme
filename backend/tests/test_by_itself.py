@@ -17,8 +17,15 @@ from sqlalchemy.exc import DBAPIError
 
 from stockme.by_itself import loop, outlook
 from stockme.by_itself.windows import Window
+from stockme.chat.estimate import DocumentSize
 from stockme.config import Settings
-from stockme.db import NO_AMOUNT, NOT_SWITCHED_ON, ROW_NEVER_CHANGES, error_code
+from stockme.db import (
+    NO_AMOUNT,
+    NOT_SWITCHED_ON,
+    ROW_NEVER_CHANGES,
+    TOLD_ALONE,
+    error_code,
+)
 from stockme.main import create_app
 from stockme.models import Country
 from stockme.providers import Prices, ProviderError, Rate
@@ -33,6 +40,7 @@ from tests.helpers import (
     document,
     report_is_out,
 )
+from tests.look_back_helpers import instruct
 from tests.price_helpers import (
     LAST_DAY,
     FakeCloses,
@@ -53,12 +61,16 @@ class Priced(PaidFake):
     def __init__(self) -> None:
         super().__init__()
         self.highest, self.cost = Decimal("0.10"), Decimal("0.05")
+        self.per_token = Decimal(0)
         self.trouble: ProviderError | None = None
 
     async def prices(self, model: str) -> Prices:
         if self.trouble:
             raise self.trouble
-        return Prices(Rate(request=self.highest / 2), Rate(request=self.highest))
+        return Prices(
+            Rate(prompt=self.per_token, request=self.highest / 2),
+            Rate(prompt=self.per_token, request=self.highest),
+        )
 
 
 @pytest.fixture
@@ -1045,7 +1057,110 @@ async def test_what_cannot_be_switched_on(client: AsyncClient, app: FastAPI) -> 
     assert (await show(client))["is_on"] is False
 
 
-# 6. What the database makes sure of
+# 6. A team with an instruction of the owner (045)
+
+
+WORDS = "Say which one-off effects could move the result."
+
+
+async def test_the_instruction_is_part_of_the_agreed_cost(
+    client: AsyncClient, app: FastAPI, paid: Priced, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # Less to read than usual, so that a cent shows the difference.
+    monkeypatch.setattr(loop, "ASSUMED", replace(loop.ASSUMED, sizes=[DocumentSize(2_000)]))
+    await set_budget(client)
+    await add_report(client, app)
+    for roles in (("judge", "judge"), ("judge",)):  # One is a team as well.
+        paid.per_token = Decimal(0)
+        plain = await add_lineup(client, *roles, model=PAID)
+        told = await instruct(app, plain, "judge", WORDS)
+        paid.per_token = Decimal("0.00003")
+        shown = [Decimal((await cost(client, one))["at_most_usd"]) for one in (plain, told)]
+        assert shown[1] > shown[0], roles
+        refused = await press(client, told, at_most_usd=str(shown[0]))
+        assert refused.status_code == 409
+        assert (await press(client, told)).status_code == 200
+    run = await show_run(client, await look(app))
+    assert (run["lineup_id"], run["status"]) == (told, "done")
+    assert Decimal(run["budget_usd"]) == shown[1]
+    assert run["made_from"]["instructions"] == [{"agent": "judge", "text": WORDS}]
+    assert all(WORDS in prompt.system for prompt in paid.prompts)
+
+
+async def test_a_told_judge_is_a_team_and_never_one_model_alone(
+    client: AsyncClient, app: FastAPI
+) -> None:
+    event_id = await add_report(client, app)
+    plain = await add_lineup(client, "judge")
+    told = await instruct(app, plain, "judge", WORDS)
+    team = await add_lineup(client, *TEAM)
+    path = "/api/by-itself/earnings"
+    for number in (team, plain, told):
+        body = {"is_on": True, "team": number, "one_model": told}
+        response = await client.put(path, json=body)
+        assert (response.status_code, "has no instruction" in response.text) == (422, True)
+        asked = {"team": number, "one_model": told}
+        assert (await client.get(f"{path}/cost", params=asked)).status_code == 422
+    forced = (
+        "INSERT INTO forecast_switches (kind, is_on, lineup_id, alone_id) "
+        "VALUES ('earnings', true, :team, :alone)"
+    )
+    assert await refused(app, forced, team=team, alone=told) == TOLD_ALONE
+    async with app.state.sessions() as session:
+        await session.execute(text("SET LOCAL session_replication_role = replica"))
+        with pytest.raises(DBAPIError) as caught:
+            await session.execute(text(forced), {"team": team, "alone": told})
+        assert error_code(caught.value) == TOLD_ALONE
+
+    shown = (await press(client, told, plain)).json()
+    assert shown["team"]["made_from"]["instructions"] == [{"agent": "judge", "text": WORDS}]
+    assert (shown["one_model"]["id"], shown["one_model"]["made_from"]) == (plain, None)
+    first, second = [await show_run(client, await look(app)) for _ in range(2)]
+    assert (first["lineup_id"], second["lineup_id"]) == (told, plain)
+    diary = (await show(client))["diary"]
+    named = [(one["lineup_id"], one["one_model"]) for one in diary]
+    assert named == [(plain, True), (told, False)]
+
+    said = (await client.get(f"/api/events/{event_id}/who-says-what")).json()[0]
+    assert (said["agents"]["run_id"], said["one_model"]["run_id"]) == (first["id"], second["id"])
+    # The Lab counts the first as a team, and both for the test of the idea.
+    await report_is_out(app, event_id)
+    await add_result(client, event_id, EPS_RESULT)
+    params = {"question": "eps_beat", "version": first["version"]}
+    beside = (await client.get("/api/lab/beside", params=params)).json()
+    assert beside["version"]["one_model"] is None
+    assert [one["other"]["lineup_id"] for one in beside["beside"] if one["other"]] == [plain]
+    params = {"question": "eps_beat"}
+    [test] = (await client.get("/api/lab/tests", params=params)).json()["tests"]
+    assert (test["lineup_id"], test["comparison"]["shared_events"]) == (told, 1)
+    assert test["left_out"] == []
+
+
+async def test_the_other_team_can_be_asked_after_a_run_by_itself(
+    client: AsyncClient, app: FastAPI, paid: Priced
+) -> None:
+    await set_budget(client)
+    event_id = await add_report(client, app)
+    plain = await add_lineup(client, *TEAM, model=PAID)
+    told = await instruct(app, plain, "judge", WORDS)
+    paid.per_token = Decimal("0.000003")
+    assert (await press(client, told)).status_code == 200
+    first = await look(app)
+    offers = "/api/runs/{}/other-versions"
+    [offer] = (await client.get(offers.format(first))).json()
+    assert (offer["lineup_id"], offer["can_start"]) == (plain, True)
+    body = {"lineup_id": plain, "documents_of_run": first}
+    started = await client.post(f"/api/events/{event_id}/runs", json=body)
+    assert started.status_code == 202, started.text
+    await asyncio.wait_for(app.state.runner.wait(started.json()["id"]), 20)
+    [back] = (await client.get(offers.format(started.json()["id"]))).json()
+    assert (back["lineup_id"], back["run_id"]) == (told, first)
+    # The same documents, so the difference is the instruction.
+    prices = [Decimal(one["estimate"]["at_most_usd"]) for one in (offer, back)]
+    assert prices[1] > prices[0]
+
+
+# 7. What the database makes sure of
 
 
 BY_ITSELF = (

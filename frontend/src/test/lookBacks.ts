@@ -92,7 +92,7 @@ export const wrongCall = (number: number, change: string | null = null): WrongCa
   about: "2027-Q1",
   chance: "0.69",
   idea: change
-    ? { look_back_id: number, change, agent: "judge", effect: "Fewer surprises.", decision: "undecided" }
+    ? { look_back_id: number, change, agent: "judge", effect: "Fewer surprises.", decision: "undecided", versions: [] }
     : null,
 });
 

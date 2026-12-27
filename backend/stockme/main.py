@@ -19,6 +19,7 @@ from stockme.api import (
     companies,
     events,
     health,
+    ideas,
     lab,
     lineups,
     looking_back,
@@ -159,6 +160,7 @@ def create_app(
     api.include_router(who_says_what.router)
     api.include_router(lab.router)
     api.include_router(looking_back.router)
+    api.include_router(ideas.router)
     api.include_router(by_itself.router)
     app.include_router(api)
     return app

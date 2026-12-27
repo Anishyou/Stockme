@@ -8,6 +8,7 @@ import type {
   Forecast,
   Lineup,
   NewDocument,
+  OtherVersion,
   Run,
   SubjectKind,
 } from "./types";
@@ -45,6 +46,10 @@ export const listRuns = (kind: SubjectKind, id: number) =>
 
 export const showRun = async (id: number, signal?: AbortSignal) =>
   withoutStatements(await request<RunAnswer>("GET", `/runs/${id}`, signal ? { signal } : {}));
+
+/** Who could answer the same question for a test of an idea, and what that would cost */
+export const listOtherVersions = (run: number) =>
+  request<OtherVersion[]>("GET", `/runs/${run}/other-versions`);
 
 export const cancelRun = async (id: number) =>
   withoutStatements(await request<RunAnswer>("POST", `/runs/${id}/cancel`));

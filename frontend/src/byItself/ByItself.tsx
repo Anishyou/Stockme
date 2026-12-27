@@ -2,7 +2,8 @@ import { useCallback, useEffect, useId, useRef, useState, type ReactNode } from 
 import { showBudget } from "../api/budget";
 import { costByItself, showByItself, startByItself, stopByItself, type Chosen } from "../api/byItself";
 import { messageOf } from "../api/request";
-import { listLineups, saveLineup } from "../api/runs";
+import { listAllLineups } from "../api/lab";
+import { saveLineup } from "../api/runs";
 import type { Budget, ByItself as Saved, Lineup, SubjectKind } from "../api/types";
 import { useVisits } from "../lib/browser";
 import { showMoment } from "../lib/dates";
@@ -14,6 +15,7 @@ import box from "../lookback/InLab.module.css";
 import { MonthlyBudget } from "../run/MonthlyBudget";
 import { agentsOf, describe, isFake } from "../run/lineup";
 import { isAlone } from "../run/useAlone";
+import { MadeFrom } from "../teams/MadeFrom";
 import { Button } from "../ui/Button";
 import { Field } from "../ui/Field";
 import { State } from "../ui/State";
@@ -40,7 +42,7 @@ export function ByItself({ kind }: { kind: SubjectKind }) {
   const visits = String(useVisits());
   const load = useCallback(() => showByItself(kind), [kind]);
   const { data, error, reload } = useAnswer(load, visits);
-  const teams = useAnswer(listLineups, visits);
+  const teams = useAnswer(listAllLineups, visits);
   const title = useId();
   return (
     <section aria-labelledby={title} className={`${box.section ?? ""} ${css.card ?? ""}`}>
@@ -73,7 +75,8 @@ interface ChoiceProps {
 }
 
 function Choice({ kind, saved, lineups, onSaved }: ChoiceProps) {
-  const teams = lineups.filter((one) => !isAlone(one.agents));
+  // A single judge with an instruction is a team as well.
+  const teams = lineups.filter((one) => !isAlone(one.agents, { id: one.id, madeFrom: one.made_from }));
   const [chosen, setChosen] = useState<number | null>(null);
   const [wantsAlone, setWantsAlone] = useState<boolean | null>(null);
   const [sending, setSending] = useState(false);
@@ -83,7 +86,12 @@ function Choice({ kind, saved, lineups, onSaved }: ChoiceProps) {
   const toggle = useRef<HTMLButtonElement>(null);
   const budget = useAnswer(showBudget, String(useVisits()));
 
-  const team = teams.find(({ id }) => id === (chosen ?? saved.team?.id)) ?? saved.team ?? teams[0];
+  const team =
+    teams.find(({ id }) => id === (chosen ?? saved.team?.id)) ??
+    saved.team ??
+    // A new version is only for whoever chooses it.
+    teams.find((one) => !one.made_from) ??
+    teams[0];
   const withAlone = wantsAlone ?? saved.one_model !== null;
   const judge = team && agentsOf(team.agents, "judge")[0];
   const teamId = team?.id;
@@ -153,6 +161,9 @@ function Choice({ kind, saved, lineups, onSaved }: ChoiceProps) {
   return (
     <>
       <p>{stateOf(saved)}</p>
+      {saved.is_on && saved.team && saved.team.id !== team.id && (
+        <MadeFrom of={saved.team.made_from} team={saved.team.id} />
+      )}
       {saved.is_on && !isOther && (
         <Needed
           saved={saved}
@@ -184,6 +195,7 @@ function Choice({ kind, saved, lineups, onSaved }: ChoiceProps) {
           )}
         </Field>
       </div>
+      <MadeFrom of={team.made_from} team={team.id} />
       <label className={css.check}>
         <input
           type="checkbox"
@@ -331,5 +343,5 @@ function Money({ budget, onChange }: { budget: Budget | null; onChange: () => vo
 function stateOf({ is_on: isOn, team, one_model: alone, since, at_most_usd: agreed }: Saved): string {
   if (!isOn || !team || !since) return "Nothing starts by itself. You start each forecast with the button on its page.";
   const limit = agreed === null ? "" : ` You agreed to at most ${usdUp(agreed)} for each run.`;
-  return `On since ${showMoment(since)} with ${teamName(team)}${alone ? ", and one model alone after it" : ""}.${limit}`;
+  return `On since ${showMoment(since)} with ${teamName(team).replace("Team", "team")}${alone ? ", and one model alone after it" : ""}.${limit}`;
 }

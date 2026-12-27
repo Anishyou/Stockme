@@ -4,6 +4,7 @@ import { chanceText } from "../lib/decimal";
 import { count } from "../lib/words";
 import { modelName } from "../lib/models";
 import { aloneLink } from "../run/address";
+import { MadeFrom } from "../teams/MadeFrom";
 import { ButtonLink } from "../ui/ButtonLink";
 import { ExternalLink } from "../ui/ExternalLink";
 import { TestMark } from "../ui/TestBand";
@@ -42,6 +43,9 @@ export function WhoSaysWhat({ kind, id, voices: { data, error, reload }, version
   const first = answered.find((said) => said.one_model.can_ask);
   const isTest = answered.every((said) => said.made_up);
   const others = answered.map((said) => otherShown(shown, versions, said));
+  // Those that this part is about, but not the rest of the page, which shows its own.
+  const ours = answered.map((said) => said.agents.version);
+  const elsewhere = versions.filter((version) => version !== shown && ours.includes(version.key));
   const forAll = others.every((text) => text === others[0]);
   return (
     <section aria-label="Who says what" className={css.voices}>
@@ -49,6 +53,9 @@ export function WhoSaysWhat({ kind, id, voices: { data, error, reload }, version
         Who says what {isTest && <TestMark />}
       </h2>
       {forAll && others[0] && <p className={css.another}>{others[0]}</p>}
+      {elsewhere.map(({ run }) => (
+        <MadeFrom key={run.lineup_id} of={run.made_from} team={run.lineup_id} />
+      ))}
       {answered.map((said, place) => (
         <div key={said.question} className={css.question}>
           {answered.length > 1 && (

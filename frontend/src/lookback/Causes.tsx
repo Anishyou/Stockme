@@ -37,8 +37,9 @@ export function Causes({
       )}
       {hasIdeas && (
         <p className={css.lead}>
-          <strong>The ideas change nothing by themselves.</strong> “Worth testing” and “Drop” only sort this list: a
-          test needs a new version of the team, which is built separately.
+          <strong>The ideas change nothing by themselves.</strong> “Worth testing” and “Drop” only sort this list.
+          To try one out, mark it as worth testing and press “Test this idea”: you write the instruction,
+          and it makes a new team beside the old one.
         </p>
       )}
       {causes.length > 0 && (
@@ -90,7 +91,7 @@ function Ideas({ calls, onNews }: { calls: WrongCall[]; onNews?: (() => void) | 
     <ul className={css.ideas}>
       {found.map(({ idea, call }) => (
         <li key={idea.look_back_id}>
-          <IdeaCard idea={idea} from={<FromLink call={call} />} onNews={onNews} />
+          <IdeaCard idea={idea} team={parseInt(call.version)} from={<FromLink call={call} />} onNews={onNews} />
         </li>
       ))}
     </ul>

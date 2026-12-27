@@ -6,10 +6,12 @@ from sqlalchemy import select
 from sqlalchemy.orm import joinedload, selectinload
 
 from stockme.db import SessionFactory
+from stockme.forecasting.instructions import Instruction, read_instructions
 from stockme.models import (
     ChangeKind,
     Direction,
     EarningsEvent,
+    Lineup,
     PriceQuestion,
     Question,
     ReportMark,
@@ -147,6 +149,7 @@ class Plan:
     case: Case | PriceCase
     agents: tuple[Agent, ...]
     documents: tuple[Document, ...]
+    instructions: tuple[Instruction, ...] = ()  # As they were saved with the lineup.
 
 
 async def load_plan(sessions: SessionFactory, run_id: int) -> Plan:
@@ -160,8 +163,10 @@ async def load_plan(sessions: SessionFactory, run_id: int) -> Plan:
             selectinload(Run.agents).joinedload(RunAgent.agent),
         )
     )
+    told = select(Lineup.instructions).join(Run, Run.lineup_id == Lineup.id)
     async with sessions() as session:
         run = (await session.scalars(query)).one()
+        instructions = (await session.scalars(told.where(Run.id == run_id))).one()
     return Plan(
         run_id=run.id,
         lineup_id=run.lineup_id,
@@ -183,6 +188,7 @@ async def load_plan(sessions: SessionFactory, run_id: int) -> Plan:
             )
             for d in run.documents
         ),
+        instructions=read_instructions(instructions),
     )
 
 

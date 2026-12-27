@@ -36,7 +36,7 @@ async def ask_agents(plan: Plan, caller: Caller) -> list[tuple[Agent, Verdict]]:
     # Each judge gets the same material and nothing from another judge.
     material = _for_the_others(plan, facts, debate)
     judges = [agent for agent in plan.agents if agent.role is Role.JUDGE]
-    return await _together(_judge(caller, judge, material) for judge in judges)
+    return await _together(_judge(plan, caller, judge, material) for judge in judges)
 
 
 async def _read(plan: Plan, caller: Caller) -> list[Claim]:
@@ -72,7 +72,7 @@ async def _investigate(
     async def investigate(agent: Agent) -> tuple[Claim, ...]:
         findings = await caller.ask(
             agent,
-            build_prompt(agent.role, material),
+            build_prompt(agent.role, material, plan.instructions),
             lambda text: read_findings(text, agent.role, material.names),
         )
         await _record(caller, agent, findings.claims, findings.dropped)
@@ -96,7 +96,7 @@ async def _compare(plan: Plan, caller: Caller) -> list[Claim]:
     async def compare(agent: Agent) -> tuple[Claim, ...]:
         findings = await caller.ask(
             agent,
-            build_changes_prompt(reports, material),
+            build_changes_prompt(reports, material, plan.instructions),
             lambda text: read_changes(text, texts),
         )
         await _record(caller, agent, findings.claims, findings.dropped)
@@ -115,10 +115,14 @@ async def _record(caller: Caller, agent: Agent, claims: Sequence[Claim], dropped
     )
 
 
-async def _judge(caller: Caller, judge: Agent, material: Material) -> tuple[Agent, Verdict]:
+async def _judge(
+    plan: Plan, caller: Caller, judge: Agent, material: Material
+) -> tuple[Agent, Verdict]:
     questions = material.case.questions
     verdict = await caller.ask(
-        judge, build_prompt(judge.role, material), lambda text: read_verdict(text, questions)
+        judge,
+        build_prompt(judge.role, material, plan.instructions),
+        lambda text: read_verdict(text, questions),
     )
     await caller.record(judge, AgentState.DONE, reason=verdict.reason)
     return judge, verdict

@@ -94,7 +94,7 @@ async def compare_two_versions(
     await one_moment(session)
     records = await load_records(session, topic)
     one, two = find_version(records, first), find_version(records, second)
-    if summaries.is_team_against_model(one, two):
+    if summaries.needs_readings(one, two):
         runs = compared_runs(records, first, [second])
         [records] = await with_readings(session, [records], runs)
     await session.close()
@@ -108,6 +108,7 @@ async def compare_two_versions(
             "different_sessions": only_for_prices(topic, duel.different_sessions),
             "answered_before": duel.answered_before,
             "different_documents": duel.different_documents,
+            "before_saved": duel.before_saved,
             "comparison": duel.comparison,
             "further_results": duel.further_results,
         }
@@ -185,7 +186,8 @@ async def show_leaderboard(
     ] = None,
 ) -> LeaderboardOut:
     """Only events that every listed model judged count, so one rarely used model can
-    empty the board. Name the models to leave it out."""
+    empty the board. Name the models to leave it out. Judges with an instruction of the owner only
+    count with a `lineup_id`, where all of them have it: they say little about the model."""
     await one_moment(session)
     records = await load_records(session, topic)
     answers = await load_answers(session, topic.question, lineup_id)
@@ -244,6 +246,7 @@ def version_fields(summary: summaries.VersionSummary) -> dict[str, Any]:
         "lineup_name": version.lineup_name,
         "prompt_version": version.prompt_version,
         "one_model": version.one_model,
+        "made_from": version.made_from,
         "events": summary.events,
         "left_out": {reason.value: summary.left_out[reason] for reason in LeftOut},
     }

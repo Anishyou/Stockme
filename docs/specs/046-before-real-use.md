@@ -41,6 +41,9 @@ months of results. Pages, words and small behaviour. No migration.
   too". "Start over" asks first if documents would go.
 - **One model alone has a place of its own** in the store. It is made for one question and is no team for
   another, so opening, changing or starting it leaves the kept question and team as they are.
+- **A saved team (045) is kept by its number** and never with the words of its instruction. After a reload the
+  number is looked up, and nothing can start before that. If the team is not there any more with these agents,
+  the number goes and the page says that they have no instruction.
 - **A start forgets the question, its team and its documents**, and not the documents of other questions. What
   a run has read is kept as such, so that one model alone still reads what the agents read after a reload.
 - **The usual team of Claude:** Haiku 5.5 for the four analysts, Sonnet 5.6 for bull and bear, and Opus 5.6,
@@ -58,10 +61,13 @@ months of results. Pages, words and small behaviour. No migration.
   and keeps a number of agents that was changed since. Its wish is kept in `localStorage`, holds only while the key is there, and never changes a
   team that is already real. An agent that joins a team of Claude is no test agent (`GET /api/claude-team`),
   and one that the chat brings back into any other real team gets a model that is there already.
+- **A team with an instruction (045) is not offered this step.** With other models it would be another team,
+  without the instruction, and nobody should lose that by a press that is about something else.
 - **In the Lab only what nobody chose** leaves test versions out, also in the chart of all versions. An
   address or a press can still name them.
 - **What differs between teams** is said in few words, the judges first: "judges on Claude Opus 5.6". If
-  that does not tell two apart, their numbers do, as before.
+  that does not tell two apart, their numbers do, as before. A number also stands where 045 needs one: at a
+  version made from an idea, at the team it came from, and at a name that is cut.
 - **"Again"** means that there is at least one. "Put the news analyst back" changes nothing if one is there,
   and never brings back more than one, since the chat remembers no earlier message (007).
 - **Past prices alone** are for questions about the share price, also in the estimate. The wording of the

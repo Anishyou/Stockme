@@ -103,6 +103,11 @@ export function setModel(agents: Agent[], role: Role, model: string, place?: num
   return withRole(agents, role, models);
 }
 
+export const plain = ({ role, model }: Agent): Agent => ({ role, model });
+
+export const isSame = (one: Agent[], other: Agent[]) =>
+  JSON.stringify(one.map(plain)) === JSON.stringify(other.map(plain));
+
 export const isFake = (model: string) => model.startsWith("fake:");
 
 /** The same agents on other models. Several of a role take those of their role in turn. */

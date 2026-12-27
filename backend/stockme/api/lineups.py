@@ -3,10 +3,12 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import selectinload
 
 from stockme.api.companies import Limit, Offset
-from stockme.api.schemas import ClaudeTeamOut, LineupIn, LineupOut
+from stockme.api.saved_teams import show_made_from
+from stockme.api.schemas import ClaudeTeamOut, LineupAgentOut, LineupIn, LineupOut
 from stockme.chat.lineup import CLAUDE_TEAM
 from stockme.db import Session
 from stockme.forecasting.repeats import find_lineup
+from stockme.lab.made_from import MadeFrom, load_made_from
 from stockme.models import Lineup, LineupAgent
 from stockme.providers import PROVIDERS, Anthropic
 
@@ -39,12 +41,12 @@ async def show_claude_team(request: Request) -> ClaudeTeamOut:
 async def add_lineup(body: LineupIn, session: Session, response: Response) -> LineupOut:
     """Lineups never change. To edit one, save the new version as another lineup. If there is one
     with exactly these agents in this order, it is the answer, with the name that it has: the Lab
-    tells versions apart by their lineup."""
+    tells versions apart by their lineup. None that is saved or found here has an instruction."""
     await session.execute(select(func.pg_advisory_xact_lock(SAVING_A_LINEUP)))
     if known := await find_lineup(session, [(agent.role, agent.model) for agent in body.agents]):
         response.status_code = 200
         there = await session.get_one(Lineup, known, options=[selectinload(Lineup.agents)])
-        return LineupOut.model_validate(there)
+        return show_lineup(there)
     lineup = Lineup(
         name=body.name,
         agents=[
@@ -54,7 +56,7 @@ async def add_lineup(body: LineupIn, session: Session, response: Response) -> Li
     )
     session.add(lineup)
     await session.commit()
-    return LineupOut.model_validate(lineup)
+    return show_lineup(lineup)
 
 
 @router.get("/lineups")
@@ -66,4 +68,16 @@ async def list_lineups(session: Session, limit: Limit = 100, offset: Offset = 0)
         .limit(limit)
         .offset(offset)
     )
-    return [LineupOut.model_validate(lineup) for lineup in await session.scalars(query)]
+    lineups = (await session.scalars(query)).all()
+    made_from = await load_made_from(session, [lineup.id for lineup in lineups])
+    return [show_lineup(lineup, made_from.get(lineup.id)) for lineup in lineups]
+
+
+def show_lineup(lineup: Lineup, made_from: MadeFrom | None = None) -> LineupOut:
+    return LineupOut(
+        id=lineup.id,
+        name=lineup.name,
+        created_at=lineup.created_at,
+        agents=[LineupAgentOut.model_validate(agent) for agent in lineup.agents],
+        made_from=show_made_from(made_from),
+    )

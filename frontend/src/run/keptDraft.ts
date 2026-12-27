@@ -29,6 +29,8 @@ export interface Kept {
   place: Place;
   /** Null for the usual team */
   team: Agent[] | null;
+  /** The saved team that these agents are. Whether it is still there, only the service knows. */
+  number: number | null;
   /** The agents that Claude took the place of */
   before: Agent[] | null;
   papers: Papers;
@@ -42,6 +44,7 @@ interface Stored {
   /** Null if there is no draft but the documents */
   address: string | null;
   team: unknown;
+  number: unknown;
   before: unknown;
   alone: { address: string; team: unknown } | null;
   papers: unknown;
@@ -81,6 +84,12 @@ function teamOf(value: unknown): Agent[] | null {
   if (!Array.isArray(value) || value.length > MOST_AGENTS || !value.every(isAgent)) return null;
   const team = value.map(({ role, model }) => ({ role, model }));
   return team.some(({ role }) => role === "judge") ? team : null;
+}
+
+/** Without its agents, a number says nothing. */
+function savedOf({ team: agents, number }: Stored): Pick<Kept, "team" | "number"> {
+  const team = teamOf(agents);
+  return { team, number: team && typeof number === "number" && number > 0 && Number.isInteger(number) ? number : null };
 }
 
 function documentOf(value: unknown): NewDocument | null {
@@ -125,11 +134,12 @@ function papersOf(value: unknown): Papers {
 
 function load(): Stored {
   const value = read(DRAFT);
-  if (!isObject(value)) return { address: null, team: null, before: null, alone: null, papers: null };
-  const { address, team, before, alone, papers } = value;
+  if (!isObject(value)) return { address: null, team: null, number: null, before: null, alone: null, papers: null };
+  const { address, team, number, before, alone, papers } = value;
   return {
     address: typeof address === "string" ? address : null,
     team,
+    number,
     before,
     alone: isObject(alone) && typeof alone.address === "string" ? { address: alone.address, team: alone.team } : null,
     papers,
@@ -149,13 +159,13 @@ export function beginDraft(): Kept {
   // Read as an address is, since anything can stand in there.
   const place = isAnywhere ? { ...readAddress(kept.address ?? ""), alone: false, run: null } : named;
   const papers = papersOf(kept.papers);
-  if (!place.alone) return { place, team: teamOf(kept.team), before: teamOf(kept.before), papers };
+  if (!place.alone) return { place, ...savedOf(kept), before: teamOf(kept.before), papers };
   const own = kept.alone?.address === plainAddress(place) ? teamOf(kept.alone.team) : null;
-  return { place, team: own?.length === 1 ? own : null, before: null, papers };
+  return { place, team: own?.length === 1 ? own : null, number: null, before: null, papers };
 }
 
 /** The team of the draft that waits while the page is about one model alone */
-export const waitingTeam = () => teamOf(load().team);
+export const waitingTeam = () => savedOf(load());
 
 const stored = () =>
   attempt(
@@ -200,19 +210,19 @@ function follow(tell: () => void) {
 }
 
 /** Keeps this draft as long as it is on. Gives back what a reload would lose. */
-export function useKeptDraft({ place, team, before, papers }: Kept, isOn: boolean): Lost {
+export function useKeptDraft({ place, team, number, before, papers }: Kept, isOn: boolean): Lost {
   useEffect(() => {
-    if (isOn) keepDraft({ place, team, before, papers });
-  }, [isOn, place, team, before, papers]);
+    if (isOn) keepDraft({ place, team, number, before, papers });
+  }, [isOn, place, team, number, before, papers]);
   return useSyncExternalStore(follow, () => lost);
 }
 
-function keepDraft({ place, team, before, papers }: Kept) {
+function keepDraft({ place, team, number, before, papers }: Kept) {
   const old = load();
   const address = plainAddress(place);
   const next = place.alone
     ? { ...old, alone: team ? { address, team } : old.alone }
-    : { ...old, address: team || address !== "/" ? address : null, team, before };
+    : { ...old, address: team || address !== "/" ? address : null, team, number, before };
   const without = store(next, papers);
   setLost({ ...without, team: without.team && team !== null });
 }
@@ -254,7 +264,7 @@ function store(draft: Omit<Stored, "papers">, papers: Papers): Lost {
 export function forgetStarted(place: Place, others: Papers) {
   const old = load();
   store(
-    place.alone ? { ...old, alone: null } : { ...old, address: null, team: null, before: null },
+    place.alone ? { ...old, alone: null } : { ...old, address: null, team: null, number: null, before: null },
     others,
   );
   setLost(NOTHING);

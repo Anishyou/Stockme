@@ -16,6 +16,7 @@ from stockme.chat.estimate import AskPrices, DocumentSize, Estimate, estimate, n
 from stockme.chat.phrases import CENT, exact
 from stockme.db import database_clock
 from stockme.forecasting.calls import ANSWERS
+from stockme.forecasting.instructions import read_instructions
 from stockme.forecasting.monthly import only_free, take_turn
 from stockme.forecasting.obstacles import BlockedBy, CannotStart
 from stockme.forecasting.pipeline import reads_earlier_report
@@ -195,7 +196,7 @@ async def _begin(
     # Worked out before it is this start's turn, because a price list can be slow.
     price = None
     if not only_free(models, providers):
-        price = await _foresee_cost(ready, subject, reading, starter.ask_prices)
+        price = await foresee_cost(ready, subject, reading, starter.ask_prices)
     budget = ready.budget
     if no_press and no_press.own_cost_only and price and (most := highest(price, starter)):
         budget = min(budget, ANSWERS * most)
@@ -235,7 +236,7 @@ async def _begin(
     return run.id
 
 
-async def _foresee_cost(
+async def foresee_cost(
     ready: Ready,
     subject: EarningsEvent | PriceQuestion,
     reading: Reading,
@@ -253,6 +254,7 @@ async def _foresee_cost(
         ask_prices,
         ready.budget,
         own_budget=ready.own_budget,
+        instructions=read_instructions(ready.lineup.instructions),
     )
 
 

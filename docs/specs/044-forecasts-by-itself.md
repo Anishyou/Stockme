@@ -99,6 +99,12 @@ was started, so that a collection goes first.
   key, a price that is not known. Whatever can still come in by itself is "Not yet".
 - **The news of all companies** are collected while the weekly switch is on, also where no report is
   near.
+- **A team with an instruction (045)** can be switched on like any other. The page shows the instruction
+  word for word, and the agreed amount is for the longer prompt. A single judge with an instruction is a
+  team, so it can be the team but never the one model alone: the page, the service and the database
+  (migration 0015) refuse that. The page never proposes a team with an instruction by itself.
+- **Teams have their number** in the list of teams, the plan and the diary, because two of them can have the
+  same agents.
 - **In the page** it is the third part of Forecasts. A run that started by itself says so in the
   list of runs.
 

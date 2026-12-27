@@ -3,6 +3,7 @@ import { expect, it, vi } from "vitest";
 import type { ChatAnswer } from "../api/types";
 import { START, ask, asking, button, draftOf, isBlocked, pickEvent, step, user } from "../test/page";
 import { chatAnswer, serve } from "../test/server";
+import { TEAMS } from "../test/teams";
 import { DEFAULT_AGENTS } from "./lineup";
 import { RunPage } from "./RunPage";
 
@@ -178,4 +179,21 @@ it("says what a run costs is not known, instead of working on it for ever", asyn
   await waitFor(() => {
     expect(button(OFFER)).toBeEnabled();
   });
+});
+
+it.each([
+  ["offered", OFFER],
+  ["taken back", BACK],
+])("is not %s for a team with an instruction, which would be gone with other models", async (_, name) => {
+  const api = open({ "GET /lineups": TEAMS });
+  await pickEvent();
+  if (name === BACK) await user.click(await screen.findByRole("button", { name: OFFER }));
+  expect(await screen.findByRole("button", { name })).toBeVisible();
+  await user.selectOptions(await screen.findByLabelText("Team"), "13");
+  expect(screen.queryByRole("button", { name: OFFER })).toBeNull();
+  expect(screen.queryByRole("button", { name: BACK })).toBeNull();
+  await expect.poll(() => api.sent("POST /chat").at(-1)).toMatchObject({ draft: { lineup_id: 13 } });
+  // Team 12 has none, so nothing gets lost.
+  await user.selectOptions(screen.getByLabelText("Team"), "12");
+  expect(await screen.findByRole("button", { name: OFFER })).toBeVisible();
 });

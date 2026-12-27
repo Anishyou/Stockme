@@ -1,5 +1,14 @@
 import { request } from "./request";
-import type { InCommon, IdeaDecision, LookBack, LookBackCost, LookBacks, LookBackSwitch } from "./types";
+import type {
+  InCommon,
+  IdeaDecision,
+  Lineup,
+  LookBack,
+  LookBackCost,
+  LookBacks,
+  LookBackSwitch,
+  NewVersion,
+} from "./types";
 
 const ROOT = "/looking-back";
 
@@ -32,3 +41,7 @@ export const showInCommon = () => request<InCommon>("GET", `${ROOT}/in-common`);
 
 export const decide = (lookBack: number, decision: IdeaDecision) =>
   request("PUT", `${ROOT}/ideas/${lookBack}`, { body: { decision } });
+
+/** Makes a new team of it. The same twice gives the first one back. */
+export const saveVersion = (lookBack: number, version: NewVersion) =>
+  request<Lineup>("POST", `${ROOT}/ideas/${lookBack}/version`, { body: version });

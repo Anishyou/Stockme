@@ -5,6 +5,7 @@ import hashlib
 import json
 import secrets
 from collections.abc import Sequence
+from dataclasses import asdict
 from datetime import UTC, datetime
 from decimal import Decimal
 from typing import Any
@@ -127,6 +128,12 @@ def write_statement(
                 {"position": agent.position, "role": agent.role, "model": agent.model}
                 for agent in plan.agents
             ],
+            # Left out where there is none, so that those statements stay as they always were.
+            **(
+                {"instructions": [asdict(one) for one in plan.instructions]}
+                if plan.instructions
+                else {}
+            ),
         },
         "votes": [
             {
