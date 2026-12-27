@@ -88,6 +88,12 @@ read it, changed it if they like, and saved it.
 what teams are measured against. It counts as a team of the owner everywhere: it can stand for "our agents"
 if it locks first, the plain model can still be asked beside it, and it takes no place from it.
 
+**Forecasts that start by themselves (044)** can be made by a version like by any other team, once the owner
+has switched it on and agreed to its cost, which has the instruction in it. A single judge with an
+instruction can only be the team there, not the one model alone beside it. The other team of the test is
+still asked by hand, with its cost first, unless it is that one model alone: then every question that starts
+by itself counts for the test without a press.
+
 **The leaderboard of models** leaves out judges with an instruction, for them or for the whole team, unless it
 is asked for one lineup. An instruction for another agent leaves the judges in it.
 
@@ -104,6 +110,10 @@ is asked for one lineup. An instruction for another agent leaves the judges in i
 - "It helped" and "It did not help" are only said when the interval of 003 excludes zero.
 
 ## Known gaps
+- **Only one team of a test can start by itself** for a kind of question (044), so the other one needs a press
+  for each question. The Lab does not remind the owner of those that are still to be asked.
+- **Dropping a version does not switch it off.** If it starts by itself (044), it goes on until the owner
+  switches it off there.
 - **New wording of the prompts starts the count anew,** as for every version (002).
 - **Many tests at once:** each has its own 95%, so one in 20 looks different by luck (003). Nothing corrects
   for that, or for looking again and again until one looks good.

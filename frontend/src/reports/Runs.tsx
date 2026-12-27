@@ -49,7 +49,8 @@ export function Runs({ kind, id, runs, out }: Props) {
             <div>
               <h3>{worth(run)}</h3>
               <p className={css.small}>
-                <bdi>{run.lineup_name}</bdi> ({labelOf(run, runs).replace("Team", "team")}), {showMoment(run.started_at)}{" "}
+                <bdi>{run.lineup_name}</bdi> ({labelOf(run, runs).replace("Team", "team")}), {showMoment(run.started_at)}
+                {run.by_itself && ", started by itself"}{" "}
                 {run.made_up && <TestMark />}
               </p>
               <MadeFromFold of={run.made_from} team={run.lineup_id} />

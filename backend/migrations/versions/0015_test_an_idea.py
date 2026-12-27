@@ -5,7 +5,7 @@ from alembic import op
 from sqlalchemy.dialects.postgresql import JSONB
 
 revision = "0015"
-down_revision = "0013"
+down_revision = "0014"
 branch_labels = None
 depends_on = None
 
@@ -48,6 +48,17 @@ BEGIN
             USING ERRCODE = 'SM262';
     END IF;
     NEW.decided_at := clock_timestamp();
+    RETURN NEW;
+END $$;
+
+-- Teams are measured against the plain model. With an instruction, a single judge is a team.
+CREATE FUNCTION check_one_model_alone() RETURNS trigger
+LANGUAGE plpgsql SET search_path = public, pg_temp AS $$
+BEGIN
+    IF EXISTS (SELECT FROM lineups WHERE id = NEW.alone_id AND instructions <> '[]') THEN
+        RAISE EXCEPTION 'One model alone has no instruction'
+            USING ERRCODE = 'SM263';
+    END IF;
     RETURN NEW;
 END $$;
 """
@@ -101,10 +112,15 @@ def upgrade() -> None:
         "BEFORE UPDATE OR DELETE OR TRUNCATE ON version_decisions "
         "FOR EACH STATEMENT EXECUTE FUNCTION refuse_change()"
     )
+    op.execute(
+        "CREATE TRIGGER forecast_switches_one_model BEFORE INSERT ON forecast_switches "
+        "FOR EACH ROW EXECUTE FUNCTION check_one_model_alone()"
+    )
     # ALWAYS: also in replica mode, as in 0002.
     for table, name in (
         ("lineups", "instructed"),
         ("version_decisions", "decided_at"),
         ("version_decisions", "never_change"),
+        ("forecast_switches", "one_model"),
     ):
         op.execute(f"ALTER TABLE {table} ENABLE ALWAYS TRIGGER {table}_{name}")

@@ -64,6 +64,7 @@ export const listed = (change: Partial<EventRun> = {}): EventRun => ({
   prompt_version: "1",
   version: "1:1",
   made_from: null,
+  by_itself: false,
   locked_at: "2020-04-01T10:05:00Z",
   counts_for: ["eps_beat", "beats_index"],
   status: "done",

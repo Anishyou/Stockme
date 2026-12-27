@@ -217,7 +217,7 @@ async def test_new_prompts_make_a_new_version(
     event_id = await add_event(client)
     lineup_id = await add_lineup(client, "judge")
     await run(client, app, event_id, lineup_id)
-    monkeypatch.setattr("stockme.api.runs.PROMPT_VERSION", "2")
+    monkeypatch.setattr("stockme.api.starting.PROMPT_VERSION", "2")
     await run(client, app, event_id, lineup_id)
     await report_is_out(app, event_id)
     await add_result(client, event_id, EPS_RESULT)

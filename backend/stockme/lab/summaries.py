@@ -216,8 +216,8 @@ def is_team_against_model(first: Version, second: Version) -> bool:
 
 
 def trial_begins(first: Version, second: Version) -> datetime | None:
-    """When the newer one was saved, if it was made from the other one, in one step or more. What was
-    answered before can have led to its instruction."""
+    """When the newer one was saved, if it was made from the other, in one step or more. What
+    was answered before can have led to its instruction."""
     for new, old in ((first, second), (second, first)):
         if new.made_from and old.lineup_id in new.made_from.ancestors:
             return new.made_from.saved_at

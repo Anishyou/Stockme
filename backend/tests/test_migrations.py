@@ -137,6 +137,24 @@ def test_reports_from_before_0009_keep_their_numbers_and_forecasts(server: URL) 
         run_on_server(server, f"DROP DATABASE {name} WITH (FORCE)")
 
 
+def test_runs_from_before_0014_were_started_by_hand(server: URL) -> None:
+    name = f"stockme_test_{uuid.uuid4().hex[:12]}"
+    run_on_server(server, f"CREATE DATABASE {name}")
+    engine = create_engine(server.set(database=name))
+    try:
+        migrate(server.set(database=name), "0013")
+        with engine.begin() as connection:
+            for statement in IN_USE.split(";\n"):
+                connection.execute(text(statement))
+        migrate(server.set(database=name), "0014")
+        with engine.connect() as connection:
+            assert list(connection.scalars(text("SELECT by_itself FROM runs"))) == [False, False]
+            assert list(connection.scalars(text("SELECT id FROM forecast_switches"))) == []
+    finally:
+        engine.dispose()
+        run_on_server(server, f"DROP DATABASE {name} WITH (FORCE)")
+
+
 def test_teams_from_before_0015_have_no_instruction(server: URL) -> None:
     name = f"stockme_test_{uuid.uuid4().hex[:12]}"
     run_on_server(server, f"CREATE DATABASE {name}")
@@ -146,7 +164,7 @@ def test_teams_from_before_0015_have_no_instruction(server: URL) -> None:
         with engine.begin() as connection:
             for statement in IN_USE.split(";\n"):
                 connection.execute(text(statement))
-        migrate(server.set(database=name), "0013")
+        migrate(server.set(database=name), "0014")
         before = "SELECT id, name, created_at FROM lineups"
         with engine.connect() as connection:
             known = connection.execute(text(before)).all()

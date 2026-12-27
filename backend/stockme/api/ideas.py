@@ -28,16 +28,13 @@ from stockme.api.lineups import SAVING_A_LINEUP, show_lineup
 from stockme.api.runs import (
     CurrentDesk,
     CurrentRunner,
-    Reading,
-    Ready,
     SettingsInUse,
-    database_clock,
-    foresee_cost,
 )
 from stockme.api.same_reading import documents_of
 from stockme.api.saved_teams import show_made_from
 from stockme.api.schemas import LineupOut
-from stockme.db import Session, one_moment
+from stockme.api.starting import Reading, Ready, foresee_cost
+from stockme.db import Session, database_clock, one_moment
 from stockme.forecasting.instructions import WHOLE_TEAM
 from stockme.forecasting.monthly import foresee_refusal
 from stockme.forecasting.price_prompts import PRICE_PROMPT_VERSION

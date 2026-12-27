@@ -14,9 +14,9 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from stockme.api.events import find_event
 from stockme.api.market_schemas import MarketOut, show_market
 from stockme.api.price_questions import find_question
-from stockme.api.runs import CurrentRunner, database_clock
+from stockme.api.runs import CurrentRunner
 from stockme.api.schemas import VERSION, Plain
-from stockme.db import Session, one_moment
+from stockme.db import Session, database_clock, one_moment
 from stockme.lab.market import load_market_prices
 from stockme.lab.reading import with_readings
 from stockme.lab.records import LINEUPS, Asked, LockedForecast, Records, load_event

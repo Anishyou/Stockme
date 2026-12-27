@@ -9,7 +9,6 @@ from typing import Annotated, Any
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response
 from fastapi.responses import JSONResponse
 from sqlalchemy import Row, Select, String, case, func, select, type_coerce
-from sqlalchemy.exc import DBAPIError
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import joinedload
 
@@ -39,15 +38,15 @@ from stockme.api.price_schemas import (
 from stockme.api.runs import (
     CurrentDesk,
     CurrentRunner,
+    CurrentStarter,
     SettingsInUse,
-    begin,
-    check_request,
-    database_clock,
     locked_during_trading,
+    read_run,
 )
 from stockme.api.same_reading import sizes_of
 from stockme.api.saved_teams import check_saved
 from stockme.api.schemas import AskedCloseOut, CompanyOut, RunIn, RunOut
+from stockme.api.starting import start_on_price
 from stockme.chat.desk import Desk
 from stockme.chat.estimate import (
     DocumentSize,
@@ -58,11 +57,14 @@ from stockme.chat.estimate import (
     stored_papers,
 )
 from stockme.config import Settings
-from stockme.db import TOO_LATE_TO_ASK, UNIQUE_VIOLATION, Session, error_code, one_moment
+from stockme.db import (
+    Session,
+    database_clock,
+    one_moment,
+)
 from stockme.forecasting.instructions import SavedTeam
 from stockme.forecasting.monthly import foresee_refusal, only_free
 from stockme.forecasting.obstacles import BlockedBy, Obstacle
-from stockme.forecasting.price_prompts import PRICE_PROMPT_VERSION
 from stockme.forecasting.repeats import find_lineup, foresee_counting
 from stockme.forecasting.runner import Runner
 from stockme.lab.glance import ShownForecast, ShownResult, glance_at
@@ -78,7 +80,7 @@ from stockme.models import (
     RunStatus,
 )
 from stockme.providers import Providers, split_model
-from stockme.questions.asking import Wish, refuse_the_same, work_out
+from stockme.questions.asking import TOO_LATE, Wish, store, work_out
 from stockme.questions.calendar import EXCHANGES
 from stockme.questions.closes import Closes
 from stockme.questions.recorder import Recorded, Recorder
@@ -91,7 +93,6 @@ from stockme.sources.price_history import price_history
 router = APIRouter(tags=["price questions"])
 
 NO_PRICES = "No source of daily prices is set up, so there is neither a last close nor a result"
-TOO_LATE = "The deadline of this question has passed, so it can no longer be forecast"
 SPLITS_UNKNOWN = (
     "The stored prices do not say for sure whether the shares were split between the last close "
     "and the day asked about, so nothing was recorded. A result from before stays as it is. After "
@@ -248,16 +249,8 @@ async def add_price_question(
             "The question is no longer the one of the preview, because a new close has come in or "
             "time has passed. Nothing was stored. Look at it once more",
         )
-    session.add(question)
-    try:
-        await session.commit()
-    except DBAPIError as error:
-        await session.rollback()
-        if error_code(error) == TOO_LATE_TO_ASK:
-            raise CannotAsk(Refusal.DEADLINE_PASSED, TOO_LATE) from error
-        if error_code(error) == UNIQUE_VIOLATION:  # Somebody asked it at the same moment.
-            await refuse_the_same(session, question)
-        raise
+    await store(session, question)
+    await session.commit()
     return await _show_one(session, question.id)
 
 
@@ -307,25 +300,10 @@ async def _show_one(session: AsyncSession, question_id: int) -> PriceQuestionOut
 
 @router.post("/price-questions/{question_id}/runs", status_code=202)
 async def start_price_run(
-    question_id: int,
-    body: RunIn,
-    session: Session,
-    settings: SettingsInUse,
-    runner: CurrentRunner,
-    desk: CurrentDesk,
+    question_id: int, body: RunIn, session: Session, starter: CurrentStarter
 ) -> RunOut:
     question = await find_question(session, question_id)
-    ready = await check_request(session, body, settings, runner)
-    now = await database_clock(session)
-    if question.lock_before <= now:
-        raise HTTPException(409, TOO_LATE)
-    run = Run(
-        event_id=question.id,
-        prompt_version=PRICE_PROMPT_VERSION,
-        currency=question.currency,
-        started_at=now,
-    )
-    return await begin(session, run, body, ready, question, runner, desk.ask_prices)
+    return await read_run(session, await start_on_price(session, question, body, starter))
 
 
 @router.get("/price-questions/{question_id}/runs")

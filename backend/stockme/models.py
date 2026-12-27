@@ -120,6 +120,22 @@ class LevelKind(StrEnum):
     CHOSEN = "chosen"
 
 
+class NotStarted(StrEnum):
+    """Why nothing has started by itself."""
+
+    NO_ESTIMATE = "no_estimate"
+    NOTHING_TO_READ = "nothing_to_read"
+    NO_CLOSE = "no_close"
+    NO_KEY = "no_key"
+    NO_BUDGET = "no_budget"
+    BUDGET_TOO_LOW = "budget_too_low"
+    DEARER = "dearer"  # Than the owner agreed to.
+    NO_PRICE = "no_price"
+    REPORTED = "reported"
+    MOVED = "moved"
+    OTHER = "other"
+
+
 class LookBackStatus(StrEnum):
     RUNNING = "running"
     DONE = "done"
@@ -444,6 +460,21 @@ class Run(Base):
         one_of("status", RunStatus),
         CheckConstraint("eps_estimate IS NULL OR eps_basis IS NOT NULL", name="eps_basis"),
         Index("ix_runs_event_id", "event_id"),
+        # Two loops at once, a restart or a failure cannot start the same twice.
+        Index(
+            "uq_runs_by_itself",
+            "event_id",
+            "lineup_id",
+            unique=True,
+            postgresql_where=text("by_itself"),
+        ),
+        # One at a time, so that a start by hand finds room.
+        Index(
+            "uq_runs_by_itself_running",
+            "by_itself",
+            unique=True,
+            postgresql_where=text("by_itself AND status = 'running'"),
+        ),
     )
 
     id: Mapped[int] = mapped_column(Identity(), primary_key=True)
@@ -463,6 +494,8 @@ class Run(Base):
     finished_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     # Stored documents that it did not get, as the API shows them. Null for runs from before.
     left_out: Mapped[list[dict[str, Any]] | None] = mapped_column(JSONB(none_as_null=True))
+    # Nobody pressed start. A trigger only lets that happen as the switch says.
+    by_itself: Mapped[bool] = mapped_column(server_default=false())
 
     # One of the two is there.
     event: Mapped[EarningsEvent | None] = relationship(
@@ -732,6 +765,57 @@ class LookBackSwitch(Base):
     # What the owner saw that one can cost at most, and agreed to. None costs more by itself.
     at_most_usd: Mapped[Decimal | None] = mapped_column(Numeric(10, 2))
     set_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.clock_timestamp()
+    )
+
+
+class ForecastSwitch(Base):
+    """Whether forecasts start by themselves, and with whom. The latest row of a kind counts;
+    triggers keep the others, because they say what should have started when."""
+
+    __tablename__ = "forecast_switches"
+    __table_args__ = (
+        one_of("kind", SubjectKind),
+        CheckConstraint(
+            "at_most_usd IS NULL OR (is_on AND at_most_usd >= 0)",
+            name="at_most_usd",
+        ),
+    )
+
+    id: Mapped[int] = mapped_column(Identity(always=True), primary_key=True)
+    kind: Mapped[str] = mapped_column(String(10))
+    is_on: Mapped[bool]
+    lineup_id: Mapped[int] = mapped_column(ForeignKey("lineups.id"))
+    # One model alone, which is asked the same right after the team.
+    alone_id: Mapped[int | None] = mapped_column(ForeignKey("lineups.id"))
+    # What the owner agreed that one run may cost. Empty only if all models are fake.
+    at_most_usd: Mapped[Decimal | None] = mapped_column(Numeric(10, 2))
+    set_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.clock_timestamp()
+    )
+
+
+class StartNote(Base):
+    """What was in the way of a start by itself when it was tried, because nobody can tell later.
+    One row for each reason in a row, not for each try. Triggers refuse any change."""
+
+    __tablename__ = "start_notes"
+    __table_args__ = (
+        one_of("reason", NotStarted),
+        CheckConstraint("num_nonnulls(event_id, week) = 1", name="about"),
+        Index("ix_start_notes_company_id", "company_id"),
+    )
+
+    id: Mapped[int] = mapped_column(Identity(always=True), primary_key=True)
+    company_id: Mapped[int] = mapped_column(ForeignKey("companies.id"))
+    lineup_id: Mapped[int] = mapped_column(ForeignKey("lineups.id"))
+    event_id: Mapped[int | None] = mapped_column(ForeignKey("earnings_events.id"))
+    week: Mapped[date | None]  # The last session before the question would have been asked.
+    reason: Mapped[str] = mapped_column(String(20))
+    text: Mapped[str] = mapped_column(Text)
+    # What the owner would have to agree to.
+    agree_usd: Mapped[Decimal | None] = mapped_column(Numeric(10, 2))
+    noted_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.clock_timestamp()
     )
 

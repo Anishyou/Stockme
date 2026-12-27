@@ -119,3 +119,10 @@ export type NewVersion = Schemas["NewVersionIn"];
 export type OtherVersion = Schemas["OtherVersionOut"];
 export type IdeaTests = Schemas["IdeaTestsOut"];
 export type IdeaTest = Schemas["IdeaTestOut"];
+
+/** Forecasts of one kind that start without a press: the switch, the plan and the diary */
+export type ByItself = Schemas["ForecastsByItselfOut"];
+export type ByItselfCost = Schemas["ForecastsCostOut"];
+export type Planned = Schemas["PlannedOut"];
+export type DiaryEntry = Schemas["DiaryOut"];
+export type NotStarted = Schemas["NotStarted"] | Schemas["Unnoted"];

@@ -1,8 +1,9 @@
 from collections.abc import AsyncIterator
+from datetime import datetime
 from typing import Annotated
 
 from fastapi import Depends, Request
-from sqlalchemy import MetaData
+from sqlalchemy import MetaData, func, select
 from sqlalchemy.exc import DBAPIError
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 from sqlalchemy.orm import DeclarativeBase
@@ -39,6 +40,11 @@ async def one_moment(session: AsyncSession) -> None:
     await session.connection(execution_options={"isolation_level": "REPEATABLE READ"})
 
 
+async def database_clock(session: AsyncSession) -> datetime:
+    now: datetime = (await session.scalars(select(func.clock_timestamp()))).one()
+    return now
+
+
 UNIQUE_VIOLATION = "23505"
 # Raised by the triggers in migration 0002.
 REPORT_TIME_PASSED = "SM001"
@@ -58,8 +64,13 @@ TOO_LATE_TO_ASK = "SM221"
 # And in migration 0012.
 NOT_ITS_RESULT = "SM241"
 NO_IDEA = "SM242"
+# And in migration 0014.
+NOT_SWITCHED_ON = "SM441"
+NO_AMOUNT = "SM442"
+# And in migration 0015.
 NOT_A_NEW_VERSION = "SM261"  # Its instructions are not those of its team and one more.
 NOT_UNDER_TEST = "SM262"
+TOLD_ALONE = "SM263"  # One model alone never has an instruction.
 
 
 def error_code(error: DBAPIError) -> str | None:

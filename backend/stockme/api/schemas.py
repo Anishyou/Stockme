@@ -479,6 +479,7 @@ class RunOut(BaseModel):
     prompt_version: str | None
     version: str | None = Field(description=VERSION, examples=["12:1"])
     made_from: MadeFromOut | None = Field(description=MADE_FROM)
+    by_itself: bool = Field(description="Nobody pressed start, see `/api/by-itself`")
     status: RunStatus
     error: str | None
     started_at: datetime

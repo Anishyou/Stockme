@@ -2,6 +2,7 @@
 
 import asyncio
 import json
+import re
 from collections import Counter
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
@@ -416,17 +417,21 @@ async def test_without_stored_documents_it_warns_with_the_words_of_the_run(
     answer = await say(client, "SAP")
     run = await start(client, answer)
     assert run.status_code == 409
-    assert "No stored document of this company" in run.json()["detail"]
-    assert answer["estimate"]["warnings"] == [f"{run.json()['detail']}."]
+    detail = run.json()["detail"]
+    assert "No stored document of this company" in detail
+    # Both name the minute from which on it looks, and that can have changed in between.
+    minute = re.compile(r"\d\d:\d\d UTC")
+    [warning] = answer["estimate"]["warnings"]
+    assert minute.sub("", warning) == minute.sub("", f"{detail}.")
     assert answer["reading"] == {
         "documents": 0,
         "with_earlier_report": False,
         "left_out": 0,
         "since": answer["reading"]["since"],
         "problem": "nothing_stored",
-        "warning": f"{run.json()['detail']}.",
+        "warning": warning,
     }
-    assert run.json()["detail"] in answer["reply"]
+    assert warning in answer["reply"]
     assert "5 documents with about 100 pages" in answer["estimate"]["assumptions"][0]
     # They can still be sent with the run.
     assert answer["can_start"]
