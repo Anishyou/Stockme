@@ -31,6 +31,7 @@ from stockme.forecasting.obstacles import BlockedBy, CannotStart
 from stockme.forecasting.repeats import CountingWord, foresee_counting
 from stockme.looking_back.by_itself import log_without_message
 from stockme.models import (
+    AgentCall,
     Company,
     EarningsEvent,
     Horizon,
@@ -52,7 +53,7 @@ from stockme.sources.models import CollectedDay
 
 CHECK_EVERY = 300.0
 TIME_TO_CLOSE = 2.0
-# A run without a task here is a leftover by then, and not one that another loop has just started.
+# A run that has called no model for so long is a leftover, and not one at work in another loop.
 LEFT_BEHIND = timedelta(minutes=10)
 
 REASONS: dict[StrEnum | None, NotStarted] = {
@@ -174,11 +175,14 @@ class ForecastsByItself:
         """A run that says it is at work although nobody works on it would block all others until
         the next restart."""
         async with self._sessions() as session:
+            since = await database_clock(session) - LEFT_BEHIND
+            called = exists().where(AgentCall.run_id == Run.id, AgentCall.started_at >= since)
             open_runs = await session.scalars(
                 select(Run.id).where(
                     Run.by_itself,
                     Run.status == RunStatus.RUNNING,
-                    Run.started_at < await database_clock(session) - LEFT_BEHIND,
+                    Run.started_at < since,
+                    ~called,
                 )
             )
         for run_id in open_runs:

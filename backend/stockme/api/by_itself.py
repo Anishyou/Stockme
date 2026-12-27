@@ -27,6 +27,7 @@ from stockme.api.starting import Starter, highest
 from stockme.by_itself.loop import foresee
 from stockme.by_itself.outlook import DIARY, Outlook, Start, read, why
 from stockme.db import Session, one_moment
+from stockme.forecasting.calls import ANSWERS
 from stockme.forecasting.monthly import foresee_refusal, wait_for_turn
 from stockme.forecasting.obstacles import BlockedBy, Obstacle
 from stockme.lab.glance import has_fakes
@@ -90,7 +91,7 @@ async def estimate_forecasts_by_itself(
         expected=expected,
         due_now=any(slot.window.opens <= outlook.now for slot in slots),
         week_usual_usd=_times(expected, cost.usual),
-        week_at_most_usd=_times(expected, cost.most),
+        week_at_most_usd=_times(expected, cost.most_of_each),
         refusal=NoSwitchOut(text=cost.obstacle.text, code=cost.obstacle.word)
         if cost.obstacle
         else None,
@@ -143,6 +144,16 @@ class Cost:
     def most_of_one(self) -> Decimal | None:
         known = [most for most in self.most if most is not None]
         return max(known) if len(known) == len(self.most) else None
+
+    @property
+    def most_of_each(self) -> list[Decimal | None]:
+        """What the team and one model alone can cost. One model has money for a second answer."""
+        limit = self.most_of_one
+        team, *alone = self.most
+        return [
+            team,
+            *(None if one is None or limit is None else min(limit, ANSWERS * one) for one in alone),
+        ]
 
 
 async def _find(session: AsyncSession, team: int, alone: int | None) -> Chosen:

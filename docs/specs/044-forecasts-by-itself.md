@@ -87,10 +87,10 @@ was started, so that a collection goes first.
 - **A run by itself that failed** says why, that it is not tried again, and until when there is time
   by hand: to the end of the window. A run by hand can start later than that, but it may not have
   enough time to finish.
-- **One model alone sets aside only its own highest cost** in the monthly budget, not the amount of
-  the team.
-- **A run that is "at work" without anybody working on it** is ended after 10 minutes, so that it
-  blocks no other.
+- **One model alone sets aside only what it needs to answer twice** in the monthly budget, and never
+  more than the agreed amount. A first answer that does not fit then gets its second try, as by hand.
+- **A run that is "at work" without anybody working on it** is ended once it has called no
+  model for 10 minutes, so that it blocks no other.
 - **"Needs you" in amber** is only for what the owner has to do: the amount, the monthly budget, a
   key, a price that is not known. Whatever can still come in by itself is "Not yet".
 - **The news of all companies** are collected while the weekly switch is on, also where no report is
@@ -111,8 +111,8 @@ was started, so that a collection goes first.
   company also waits for news after the result, and on the free plan of EODHD one of the two
   requests for news a day can go to that. The other one is left for the news before a forecast, so
   more of those start with older news.
-- One model alone sets aside just enough for one answer. If a call fails and its cost is not known,
-  that can use up its budget, and there is no second try.
+- If one model alone costs more than half of the agreed amount, a first answer that does not fit may
+  leave too little for a second one.
 - "Can start now" on the page means that the window is open. A start can still wait for the news, or meet
   an obstacle.
 - With the free plan of EODHD the news of a German company may be older than that day, because its
