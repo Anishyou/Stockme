@@ -14,6 +14,7 @@ from starlette.middleware.trustedhost import TrustedHostMiddleware
 from stockme import closing_prices
 from stockme.api import (
     budget,
+    by_itself,
     chat,
     companies,
     events,
@@ -26,8 +27,11 @@ from stockme.api import (
     sources,
     who_says_what,
 )
+from stockme.api.starting import Starter
+from stockme.by_itself.loop import ForecastsByItself
 from stockme.config import Settings, get_settings
 from stockme.forecasting.calls import Tools
+from stockme.forecasting.obstacles import CannotStart
 from stockme.forecasting.runner import Runner
 from stockme.looking_back.by_itself import ByItself
 from stockme.looking_back.desk import LookBackDesk
@@ -81,10 +85,17 @@ def create_app(
     recorder = Recorder(sessions, closes) if closes else None
     collector = Collector(usable_sources(source_kinds, settings, http), sessions)
     news = [source for source in collector.sources if source.news and source.daily]
-    by_itself = ByItself(sessions, look_backs, news if settings.collect_daily else ())
+    looks_back = ByItself(sessions, look_backs, news if settings.collect_daily else ())
+    desk = chat.open_desk(settings, sessions, providers, closes)
+    forecasts = ForecastsByItself(
+        sessions,
+        Starter(runner, desk.ask_prices, settings.run_budget_usd),
+        closes,
+        news if settings.collect_daily else (),
+    )
     for source in news:
         if isinstance(source, EodhdNews):
-            source.awaited = by_itself.awaited_news
+            source.awaited = looks_back.awaited_news
 
     @asynccontextmanager
     async def lifespan(_: FastAPI) -> AsyncIterator[None]:
@@ -95,9 +106,11 @@ def create_app(
                 collector.start_daily()
             if recorder:  # It needs no network, so there is no switch.
                 recorder.start()
-            by_itself.start()  # Does nothing until the owner has switched it on.
+            looks_back.start()  # Both do nothing until the owner has switched them on.
+            forecasts.start()
             yield
-            await by_itself.close()  # First, so that it starts nothing any more.
+            # First, so that they start nothing any more.
+            await asyncio.gather(looks_back.close(), forecasts.close())
             await asyncio.gather(collector.close(), look_backs.stop_all(), runner.stop_all())
             await runner.close_providers()  # Only now, because both ask the same models.
             if recorder:
@@ -111,8 +124,9 @@ def create_app(
     app.state.sessions = sessions
     app.state.runner = runner
     app.state.look_backs = look_backs
-    app.state.look_backs_by_itself = by_itself
-    app.state.desk = chat.open_desk(settings, sessions, providers, closes)
+    app.state.look_backs_by_itself = looks_back
+    app.state.forecasts_by_itself = forecasts
+    app.state.desk = desk
     app.state.prices = prices
     app.state.collector = collector
     app.state.closes = closes
@@ -130,6 +144,7 @@ def create_app(
     app.add_exception_handler(RequestValidationError, explain_bad_input)
     app.add_exception_handler(DataError, refuse_unstorable_value)
     app.add_exception_handler(CannotAsk, price_questions.refuse_to_ask)
+    app.add_exception_handler(CannotStart, runs.refuse_to_start)
 
     api = APIRouter(prefix="/api")
     api.include_router(health.router)
@@ -144,6 +159,7 @@ def create_app(
     api.include_router(who_says_what.router)
     api.include_router(lab.router)
     api.include_router(looking_back.router)
+    api.include_router(by_itself.router)
     app.include_router(api)
     return app
 

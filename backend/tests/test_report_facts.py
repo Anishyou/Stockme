@@ -116,7 +116,7 @@ async def test_every_forecast_says_what_the_lab_says(
     first = {name: await desk.run(name, lineup) for name in (ahead, overdue, late, basis, currency)}
     late_again = await desk.run(late, lineup)
     about_dax = await desk.run(moved, lineup)
-    monkeypatch.setattr("stockme.api.runs.PROMPT_VERSION", "2")
+    monkeypatch.setattr("stockme.api.starting.PROMPT_VERSION", "2")
     new_prompts = await desk.run(beat, lineup, 0.3)
     assert await desk.scorings(right) == [left_out("not_reported_yet")] * 2
     await desk.agrees_with_the_lab()

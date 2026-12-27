@@ -1,3 +1,4 @@
+import { ByItselfPage } from "./byItself/ByItselfPage";
 import { InvestPage } from "./invest/InvestPage";
 import { LabPage } from "./lab/LabPage";
 import { PricesPage } from "./prices/PricesPage";
@@ -11,6 +12,7 @@ const SCREENS = new Map([
   ["/index.html", RunPage],
   ["/reports", ReportsPage],
   ["/prices", PricesPage],
+  ["/by-itself", ByItselfPage],
   ["/lab", LabPage],
   ["/invest", InvestPage],
 ]);

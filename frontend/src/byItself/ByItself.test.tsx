@@ -1,0 +1,288 @@
+import { render, screen, waitFor, within } from "@testing-library/react";
+import { expect, it } from "vitest";
+import type { ByItself as Saved, NotStarted } from "../api/types";
+import { OFF, aloneOf, cost, entry, missed, on, planned, team } from "../test/byItself";
+import { user } from "../test/page";
+import { refuse, serve } from "../test/server";
+import { ByItself } from "./ByItself";
+import { ByItselfPage } from "./ByItselfPage";
+import { missedText, refusalText, waitingText } from "./words";
+
+const SHOW = "GET /by-itself/earnings";
+const SET = "PUT /by-itself/earnings";
+const COST = "GET /by-itself/earnings/cost";
+const BUDGET = {
+  month_starts_at: "2027-01-01T00:00:00Z",
+  month_ends_at: "2027-02-01T00:00:00Z",
+  limit_usd: "20.00",
+  spent_usd: "8.00",
+  open_runs_usd: "0",
+  left_usd: "12.00",
+};
+
+function open(saved: Saved, answers: Parameters<typeof serve>[0] = {}) {
+  const api = serve({
+    [SHOW]: saved,
+    [COST]: cost(),
+    "GET /lineups": [team(1), team(2, "openrouter:v/b"), aloneOf(3)],
+    "GET /budget": BUDGET,
+    ...answers,
+  });
+  render(<ByItself kind="earnings" />);
+  return api;
+}
+const pill = (word: string) => screen.findByText(word, { selector: "[role=status] span" });
+/** The element whose whole text this is, although some of it is strong */
+const said = (text: string) =>
+  screen.findByText((_, element) => element?.tagName === "P" && element.textContent === text);
+const button = (name: string | RegExp) => screen.findByRole("button", { name });
+
+it("is off, and says what it would cost before anybody switches it on", async () => {
+  const api = open(OFF);
+  expect(await pill("Off")).toBeVisible();
+  expect(await said("One run: usually about $0.31, never more than $0.80.")).toBeVisible();
+  expect(
+    await said(
+      "Next 7 days: 3 reports, usually about $0.93, at most $2.40. The monthly budget of $20.00 has $12.00 left.",
+    ),
+  ).toBeVisible();
+  expect(screen.getByText(/Picking the best of many teams afterwards would only reward luck/)).toBeVisible();
+  expect(screen.queryByText("What comes next")).toBeNull();
+  expect(screen.queryByText(/what is due now/)).toBeNull();
+
+  api.set(SET, on());
+  api.set(SHOW, on());
+  await user.click(await button("Switch on, at most $0.80 a run"));
+  expect(await pill("On")).toBeVisible();
+  expect(api.sent(SET)).toEqual([{ is_on: true, team: 1, one_model: null, at_most_usd: "0.80" }]);
+  expect(screen.getByText(/You agreed to at most \$0.80 for each run/)).toBeVisible();
+  expect(await button("Switch off")).toHaveFocus();
+});
+
+it("offers saved teams only, and one model alone as an extra", async () => {
+  const api = open(OFF, { "POST /lineups": aloneOf(3, "openrouter:v/b") });
+  const select = await screen.findByLabelText("Which team");
+  expect(within(select).getAllByRole("option").map((o) => o.textContent)).toEqual([
+    "Team 1, v/a via OpenRouter",
+    "Team 2, v/b via OpenRouter",
+  ]);
+  await user.selectOptions(select, "2");
+  expect(api.sent("POST /lineups")).toEqual([]); // Nothing is saved before it is wanted.
+  api.set(COST, cost({ one_model_usual_usd: "0.05" }));
+  await user.click(screen.getByRole("checkbox", { name: /Ask one model alone as well/ }));
+  expect(await screen.findByText(/to compare the two, usually for about \$0.05 each time. This is not for forecasts that you start yourself/)).toBeVisible();
+  expect(api.sent("POST /lineups")).toEqual([
+    { name: "1 judge", agents: [{ role: "judge", model: "openrouter:v/b" }] },
+  ]);
+  api.set(SET, on());
+  await user.click(await button("Switch on, at most $0.80 a run"));
+  await waitFor(() => {
+    expect(api.sent(SET)).toEqual([{ is_on: true, team: 2, one_model: 3, at_most_usd: "0.80" }]);
+  });
+});
+
+it("changes the team only with a button of its own", async () => {
+  const api = open(on());
+  await user.selectOptions(await screen.findByLabelText("Which team"), "2");
+  api.set(SET, on({ team: team(2, "openrouter:v/b") }));
+  api.set(SHOW, on({ team: team(2, "openrouter:v/b") }));
+  await user.click(await button("Use this team from now on, at most $0.80 a run"));
+  await waitFor(() => {
+    expect(screen.queryByRole("button", { name: /from now on/ })).toBeNull();
+  });
+  expect(api.sent(SET)).toMatchObject([{ team: 2 }]);
+  await user.click(await button("Switch off"));
+  expect(api.sent(SET).at(-1)).toEqual({ is_on: false, team: 2, one_model: null });
+});
+
+it("asks for a new amount if a run can cost more by now", async () => {
+  const way = { reason: "dearer", text: "Dearer", agree_usd: "1.20" } as const;
+  const api = open(on({ plan: [planned({ in_the_way: way })] }), { [SET]: on() });
+  expect(await pill("Needs you")).toBeVisible();
+  expect(screen.getByText(/can now cost up to \$1.20, more than the \$0.80 that you agreed to/)).toBeVisible();
+  const select = await screen.findByLabelText("Which team");
+  await user.selectOptions(select, "2"); // Then that amount is not what this is about.
+  expect(screen.queryByRole("button", { name: /Agree to/ })).toBeNull();
+  await user.selectOptions(select, "1");
+  api.set(SHOW, on());
+  await user.click(await button("Agree to $1.20"));
+  expect(api.sent(SET)).toEqual([{ is_on: true, team: 1, one_model: null, at_most_usd: "1.20" }]);
+  expect(await pill("On")).toBeVisible();
+});
+
+it("cannot be switched on without a budget, and leads to one", async () => {
+  const api = open(OFF, {
+    [COST]: cost({ refusal: { code: "no_budget", text: "There is no monthly budget. Set one first" } }),
+    "GET /budget": { ...BUDGET, limit_usd: null, left_usd: "0" },
+  });
+  expect(await screen.findByText("It cannot be switched on yet: there is no monthly budget.")).toBeVisible();
+  expect(await button("Switch on")).toHaveAttribute("aria-disabled", "true");
+  await user.click(await button("Set a monthly budget"));
+  expect(await screen.findByRole("dialog")).toBeVisible();
+  api.set("PUT /budget", BUDGET);
+  api.set("GET /budget", BUDGET);
+  api.set(COST, cost());
+  await user.type(screen.getByLabelText(/Most the models may cost/), "20");
+  await user.click(await button("Save"));
+  expect(await button("Switch on, at most $0.80 a run")).toHaveFocus(); // The link is gone.
+  expect(api.sent(SET)).toEqual([]);
+});
+
+it("says why it was refused", async () => {
+  open(OFF, { [SET]: refuse(409, "Nothing has changed, because the price has risen") });
+  await user.click(await button("Switch on, at most $0.80 a run"));
+  expect(await screen.findByRole("alert")).toHaveTextContent("Nothing has changed, because the price has risen.");
+});
+
+it("marks a test team and asks for no amount", async () => {
+  open(on({ team: team(1, "fake:steady"), at_most_usd: null }), {
+    "GET /lineups": [team(1, "fake:steady")],
+    [COST]: cost({ usual_usd: "0", at_most_usd: "0", week_usual_usd: "0", week_at_most_usd: "0", expected: 1 }),
+  });
+  expect(await screen.findByText("Test")).toBeVisible();
+  expect(await screen.findByText(/Free, because these test agents make their answers up/)).toBeVisible();
+  expect(screen.getByText("Next 7 days: 1 report.")).toBeVisible();
+  expect(screen.queryByText(/agreed/)).toBeNull();
+});
+
+it("shows what comes, what ran and what was missed with the reason", async () => {
+  const many = [2, 3, 4, 5, 6].map((id) => planned({ company_id: id, company: `Company ${String(id)}` }));
+  open(
+    on({
+      plan: [
+        planned({
+          opens_at: "2020-01-01T00:00:00Z",
+          in_the_way: { reason: "no_estimate", text: "x", agree_usd: null },
+        }),
+        ...many,
+      ],
+      diary: [
+        entry({ made_up: true }),
+        entry({ run_id: 4, one_model: true, status: "failed" }),
+        missed({ company: "Off AG", at: "2027-01-07T10:00:00Z" }),
+        missed({ company: "Late AG", missed_because: "no_estimate" }),
+      ],
+    }),
+  );
+  expect(await pill("On")).toBeVisible(); // An estimate can still come in by itself.
+  const waiting = within((await screen.findByText(/Can start now, until 22 Apr 2099/)).closest("li") as HTMLElement);
+  expect(waiting.getByText("Not yet")).toBeVisible();
+  expect(waiting.getByRole("link", { name: "Add the estimate" })).toHaveAttribute("href", "/reports?event=7");
+  expect(screen.getByText(/There is no estimate of the analysts to compare with/)).toBeVisible();
+  expect(screen.queryByText(/Company 6/)).toBeNull();
+  await user.click(await button("Show all 6"));
+  expect(screen.getByText(/Company 6/).closest("li")).toHaveFocus();
+
+  const link = screen.getAllByRole("link", { name: "Example AG, 2027-Q1" });
+  expect(link.map((one) => one.getAttribute("href"))).toEqual(["/?event=7&run=3", "/?event=7&run=4"]);
+  expect(link[1]?.closest("p")).toHaveTextContent("Example AG, 2027-Q1 One model alone");
+  const row = within(screen.getByText(/Off AG/).closest("li") as HTMLElement);
+  expect(row.getByText("Missed")).toBeVisible();
+  const late = within(screen.getByText(/Late AG/).closest("li") as HTMLElement);
+  expect(late.getByText(/When it was last tried, there was no estimate/)).toBeVisible();
+  expect(late.getByRole("link")).toHaveTextContent("See the report"); // Too late to add one.
+  expect(row.getByText(/The app was off, or busy with others/)).toBeVisible();
+  expect(row.getByText(/^Until 7 Jan/)).toBeVisible();
+  expect(row.getByRole("link", { name: "See the report" })).toBeVisible();
+});
+
+it("still shows the diary once it is off", async () => {
+  open({ ...OFF, team: team(1), diary: [entry()] });
+  expect(await screen.findByText("Locked")).toBeVisible();
+  expect(screen.queryByText("What comes next")).toBeNull();
+});
+
+it("leads to a first forecast if no team is saved", async () => {
+  open(OFF, { "GET /lineups": [aloneOf(3)] });
+  expect(await screen.findByRole("link", { name: "Start one forecast yourself" })).toHaveAttribute("href", "/");
+  expect(screen.queryByRole("button", { name: "Switch on" })).toBeNull();
+});
+
+it("has both kinds on a page of the forecasts", async () => {
+  const lookBack = { is_on: true, model: "openrouter:v/a", since: "2027-01-01T10:00:00Z", at_most_usd: "0.40", problem: null };
+  serve({ [SHOW]: OFF, "GET /by-itself/price": OFF, "GET /lineups": [], "GET /looking-back/switch": lookBack });
+  render(<ByItselfPage />);
+  expect(await screen.findAllByText("Off")).toHaveLength(2);
+  expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("Forecasts that start by themselves");
+  expect(screen.getByRole("link", { name: "By itself" })).toHaveAttribute("aria-current", "page");
+  expect(await said("Look back by itself is on as well, so each forecast that gets a result can also cost a look back of at most $0.40.")).toBeVisible();
+});
+
+it("says what has become of a run without a forecast, and until when there is time", async () => {
+  const until = "2099-12-28T04:30:00Z";
+  open(
+    on({
+      diary: [
+        entry({ status: "failed", text: "the budget of $2 is reached", try_until: until }),
+        entry({ run_id: 4, company: "Two AG", status: "cancelled", by_hand: true, try_until: until }),
+        entry({ run_id: 5, company: "Three AG", status: "failed", by_hand: true, text: "A fault" }),
+      ],
+    }),
+  );
+  const row = async (name: RegExp) => (await screen.findByRole("link", { name })).closest("li") as HTMLElement;
+  const failed = await row(/Example AG/);
+  expect(failed).toHaveTextContent(
+    /The budget of \$2 is reached. It is not tried again by itself. You can start it yourself until 28 Dec 2099/,
+  );
+  expect(within(failed).getByRole("link", { name: "start it yourself" })).toHaveAttribute("href", "/?event=7");
+  expect(await row(/Two AG/)).toHaveTextContent(
+    /You started this one yourself. It was cancelled, so there is no forecast. You can start it yourself until/,
+  );
+  expect(await row(/Three AG/)).toHaveTextContent(/It failed, so there is no forecast.$/);
+});
+
+it("leads to the page of a share as long as its question is not asked", async () => {
+  serve({
+    "GET /by-itself/price": on({
+      plan: [planned({ subject_id: null, period: null, in_the_way: { reason: "no_close", text: "x", agree_usd: null } })],
+      diary: [missed({ subject_id: null, period: null, missed_because: "nothing_to_read" })],
+    }),
+    "GET /by-itself/price/cost": cost(),
+    "GET /lineups": [team(1)],
+    "GET /budget": BUDGET,
+  });
+  render(<ByItself kind="price" />);
+  expect(await screen.findByRole("link", { name: "Get the closing price" })).toHaveAttribute("href", "/?share=1&in=week");
+  expect(screen.getByRole("link", { name: "Ask it yourself" })).toHaveAttribute("href", "/?share=1&in=week");
+  expect(screen.getByText(/When it was last tried, there was nothing recent to read/)).toBeVisible();
+});
+
+it("says that what is due now starts soon", async () => {
+  open(OFF, { [COST]: cost({ due_now: true }) });
+  expect(await screen.findByText(/what is due now starts within a few minutes/)).toBeVisible();
+});
+
+it("waits for room in the monthly budget, with the way to it", async () => {
+  open(on({ plan: [planned({ in_the_way: { reason: "budget_too_low", text: "x", agree_usd: null } })] }));
+  expect(await pill("Needs you")).toBeVisible();
+  expect(screen.getByText("A forecast is waiting. There is no room for it in the monthly budget.")).toBeVisible();
+  expect(await button(/This month \$8.00 of \$20.00/)).toBeVisible();
+});
+
+it("goes by keyboard from the team to the checkbox and then to the buttons", async () => {
+  open(OFF);
+  await button("Switch on, at most $0.80 a run");
+  await user.tab();
+  expect(screen.getByLabelText("Which team")).toHaveFocus();
+  await user.tab();
+  expect(screen.getByRole("checkbox")).toHaveFocus();
+  await user.tab();
+  expect(await button(/Switch on/)).toHaveFocus();
+});
+
+it("never shows a reason as code", () => {
+  const reasons: NotStarted[] = ["no_estimate", "nothing_to_read", "no_close", "no_key", "no_budget",
+    "budget_too_low", "dearer", "no_price", "reported", "moved", "not_running", "added_late"];
+  for (const reason of reasons) {
+    expect(waitingText(reason, null)).toMatch(/^[A-Z][^_]*\.$/);
+    expect(missedText(reason, null)).toMatch(/^[A-Z][^_]*\.$/);
+  }
+  expect(waitingText("other", "something odd with fake:steady")).toBe("Something odd with Test model.");
+  expect(missedText("other", "something odd")).toBe("When it was last tried: Something odd.");
+  expect(refusalText({ code: "no_key", text: "No API key" })).toBe(
+    "It cannot be switched on yet: the key for one of the models is missing.",
+  );
+  expect(refusalText({ code: "over_run_budget", text: "this run costs too much" })).toBe(
+    "It cannot be switched on yet. This run costs too much.",
+  );
+});

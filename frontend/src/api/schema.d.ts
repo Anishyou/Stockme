@@ -814,6 +814,53 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/by-itself/{kind}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Show Forecasts By Itself
+         * @description The switch for the reports or for one price question a week, with what it plans and what
+         *     has become of it.
+         */
+        get: operations["show_forecasts_by_itself_api_by_itself__kind__get"];
+        /**
+         * Switch Forecasts By Itself
+         * @description A run that is at work goes on. Another team or one model begins a new time: nothing that
+         *     came before is taken up. It is refused if a run can cost more by now than the owner has seen.
+         */
+        put: operations["switch_forecasts_by_itself_api_by_itself__kind__put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/by-itself/{kind}/cost": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Estimate Forecasts By Itself
+         * @description What the owner agrees to with the switch. Whether it fits into the month is only looked at
+         *     once something is due, so the only refusals here are those that keep it from going on.
+         */
+        get: operations["estimate_forecasts_by_itself_api_by_itself__kind__cost_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -1366,6 +1413,72 @@ export interface components {
             decision: components["schemas"]["IdeaDecision"];
         };
         /**
+         * DiaryOut
+         * @description One run that has started by itself, one that was missed, or one that the owner started
+         *     and that ended without a forecast, because nothing starts by itself after it.
+         */
+        DiaryOut: {
+            /** Company Id */
+            company_id: number;
+            /** Company */
+            company: string;
+            /**
+             * Subject Id
+             * @description The report or price question. Null as long as a price question is not asked
+             */
+            subject_id: number | null;
+            /**
+             * Period
+             * @description Of a report
+             * @example 2027-Q1
+             */
+            period: string | null;
+            /**
+             * One Model
+             * @description Whether it is for one model alone, and not for the team
+             */
+            one_model: boolean;
+            /**
+             * At
+             * Format: date-time
+             * @description When it started, or when it was too late
+             */
+            at: string;
+            /**
+             * By Hand
+             * @description Whether the owner started it
+             */
+            by_hand: boolean;
+            /**
+             * Run Id
+             * @description Null if it was missed
+             */
+            run_id: number | null;
+            status: components["schemas"]["RunStatus"] | null;
+            /**
+             * Team
+             * @description Its name
+             */
+            team: string;
+            /**
+             * Made Up
+             * @description Whether at least one of its agents is a fake one
+             */
+            made_up: boolean;
+            /** Missed Because */
+            missed_because: components["schemas"]["NotStarted"] | components["schemas"]["Unnoted"] | null;
+            /**
+             * Text
+             * @description What was in the way at the last try, or why the run has failed
+             */
+            text: string | null;
+            /**
+             * Try Until
+             * @description It has no forecast, and the owner has until then to start another run
+             */
+            try_until: string | null;
+        };
+        /**
          * Direction
          * @description What a change means for the company.
          * @enum {string}
@@ -1699,6 +1812,11 @@ export interface components {
              * @example 12:1
              */
             version: string | null;
+            /**
+             * By Itself
+             * @description Nobody pressed start, see `/api/by-itself`
+             */
+            by_itself: boolean;
             status: components["schemas"]["RunStatus"];
             /** Error */
             error: string | null;
@@ -1824,6 +1942,74 @@ export interface components {
             /** @description Not for beats_index. It can still be fetching for some seconds after the run is done */
             market?: components["schemas"]["MarketOut"] | null;
         };
+        /** ForecastsByItselfOut */
+        ForecastsByItselfOut: {
+            /** Is On */
+            is_on: boolean;
+            /** @description The last one chosen. Null if none ever was */
+            team: components["schemas"]["LineupOut"] | null;
+            one_model: components["schemas"]["LineupOut"] | null;
+            /**
+             * Since
+             * @description When these agents were switched on. Nothing from before is taken up
+             */
+            since: string | null;
+            /**
+             * At Most Usd
+             * @description What the owner agreed that one run may cost
+             */
+            at_most_usd: string | null;
+            /**
+             * Plan
+             * @description The one with the least time left comes first
+             */
+            plan: components["schemas"]["PlannedOut"][];
+            /**
+             * Diary
+             * @description Of the last five weeks, newest first
+             */
+            diary: components["schemas"]["DiaryOut"][];
+        };
+        /**
+         * ForecastsCostOut
+         * @description Worked out before there is anything to read, so it is rough. Null if nobody knows, which
+         *     the refusal explains.
+         */
+        ForecastsCostOut: {
+            /**
+             * Usual Usd
+             * @description One run of the team
+             */
+            usual_usd: string | null;
+            /**
+             * One Model Usual Usd
+             * @description One run of one model alone
+             */
+            one_model_usual_usd: string | null;
+            /**
+             * At Most Usd
+             * @description The most that one run can cost, of either. The owner agrees to this amount
+             */
+            at_most_usd: string | null;
+            /**
+             * Expected
+             * @description How many reports or price questions this would start on in the next 7 days
+             */
+            expected: number;
+            /**
+             * Due Now
+             * @description Whether one of them could start at once
+             */
+            due_now: boolean;
+            /**
+             * Week Usual Usd
+             * @description All of these together
+             */
+            week_usual_usd: string | null;
+            /** Week At Most Usd */
+            week_at_most_usd: string | null;
+            refusal: components["schemas"]["NoSwitchOut"] | null;
+        };
         /** FurtherResultsOut */
         FurtherResultsOut: {
             /** More */
@@ -1911,6 +2097,17 @@ export interface components {
             real: components["schemas"]["CausesOut"];
             /** @description Those with a fake agent, or that a fake model looked back on */
             made_up: components["schemas"]["CausesOut"];
+        };
+        /** InTheWayOut */
+        InTheWayOut: {
+            reason: components["schemas"]["NotStarted"];
+            /** Text */
+            text: string;
+            /**
+             * Agree Usd
+             * @description Only for dearer: with this amount, it would start by itself
+             */
+            agree_usd: string | null;
         };
         /**
          * IndexResultIn
@@ -2443,6 +2640,15 @@ export interface components {
          * @enum {string}
          */
         NoPrice: "thin" | "not_asked" | "never_asked_there" | "not_covered" | "no_market" | "other_question" | "closed" | "no_trades" | "failed";
+        /**
+         * NoSwitchOut
+         * @description What keeps the switch from going on.
+         */
+        NoSwitchOut: {
+            /** Text */
+            text: string;
+            code: components["schemas"]["BlockedBy"];
+        };
         /** NotSharedOut */
         NotSharedOut: {
             /** Reason */
@@ -2455,6 +2661,12 @@ export interface components {
              */
             text: string;
         };
+        /**
+         * NotStarted
+         * @description Why nothing has started by itself.
+         * @enum {string}
+         */
+        NotStarted: "no_estimate" | "nothing_to_read" | "no_close" | "no_key" | "no_budget" | "budget_too_low" | "dearer" | "no_price" | "reported" | "moved" | "other";
         /**
          * NothingToRead
          * @enum {string}
@@ -2533,6 +2745,48 @@ export interface components {
             text: string;
             /** Document */
             document: string;
+        };
+        /**
+         * PlannedOut
+         * @description One run that has not started yet.
+         */
+        PlannedOut: {
+            /** Company Id */
+            company_id: number;
+            /** Company */
+            company: string;
+            /**
+             * Subject Id
+             * @description The report or price question. Null as long as a price question is not asked
+             */
+            subject_id: number | null;
+            /**
+             * Period
+             * @description Of a report
+             * @example 2027-Q1
+             */
+            period: string | null;
+            /**
+             * One Model
+             * @description Whether it is for one model alone, and not for the team
+             */
+            one_model: boolean;
+            /** Report At */
+            report_at: string | null;
+            /**
+             * Opens At
+             * Format: date-time
+             * @description Once the news of the day are in as well, it starts
+             */
+            opens_at: string;
+            /**
+             * Ends At
+             * Format: date-time
+             * @description From then on it is too late
+             */
+            ends_at: string;
+            /** @description Why it could not start at the last try */
+            in_the_way: components["schemas"]["InTheWayOut"] | null;
         };
         /**
          * PointOut
@@ -3017,6 +3271,11 @@ export interface components {
              * @example 12:1
              */
             version: string | null;
+            /**
+             * By Itself
+             * @description Nobody pressed start, see `/api/by-itself`
+             */
+            by_itself: boolean;
             status: components["schemas"]["RunStatus"];
             /** Error */
             error: string | null;
@@ -3204,6 +3463,26 @@ export interface components {
          * @enum {string}
          */
         SubjectKind: "earnings" | "price";
+        /** SwitchForecastsIn */
+        SwitchForecastsIn: {
+            /** Is On */
+            is_on: boolean;
+            /**
+             * Team
+             * @description The number of a saved team
+             */
+            team: number;
+            /**
+             * One Model
+             * @description A saved team of a single judge. It is asked the same with the same documents, right after the team
+             */
+            one_model?: number | null;
+            /**
+             * At Most Usd
+             * @description What one run may cost at most, as the owner has seen it. Needed to switch it on, except if all models are fake. A dearer run waits for a new amount
+             */
+            at_most_usd?: number | string | null;
+        };
         /** SwitchIn */
         SwitchIn: {
             /** Is On */
@@ -3259,6 +3538,12 @@ export interface components {
              */
             result_was_known: boolean;
         };
+        /**
+         * Unnoted
+         * @description Why nothing has started, if nobody wrote it down at the time.
+         * @enum {string}
+         */
+        Unnoted: "not_running" | "added_late";
         /** ValidationError */
         ValidationError: {
             /** Location */
@@ -5098,6 +5383,106 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["IdeaOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    show_forecasts_by_itself_api_by_itself__kind__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                kind: components["schemas"]["SubjectKind"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ForecastsByItselfOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    switch_forecasts_by_itself_api_by_itself__kind__put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                kind: components["schemas"]["SubjectKind"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SwitchForecastsIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ForecastsByItselfOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    estimate_forecasts_by_itself_api_by_itself__kind__cost_get: {
+        parameters: {
+            query: {
+                team: number;
+                one_model?: number | null;
+            };
+            header?: never;
+            path: {
+                kind: components["schemas"]["SubjectKind"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ForecastsCostOut"];
                 };
             };
             /** @description Validation Error */

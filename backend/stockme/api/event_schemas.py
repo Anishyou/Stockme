@@ -179,6 +179,7 @@ class EventRunOut(BaseModel):
     made_up: bool = Field(description="Whether at least one of its agents is a fake one")
     prompt_version: str | None
     version: str | None = Field(description=VERSION, examples=["12:1"])
+    by_itself: bool = Field(description="Nobody pressed start, see `/api/by-itself`")
     status: RunStatus
     error: str | None
     started_at: datetime

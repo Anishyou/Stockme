@@ -3,11 +3,11 @@ beside it: one model alone counts only if it knew the same, see docs/specs/034-c
 
 from collections.abc import Sequence
 
-from fastapi import HTTPException
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from stockme.chat.estimate import DocumentSize
+from stockme.forecasting.obstacles import CannotStart
 from stockme.models import Forecast, ReportMark, Run, RunDocument
 
 
@@ -16,10 +16,10 @@ async def _check(session: AsyncSession, run_id: int, subject_id: int | None) -> 
     this way that came later."""
     about = await session.scalar(select(Run.event_id).where(Run.id == run_id))
     if about is None or about != subject_id:
-        raise HTTPException(409, "The run whose documents were asked for is about something else")
+        raise CannotStart(409, "The run whose documents were asked for is about something else")
     locked = select(Forecast.id).where(Forecast.run_id == run_id).exists()
     if not await session.scalar(select(locked)):
-        raise HTTPException(409, "The run whose documents were asked for has not locked a forecast")
+        raise CannotStart(409, "The run whose documents were asked for has not locked a forecast")
 
 
 async def documents_of(

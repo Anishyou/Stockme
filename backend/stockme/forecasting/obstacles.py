@@ -31,3 +31,13 @@ class Obstacle:
     word: BlockedBy
     text: str
     shortage: Shortage | None = None
+
+
+class CannotStart(Exception):
+    """A start that is refused, by hand or by itself. The message is for people; the API sends it
+    with the status. The word is there if a program has to tell it from others."""
+
+    def __init__(self, status: int, message: str, word: StrEnum | None = None) -> None:
+        super().__init__(message)
+        self.status = status
+        self.word = word
