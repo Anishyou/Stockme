@@ -778,6 +778,23 @@ it("does not compare with a test version that nobody has chosen", async () => {
   expect(screen.getByLabelText("First version")).toHaveValue("2:1");
 });
 
+it("leaves test versions out of the chart of all versions, unless one is chosen", async () => {
+  const versions = [version(3, "Newest"), version(2, "Older"), TEAM];
+  const models = [lineup(3, "fake:one"), lineup(2, "openrouter:v/a"), lineup(1, "openrouter:v/b")];
+  open(versions, { "GET /lineups": models });
+  await waitFor(() => {
+    expect(screen.getByRole("list", { name: "Versions, newest first" })).toBeVisible();
+  });
+  const rows = () => within(screen.getByRole("list", { name: "Versions, newest first" })).getAllByRole("listitem");
+  expect(rows()).toHaveLength(2);
+  expect(page()).toHaveTextContent("1 test version is left out, because its answers are made up.");
+  await user.selectOptions(screen.getByLabelText("Second version"), "3:1");
+  await waitFor(() => {
+    expect(rows()).toHaveLength(3);
+  });
+  expect(page()).not.toHaveTextContent("test version is left out");
+});
+
 it("tells teams of the same name apart by their models", async () => {
   open([version(2, "Team"), version(1, "Team")], {
     "GET /lineups": [lineup(2, "anthropic:claude-opus-5-6"), lineup(1, "anthropic:claude-haiku-5-5")],

@@ -59,7 +59,13 @@ export function ErrorChart({ versions, names, first, second, terms }: Props) {
   const [all, setAll] = useState(false);
   const look = (version: string): Look =>
     version === first.version ? "first" : version === second?.version ? "second" : "other";
-  const scored = versions.map(read).filter((row) => row !== null);
+  const everyone = versions.map(read).filter((row) => row !== null);
+  // The answers of test agents are made up. They show if somebody chose them or if nothing else is there.
+  const isTest = ({ version: { version } }: { version: ScoredVersion }) =>
+    ["all", "some"].includes(names.get(version)?.madeUp ?? "");
+  const real = everyone.filter((row) => !isTest(row) || look(row.version.version) !== "other");
+  const scored = everyone.some((row) => !isTest(row)) ? real : everyone;
+  const hides = new Set(everyone.filter((row) => !scored.includes(row)).map(({ version: v }) => v.version));
   // The two that are compared always show. Of the others, the newest do.
   const others = scored.filter(({ version: v }) => look(v.version) === "other");
   const hidden = new Set(all ? [] : others.slice(AT_ONCE - (scored.length - others.length)));
@@ -145,6 +151,12 @@ export function ErrorChart({ versions, names, first, second, terms }: Props) {
         </Button>
       )}
       <div className={css.notes}>
+        {hides.size > 0 && (
+          <p>
+            {count(hides.size, "test version is", "test versions are")} left out, because {hides.size > 1 ? "their" : "its"} answers
+            are made up. One that you choose above shows here too.
+          </p>
+        )}
         {versions.length > 1 && (
           <p>Each version has its own {terms.thing}s, so this is no ranking.</p>
         )}
@@ -186,7 +198,7 @@ export function ErrorChart({ versions, names, first, second, terms }: Props) {
             "Left out",
             terms.isPrice ? "Cost" : "Cost, both questions",
           ]}
-          rows={versions.map((version) => {
+          rows={versions.filter((version) => !hides.has(version.version)).map((version) => {
             const { mean_brier: own, base_rate: base } = version;
             const against = base?.comparison;
             const mean = against?.mean_difference ?? null;
