@@ -258,6 +258,7 @@ function Parts({
           second={second}
           duel={duel}
           passedOver={lab.passedOver}
+          droppedOver={lab.droppedOver}
           terms={terms}
           wanted={place}
           onRetry={reload}

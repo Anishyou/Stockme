@@ -1,4 +1,4 @@
-import { render, screen, waitFor, within } from "@testing-library/react";
+import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
 import { expect, it } from "vitest";
 import type { ByItself as Saved, NotStarted } from "../api/types";
 import { OFF, aloneOf, cost, entry, missed, on, planned, team } from "../test/byItself";
@@ -55,7 +55,7 @@ it("is off, and says what it would cost before anybody switches it on", async ()
   api.set(SHOW, on());
   await user.click(await button("Switch on, at most $0.80 a run"));
   expect(await pill("On")).toBeVisible();
-  expect(api.sent(SET)).toEqual([{ is_on: true, team: 1, one_model: null, at_most_usd: "0.80" }]);
+  expect(api.sent(SET)).toEqual([{ is_on: true, team: 1, one_model: null, at_most_usd: "0.80", seen: null }]);
   expect(screen.getByText(/You agreed to at most \$0.80 for each run/)).toBeVisible();
   expect(await button("Switch off")).toHaveFocus();
 });
@@ -64,8 +64,8 @@ it("offers saved teams only, and one model alone as an extra", async () => {
   const api = open(OFF, { "POST /lineups": aloneOf(3, "openrouter:v/b") });
   const select = await screen.findByLabelText("Which team");
   expect(within(select).getAllByRole("option").map((o) => o.textContent)).toEqual([
-    "Team 1: Team 1, v/a via OpenRouter",
-    "Team 2: Team 2, v/b via OpenRouter",
+    "Team 1: v/a via OpenRouter, 1 judge. \u2068Team 1\u2069",
+    "Team 2: v/b via OpenRouter, 1 judge. \u2068Team 2\u2069",
   ]);
   await user.selectOptions(select, "2");
   expect(api.sent("POST /lineups")).toEqual([]); // Nothing is saved before it is wanted.
@@ -78,7 +78,7 @@ it("offers saved teams only, and one model alone as an extra", async () => {
   api.set(SET, on());
   await user.click(await button("Switch on, at most $0.80 a run"));
   await waitFor(() => {
-    expect(api.sent(SET)).toEqual([{ is_on: true, team: 2, one_model: 3, at_most_usd: "0.80" }]);
+    expect(api.sent(SET)).toEqual([{ is_on: true, team: 2, one_model: 3, at_most_usd: "0.80", seen: null }]);
   });
 });
 
@@ -101,7 +101,7 @@ it("shows what the owner tells a team, and takes a told judge for a team", async
   api.set(SHOW, running);
   await user.click(await button("Switch on, at most $0.80 a run"));
   // The plain judge is the model alone, never the one with the instruction.
-  expect(api.sent(SET)).toEqual([{ is_on: true, team: 4, one_model: 3, at_most_usd: "0.80" }]);
+  expect(api.sent(SET)).toEqual([{ is_on: true, team: 4, one_model: 3, at_most_usd: "0.80", seen: null }]);
   expect(await screen.findByText(/On since .* with team 4: 1 judge, with an instruction, .*one model alone after it/)).toBeVisible();
   expect(screen.getAllByText(/, team 4$/)).toHaveLength(2); // In the plan and in the diary.
 
@@ -116,14 +116,14 @@ it("changes the team only with a button of its own", async () => {
   const api = open(on());
   await user.selectOptions(await screen.findByLabelText("Which team"), "2");
   api.set(SET, on({ team: team(2, "openrouter:v/b") }));
-  api.set(SHOW, on({ team: team(2, "openrouter:v/b") }));
+  api.set(SHOW, on({ number: 2, team: team(2, "openrouter:v/b") }));
   await user.click(await button("Use this team from now on, at most $0.80 a run"));
   await waitFor(() => {
     expect(screen.queryByRole("button", { name: /from now on/ })).toBeNull();
   });
-  expect(api.sent(SET)).toMatchObject([{ team: 2 }]);
+  expect(api.sent(SET)).toMatchObject([{ team: 2, seen: 1 }]);
   await user.click(await button("Switch off"));
-  expect(api.sent(SET).at(-1)).toEqual({ is_on: false, team: 2, one_model: null });
+  expect(api.sent(SET).at(-1)).toEqual({ is_on: false, team: 2, one_model: null, seen: 2 });
 });
 
 it("asks for a new amount if a run can cost more by now", async () => {
@@ -135,9 +135,9 @@ it("asks for a new amount if a run can cost more by now", async () => {
   await user.selectOptions(select, "2"); // Then that amount is not what this is about.
   expect(screen.queryByRole("button", { name: /Agree to/ })).toBeNull();
   await user.selectOptions(select, "1");
-  api.set(SHOW, on());
+  api.set(SHOW, on({ number: 2 }));
   await user.click(await button("Agree to $1.20"));
-  expect(api.sent(SET)).toEqual([{ is_on: true, team: 1, one_model: null, at_most_usd: "1.20" }]);
+  expect(api.sent(SET)).toEqual([{ is_on: true, team: 1, one_model: null, at_most_usd: "1.20", seen: 1 }]);
   expect(await pill("On")).toBeVisible();
 });
 
@@ -157,6 +157,71 @@ it("cannot be switched on without a budget, and leads to one", async () => {
   await user.click(await button("Save"));
   expect(await button("Switch on, at most $0.80 a run")).toHaveFocus(); // The link is gone.
   expect(api.sent(SET)).toEqual([]);
+});
+
+it("replaces nothing that was switched somewhere else, and shows it", async () => {
+  const text = "Nothing has changed, because this was switched somewhere else";
+  const api = open(OFF, {
+    [SET]: () => Response.json({ detail: text, code: "changed_elsewhere" }, { status: 409 }),
+  });
+  await user.selectOptions(await screen.findByLabelText("Which team"), "1");
+  await button("Switch on, at most $0.80 a run");
+  api.set(SHOW, on({ number: 5, team: team(2, "openrouter:v/b") }));
+  await user.click(await button("Switch on, at most $0.80 a run"));
+  expect(await screen.findByRole("alert")).toHaveTextContent(`${text}.`);
+  expect(await screen.findByText(/^On since .* with team 2/)).toBeVisible();
+  expect(screen.getByLabelText("Which team")).toHaveValue("2"); // Not the choice from before
+  expect(screen.queryByRole("button", { name: /from now on/ })).toBeNull();
+
+  api.set(SET, OFF);
+  await user.click(await button("Switch off"));
+  expect(api.sent(SET).map((body) => (body as { seen: number | null }).seen)).toEqual([null, 5]);
+});
+
+it("says that a dropped team is still switched on", async () => {
+  const dropped = { ...team(2, "openrouter:v/b"), dropped: true };
+  open(on({ team: dropped }), { "GET /lineups": [dropped, team(1)] });
+  expect(
+    await said("You dropped this team in the Lab. It still starts by itself until you switch it off."),
+  ).toBeVisible();
+  expect(screen.getByRole("link", { name: "Lab" })).toHaveAttribute("href", "/lab");
+  const select = screen.getByLabelText("Which team");
+  expect(select).toHaveValue("2"); // That is how it is, and no suggestion.
+  expect(within(select).getByRole("option", { name: /^Team 2, dropped: / })).toBeVisible();
+});
+
+it("suggests a team that can run and was not dropped", async () => {
+  const claude = team(4, "anthropic:claude-opus-5-6");
+  const dropped = { ...team(3, "openrouter:v/b"), dropped: true };
+  const lineups = { "GET /lineups": [claude, dropped, team(2, "openrouter:v/b"), team(1)] };
+  for (const [last, connected, suggested] of [
+    [null, ["fake", "openrouter"], "2"],
+    [null, ["fake", "anthropic"], "4"],
+    [null, ["fake"], "4"], // Nobody can, so the newest says what is missing.
+    [team(1), ["openrouter"], "1"],
+    [claude, ["openrouter"], "2"],
+    [dropped, ["openrouter"], "2"],
+    [null, refuse(500, "Not known"), "4"],
+  ] as const) {
+    open({ ...OFF, team: last }, { ...lineups, "GET /providers/connected": connected });
+    expect(await screen.findByLabelText("Which team")).toHaveValue(suggested);
+    cleanup();
+  }
+});
+
+it("names whose key is missing, and how to connect it", async () => {
+  const text = "No API key is set for: anthropic";
+  open(OFF, { [COST]: cost({ refusal: { code: "no_key", text } }) });
+  expect(await screen.findByText("It cannot be switched on yet: the key for Claude is missing.")).toBeVisible();
+  await user.click(await button("How to connect it"));
+  expect(await screen.findByRole("dialog")).toBeVisible();
+  cleanup();
+  open(on({ plan: [planned({ in_the_way: { reason: "no_key", text, agree_usd: null } })] }));
+  expect((await screen.findAllByText(/The key for Claude is missing\./))[0]).toBeVisible();
+  expect(await button("How to connect it")).toBeVisible();
+  expect(refusalText({ code: "no_key", text: `${text}, openrouter` })).toBe(
+    "It cannot be switched on yet: the keys for Claude and OpenRouter are missing.",
+  );
 });
 
 it("says why it was refused", async () => {

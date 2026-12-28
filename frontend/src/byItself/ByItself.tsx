@@ -1,10 +1,11 @@
 import { useCallback, useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { showBudget } from "../api/budget";
-import { costByItself, showByItself, startByItself, stopByItself, type Chosen } from "../api/byItself";
-import { messageOf } from "../api/request";
+import { CHANGED, costByItself, showByItself, startByItself, stopByItself, type Chosen } from "../api/byItself";
+import { codeOf, messageOf } from "../api/request";
 import { listAllLineups } from "../api/lab";
-import { saveLineup } from "../api/runs";
+import { listConnected, saveLineup } from "../api/runs";
 import type { Budget, ByItself as Saved, Lineup, SubjectKind } from "../api/types";
+import { HowTo, keysIn } from "../connect/HowTo";
 import { useVisits } from "../lib/browser";
 import { showMoment } from "../lib/dates";
 import { isMore, usdUp } from "../lib/decimal";
@@ -16,6 +17,7 @@ import { MonthlyBudget } from "../run/MonthlyBudget";
 import { agentsOf, describe, isFake } from "../run/lineup";
 import { isAlone } from "../run/useAlone";
 import { MadeFrom } from "../teams/MadeFrom";
+import { teamOption } from "../teams/name";
 import { Button } from "../ui/Button";
 import { Field } from "../ui/Field";
 import { State } from "../ui/State";
@@ -43,6 +45,8 @@ export function ByItself({ kind }: { kind: SubjectKind }) {
   const load = useCallback(() => showByItself(kind), [kind]);
   const { data, error, reload } = useAnswer(load, visits);
   const teams = useAnswer(listAllLineups, visits);
+  // Without an answer nobody is held back, since the cost says as well if a key is missing.
+  const keys = useAnswer(listConnected, visits);
   const title = useId();
   return (
     <section aria-labelledby={title} className={`${box.section ?? ""} ${css.card ?? ""}`}>
@@ -54,7 +58,9 @@ export function ByItself({ kind }: { kind: SubjectKind }) {
       <p className={box.lead}>{RULES[kind]}</p>
       {error && <Trouble what="The switch" error={error} old={data !== null} onRetry={reload} />}
       {teams.error && !teams.data && <Trouble what="The saved teams" error={teams.error} onRetry={teams.reload} />}
-      {data && teams.data && <Choice kind={kind} saved={data} lineups={teams.data} onSaved={reload} />}
+      {data && teams.data && (keys.data ?? keys.error) && (
+        <Choice kind={kind} saved={data} lineups={teams.data} connected={keys.data} onSaved={reload} />
+      )}
       {data?.is_on && <Plan kind={kind} plan={data.plan} />}
       {data && (data.is_on || data.diary.length > 0) && <Diary kind={kind} diary={data.diary} />}
     </section>
@@ -71,15 +77,32 @@ interface ChoiceProps {
   saved: Saved;
   /** All that are saved, also those of one model alone */
   lineups: Lineup[];
+  /** Who can be asked for an answer. Null if that is not known */
+  connected: string[] | null;
   onSaved: () => void;
 }
 
-function Choice({ kind, saved, lineups, onSaved }: ChoiceProps) {
+/** The team that stands there before the owner chooses one: the last one, or else the newest that can
+ * run. Never one that was dropped, and a new version is only for whoever chooses it. */
+function suggest(teams: Lineup[], last: Lineup | null, connected: string[] | null): Lineup | undefined {
+  const canRun = ({ agents }: Lineup) =>
+    connected === null || agents.every(({ model }) => connected.includes(model.split(":", 1)[0] ?? ""));
+  const usual = teams.filter((one) => !one.dropped && !one.made_from);
+  const before = last?.dropped ? null : last;
+  if (before && canRun(before)) return before;
+  return usual.find(canRun) ?? before ?? usual[0] ?? teams.find((one) => !one.dropped);
+}
+
+function Choice({ kind, saved, lineups, connected, onSaved }: ChoiceProps) {
   // A single judge with an instruction is a team as well.
   const teams = lineups.filter((one) => !isAlone(one.agents, { id: one.id, madeFrom: one.made_from }));
   const [chosen, setChosen] = useState<number | null>(null);
   const [wantsAlone, setWantsAlone] = useState<boolean | null>(null);
-  const [sending, setSending] = useState(false);
+  const [isSent, setIsSent] = useState(false);
+  /** The switch that the last press was about. Until its answer is here, another press would be about
+   * the old one. */
+  const [pressed, setPressed] = useState<number | null | undefined>(undefined);
+  const sending = isSent || pressed === saved.number;
   const [problem, setProblem] = useState<string | null>(null);
   const about = useId();
   const luck = useId();
@@ -87,11 +110,7 @@ function Choice({ kind, saved, lineups, onSaved }: ChoiceProps) {
   const budget = useAnswer(showBudget, String(useVisits()));
 
   const team =
-    teams.find(({ id }) => id === (chosen ?? saved.team?.id)) ??
-    saved.team ??
-    // A new version is only for whoever chooses it.
-    teams.find((one) => !one.made_from) ??
-    teams[0];
+    teams.find(({ id }) => id === chosen) ?? (saved.is_on ? saved.team : null) ?? suggest(teams, saved.team, connected);
   const withAlone = wantsAlone ?? saved.one_model !== null;
   const judge = team && agentsOf(team.agents, "judge")[0];
   const teamId = team?.id;
@@ -130,21 +149,28 @@ function Choice({ kind, saved, lineups, onSaved }: ChoiceProps) {
   const aloneCost = isTest ? null : (offer?.cost.one_model_usual_usd ?? null);
 
   async function save(change: () => Promise<unknown>) {
-    setSending(true);
+    setIsSent(true);
     setProblem(null);
     try {
       await change();
+      setPressed(saved.number);
       onSaved();
     } catch (error) {
       setProblem(messageOf(error));
+      if (codeOf(error) === CHANGED) {
+        // What was chosen here was for the switch as it was before.
+        setChosen(null);
+        setWantsAlone(null);
+        onSaved();
+      }
       reload();
     }
-    setSending(false);
+    setIsSent(false);
   }
 
   /** With the amount that stands beside the button */
   function turnOn() {
-    if (offer && most !== null) void save(() => startByItself(kind, offer.choice, most));
+    if (offer && most !== null) void save(() => startByItself(kind, offer.choice, most, saved.number));
   }
 
   const money = (
@@ -161,6 +187,11 @@ function Choice({ kind, saved, lineups, onSaved }: ChoiceProps) {
   return (
     <>
       <p>{stateOf(saved)}</p>
+      {saved.is_on && saved.team?.dropped && (
+        <p className={box.warn}>
+          You dropped this team in the <a href="/lab">Lab</a>. It still starts by itself until you switch it off.
+        </p>
+      )}
       {saved.is_on && saved.team && saved.team.id !== team.id && (
         <MadeFrom of={saved.team.made_from} team={saved.team.id} />
       )}
@@ -171,7 +202,7 @@ function Choice({ kind, saved, lineups, onSaved }: ChoiceProps) {
           money={money}
           onAgree={(amount) => {
             toggle.current?.focus(); // That button goes away.
-            void save(() => startByItself(kind, savedChoice, amount));
+            void save(() => startByItself(kind, savedChoice, amount, saved.number));
           }}
         />
       )}
@@ -188,7 +219,7 @@ function Choice({ kind, saved, lineups, onSaved }: ChoiceProps) {
             >
               {(teams.some(({ id }) => id === team.id) ? teams : [team, ...teams]).map((one) => (
                 <option key={one.id} value={one.id}>
-                  {teamName(one)}
+                  {teamOption(one)}
                 </option>
               ))}
             </select>
@@ -234,6 +265,7 @@ function Choice({ kind, saved, lineups, onSaved }: ChoiceProps) {
           )}
         </div>
         {refusal?.code === "no_budget" && money}
+        {refusal?.code === "no_key" && <HowTo topics={keysIn(refusal.text)} />}
       </div>
       <div className={box.buttons}>
         {isOther && (
@@ -254,7 +286,7 @@ function Choice({ kind, saved, lineups, onSaved }: ChoiceProps) {
           idle={saved.is_on ? sending : blocked}
           aria-describedby={about}
           onClick={() => {
-            if (saved.is_on) void save(() => stopByItself(kind, savedChoice));
+            if (saved.is_on) void save(() => stopByItself(kind, savedChoice, saved.number));
             else turnOn();
           }}
         >
@@ -315,6 +347,7 @@ function Needed({
         <div className={box.waiting}>
           <p className={box.warn}>A forecast is waiting. {waitingText(other.reason, other.text)}</p>
           {(other.reason === "no_budget" || other.reason === "budget_too_low") && money}
+          {other.reason === "no_key" && <HowTo topics={keysIn(other.text)} />}
         </div>
       )}
     </>

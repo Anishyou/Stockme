@@ -33,6 +33,9 @@ export const listEvents = (upcoming: boolean) =>
 /** What can stand before the colon of a model */
 export const listProviders = () => request<string[]>("GET", "/providers");
 
+/** Those whose models can be asked, since their key is there or they need none */
+export const listConnected = () => request<string[]>("GET", "/providers/connected");
+
 /** Whether Claude can be asked, and which of its models a team usually has */
 export const showClaudeTeam = () => request<ClaudeTeam>("GET", "/claude-team");
 

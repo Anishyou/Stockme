@@ -94,5 +94,11 @@ export async function request<T>(
   return (typeof answer === "string" ? null : answer) as T;
 }
 
+/** The fixed word that some refusals have beside their sentence */
+export function codeOf(error: unknown): string | null {
+  const body = error instanceof ApiError ? error.body : null;
+  return typeof body === "object" && body && "code" in body && typeof body.code === "string" ? body.code : null;
+}
+
 export const messageOf = (error: unknown) =>
   error instanceof ApiError ? error.message : "Something went wrong in this page.";

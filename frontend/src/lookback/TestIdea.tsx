@@ -6,8 +6,9 @@ import { messageOf } from "../api/request";
 import type { Idea, Lineup, NewVersion } from "../api/types";
 import { useAnswer } from "../lib/useAnswer";
 import { sentence } from "../lib/words";
-import { ROLES, isFake } from "../run/lineup";
+import { ROLES } from "../run/lineup";
 import { MadeFrom } from "../teams/MadeFrom";
+import { teamOption } from "../teams/name";
 import { Button } from "../ui/Button";
 import { ButtonLink } from "../ui/ButtonLink";
 import { Dialog } from "../ui/Dialog";
@@ -20,6 +21,8 @@ import { whoFor } from "./words";
 /** What stands in the form */
 export interface Draft {
   team: number;
+  /** Whether the owner chose the team. Until then it is the one that had the idea. */
+  isChosen: boolean;
   agent: string;
   instruction: string;
   effect: string;
@@ -27,6 +30,7 @@ export interface Draft {
 
 export const draftOf = (idea: Idea, team: number): Draft => ({
   team,
+  isChosen: false,
   agent: idea.agent,
   instruction: inOneLine(idea.change),
   effect: inOneLine(idea.effect),
@@ -80,6 +84,14 @@ export function TestIdea({
   );
 }
 
+/** Nobody gets a dropped team without choosing it. The one that it was made from is the closest. */
+function whichOf(teams: Lineup[], { team, isChosen }: Draft): Lineup | undefined {
+  const own = teams.find(({ id }) => id === team);
+  if (own && (isChosen || !own.dropped)) return own;
+  const others = teams.filter((one) => !one.dropped);
+  return others.find(({ id }) => id === own?.made_from?.lineup_id) ?? others[0] ?? teams[0];
+}
+
 function Form({
   idea,
   teams,
@@ -100,7 +112,7 @@ function Form({
   onClose: () => void;
 }) {
   const { instruction, effect } = draft;
-  const team = teams.find(({ id }) => id === draft.team) ?? teams[0];
+  const team = whichOf(teams, draft);
   const roles = ROLES.filter((role) => team?.agents.some((agent) => agent.role === role));
   // With judges alone, the whole team is the judges.
   const choices: string[] = roles.length > 1 ? [...roles, "team"] : roles;
@@ -168,12 +180,12 @@ function Form({
               value={team?.id ?? ""}
               disabled={busy}
               onChange={(event) => {
-                edit({ team: Number(event.target.value) });
+                edit({ team: Number(event.target.value), isChosen: true });
               }}
             >
-              {teams.map(({ id, name, agents }) => (
-                <option key={id} value={id}>
-                  {`Team ${id}: ${name}${agents.some(({ model }) => isFake(model)) ? " (test)" : ""}`}
+              {teams.map((one) => (
+                <option key={one.id} value={one.id}>
+                  {teamOption(one)}
                 </option>
               ))}
             </select>

@@ -94,15 +94,15 @@ it.each([
 });
 
 it.each([
-  [BETTER, "Better than the past average", "Team is better than the past average", "0.024 lower than the past average, 95% range: 0.008 to 0.040 lower"],
-  [WORSE, "Worse than the past average", "Team is worse than the past average", "0.024 higher than the past average, 95% range: 0.008 to 0.040 higher"],
+  [BETTER, "Better than the past average", "Team is better than the past average", "0.181, 0.024 lower than the past average, 95% range: 0.008 to 0.040 lower"],
+  [WORSE, "Worse than the past average", "Team is worse than the past average", "0.229, 0.024 higher than the past average, 95% range: 0.008 to 0.040 higher"],
 ])("does not turn a finding against the past average around", async (change, words, title, detail) => {
   open([against(1, "Team", change)]);
   await headline(title);
   expect(page()).toHaveTextContent("With fewer than 150 events a range can be too narrow");
   const row = within(screen.getByRole("list", { name: "Versions, newest first" })).getByRole("listitem");
   expect(row).toHaveTextContent(`${words}, 42 events`);
-  const mark = within(row).getByRole("button", { name: `Team: error 0.181, ${detail}` });
+  const mark = within(row).getByRole("button", { name: `Team: error ${detail}` });
   // Better stands on the left.
   const at = Number.parseFloat(mark.querySelector("span")?.style.getPropertyValue("--at") ?? "");
   expect(at).toBeCloseTo(change === BETTER ? 26 : 74);
@@ -265,8 +265,8 @@ it("shows the numbers of each version as a table too", async () => {
   await screen.findByRole("heading", { name: / against the past average$/ });
   const table = await screen.findByRole("table", { name: /^Error of each version/, hidden: true });
   const rows = within(table).getAllByRole("row", { hidden: true }).map((row) => row.textContent);
-  expect(rows[1]).toBe("New versionUndecided420.1810.205−0.024−0.040 to +0.0160.1830.1850$3.10 for 45 runs");
-  expect(rows[2]).toBe("Current teamNothing scored0––––––01 run, no cost");
+  expect(rows[1]).toBe("New versionUndecided420.1810.205−0.024−0.040 to +0.016420.1810.1830.1850$3.10 for 45 runs");
+  expect(rows[2]).toBe("Current teamNothing scored–––––0–––01 run, no cost");
 });
 
 it("keeps the choice in the address and brings it back", async () => {
@@ -781,6 +781,25 @@ it("does not compare with a test version that nobody has chosen", async () => {
   expect(screen.getByLabelText("First version")).toHaveValue("2:1");
 });
 
+it("compares with no dropped team unless somebody chooses it, and marks it", async () => {
+  const [newest, older] = [version(3, "Newest"), version(2, "Older")];
+  const dropped = { ...lineup(3, "openrouter:v/c"), dropped: true };
+  const models = [dropped, lineup(2, "openrouter:v/a"), lineup(1, "openrouter:v/b")];
+  open([newest, older, TEAM], { "GET /lineups": models });
+  await waitFor(() => {
+    expect(screen.getByLabelText("First version")).toHaveValue("2:1");
+  });
+  const second = screen.getByLabelText("Second version");
+  expect(second).toHaveValue("1:1");
+  expect(within(second).getByRole("option", { name: /^Team 3, dropped: / })).toBeInTheDocument();
+  const rows = within(screen.getByRole("list", { name: "Versions, newest first" })).getAllByRole("listitem");
+  expect(rows[0]).toHaveTextContent("Dropped"); // It keeps its row.
+  cleanup();
+  window.history.replaceState(null, "", "/lab");
+  open([newest, older], { "GET /lineups": [dropped, lineup(2, "openrouter:v/a")] });
+  expect(await screen.findByText(/^Only one version that you have not dropped has a score so far\. You can choose the one that you dropped above/)).toBeVisible();
+});
+
 it("leaves test versions out of the chart of all versions, unless one is chosen", async () => {
   const versions = [version(3, "Newest"), version(2, "Older"), TEAM];
   const models = [lineup(3, "fake:one"), lineup(2, "openrouter:v/a"), lineup(1, "openrouter:v/b")];
@@ -804,7 +823,7 @@ it("tells teams of the same name apart by their models", async () => {
   });
   await headline("Undecided: Team (Claude Opus 5.6) or Team (Claude Haiku 5.5) could be better");
   expect(within(screen.getByLabelText("First version")).getAllByRole("option")[0]).toHaveTextContent(
-    /^Claude Opus 5\.6: /,
+    /^Team 2: Claude Opus 5\.6, 1 judge\. /,
   );
 });
 

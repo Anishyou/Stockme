@@ -3,7 +3,7 @@ import type { ScoredVersion } from "../api/types";
 import { TOO_LITTLE, comparison, duel, lineup, version } from "../test/labSamples";
 import { madeFrom } from "../test/teams";
 import { termsOf } from "./terms";
-import { against, nameVersions, needed, obstacle, range, share, signed, size } from "./words";
+import { against, nameVersions, needed, obstacle, range, share, short, signed, size } from "./words";
 
 const REPORTS = termsOf({ question: "eps_beat", horizon: "week" });
 const SPREAD = "spread over new seasons and not all from one";
@@ -101,6 +101,11 @@ describe("names", () => {
     expect(brief(version(4, long))).toEqual(["team 4"]);
   });
 
+  it("are cut after a whole word", () => {
+    expect(short("One analyst with a debate and five judges on three models")).toBe("One analyst with a debate and five judges…");
+    expect(short("Two words")).toBe("Two words");
+  });
+
   it("are told apart even if only their hidden ends differ", () => {
     const long = "x".repeat(60);
     const [one, two] = names(version(2, `${long}a`), version(1, `${long}b`));
@@ -130,7 +135,7 @@ describe("names", () => {
 
   it("cannot turn the numbers beside them around", () => {
     const [named] = nameVersions([version(1, "\u202eTeam\u2069 one")], []).values();
-    expect(named).toMatchObject({ name: "Team one", full: "Team one", option: "\u2068Team one\u2069" });
+    expect(named).toMatchObject({ name: "Team one", full: "Team one", option: "Team 1: \u2068Team one\u2069" });
   });
 
   it("know whose models are not real", () => {

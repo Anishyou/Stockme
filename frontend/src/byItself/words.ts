@@ -1,7 +1,8 @@
 import type { ByItselfCost, DiaryEntry, Lineup, NotStarted, Planned, SubjectKind } from "../api/types";
 import { usd } from "../lib/decimal";
 import { modelName, withModelNames } from "../lib/models";
-import { capital, count, sentence } from "../lib/words";
+import { capital, count, list, sentence } from "../lib/words";
+import { keysIn } from "../connect/HowTo";
 import { reportLink } from "../reports/address";
 import { runLink, shareLink } from "../run/address";
 import { isFake, modelsOf } from "../run/lineup";
@@ -43,25 +44,34 @@ const UNTRIED: Record<Untried, string> = {
   added_late: "The report only became known when it was too late.",
 };
 
+/** Whose key is missing, if the service names it */
+function met(reason: Met, text: string | null): [now: string, then: string] {
+  const makers = keysIn(text ?? "").map((topic) => (topic === "anthropic" ? "Claude" : "OpenRouter"));
+  if (reason !== "no_key" || makers.length === 0) return MET[reason];
+  const [what, is, was] = makers.length > 1 ? ["keys", "are", "were"] : ["key", "is", "was"];
+  const whose = `he ${what} for ${list(makers)}`;
+  return [`T${whose} ${is} missing.`, `t${whose} ${was} missing.`];
+}
+
 const isMet = (reason: string): reason is Met => reason in MET;
 const fromService = (text: string | null) => capital(sentence(withModelNames(text ?? "Something went wrong")));
 
 /** Why something waits */
 export function waitingText(reason: NotStarted, text: string | null): string {
-  if (isMet(reason)) return MET[reason][0];
+  if (isMet(reason)) return met(reason, text)[0];
   return reason === "other" ? fromService(text) : UNTRIED[reason];
 }
 
 /** Why something was missed. Nobody knows whether what it met last was still so at the end. */
 export function missedText(reason: NotStarted, text: string | null): string {
-  if (isMet(reason)) return `When it was last tried, ${MET[reason][1]}`;
+  if (isMet(reason)) return `When it was last tried, ${met(reason, text)[1]}`;
   return reason === "other" ? `When it was last tried: ${fromService(text)}` : UNTRIED[reason];
 }
 
 /** Why the switch cannot go on */
 export function refusalText({ code, text }: NonNullable<ByItselfCost["refusal"]>): string {
   if (!isMet(code)) return `It cannot be switched on yet. ${fromService(text)}`;
-  const [now] = MET[code];
+  const [now] = met(code, text);
   return `It cannot be switched on yet: ${now.charAt(0).toLowerCase()}${now.slice(1)}`;
 }
 
@@ -81,7 +91,7 @@ export function wayOut(
     return { text: reason === "no_close" ? "Get the closing price" : "Ask it yourself", href: shareLink(company) };
   }
   if (reason === "no_estimate") return { text: "Add the estimate", href: reportLink(subject) };
-  if (reason === "nothing_to_read") return { text: "Add something to read", href: runLink(kind, subject) };
+  if (reason === "nothing_to_read") return { text: "Add something to read and start it yourself", href: runLink(kind, subject) };
   return { text: "See the report", href: reportLink(subject) };
 }
 

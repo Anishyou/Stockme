@@ -22,3 +22,12 @@ export const capital = (text: string) => text.charAt(0).toUpperCase() + text.sli
 
 /** Reasons from the service come with or without a full stop. */
 export const sentence = (text: string) => (/[.!?]$/.test(text) ? text : `${text}.`);
+
+/**
+ * Takes out the characters that turn the direction of what follows. Anybody can type a name,
+ * and with them it could turn the numbers beside it around.
+ */
+export const plain = (name: string) => name.replace(/[\u061c\u200e\u200f\u202a-\u202e\u2066-\u2069]/g, "");
+
+/** The same as the element bdi, for lists that take nothing but text */
+export const apart = (name: string) => `\u2068${name}\u2069`;

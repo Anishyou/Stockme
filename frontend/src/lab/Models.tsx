@@ -5,7 +5,7 @@ import { useVisits } from "../lib/browser";
 import { usd } from "../lib/decimal";
 import type { Part } from "../lib/part";
 import { useAnswer } from "../lib/useAnswer";
-import { capital, count, sentence } from "../lib/words";
+import { capital, count, plain, sentence } from "../lib/words";
 import { modelName } from "../lib/models";
 import { isFake } from "../run/lineup";
 import { TestMark } from "../ui/TestBand";
@@ -13,7 +13,7 @@ import { Failed } from "./Failed";
 import css from "./Models.module.css";
 import { Names } from "./Names";
 import { termsOf, things, type Terms } from "./terms";
-import { because, caution, plain, score, size } from "./words";
+import { because, caution, score, size } from "./words";
 
 interface Props {
   topic: Topic;

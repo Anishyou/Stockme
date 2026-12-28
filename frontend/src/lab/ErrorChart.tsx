@@ -1,7 +1,7 @@
 import { useState } from "react";
 import type { ScoredVersion } from "../api/types";
 import { usd } from "../lib/decimal";
-import { capital, count } from "../lib/words";
+import { count } from "../lib/words";
 import { Button } from "../ui/Button";
 import { AsTable } from "./AsTable";
 import css from "./ErrorChart.module.css";
@@ -45,8 +45,13 @@ function read(version: ScoredVersion) {
   const { mean_brier: own, base_rate: base } = version;
   const mean = base?.comparison.mean_difference;
   if (!own || !base || typeof mean !== "number") return null;
-  return { version, own, base, mean, interval: base.comparison.interval };
+  return { version, error: errorBeside(base), base, mean, interval: base.comparison.interval };
 }
+
+type AgainstBase = NonNullable<ScoredVersion["base_rate"]>;
+
+/** On the compared events only. On all of its events, the error would not belong to the difference. */
+const errorBeside = ({ mean_brier: other, comparison }: AgainstBase) => other + (comparison.mean_difference ?? 0);
 
 const cost = ({ cost_usd, runs }: ScoredVersion) =>
   /[1-9]/.test(cost_usd) ? `${usd(cost_usd)} for ${count(runs, "run")}` : `${count(runs, "run")}, no cost`;
@@ -92,7 +97,7 @@ export function ErrorChart({ versions, names, first, second, terms }: Props) {
           <span>Error</span>
         </div>
         <ul data-points="" aria-label="Versions, newest first">
-          {rows.map(({ version, own, base, mean, interval }, i) => {
+          {rows.map(({ version, error, base, mean, interval }, i) => {
             const named = names.get(version.version);
             const at = place(mean, limit);
             const gap = `${against(mean)} ${terms.base}`;
@@ -110,7 +115,7 @@ export function ErrorChart({ versions, names, first, second, terms }: Props) {
                 <div className={css.plot}>
                   <button
                     {...point(i)}
-                    aria-label={`${named?.name ?? ""}: error ${score(own.median)}, ${detail}`}
+                    aria-label={`${named?.name ?? ""}: error ${score(error)}, ${detail}`}
                   >
                     <Track mean={mean} interval={interval} limit={limit} look={look(version.version)} />
                   </button>
@@ -123,12 +128,14 @@ export function ErrorChart({ versions, names, first, second, terms }: Props) {
                   </span>
                 </div>
                 <span className={`${css.value ?? ""} ${interval ? "" : (css.early ?? "")}`}>
-                  {score(own.median)}
+                  {score(error)}
                 </span>
                 <p className={css.about}>
                   {didAgainst(base.comparison, terms)},{" "}
+                  {compared(version) < version.events && `${compared(version)} of `}
                   {things(version.events, terms).replace(" ", "\u00a0")}
-                  {compared(version) < version.events && `, ${compared(version)} of them compared`}
+                  {compared(version) < version.events && " compared"}
+                  {named?.dropped && ". Dropped"}
                   {named && named.madeUp !== "none" && <>. {MADE_UP[named.madeUp]}</>}
                 </p>
               </li>
@@ -188,32 +195,38 @@ export function ErrorChart({ versions, names, first, second, terms }: Props) {
           head={[
             "Version",
             "Finding",
-            capital(`${terms.thing}s`),
+            "Compared",
             "Error",
             terms.baseName,
             "Difference",
             "95% range",
-            "Geometric mean",
-            "Simple mean",
+            `All scored ${terms.thing}s`,
+            "Error on all",
+            "Geometric mean on all",
+            "Simple mean on all",
             "Left out",
             terms.isPrice ? "Cost" : "Cost, both questions",
           ]}
           rows={versions.filter((version) => !hides.has(version.version)).map((version) => {
             const { mean_brier: own, base_rate: base } = version;
             const against = base?.comparison;
-            const mean = against?.mean_difference ?? null;
+            const known = base && base.comparison.mean_difference !== null ? base : null;
+            const shown = known && { error: score(errorBeside(known)), other: score(known.mean_brier) };
             return {
               key: version.version,
               cells: [
                 <bdi key="name">{names.get(version.version)?.full}</bdi>,
                 against ? didAgainst(against, terms) : own ? "Not compared" : "Nothing scored",
-                version.events,
-                own ? score(own.median) : "–",
-                base ? score(base.mean_brier) : "–",
-                mean === null ? "–" : signed(mean),
+                base ? compared(version) : "–",
+                shown?.error ?? "–",
+                shown?.other ?? "–",
+                // Of the two as they stand here, so that the row adds up.
+                shown ? signed(Number(shown.error) - Number(shown.other)) : "–",
                 against?.interval
                   ? `${signed(against.interval.low)} to ${signed(against.interval.high)}`
                   : "–",
+                version.events,
+                own ? score(own.median) : "–",
                 own ? score(own.geometric_mean) : "–",
                 own ? score(own.mean) : "–",
                 leftOutOf(version),
