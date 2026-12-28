@@ -126,7 +126,8 @@ it("gives back the agents that were there before, also after a reload", async ()
   await user.click(screen.getByRole("button", { name: "One judge fewer" }));
   cleanup();
   open(mixed);
-  await user.click(await screen.findByRole("button", { name: BACK }));
+  expect(screen.queryByRole("button", { name: BACK })).toBeNull(); // One of them costs money.
+  await user.click(await screen.findByRole("button", { name: "Use the agents from before again" }));
   // What was changed meanwhile stays.
   expect(await judges()).toEqual(["fake:one", "fake:four", "fake:three", "fake:four"]);
   await user.click(screen.getByRole("button", { name: /^Bull/ }));

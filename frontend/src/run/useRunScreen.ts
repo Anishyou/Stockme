@@ -77,6 +77,8 @@ const NEW_TERMS =
 const ASKED_ELSEWHERE =
   "This question has just been asked somewhere else, so nothing has started. Look at it once more, then press start.";
 
+const ALREADY_OVER = "It had already finished.";
+
 const NO_DOCUMENTS: NewDocument[] = [];
 /** As many as the API takes */
 const MOST_DOCUMENTS = 100;
@@ -153,6 +155,8 @@ export function useRunScreen() {
   const [unfinished, setUnfinished] = useState(0);
   /** Why the last start or cancel did not work */
   const [problem, setProblem] = useState<string | null>(null);
+  /** What a press did not do, although nothing is wrong */
+  const [notice, setNotice] = useState<string | null>(null);
   /** What the user has said yes to: the words about a paid run that will not be scored */
   const [confirmed, setConfirmed] = useState<string | null>(null);
   /** Goes up with every change of event, draft or run, so that a late answer is noticed */
@@ -327,6 +331,7 @@ export function useRunScreen() {
     changes.current += 1;
     leaveRun(run);
     setProblem(null);
+    setNotice(null);
     setConfirmed(null);
     setTeamNote(null);
     setDraft(agents);
@@ -599,7 +604,12 @@ export function useRunScreen() {
     try {
       take(await cancelRun(run.id));
     } catch (error) {
-      report(wentWrong(error));
+      // It can end while the press is on its way. That is no mistake, and the page shows how.
+      const ended = error instanceof ApiError && error.status === 409 ? await showRun(run.id).catch(() => null) : null;
+      if (ended && ended.status !== "running") {
+        take(ended);
+        setNotice(ALREADY_OVER);
+      } else report(wentWrong(error));
     }
     setBusy(false);
   }
@@ -630,13 +640,16 @@ export function useRunScreen() {
     show(EMPTY, null, null);
   }
 
+  /** Who works again after the way back. A team that began with Claude has nobody before it but
+   * those of the settings. */
+  const goBackTo = () => onModelsOf(agents, before ?? defaults.agents);
+
   /** Only another draft. What it costs stands there before anything can start. */
   function chooseModels(real: boolean) {
     if (busy || running || !knowsTeam) return;
     claude.remember(real);
     if (real) setBefore(agents);
-    // A team that began with Claude has nobody before it but those of the settings.
-    edit(real ? claude.onClaude(agents) : onModelsOf(agents, before ?? defaults.agents));
+    edit(real ? claude.onClaude(agents) : goBackTo());
   }
 
   return {
@@ -694,6 +707,7 @@ export function useRunScreen() {
     /** What helps if the page could not look up who has answered alone */
     retryAlone: alone.retry,
     aloneSpent: alone.spent,
+    notice,
     teamNote: run ? null : (saved.note ?? teamNote),
     /** Those of the draft, or those that the run on the screen has read */
     documents: run ? run.documents : reads === null ? documents : alone.documents,
@@ -716,7 +730,7 @@ export function useRunScreen() {
     claude: offersClaude
       ? { is: "offered" as const, check: withClaude.check, agents: claude.onClaude(agents) }
       : claude.connected && claude.wanted && !run && !loading && !place.alone && knowsTeam && !isInstructed
-        ? { is: "used" as const }
+        ? { is: "used" as const, isBackToTest: goBackTo().every((one) => isFake(one.model)) }
         : null,
     chooseModels,
     /** The draft reads what the agents have read, and nothing else. */
