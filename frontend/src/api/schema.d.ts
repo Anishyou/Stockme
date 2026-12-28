@@ -3806,9 +3806,9 @@ export interface components {
             at_most_usd?: number | string | null;
             /**
              * Seen
-             * @description The `number` of the switch as the page has read it. If it has been pressed since, it does not go on, so that nobody replaces a team without knowing
+             * @description The `number` of the switch as the page has read it. If it has been pressed since, it does not go on, so that nobody replaces a team without knowing. A page from before this field leaves it out, and can still switch off
              */
-            seen: number | null;
+            seen?: number | null;
         };
         /** SwitchIn */
         SwitchIn: {

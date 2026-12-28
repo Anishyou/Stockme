@@ -559,6 +559,19 @@ async def test_a_page_from_before_replaces_no_team(client: AsyncClient, app: Fas
     assert (await press(client, old, kind="price", seen=None)).status_code == 200
 
 
+async def test_a_page_from_before_the_update_can_still_switch_off(
+    client: AsyncClient, app: FastAPI
+) -> None:
+    team = await add_lineup(client, *TEAM)
+    assert (await press(client, team)).status_code == 200
+    # Such a page does not know `seen` and leaves it out.
+    body = {"team": team, "one_model": None}
+    refused = await client.put("/api/by-itself/earnings", json={"is_on": True, **body})
+    assert (refused.status_code, refused.json()["code"]) == (409, "changed_elsewhere")
+    stopped = await client.put("/api/by-itself/earnings", json={"is_on": False, **body})
+    assert (stopped.status_code, stopped.json()["is_on"]) == (200, False)
+
+
 async def test_while_it_is_off_nothing_starts_and_nothing_counts_as_missed(
     client: AsyncClient, app: FastAPI
 ) -> None:

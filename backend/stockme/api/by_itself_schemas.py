@@ -28,8 +28,10 @@ class SwitchForecastsIn(BaseModel):
         "on, except if all models are fake. A dearer run waits for a new amount",
     )
     seen: LineupId | None = Field(
+        default=None,
         description="The `number` of the switch as the page has read it. If it has been pressed "
-        "since, it does not go on, so that nobody replaces a team without knowing"
+        "since, it does not go on, so that nobody replaces a team without knowing. A page from "
+        "before this field leaves it out, and can still switch off",
     )
 
 

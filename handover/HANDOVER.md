@@ -4,7 +4,8 @@ Everything a new session needs to continue. Update this file when a milestone en
 
 ## In short
 The owner asked on 27 December 2026 to finish the product. All that could be built without a real model,
-a new key or another season is built and merged. What is left waits for the owner or for time.
+a new key or another season is built and merged. What is left mostly waits for the owner or
+for time. A few checks further down wait for neither.
 
 **Built last:** forecasts that start by themselves (044), testing an idea from the Lab (045), and what got
 in the way when somebody used the whole app from an empty database (046). The app runs on the owner's

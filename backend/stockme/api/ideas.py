@@ -44,7 +44,14 @@ from stockme.lab.beside import WHY, NoAnswer, unequal
 from stockme.lab.made_from import load_made_from
 from stockme.lab.reading import compared_runs, load_fingerprints, with_readings
 from stockme.lab.records import load_forecasts, load_records
-from stockme.lab.trials import Trial, judge_trials, load_decisions, load_new_versions, pair_of
+from stockme.lab.trials import (
+    Trial,
+    judge_trials,
+    load_decisions,
+    load_dropped,
+    load_new_versions,
+    pair_of,
+)
 from stockme.looking_back.common import load_decisions as load_idea_decisions
 from stockme.models import (
     Country,
@@ -127,7 +134,8 @@ async def save_new_version(
             "this instruction. It keeps the expected effect and the idea that it was saved with",
         )
     made_from = await load_made_from(session, [known.id])
-    return show_lineup(known, made_from[known.id])
+    dropped = known.id in await load_dropped(session)
+    return show_lineup(known, made_from[known.id], dropped=dropped)
 
 
 def _name(old: str, number: int) -> str:
