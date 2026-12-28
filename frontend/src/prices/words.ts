@@ -1,7 +1,6 @@
 import { refusedOf } from "../api/prices";
 import { messageOf } from "../api/request";
 import type {
-  Call,
   Company,
   Forecast,
   Horizon,
@@ -16,8 +15,8 @@ import { showDay, showMoment, showWeekday } from "../lib/dates";
 import { chanceText, minus, perShare, times } from "../lib/decimal";
 import { placeOf } from "../lib/exchanges";
 import { sentence } from "../lib/words";
-import { callText } from "../reports/words";
-import { levelOf, sideOf } from "../run/question";
+import { callText, callWord } from "../reports/words";
+import { levelOf } from "../run/question";
 
 /** How `minus` writes that there is no difference */
 const NONE = minus("1", "1") ?? "0";
@@ -125,14 +124,10 @@ export function standing(state: PriceState, { day }: Pick<PriceQuestion, "day">)
   }
 }
 
-const VERDICTS: Record<Call, string> = { right: "Right", wrong: "Wrong", no_call: "No call" };
-
 /** What came of a question whose result is there, in a word or two */
 export function verdict({ forecast, result }: Pick<PriceQuestion, "forecast" | "result">): string {
   if (!forecast) return "No forecast";
-  if (forecast.call) {
-    return sideOf(forecast.median) === "either" ? "Too close to call" : VERDICTS[forecast.call];
-  }
+  if (forecast.call) return callWord(forecast.call, forecast.median);
   return result?.answer === null ? "Closed in another currency" : "Not scored";
 }
 

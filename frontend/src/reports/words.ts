@@ -25,6 +25,12 @@ export function callText(call: Call, median: string): string {
   return `Too close to call, ${shortOf(wasYes ? trimmed(minus("100", said) ?? said) : said, wasYes)}.`;
 }
 
+const CALLS: Record<Call, string> = { right: "Right", wrong: "Wrong", no_call: "No call" };
+
+/** The same in a word or two, for the lists */
+export const callWord = (call: Call, median: string) =>
+  sideOf(median) === "either" ? "Too close to call" : CALLS[call];
+
 /**
  * How far a chance was from the answer. "38 points away" would sound wrong beside a right call,
  * while nobody is surprised that 62% is short of a sure yes.

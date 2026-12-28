@@ -273,4 +273,13 @@
 
     font-size: var(--type-axis);
   }
+
+  /* The page Invest says it as well. */
+  .preview {
+    display: none;
+  }
+
+  .nav a[aria-current="page"]:has(.preview)::after {
+    bottom: 5px;
+  }
 }

@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { listAllCompanies, listReports, listSources } from "../api/reports";
-import type { Company, EarningsEvent, EventState, Report } from "../api/types";
+import type { Call, Company, EarningsEvent, EventState, Report } from "../api/types";
 import { HowTo } from "../connect/HowTo";
 import { SIDES, sideOf } from "../run/question";
 import { useVisits } from "../lib/browser";
@@ -18,6 +18,7 @@ import { COUNTRIES, CompanyDialog } from "./CompanyDialog";
 import { Kinds } from "./Kinds";
 import { NewReportDialog } from "./ReportDialog";
 import { Rows } from "./Rows";
+import { callWord } from "./words";
 import css from "./ReportList.module.css";
 
 type News = { company: Company } | { event: EarningsEvent };
@@ -38,6 +39,7 @@ const TONES: Partial<Record<EventState, Tone>> = {
   result_missing: "warn",
   result_incomplete: "warn",
 };
+const CALLS: Partial<Record<Call, Tone>> = { right: "good", wrong: "bad" };
 const AHEAD: EventState[] = ["no_forecast", "running", "locked"];
 
 /** The next ones first, then the last ones. The API's clock says which is which. */
@@ -203,6 +205,9 @@ function Beginning({ onAddCompany }: { onAddCompany: () => void }) {
 function Row({ report }: { report: Report }) {
   const { forecast } = report;
   const tone = TONES[report.state];
+  // Only of the estimate, which is what this list shows of each report.
+  const call = forecast?.question === "eps_beat" ? forecast.call : null;
+  const standing = tone ? <State tone={tone}>{STATES[report.state]}</State> : STATES[report.state];
   return (
     <a className={css.row} href={reportLink(report.id)}>
       <span className={css.name}>
@@ -221,7 +226,18 @@ function Row({ report }: { report: Report }) {
       </span>
       <span className={css.chance}>{forecast && <Chance report={report} forecast={forecast} />}</span>
       <span className={css.state}>
-        {tone ? <State tone={tone}>{STATES[report.state]}</State> : STATES[report.state]}
+        {forecast && call ? (
+          <>
+            {CALLS[call] ? (
+              <State tone={CALLS[call]}>{callWord(call, forecast.median)}</State>
+            ) : (
+              callWord(call, forecast.median)
+            )}
+            {report.state !== "result_recorded" && <span className={css.small}>{standing}</span>}
+          </>
+        ) : (
+          standing
+        )}
         {/* A forecast that does not count is not shown, but it was a test all the same. */}
         {report.made_up && !forecast?.made_up && (
           <>
