@@ -59,6 +59,7 @@ been called and no real season has begun.** Each part has a spec with the same n
 | 044 Forecasts that start by themselves | Merged. Two switches, both off. No real model has run by itself yet |
 | 045 Testing an idea from the Lab | Merged. No real model has followed an instruction yet |
 | 046 Before real use | Merged. "Use Claude for all agents" has not met a real key yet |
+| 049 Last words, after a test of the whole app | Merged |
 
 ## Before the first season
 1. **Finnhub key.** Free, set as `FINNHUB_API_KEY`. Then go through "Built without a key" in
