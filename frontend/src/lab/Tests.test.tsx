@@ -61,6 +61,17 @@ it("keeps, drops and takes it back", async () => {
   expect(api.sent("PUT /lab/tests/13")).toEqual([{ decision: "drop" }, { decision: "open" }]);
 });
 
+it("says that dropping a team does not switch it off", async () => {
+  const api = open(ideaTest({ starts_by_itself: true }), ideaTest({ lineup_id: 11 }));
+  const test = await one();
+  expect(test.getByText(/^This team starts by itself\. “Drop” does not switch that off\./)).toBeVisible();
+  expect(test.getByRole("link", { name: "Go to By itself" })).toHaveAttribute("href", "/by-itself");
+  expect((await one(11)).queryByRole("link", { name: "Go to By itself" })).toBeNull();
+  api.set(LIST, { question: "eps_beat", tests: [ideaTest({ starts_by_itself: true, decision: "drop" })] });
+  await user.click(test.getByRole("button", { name: "Drop team 13" }));
+  expect(await screen.findByText(/^You dropped this team, but it still starts by itself until you switch it off\./)).toBeVisible();
+});
+
 it.each([
   [0, 1, "No event yet that both answered. It takes at least 21 more to tell whether it helped. 1 more event waits for its result."],
   [1, 0, "1 event so far that both answered. It takes at least 21 more to tell whether it helped."],

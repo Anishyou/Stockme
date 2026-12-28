@@ -41,6 +41,8 @@ export interface Lab {
   search: Search | null;
   /** Test versions with a score that were passed over, because nobody chose them */
   passedOver: number;
+  /** The same of versions that the owner dropped */
+  droppedOver: number;
   /** Versions in the address that nothing is known about */
   unknown: string[];
   /** Forecasts of the other question about reports that are out, but without their result */
@@ -75,6 +77,13 @@ function realOnes(versions: ScoredVersion[], lineups: Lineup[] | null) {
   );
   const real = versions.filter((version) => !tests.has(version.lineup_id));
   return real.some((version) => version.events > 0) ? real : versions;
+}
+
+/** Without those that the owner dropped, as long as another one has a score */
+function withoutDropped(versions: ScoredVersion[], lineups: Lineup[] | null) {
+  const dropped = new Set((lineups ?? []).flatMap((one) => (one.dropped ? [one.id] : [])));
+  const others = versions.filter((version) => !dropped.has(version.lineup_id));
+  return others.some((version) => version.events > 0) ? others : versions;
 }
 
 /** The two that were asked for. Where nothing was, the newest ones that have a score. */
@@ -182,7 +191,8 @@ export async function loadLab(
     part(showLeaderboard(topic)),
   ]);
   const { versions } = scoreboard;
-  const usual = realOnes(versions, lineups.data);
+  const real = realOnes(versions, lineups.data);
+  const usual = withoutDropped(real, lineups.data);
   const free = one === null && two === null;
   // If the search fails, so does the comparison below, and that one says so.
   const found = free ? (await part(find(usual, topic))).data : null;
@@ -216,7 +226,8 @@ export async function loadLab(
     everyone,
     search: found,
     passedOver:
-      second === null ? versions.filter((v) => v.events > 0 && !usual.includes(v)).length : 0,
+      second === null ? versions.filter((v) => v.events > 0 && !real.includes(v)).length : 0,
+    droppedOver: second === null ? real.filter((v) => v.events > 0 && !usual.includes(v)).length : 0,
     unknown: [one, two].filter((key) => key !== null && !known.has(key)) as string[],
     missingElsewhere:
       elsewhere === null

@@ -36,7 +36,8 @@ Those of spec 008 count here as well. Every chart can also be read as a table.
 - Lint, types, tests and build pass
 
 ## Decided while building
-- **The error chart shows the difference to the base rate**, not the bare error. Versions are
+- **The error chart shows the difference to the base rate**, not the bare error. The error beside it is that
+  of the compared events only, so that error, base rate and difference add up (049). Versions are
   scored on different events, and the API gives a range only for a difference. The error itself
   stands beside each line. The comparison of two versions has a line of its own.
 - **Which two are compared.** Unless the address says otherwise, the newest two that can be compared.

@@ -58,7 +58,7 @@ export function ClaudeStep({ screen, onBudget }: Props) {
           screen.chooseModels(isOffer);
         }}
       >
-        {isOffer ? "Use Claude for all agents" : "Use test agents again"}
+        {isOffer ? "Use Claude for all agents" : claude.isBackToTest ? "Use test agents again" : "Use the agents from before again"}
       </Button>
     </div>
   );

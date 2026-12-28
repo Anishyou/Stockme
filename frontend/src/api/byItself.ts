@@ -20,9 +20,15 @@ export interface Chosen {
   one_model: number | null;
 }
 
-/** On, with what one run may cost at most. It is refused if one can cost more by now. */
-export const startByItself = (kind: SubjectKind, chosen: Chosen, at_most_usd: string) =>
-  request<ByItself>("PUT", at(kind), { body: { is_on: true, ...chosen, at_most_usd } });
+/** The number of the switch as the page shows it */
+type Seen = number | null;
 
-export const stopByItself = (kind: SubjectKind, chosen: Chosen) =>
-  request<ByItself>("PUT", at(kind), { body: { is_on: false, ...chosen } });
+/** What a refusal says if somebody pressed the switch since the page has read it */
+export const CHANGED = "changed_elsewhere";
+
+/** On, with what one run may cost at most. It is refused if one can cost more by now. */
+export const startByItself = (kind: SubjectKind, chosen: Chosen, at_most_usd: string, seen: Seen) =>
+  request<ByItself>("PUT", at(kind), { body: { is_on: true, ...chosen, at_most_usd, seen } });
+
+export const stopByItself = (kind: SubjectKind, chosen: Chosen, seen: Seen) =>
+  request<ByItself>("PUT", at(kind), { body: { is_on: false, ...chosen, seen } });

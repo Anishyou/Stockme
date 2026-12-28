@@ -86,7 +86,11 @@ it("counts what cannot be compared, in plain words", async () => {
   open([some]);
   await headline("Undecided: Current team is not proven better than the price alone");
   expect(screen.getByRole("main")).toHaveTextContent("Only 30 of them can be compared with the price alone. There its error is 0.024 lower than that.");
-  expect(part(/ against the price alone$/)).toHaveTextContent("30 of them compared");
+  expect(part(/ against the price alone$/)).toHaveTextContent("30 of 42 questions compared");
+  // On those 30, and not on all 42: 0.200 - 0.024 = 0.176
+  expect(screen.getByRole("button", { name: /^Current team: error 0\.176, 0\.024 lower than the price alone/ })).toBeVisible();
+  const [, row] = within(screen.getByRole("table", { name: /^Error of each version/, hidden: true })).getAllByRole("row", { hidden: true });
+  expect(row).toHaveTextContent(/300\.1760\.200−0\.024.*420\.181/);
   const left = part("What the scores leave out");
   expect(left).toHaveTextContent("11 forecasts locked during trading hours");
   expect(left).toHaveTextContent("1 forecast had too few closing prices stored");

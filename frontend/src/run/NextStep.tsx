@@ -73,6 +73,7 @@ export function NextStep({ screen, phase, revealed, button, phaseRef, onAddDocum
               {phase}
             </strong>
             {run?.status === "failed" && <State tone="bad">Failed</State>}
+            <span role="status">{screen.notice}</span>
           </div>
         ) : (
           <AskRow screen={screen} />

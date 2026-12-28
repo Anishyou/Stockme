@@ -73,6 +73,13 @@ it("shows what a team was told before, and asks who gets it if the agent is not 
   expect(form.getByRole("alert")).toHaveTextContent("Choose who gets the instruction first.");
 });
 
+it("chooses no dropped team by itself", async () => {
+  const [, plain] = TEAMS;
+  const { form } = await openForm({ "GET /lineups": [{ ...TEAMS[0], dropped: true }, plain] });
+  const select = form.getByLabelText("Team");
+  expect(select).toHaveValue(String(plain.id));
+});
+
 it("stops a text that is too long and says what the service refuses", async () => {
   const { api, form } = await openForm({ [SAVE]: () => refuse(409, "There is a team with exactly this") });
   const text = form.getByLabelText("Instruction");

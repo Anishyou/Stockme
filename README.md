@@ -27,8 +27,8 @@ in `.env`. The app is then at the new `WEB_PORT`.
 | Screen | What it is for |
 |---|---|
 | Ask | Choose a question and a team, watch them argue, see the forecast lock |
-| Forecasts | See who says what, and who was closest. Add companies and reports |
-| Lab | Compare the agents with the others and with other versions, and see how sure a difference is |
+| Forecasts | See who says what, and who was closest. Add companies and reports, and let forecasts start by themselves |
+| Lab | Compare the agents with the others and with other versions, see how sure a difference is, and test ideas from wrong calls |
 | Invest | A preview with play money and invented companies |
 
 It has one user and no login. Keep it on your own machine.

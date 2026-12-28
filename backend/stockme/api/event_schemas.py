@@ -25,6 +25,7 @@ from stockme.api.schemas import (
     Plain,
     storable_text,
 )
+from stockme.lab.counting import Call
 from stockme.models import EpsBasis, Question, RunStatus
 
 # A share cannot lose more than all of its value.
@@ -67,6 +68,7 @@ class ReportForecastOut(BaseModel):
     question: Question = Field(description="eps_beat, or beats_index without an estimate")
     median: Plain = Field(description="The chance of a yes")
     made_up: bool = Field(description="Whether at least one agent behind it is a fake one")
+    call: Call | None = Field(description="Whether it was right. Null until it can be scored")
 
 
 class EventListed(EventWithState):

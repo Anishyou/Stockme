@@ -64,7 +64,16 @@ class Desk:
         runs = []
         for event in (await self.client.get("/api/events")).json():
             listed = (await self.client.get(f"/api/events/{event['id']}/runs")).json()
-            runs += [await self.show(run["id"]) for run in listed]
+            own_runs = [await self.show(run["id"]) for run in listed]
+            runs += own_runs
+            if shown := event["forecast"]:
+                about = [
+                    f["scoring"]["call"]
+                    for run in own_runs
+                    for f in run["forecasts"]
+                    if (f["question"], f["median"]) == (shown["question"], shown["median"])
+                ]
+                assert shown["call"] in about
         for question in QUESTIONS:
             board = await self.client.get("/api/lab/scoreboard", params={"question": question})
             for row in board.json()["versions"]:
@@ -256,7 +265,7 @@ async def test_a_working_run_asks_no_extra_questions(
     assert len(queries) == before + 3  # The votes are the third.
 
 
-async def test_the_list_says_where_each_event_stands_in_two_queries(
+async def test_the_list_says_where_each_event_stands_in_three_queries(
     client: AsyncClient, app: FastAPI, desk: Desk, fake: ScriptedFake, queries: list[str]
 ) -> None:
     lineup = await add_lineup(client, "judge")
@@ -279,7 +288,8 @@ async def test_the_list_says_where_each_event_stands_in_two_queries(
 
     queries.clear()
     listed = (await client.get("/api/events")).json()
-    assert len(queries) == 2  # However many there are: the events, and their forecasts.
+    # However many there are: the events, their forecasts and their results.
+    assert len(queries) == 3
     assert {event["id"]: event["state"] for event in listed} == {
         new: "no_forecast",
         failed: "no_forecast",
@@ -293,6 +303,9 @@ async def test_the_list_says_where_each_event_stands_in_two_queries(
         complete: "result_recorded",
     }
     forecast = {locked, again, missing, complete}
+    calls = {event["id"]: event["forecast"] and event["forecast"]["call"] for event in listed}
+    assert calls[complete] == "right"  # The estimate was beaten.
+    assert not any(call for number, call in calls.items() if number != complete)
     for event in listed:
         alone = (await client.get(f"/api/events/{event['id']}")).json()
         # Only the list has the forecast, because the page loads the runs themselves.

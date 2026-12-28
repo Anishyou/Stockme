@@ -6,7 +6,7 @@ The save here is the only way for text into the prompts of a team.
 
 import asyncio
 import re
-from collections.abc import Sequence
+from collections.abc import Collection, Sequence
 from dataclasses import replace
 from datetime import datetime
 
@@ -34,6 +34,7 @@ from stockme.api.same_reading import documents_of
 from stockme.api.saved_teams import show_made_from
 from stockme.api.schemas import LineupOut
 from stockme.api.starting import Reading, Ready, foresee_cost
+from stockme.by_itself.switch import read as read_switch
 from stockme.db import Session, database_clock, one_moment
 from stockme.forecasting.instructions import WHOLE_TEAM
 from stockme.forecasting.monthly import foresee_refusal
@@ -43,7 +44,14 @@ from stockme.lab.beside import WHY, NoAnswer, unequal
 from stockme.lab.made_from import load_made_from
 from stockme.lab.reading import compared_runs, load_fingerprints, with_readings
 from stockme.lab.records import load_forecasts, load_records
-from stockme.lab.trials import Trial, judge_trials, load_decisions, load_new_versions, pair_of
+from stockme.lab.trials import (
+    Trial,
+    judge_trials,
+    load_decisions,
+    load_dropped,
+    load_new_versions,
+    pair_of,
+)
 from stockme.looking_back.common import load_decisions as load_idea_decisions
 from stockme.models import (
     Country,
@@ -126,7 +134,8 @@ async def save_new_version(
             "this instruction. It keeps the expected effect and the idea that it was saved with",
         )
     made_from = await load_made_from(session, [known.id])
-    return show_lineup(known, made_from[known.id])
+    dropped = known.id in await load_dropped(session)
+    return show_lineup(known, made_from[known.id], dropped=dropped)
 
 
 def _name(old: str, number: int) -> str:
@@ -140,6 +149,8 @@ async def list_tests(topic: ChosenTopic, session: Session) -> IdeaTestsOut:
     decided yet come first."""
     await one_moment(session)
     versions = await load_new_versions(session)
+    switches = [(await read_switch(session, kind)).now for kind in SubjectKind]
+    by_itself = {now.team for now in switches if now}
     records = await load_records(session, topic)
     wording = PRICE_PROMPT_VERSION if topic.kind is SubjectKind.PRICE else PROMPT_VERSION
     runs: set[int] = set()
@@ -151,11 +162,11 @@ async def list_tests(topic: ChosenTopic, session: Session) -> IdeaTestsOut:
     trials = await asyncio.to_thread(judge_trials, records, versions, wording)
     return IdeaTestsOut(
         **shown_topic(topic),
-        tests=[_show_trial(trial) for trial in trials],
+        tests=[_show_trial(trial, by_itself) for trial in trials],
     )
 
 
-def _show_trial(trial: Trial) -> IdeaTestOut:
+def _show_trial(trial: Trial, by_itself: Collection[int]) -> IdeaTestOut:
     new, duel = trial.new, trial.duel
     left_out = {
         BEFORE_SAVED: duel.before_saved,
@@ -171,6 +182,7 @@ def _show_trial(trial: Trial) -> IdeaTestOut:
             "made_from": new.made_from,
             "made_up": new.made_up,
             "decision": new.decision,
+            "starts_by_itself": new.lineup_id in by_itself,
             "decided_at": new.decided_at,
             "waiting": trial.waiting,
             "left_out": [{"events": n, "text": text} for text, n in left_out.items() if n],

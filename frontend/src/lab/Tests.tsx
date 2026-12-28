@@ -137,6 +137,14 @@ function One({ test, terms, onNews }: { test: IdeaTest; terms: Terms; onNews: ()
           </Button>
         )}
       </div>
+      {test.starts_by_itself && (
+        <p className={css.small}>
+          {decision === "drop"
+            ? "You dropped this team, but it still starts by itself until you switch it off."
+            : "This team starts by itself. “Drop” does not switch that off."}{" "}
+          <a href="/by-itself">Go to By itself</a>
+        </p>
+      )}
       {problem && (
         <p role="alert" className={css.problem}>
           {sentence(problem)}

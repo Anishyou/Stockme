@@ -115,6 +115,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/providers/connected": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Connected Providers
+         * @description Those whose models can be asked: the key is there, or none is needed. Whether a key works,
+         *     only a call can tell.
+         */
+        get: operations["list_connected_providers_api_providers_connected_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/claude-team": {
         parameters: {
             query?: never;
@@ -917,7 +938,8 @@ export interface paths {
         /**
          * Switch Forecasts By Itself
          * @description A run that is at work goes on. Another team or one model begins a new time: nothing that
-         *     came before is taken up. It is refused if a run can cost more by now than the owner has seen.
+         *     came before is taken up. It is refused if a run can cost more by now than the owner has seen, or
+         *     if somebody pressed the switch since the owner has seen it.
          */
         put: operations["switch_forecasts_by_itself_api_by_itself__kind__put"];
         post?: never;
@@ -2058,6 +2080,11 @@ export interface components {
             team: components["schemas"]["LineupOut"] | null;
             one_model: components["schemas"]["LineupOut"] | null;
             /**
+             * Number
+             * @description Of the last press of this switch. The next one names it as `seen`
+             */
+            number: number | null;
+            /**
              * Since
              * @description When these agents were switched on. Nothing from before is taken up
              */
@@ -2218,6 +2245,11 @@ export interface components {
              */
             made_up: boolean;
             decision: components["schemas"]["VersionDecision"];
+            /**
+             * Starts By Itself
+             * @description Whether forecasts of the new team start by themselves now. Dropping it does not switch that off
+             */
+            starts_by_itself: boolean;
             /** Decided At */
             decided_at: string | null;
             /**
@@ -2494,6 +2526,11 @@ export interface components {
             agents: components["schemas"]["LineupAgentOut"][];
             /** @description Null for a team without an instruction of the owner */
             made_from: components["schemas"]["MadeFromOut"] | null;
+            /**
+             * Dropped
+             * @description The owner dropped it at the end of its test. It can still be used, but no page suggests it
+             */
+            dropped: boolean;
         };
         /**
          * ListedForecastOut
@@ -3361,6 +3398,8 @@ export interface components {
              * @description Whether at least one agent behind it is a fake one
              */
             made_up: boolean;
+            /** @description Whether it was right. Null until it can be scored */
+            call: components["schemas"]["Call"] | null;
         };
         /**
          * ReportMark
@@ -3765,6 +3804,11 @@ export interface components {
              * @description What one run may cost at most, as the owner has seen it. Needed to switch it on, except if all models are fake. A dearer run waits for a new amount
              */
             at_most_usd?: number | string | null;
+            /**
+             * Seen
+             * @description The `number` of the switch as the page has read it. If it has been pressed since, it does not go on, so that nobody replaces a team without knowing. A page from before this field leaves it out, and can still switch off
+             */
+            seen?: number | null;
         };
         /** SwitchIn */
         SwitchIn: {
@@ -4313,6 +4357,26 @@ export interface operations {
         };
     };
     list_providers_api_providers_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": string[];
+                };
+            };
+        };
+    };
+    list_connected_providers_api_providers_connected_get: {
         parameters: {
             query?: never;
             header?: never;

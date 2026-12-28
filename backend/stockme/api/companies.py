@@ -19,15 +19,13 @@ from stockme.api.event_schemas import (
 )
 from stockme.api.schemas import CompanyIn, CompanyListed, CompanyOut, EventIn, EventOut, EventPatch
 from stockme.db import REPORT_CANNOT_REOPEN, Session, database_clock, error_code, one_moment
-from stockme.lab.glance import glance_at_reports, has_fakes
-from stockme.lab.records import LockedForecast
+from stockme.lab.glance import ShownAboutReport, glance_at_reports, has_fakes
 from stockme.models import (
     REPORT_QUESTIONS,
     Company,
     Country,
     EarningsEvent,
     Forecast,
-    Question,
     Result,
     Run,
     RunStatus,
@@ -169,17 +167,18 @@ async def list_events(
     return [
         EventListed(
             **dict(show_event(event, state, made_up)),
-            forecast=_show_forecast(*shown[event.id]) if event.id in shown else None,
+            forecast=_show_forecast(shown[event.id]) if event.id in shown else None,
         )
         for event, state, made_up in rows
     ]
 
 
-def _show_forecast(question: Question, forecast: LockedForecast) -> ReportForecastOut:
+def _show_forecast(shown: ShownAboutReport) -> ReportForecastOut:
     return ReportForecastOut(
-        question=question,
-        median=Decimal(f"{forecast.median:.6f}"),  # As it is stored.
-        made_up=forecast.made_up,
+        question=shown.question,
+        median=Decimal(f"{shown.forecast.median:.6f}"),  # As it is stored.
+        made_up=shown.forecast.made_up,
+        call=shown.call,
     )
 
 

@@ -10,8 +10,9 @@ import type {
   WithoutBaseRate,
 } from "../api/types";
 import { percent } from "../lib/decimal";
-import { capital, count, sentence } from "../lib/words";
+import { apart, capital, count, plain, sentence } from "../lib/words";
 import { isFake } from "../run/lineup";
+import { teamOption } from "../teams/name";
 import type { Lab } from "./loadLab";
 import { whatDiffers } from "./teams";
 import { termsOf, things, type Terms } from "./terms";
@@ -58,20 +59,15 @@ export const results = (n: number) => count(n, "result");
 
 const LONGEST = 44;
 
-/** Cuts a long name. Its full length stands in the tables. */
+/** Cuts a long name after a whole word, if it has any. Its full length stands in the tables. */
 export function short(name: string): string {
   const signs = Array.from(name);
-  return signs.length > LONGEST ? `${signs.slice(0, LONGEST - 1).join("").trimEnd()}…` : name;
+  if (signs.length <= LONGEST) return name;
+  const room = signs.slice(0, LONGEST - 1).join("");
+  const words = signs.slice(0, LONGEST).join("").replace(/[\s,]+\S*$/, "");
+  // Without a space in the second half, a cut inside a word says more.
+  return `${Array.from(words).length < LONGEST / 2 || words.length > room.length ? room : words}…`;
 }
-
-/**
- * Takes out the characters that turn the direction of what follows. Anybody can type a name,
- * and with them it could turn the numbers beside it around.
- */
-export const plain = (name: string) => name.replace(/[\u061c\u200e\u200f\u202a-\u202e\u2066-\u2069]/g, "");
-
-/** The same as the element bdi, for lists that take nothing but text */
-const apart = (name: string) => `\u2068${name}\u2069`;
 
 /** A sentence with names in it. A name from right to left leaves the rest as it is. */
 function say(words: TemplateStringsArray, ...parts: (string | { name: string })[]): ReactNode {
@@ -101,6 +97,8 @@ export interface Named {
   /** For lists, which cut the end off where there is no room */
   option: string;
   madeUp: MadeUp;
+  /** The owner dropped this team at the end of its test. */
+  dropped: boolean;
 }
 
 export function madeUp(lineup: Lineup | undefined): MadeUp {
@@ -136,14 +134,18 @@ export function nameVersions(versions: ScoredVersion[], lineups: Lineup[]): Map<
       const which = version.made_from ? `${number} with your instruction` : needsNumber ? number : differs;
       const what = inOne(which, ...prompts);
       const suffix = what ? ` (${what})` : "";
+      const lineup = lineups.find(({ id }) => id === version.lineup_id);
       return [
         version.version,
         {
           name: short(name) + suffix,
           full: name + suffix,
           brief: version.made_from || needsNumber || differs === number ? inOne(number, ...prompts) : name + suffix,
-          option: (what && `${what.charAt(0).toUpperCase()}${what.slice(1)}: `) + apart(short(name)),
-          madeUp: madeUp(lineups.find((lineup) => lineup.id === version.lineup_id)),
+          option: lineup
+            ? teamOption(lineup, inOne(...prompts))
+            : `Team ${version.lineup_id}${prompts[0] ? `, ${prompts[0]}` : ""}: ${apart(name)}`,
+          madeUp: madeUp(lineup),
+          dropped: lineup?.dropped ?? false,
         },
       ];
     }),

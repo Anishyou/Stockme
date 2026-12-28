@@ -144,6 +144,18 @@ it("takes a double click for one, so that it does not cancel what it started", a
   expect(api.sent("POST /runs/3/cancel")).toEqual([]);
 });
 
+it("makes no mistake of cancelling a run that has just ended", async () => {
+  window.history.replaceState(null, "", "/?run=3");
+  const api = serve({ "POST /runs/3/cancel": refuse(409, "This run has already ended") });
+  render(<RunPage />);
+  await screen.findByRole("button", { name: "Cancel the run" });
+  api.set("GET /runs/3", sampleRun({ status: "done" }));
+  await user.click(button("Cancel the run"));
+  expect(await screen.findByText("It had already finished.")).toBeVisible();
+  expect(screen.queryByText(/already ended/)).toBeNull();
+  expect(screen.queryByRole("button", { name: "Cancel the run" })).toBeNull();
+});
+
 it("cancels a run", async () => {
   window.history.replaceState(null, "", "/?run=3");
   const api = serve({ "POST /runs/3/cancel": sampleRun({ status: "cancelled" }) });

@@ -57,9 +57,10 @@ months of results. Pages, words and small behaviour. No migration.
   here, so its dialog says where to choose one.
 - **The step only edits the draft.** Every guard of a start is as before, among them the monthly budget
   (010, 032). The offer says beforehand if there is no budget, or if less is left than the service sets aside
-  for one run, and leads to where it is set. "Use test agents again" gives each role the models it had before,
-  and keeps a number of agents that was changed since. Its wish is kept in `localStorage`, holds only while the key is there, and never changes a
-  team that is already real. An agent that joins a team of Claude is no test agent (`GET /api/claude-team`),
+  for one run, and leads to where it is set. "Use the agents from before again" gives each role the models it had
+  before, and keeps a number of agents that was changed since. Its button says "test agents" only if they all
+  are (049). The wish is kept in `localStorage`, holds only while the key is there, and never changes a team
+  that is already real. An agent that joins a team of Claude is no test agent (`GET /api/claude-team`),
   and one that the chat brings back into any other real team gets a model that is there already.
 - **A team with an instruction (045) is not offered this step.** With other models it would be another team,
   without the instruction, and nobody should lose that by a press that is about something else.

@@ -6,6 +6,7 @@ from datetime import datetime
 from decimal import Decimal
 
 from fastapi import APIRouter, HTTPException
+from fastapi.responses import JSONResponse
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import joinedload, selectinload
@@ -26,12 +27,14 @@ from stockme.api.schemas import LineupOut
 from stockme.api.starting import Starter, highest
 from stockme.by_itself.loop import foresee
 from stockme.by_itself.outlook import DIARY, Outlook, Start, read, why
+from stockme.by_itself.switch import read as read_switch
 from stockme.db import Session, one_moment
 from stockme.forecasting.calls import ANSWERS
 from stockme.forecasting.monthly import foresee_refusal, wait_for_turn
 from stockme.forecasting.obstacles import BlockedBy, Obstacle
 from stockme.lab.glance import has_fakes
 from stockme.lab.made_from import load_made_from
+from stockme.lab.trials import load_dropped
 from stockme.looking_back.desk import in_cents
 from stockme.models import (
     EarningsEvent,
@@ -50,6 +53,11 @@ from stockme.providers import is_fake, split_model
 
 router = APIRouter(prefix="/by-itself", tags=["forecasts by itself"])
 
+CHANGED = (
+    "This was switched somewhere else since this page was loaded, so your press changed nothing. "
+    "The page shows how it is now"
+)
+
 
 @router.get("/{kind}")
 async def show_forecasts_by_itself(kind: SubjectKind, session: Session) -> ForecastsByItselfOut:
@@ -60,6 +68,7 @@ async def show_forecasts_by_itself(kind: SubjectKind, session: Session) -> Forec
     now, last = outlook.switch.now, outlook.switch
     return ForecastsByItselfOut(
         is_on=now is not None,
+        number=last.number,
         team=await _show_lineup(session, last.team),
         one_model=await _show_lineup(session, last.alone),
         since=now.since if now else None,
@@ -100,21 +109,29 @@ async def estimate_forecasts_by_itself(
     )
 
 
-@router.put("/{kind}")
+@router.put("/{kind}", response_model=ForecastsByItselfOut)
 async def switch_forecasts_by_itself(
     kind: SubjectKind, body: SwitchForecastsIn, session: Session, starter: CurrentStarter
-) -> ForecastsByItselfOut:
+) -> ForecastsByItselfOut | JSONResponse:
     """A run that is at work goes on. Another team or one model begins a new time: nothing that
-    came before is taken up. It is refused if a run can cost more by now than the owner has seen."""
+    came before is taken up. It is refused if a run can cost more by now than the owner has seen, or
+    if somebody pressed the switch since the owner has seen it."""
     chosen = await _find(session, body.team, body.one_model)
     agreed = await _agree(session, chosen, body.at_most_usd, starter) if body.is_on else None
-    await wait_for_turn(session)  # A start that is just happening ends before.
+    await wait_for_turn(session)  # A start or another press that is just happening ends before.
+    last = await read_switch(session, kind)
+    team, alone = body.team, body.one_model
+    if last.number != body.seen:
+        if body.is_on:
+            return JSONResponse({"detail": CHANGED, "code": "changed_elsewhere"}, 409)
+        # Switching off always works. It is about whoever is on, and not about an older team.
+        team, alone = last.team or team, last.alone
     session.add(
         ForecastSwitch(
             kind=kind,
             is_on=body.is_on,
-            lineup_id=body.team,
-            alone_id=body.one_model,
+            lineup_id=team,
+            alone_id=alone,
             at_most_usd=agreed,
         )
     )
@@ -258,7 +275,8 @@ async def _show_lineup(session: AsyncSession, lineup_id: int | None) -> LineupOu
         return None
     lineup = await session.get_one(Lineup, lineup_id, options=[selectinload(Lineup.agents)])
     made_from = await load_made_from(session, [lineup_id])
-    return show_lineup(lineup, made_from.get(lineup_id))
+    dropped = lineup_id in await load_dropped(session)
+    return show_lineup(lineup, made_from.get(lineup_id), dropped=dropped)
 
 
 def _show_planned(outlook: Outlook, start: Start) -> PlannedOut:

@@ -252,6 +252,15 @@ async def load_event(session: AsyncSession, event_id: int) -> list[Records]:
     return [Records((), forecasts[question], results[question]) for question in REPORT_QUESTIONS]
 
 
+async def load_reports(
+    session: AsyncSession, event_ids: Collection[int]
+) -> dict[Question, Records]:
+    """The same about several reports, in two queries. The versions stay empty."""
+    forecasts = await load_forecasts(session, Forecast.event_id.in_(event_ids))
+    results = await _results(session, Result.event_id.in_(event_ids))
+    return {one: Records((), forecasts[one], results[one]) for one in REPORT_QUESTIONS}
+
+
 async def load_all(session: AsyncSession, subjects: Collection[int]) -> dict[Question, Records]:
     """The same about several, in three queries. The versions stay empty."""
     forecasts = await load_forecasts(session, Forecast.event_id.in_(subjects))

@@ -3,6 +3,7 @@ import type { Lineup, MadeFrom as Made } from "../api/types";
 import { useVisits } from "../lib/browser";
 import { useAnswer } from "../lib/useAnswer";
 import { MadeFrom } from "../teams/MadeFrom";
+import { teamOption } from "../teams/name";
 import { Field } from "../ui/Field";
 import css from "./TeamChoice.module.css";
 import type { RunScreen } from "./useRunScreen";
@@ -47,9 +48,9 @@ export function TeamChoice({ screen }: { screen: RunScreen }) {
                 As put together below
               </option>
             )}
-            {offered.map(({ id, name }) => (
-              <option key={id} value={id}>
-                {`Team ${id}: ${name}`}
+            {offered.map((one) => (
+              <option key={one.id} value={one.id}>
+                {teamOption(one)}
               </option>
             ))}
           </select>

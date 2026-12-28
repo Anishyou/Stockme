@@ -4,7 +4,7 @@ import { list } from "../lib/words";
 import { ROLES, agentsOf, isFake, modelsOf } from "../run/lineup";
 
 /** "Claude Opus 5.6", "Claude Opus 5.6 and 2 more", "test models" */
-function inShort(models: string[]): string {
+export function inShort(models: string[]): string {
   if (models.every(isFake)) return models.length > 1 ? "test models" : "a test model";
   const names = [...new Set(models.map(modelName))];
   const [first = "", second = ""] = names;

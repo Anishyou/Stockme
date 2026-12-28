@@ -275,6 +275,10 @@ class IdeaTestOut(_Out):
     made_from: MadeFromOut
     made_up: bool = Field(description="Whether a fake agent takes part")
     decision: VersionDecision
+    starts_by_itself: bool = Field(
+        description="Whether forecasts of the new team start by themselves now. Dropping it does "
+        "not switch that off"
+    )
     decided_at: datetime | None
     waiting: int = Field(description="Questions that both have answered and nobody can score yet")
     left_out: list[TestLeftOutOut] = Field(

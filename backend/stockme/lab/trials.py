@@ -71,6 +71,12 @@ async def load_decisions(
     return {one.lineup_id: (VersionDecision(one.decision), one.decided_at) for (one,) in rows}
 
 
+async def load_dropped(session: AsyncSession) -> set[int]:
+    """The teams that the owner dropped at the end of their test."""
+    decided = await load_decisions(session)
+    return {lineup_id for lineup_id, (what, _) in decided.items() if what is VersionDecision.DROP}
+
+
 def pair_of(records: Records, new: NewVersion, prompt_version: str) -> tuple[Version, Version]:
     """Both with the wording of the prompts that the new one was last asked with, because another
     wording is another version. `prompt_version` is for one that has not been asked at all."""

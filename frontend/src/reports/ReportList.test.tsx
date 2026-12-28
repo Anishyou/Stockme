@@ -170,7 +170,7 @@ it("marks forecasts that fake agents made up", async () => {
 });
 
 it("says the chance of each forecast, as the list of share prices does", async () => {
-  const forecast = { question: "eps_beat", median: "0.690000", made_up: true };
+  const forecast = { question: "eps_beat", median: "0.690000", made_up: true, call: null };
   open({
     "GET /events": [
       { ...AHEAD, made_up: true, forecast },
@@ -183,6 +183,30 @@ it("says the chance of each forecast, as the list of share prices does", async (
   expect(ahead[1]).toHaveTextContent(/31% chance.*Against the/);
   expect(ahead[1]).not.toHaveTextContent("Test");
   expect(within(screen.getByRole("region", { name: "Past" })).getByRole("link")).toHaveTextContent("We said 69%");
+});
+
+it("says of each past forecast whether it was right, as the list of share prices does", async () => {
+  const past = (id: number, median: string, call: "right" | "wrong" | "no_call" | null, change = {}) => ({
+    ...OUT,
+    id,
+    state: "result_recorded",
+    forecast: { question: "eps_beat", median, made_up: false, call },
+    ...change,
+  });
+  open({
+    "GET /events": [
+      past(1, "0.690000", "right"),
+      past(2, "0.310000", "wrong"),
+      past(3, "0.500000", "no_call"),
+      past(4, "0.690000", "right", { state: "result_incomplete" }),
+      past(5, "0.690000", null),
+      past(6, "0.690000", "right", { forecast: { question: "beats_index", median: "0.690000", made_up: false, call: "right" } }),
+    ],
+  });
+  const rows = within(await screen.findByRole("region", { name: "Past" })).getAllByRole("link");
+  // The last one to come out stands first.
+  const words = ["Right", "Wrong", "Too close to call", "RightHalf of the result missing", "Result recorded", "Result recorded"].reverse();
+  for (const [i, word] of words.entries()) expect(rows[i]?.textContent.endsWith(word), word).toBe(true);
 });
 
 it("sorts companies as people do, small letters as well", async () => {
