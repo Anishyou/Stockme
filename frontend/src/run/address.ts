@@ -18,8 +18,8 @@ export const id = (value: string | null) => (value && /^[1-9]\d{0,8}$/.test(valu
 
 const SPANS: Horizon[] = ["week", "month", "quarter"];
 
-export function readAddress(): Place {
-  const query = new URLSearchParams(window.location.search);
+export function readAddress(address = window.location.search): Place {
+  const query = new URLSearchParams(address.slice(address.indexOf("?") + 1));
   const price = id(query.get("price"));
   const event = price ?? id(query.get("event"));
   const isEarnings = price === null && (event !== null || query.has("earnings"));
@@ -33,7 +33,10 @@ export function readAddress(): Place {
   };
 }
 
-function addressOf({ kind, event, company, horizon, alone, run }: Place): string {
+/** What nobody has chosen anything for */
+export const EMPTY: Place = { kind: "price", event: null, company: null, horizon: "week", alone: false, run: null };
+
+export function addressOf({ kind, event, company, horizon, alone, run }: Place): string {
   const query = new URLSearchParams();
   const isPrice = kind === "price";
   if (event !== null) query.set(isPrice ? "price" : "event", String(event));
@@ -47,18 +50,16 @@ function addressOf({ kind, event, company, horizon, alone, run }: Place): string
   return search ? `/?${search}` : "/";
 }
 
-const NOWHERE: Omit<Place, "kind"> = { event: null, company: null, horizon: "week", alone: false, run: null };
-
 /** Where agents work on something that has a number, and one of its runs */
 export const runLink = (kind: SubjectKind, event: number, run: number | null = null) =>
-  addressOf({ ...NOWHERE, kind, event, run });
+  addressOf({ ...EMPTY, kind, event, run });
 
 /** The same with a draft of one model alone. It starts nothing. */
 export const aloneLink = (kind: SubjectKind, event: number) =>
-  addressOf({ ...NOWHERE, kind, event, alone: true });
+  addressOf({ ...EMPTY, kind, event, alone: true });
 
 /** Where a share is asked about, with the company chosen already */
-export const shareLink = (company: number) => addressOf({ ...NOWHERE, kind: "price", company });
+export const shareLink = (company: number) => addressOf({ ...EMPTY, kind: "price", company });
 
 /** Going to a run or away from one is a step that the Back button takes back. */
 export function writeAddress(place: Place) {

@@ -90,7 +90,11 @@ was started, so that a collection goes first.
 - **One model alone sets aside only what it needs to answer twice** in the monthly budget, and never
   more than the agreed amount. A first answer that does not fit then gets its second try, as by hand.
 - **A run that is "at work" without anybody working on it** is ended once it has called no
-  model for 10 minutes, so that it blocks no other.
+  model for 15 minutes, so that it blocks no other. Three price lists that do not answer take about 9.
+- **The most that seven days can cost** counts all of the agreed amount for each run of the team, also
+  where less is foreseen by now, since that is what the run may spend.
+- **Without news** a share price question starts on past prices alone (046). It is only missed for
+  lack of something to read if there are too few of those as well. A report still needs a document.
 - **"Needs you" in amber** is only for what the owner has to do: the amount, the monthly budget, a
   key, a price that is not known. Whatever can still come in by itself is "Not yet".
 - **The news of all companies** are collected while the weekly switch is on, also where no report is
@@ -131,6 +135,6 @@ was started, so that a collection goes first.
   usual.
 - Tests cover: the window with report times before and after trading in both countries, weekends and
   holidays, a restart in between, once only, two loops at once, the agreed amount, a full budget, a
-  missing key, no estimate, no documents, a moved report, a changed team, and that it is off by
+  missing key, no estimate, no documents for a report, a moved report, a changed team, and that it is off by
   default.
 - Checks, a code review, a UI review and a test in the browser are clean.

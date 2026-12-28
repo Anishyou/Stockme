@@ -3,6 +3,7 @@ import type { Forecast, Run } from "../api/types";
 import { showWhen } from "../lib/dates";
 import { chanceText, percent } from "../lib/decimal";
 import { withModelNames } from "../lib/models";
+import { ONLY_PRICES, readOnlyPrices } from "../lib/pastPrices";
 import { sentence } from "../lib/words";
 import { questionLink } from "../prices/address";
 import { reportLink } from "../reports/address";
@@ -108,6 +109,7 @@ function Locked({
           This team had locked a forecast before. Only its first one counts, and the link leads to that one.
         </p>
       )}
+      {readOnlyPrices(run.documents) && <p className={css.note}>{ONLY_PRICES}</p>}
       {!forecast.locked_in_time && (
         <p className={css.note}>
           The report time was later corrected to before the lock, so this will not be scored.

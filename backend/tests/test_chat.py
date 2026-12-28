@@ -426,6 +426,7 @@ async def test_without_stored_documents_it_warns_with_the_words_of_the_run(
     assert answer["reading"] == {
         "documents": 0,
         "with_earlier_report": False,
+        "prices_alone": False,
         "left_out": 0,
         "since": answer["reading"]["since"],
         "problem": "nothing_stored",
@@ -632,6 +633,7 @@ async def test_a_run_with_stored_documents_reserves_no_more_than_at_most(
         assert reading == {
             "documents": taken,
             "with_earlier_report": False,
+            "prices_alone": False,
             "left_out": left_out,
             "since": None,
             "problem": None,

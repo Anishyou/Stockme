@@ -1092,7 +1092,8 @@ async def test_both_finnhub_sources_share_one_limit(
         ("finnhub-earnings", None),
         ("finnhub-news", None),
     ]
-    assert times[1] - times[0] >= 0.3
+    # A timer may wake up a clock tick early. Without a shared limit it would be next to nothing.
+    assert times[1] - times[0] >= 0.28
 
 
 async def test_it_finds_events_by_itself(enter: Enter) -> None:

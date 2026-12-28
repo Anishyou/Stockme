@@ -136,7 +136,9 @@ export function RunPage() {
     });
   }
 
-  const nothingStored = readingOf(screen.check)?.problem === "nothing_stored";
+  const reading = readingOf(screen.check);
+  // Past prices alone are enough for a share, but news would help.
+  const lacksNews = reading?.problem === "nothing_stored" || (reading?.prices_alone === true && reading.left_out === 0);
   const openDocument = () => {
     setDialog("document");
   };
@@ -237,8 +239,11 @@ export function RunPage() {
           {screen.company && (
             <Documents
               documents={screen.documents}
-              reading={readingOf(screen.check)}
-              looking={screen.check.state === "checking"}
+              reading={reading}
+              looking={screen.looking}
+              unkept={screen.unkept}
+              elsewhere={screen.addedElsewhere}
+              onUseElsewhere={screen.chosen ? screen.useThemHere : null}
               leftOut={screen.leftOut}
               disabled={busy}
               onAdd={openDocument}
@@ -247,7 +252,7 @@ export function RunPage() {
               compares={agentsOf(run?.agents ?? agents, "changes").length > 0}
               isNext={!run}
             >
-              {!run && screen.documents.length === 0 && nothingStored && (
+              {!run && screen.documents.length === 0 && lacksNews && (
                 <GetData company={screen.company} missing="news" onDone={screen.checkAgain} />
               )}
             </Documents>

@@ -26,7 +26,8 @@ real model, so that all real forecasts are made alike.
   are missing, or if a split seems to be missing. After a real move of more than a third it is
   missing for five sessions, since that could be a split. If closes of the last days are not known
   yet, the document says how many.
-- Prices alone are no research: without any news or filing, a run still does not start.
+- For an earnings question prices alone are no research: without any news or filing, such a run does not
+  start. A question about the share price can run on them alone (046), and the page and the result say so.
 - A run with documents of its own gets it as well.
 - The wording for price questions has version `p2`. That for earnings stays at `1`: only the
   material grows, as it does with every new source.

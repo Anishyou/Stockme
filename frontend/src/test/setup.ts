@@ -32,6 +32,8 @@ beforeEach(() => {
   Element.prototype.scrollIntoView = () => undefined;
   window.scrollTo = () => undefined;
   window.history.replaceState(null, "", "/");
+  window.sessionStorage.clear();
+  window.localStorage.clear();
 });
 
 afterEach(() => {

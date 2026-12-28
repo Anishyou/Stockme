@@ -506,7 +506,13 @@ it("shows at first only some of many versions, but always the two that are compa
   expect(shown()).toHaveLength(30);
 });
 
+/** As if somebody had chosen these: ["model", "fake:one"] */
+const chose = (...parts: [string, string][]) => {
+  window.history.replaceState(null, "", `/lab?${new URLSearchParams([["question", "eps_beat"], ...parts]).toString()}`);
+};
+
 it("names lineups and models that make their answers up", async () => {
+  chose(["model", "fake:one"], ["model", "openrouter:v/clever"]);
   open([NEW, TEAM], {
     "GET /lineups": [lineup(2, "fake:one"), lineup(1, "fake:one", "fake:two")],
     "GET /lab/leaderboard": leaderboard([entry("fake:one"), entry("openrouter:v/clever")]),
@@ -521,6 +527,7 @@ it("names lineups and models that make their answers up", async () => {
 });
 
 it("says so if only one of the versions is made up", async () => {
+  chose(["first", "2:1"], ["second", "1:1"]);
   open([NEW, TEAM], { "GET /lineups": [lineup(2, "openrouter:v/a"), lineup(1, "fake:one", "openrouter:v/a")] });
   await headline("Undecided");
   expect(screen.getByRole("note")).toHaveTextContent(
@@ -584,6 +591,7 @@ it("keeps apart what cannot be told from what is too close", async () => {
 });
 
 it("says what a report costs with each model, and what is not in it", async () => {
+  chose(["model", "fake:one"], ...["a", "b", "c"].map((name): [string, string] => ["model", `openrouter:v/${name}`]));
   open([TEAM], {
     "GET /lab/leaderboard": leaderboard([
       entry("fake:one", { cost_per_event_usd: "0.00000000" }),
@@ -722,6 +730,82 @@ it("says what could not be checked, and shows the rest", async () => {
   );
   expect(page()).toHaveTextContent("1 forecast without a result, although the report is out.");
   expect(page()).toHaveTextContent("Whether fake agents made up these answers could not be checked.");
+});
+
+it("leaves test models out of the leaderboard as long as there are others", async () => {
+  const real = leaderboard([entry("openrouter:v/a")]);
+  const api = open([NEW, TEAM], {
+    "GET /lab/leaderboard": leaderboard([entry("fake:one"), entry("openrouter:v/a"), entry("fake:two")]),
+    "GET /lab/leaderboard?question=eps_beat&model=openrouter%3Av%2Fa": real,
+  });
+  await headline("Undecided");
+  await waitFor(() => {
+    expect(ranks()).toEqual(["v/a via OpenRouter"]);
+  });
+  const board = part("Model leaderboard");
+  expect(board.getByText("2 test models are left out, because their answers are made up.")).toBeVisible();
+  await user.click(board.getByText("Choose models (1 of 3)"));
+  api.set(
+    "GET /lab/leaderboard?question=eps_beat&model=fake%3Aone&model=openrouter%3Av%2Fa",
+    leaderboard([entry("fake:one"), entry("openrouter:v/a")]),
+  );
+  await user.click(board.getByRole("button", { name: "Test model one" }));
+  await waitFor(() => {
+    expect(ranks()).toContain("Test model one Test");
+  });
+  expect(board.getByText("1 model is left out of this leaderboard.")).toBeVisible();
+  expect(new URLSearchParams(window.location.search).getAll("model")).toEqual(["fake:one", "openrouter:v/a"]);
+  // Back at the usual choice, the address names nobody.
+  await user.click(board.getByRole("button", { name: "Test model one" }));
+  expect(new URLSearchParams(window.location.search).getAll("model")).toEqual([]);
+});
+
+it("shows test models if there is nothing else", async () => {
+  open([NEW, TEAM], { "GET /lab/leaderboard": leaderboard([entry("fake:one"), entry("fake:two")]) });
+  await headline("Undecided");
+  expect(ranks()).toEqual(expect.arrayContaining(["Test model one Test", "Test model two Test"]));
+  expect(page()).not.toHaveTextContent("left out, because their answers are made up");
+});
+
+it("does not compare with a test version that nobody has chosen", async () => {
+  const [newest, older] = [version(3, "Newest"), version(2, "Older")];
+  const models = [lineup(3, "fake:one"), lineup(2, "openrouter:v/a"), lineup(1, "fake:two")];
+  const api = open([newest, older, TEAM], { "GET /lineups": models });
+  await headline("Undecided: Older is not proven better than the past average");
+  expect(part("Compare two versions").getByText(/^Only one version with real models has a score so far/)).toBeVisible();
+  expect(api.sent("GET /lab/compare")).toHaveLength(0);
+  await user.selectOptions(screen.getByLabelText("Second version"), "3:1");
+  await waitFor(() => {
+    expect(api.sent("GET /lab/compare")).toHaveLength(1);
+  });
+  expect(screen.getByLabelText("First version")).toHaveValue("2:1");
+});
+
+it("leaves test versions out of the chart of all versions, unless one is chosen", async () => {
+  const versions = [version(3, "Newest"), version(2, "Older"), TEAM];
+  const models = [lineup(3, "fake:one"), lineup(2, "openrouter:v/a"), lineup(1, "openrouter:v/b")];
+  open(versions, { "GET /lineups": models });
+  await waitFor(() => {
+    expect(screen.getByRole("list", { name: "Versions, newest first" })).toBeVisible();
+  });
+  const rows = () => within(screen.getByRole("list", { name: "Versions, newest first" })).getAllByRole("listitem");
+  expect(rows()).toHaveLength(2);
+  expect(page()).toHaveTextContent("1 test version is left out, because its answers are made up.");
+  await user.selectOptions(screen.getByLabelText("Second version"), "3:1");
+  await waitFor(() => {
+    expect(rows()).toHaveLength(3);
+  });
+  expect(page()).not.toHaveTextContent("test version is left out");
+});
+
+it("tells teams of the same name apart by their models", async () => {
+  open([version(2, "Team"), version(1, "Team")], {
+    "GET /lineups": [lineup(2, "anthropic:claude-opus-5-6"), lineup(1, "anthropic:claude-haiku-5-5")],
+  });
+  await headline("Undecided: Team (Claude Opus 5.6) or Team (Claude Haiku 5.5) could be better");
+  expect(within(screen.getByLabelText("First version")).getAllByRole("option")[0]).toHaveTextContent(
+    /^Claude Opus 5\.6: /,
+  );
 });
 
 it("loads only the leaderboard again for another choice of models", async () => {

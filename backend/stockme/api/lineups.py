@@ -1,15 +1,16 @@
-from fastapi import APIRouter, Response
+from fastapi import APIRouter, Request, Response
 from sqlalchemy import func, select
 from sqlalchemy.orm import selectinload
 
 from stockme.api.companies import Limit, Offset
 from stockme.api.saved_teams import show_made_from
-from stockme.api.schemas import LineupAgentOut, LineupIn, LineupOut
+from stockme.api.schemas import ClaudeTeamOut, LineupAgentOut, LineupIn, LineupOut
+from stockme.chat.lineup import CLAUDE_TEAM
 from stockme.db import Session
 from stockme.forecasting.repeats import find_lineup
 from stockme.lab.made_from import MadeFrom, load_made_from
 from stockme.models import Lineup, LineupAgent
-from stockme.providers import PROVIDERS
+from stockme.providers import PROVIDERS, Anthropic
 
 router = APIRouter(tags=["lineups"])
 
@@ -22,6 +23,14 @@ SAVING_A_LINEUP = 10_032
 async def list_providers() -> list[str]:
     """What can stand before the colon of a model. A lineup with any other one is refused."""
     return [provider.name for provider in PROVIDERS]
+
+
+@router.get("/claude-team")
+async def show_claude_team(request: Request) -> ClaudeTeamOut:
+    """What a team on Claude alone usually looks like. It only names models: nothing is asked of
+    them, stored or spent."""
+    connected = Anthropic.name in request.app.state.runner.tools.providers
+    return ClaudeTeamOut(connected=connected, models=CLAUDE_TEAM)
 
 
 @router.post(

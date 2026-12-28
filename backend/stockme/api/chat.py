@@ -125,6 +125,10 @@ class ReadingOut(BaseModel):
     with_earlier_report: bool = Field(
         description="Whether one of them is the report before the newest one"
     )
+    prices_alone: bool = Field(
+        description="Whether the past share prices are all that they would read. Only a question "
+        "about a share price can be forecast from them"
+    )
     left_out: int = Field(description="Too long for a run beside the others")
     since: datetime = Field(description="Only those published after it count")
     problem: NothingToRead | None = Field(
@@ -203,6 +207,7 @@ def show_reading(papers: Papers, roles: Collection[Role]) -> ReadingOut | None:
     return ReadingOut(
         documents=len(papers.stored.taken) + len(earlier),
         with_earlier_report=bool(earlier),
+        prices_alone=papers.stored.prices_alone,
         left_out=len(papers.stored.left_out),
         since=papers.stored.since,
         problem=papers.stored.problem,

@@ -41,7 +41,8 @@ Those of spec 008 count here as well. Every chart can also be read as a table.
   stands beside each line. The comparison of two versions has a line of its own.
 - **Which two are compared.** Unless the address says otherwise, the newest two that can be compared.
   If those are not the newest of all, the page says so and why. If no pair can, it shows the newest
-  two with a score. Only the service knows what two versions share, so at most ten pairs are tried.
+  two with a score. Versions with test agents are passed over as long as one with real models has a
+  score (046). Only the service knows what two versions share, so at most ten pairs are tried.
   After ten in vain the page says that older ones may do. The search runs again only if a score
   changed.
 - **The address** holds the question, the versions and the chosen models. What it names in vain is
@@ -53,6 +54,7 @@ Those of spec 008 count here as well. Every chart can also be read as a table.
   and only if the question is the same.
 - **The leaderboard is no ranking inside a tie.** Models that the data cannot tell apart from the
   best stand in one group, by name and without a number. Those behind it stand in a second one.
+- **Test models are left out of the leaderboard** if there are others, and the page says so (046).
 - **Models can be left out of the leaderboard**, because one that judged little leaves no event
   that all of them share. The page then says how many are missing, and that its finding is only about
   the chosen ones. It warns against leaving some out because of their scores.

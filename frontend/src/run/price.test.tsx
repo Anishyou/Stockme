@@ -3,7 +3,7 @@ import { expect, it, vi } from "vitest";
 import { PAID, addDocument, ask, asking, button, chat, flowStep, isBlocked, step, user } from "../test/page";
 import { MARKET, OVER, PRICES_OFF, TERMS, priceListed, priceQuestion, priceRun, priceRunning } from "../test/prices";
 import { EVENT, lockedRun } from "../test/samples";
-import { chatAnswer, later, reads, refuse, refuseToAsk, serve } from "../test/server";
+import { chatAnswer, later, listedCompany, reads, refuse, refuseToAsk, serve } from "../test/server";
 import { voices } from "../test/voices";
 import { DEFAULT_AGENTS } from "./lineup";
 import { RunPage } from "./RunPage";
@@ -204,6 +204,8 @@ it("looks for the lost run of a question that is new", async () => {
 it("says in one sentence that there is no price yet, and what helps", async () => {
   open("/?share=2", {
     ...NEW,
+    // Those of another company are there.
+    "GET /companies": [listedCompany(EVENT.company), listedCompany(OPEN.company, false)],
     [`GET ${SHARE}/preview`]: refuseToAsk(409, "no_close"),
     "GET /sources": [PRICES_OFF],
   });
@@ -211,6 +213,63 @@ it("says in one sentence that there is no price yet, and what helps", async () =
   expect(await asking().findByRole("button", { name: "How to connect it" })).toBeVisible();
   expect(isBlocked("Start the run")).toBe(true);
   expect(asking().getByRole("link", { name: "Ask about another price" })).toHaveAttribute("href", "/prices?ask=2");
+});
+
+it("says on the first day that no share price can be asked about, and what can", async () => {
+  open("/?share=2", {
+    ...NEW,
+    "GET /companies": [listedCompany(OPEN.company, false), listedCompany(EVENT.company, false)],
+    [`GET ${SHARE}/preview`]: refuseToAsk(409, "no_close"),
+    "GET /sources": [PRICES_OFF],
+  });
+  expect(await line(/^A share price cannot be asked about yet: no source of prices is connected/)).toBeVisible();
+  await user.click(button("How to connect EODHD"));
+  const steps = within(screen.getByRole("dialog"));
+  expect(steps.getByText(/News comes for about two companies a day/)).toBeVisible();
+  expect(steps.getByText(/The first prices of all 20 companies take about three days/)).toBeVisible();
+  await user.click(steps.getByRole("button", { name: "Close" }));
+  // What is stored cannot be looked up without a question, so nothing goes on saying that it is.
+  await waitFor(() => {
+    expect(screen.queryByText(/^Looking up what is stored/)).toBeNull();
+  });
+  await user.click(button("Ask about earnings"));
+  expect(button("Earnings: will they beat?")).toHaveAttribute("aria-pressed", "true");
+  expect(screen.queryByText(/^A share price cannot be asked about yet/)).toBeNull();
+});
+
+const TABLE = {
+  title: "Closing prices of Sample Inc until 2026-12-23",
+  url: "https://eodhd.com/financial-summary/SMPL.US",
+  published_at: "2026-12-23T21:00:00Z",
+};
+
+it("runs on past prices alone, and says so before and after", async () => {
+  const alone = { ...COST, reading: reads(0, { prices_alone: true }) };
+  const api = open("/?share=2", { ...NEW, [`POST ${SHARE}/estimate`]: alone, "POST /price-questions/12/estimate": alone });
+  await line(EXACT);
+  await ready();
+  const papers = within(screen.getByRole("region", { name: "Documents" }));
+  expect(papers.getByText(/^No news and no filing is stored about this company, so the agents only read its past share prices/)).toBeVisible();
+  const run = priceRun();
+  const [paper] = run.documents;
+  api.set("GET /runs/3", { ...run, documents: [{ ...paper, ...TABLE }] });
+  api.set("GET /price-questions/12/runs", [priceListed()]);
+  await user.click(button("Start the run"));
+  const result = await screen.findByRole("region", { name: "Result" });
+  await waitFor(() => {
+    expect(result).toHaveTextContent("The agents only had past share prices to go by, and no news or filing.");
+  });
+  expect(screen.getAllByRole("link", { name: /^Closing prices of Sample Inc until 23 Dec 2026/ })[0]).toBeVisible();
+}, 10_000);
+
+it("says that there is no such question, also on the first day", async () => {
+  open("/?price=99", {
+    "GET /companies": [listedCompany(OPEN.company, false)],
+    "GET /price-questions/99": refuse(404, "No question with this id"),
+    "GET /sources": [PRICES_OFF],
+  });
+  expect(await line(/^There is no such question/)).toBeVisible();
+  expect(screen.queryByText(/^A share price cannot be asked about yet/)).toBeNull();
 });
 
 it("says that no report date is known, and where to add one", async () => {

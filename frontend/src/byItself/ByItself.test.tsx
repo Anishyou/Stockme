@@ -266,7 +266,7 @@ it("leads to the page of a share as long as its question is not asked", async ()
   serve({
     "GET /by-itself/price": on({
       plan: [planned({ subject_id: null, period: null, in_the_way: { reason: "no_close", text: "x", agree_usd: null } })],
-      diary: [missed({ subject_id: null, period: null, missed_because: "nothing_to_read" })],
+      diary: [missed({ subject_id: null, period: null, missed_because: "not_running" })],
     }),
     "GET /by-itself/price/cost": cost(),
     "GET /lineups": [team(1)],
@@ -275,7 +275,8 @@ it("leads to the page of a share as long as its question is not asked", async ()
   render(<ByItself kind="price" />);
   expect(await screen.findByRole("link", { name: "Get the closing price" })).toHaveAttribute("href", "/?share=1&in=week");
   expect(screen.getByRole("link", { name: "Ask it yourself" })).toHaveAttribute("href", "/?share=1&in=week");
-  expect(screen.getByText(/When it was last tried, there was nothing recent to read/)).toBeVisible();
+  expect(screen.getByText(/The app was off, or busy with others/)).toBeVisible();
+  expect(screen.getByText(/Without news, the agents read the past share prices alone/)).toBeVisible();
 });
 
 it("says that what is due now starts soon", async () => {

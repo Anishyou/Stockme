@@ -108,6 +108,26 @@ describe("names", () => {
     expect(two).toMatch(/\(team 1\)$/);
   });
 
+  it("say what differs, except where a test of an idea gives them a number", () => {
+    const real = [
+      lineup(1, "anthropic:claude-opus-5-6"),
+      lineup(2, "anthropic:claude-haiku-5-5"),
+      lineup(3, "anthropic:claude-haiku-5-5"),
+    ];
+    const all = [version(1, "Team"), version(2, "Team")];
+    const named = (...versions: ScoredVersion[]) => [...nameVersions(versions, real).values()];
+    expect(named(...all)).toMatchObject([
+      { name: "Team (Claude Opus 5.6)", brief: "Team (Claude Opus 5.6)" },
+      { name: "Team (Claude Haiku 5.5)", brief: "Team (Claude Haiku 5.5)" },
+    ]);
+    const test = version(3, "Team", { made_from: madeFrom({ lineup_id: 2 }) });
+    expect(named(...all, test).map(({ name }) => name)).toEqual([
+      expect.stringMatching(/^Team \(/),
+      "Team (team 2)",
+      "Team (team 3 with your instruction)",
+    ]);
+  });
+
   it("cannot turn the numbers beside them around", () => {
     const [named] = nameVersions([version(1, "\u202eTeam\u2069 one")], []).values();
     expect(named).toMatchObject({ name: "Team one", full: "Team one", option: "\u2068Team one\u2069" });

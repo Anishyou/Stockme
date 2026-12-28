@@ -161,6 +161,9 @@ def _with_history(
 
 
 _STORED = "No documents are named, so the agents get what is stored of this company now: "
+_PRICES_ALONE = "so the agents get the past share prices of the company alone."
+NOTHING_ELSE = f"No news and no filing is stored, {_PRICES_ALONE}"
+ALL_TOO_LONG = f"The stored news and filings are too long for a run, {_PRICES_ALONE}"
 
 
 def stored_papers(choice: Choice) -> Papers:
@@ -169,6 +172,14 @@ def stored_papers(choice: Choice) -> Papers:
         sizes, more = _with_history(ASSUMED.sizes, choice.history)
         source = f"{_ASSUMED}{more}." if more else ASSUMED.source
         return Papers(sizes, source, warning=f"{choice.refusal}.", stored=choice, is_guess=True)
+    if choice.prices_alone:
+        sizes, _ = _with_history([], choice.history)
+        return Papers(
+            sizes,
+            ALL_TOO_LONG if choice.left_out else NOTHING_ELSE,
+            stored=choice,
+            nothing_to_compare=choice.nothing_to_compare,
+        )
     stored = [
         _size_of(document, ReportMark.NEWEST if document.id in choice.newest else None)
         for document in choice.taken

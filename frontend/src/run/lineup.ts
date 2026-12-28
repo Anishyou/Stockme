@@ -73,10 +73,21 @@ const withRole = (agents: Agent[], role: Role, models: string[]) =>
     ...models.map((model) => ({ role, model })),
   ]);
 
+/**
+ * For the first agent of a role: a free one, but in a team without any, one that the others next to
+ * it have. So no answer is made up in a team that is real.
+ */
+function modelsFor(agents: Agent[], role: Role): string[] {
+  if (agents.some((agent) => isFake(agent.model))) return FREE_MODELS[role];
+  const near = [ANALYSTS, DEBATERS].find((group) => group.some((one) => one === role)) ?? [];
+  const beside = agents.find((agent) => near.some((one) => one === agent.role)) ?? agents[0];
+  return beside ? [beside.model] : FREE_MODELS[role];
+}
+
 /** New agents take the models of their group in turn. A lineup keeps at least one judge. */
 export function setCount(agents: Agent[], role: Role, wanted: number): Agent[] {
   const models = agentsOf(agents, role).map((agent) => agent.model);
-  const rota = models.length > 0 ? distinct(models) : FREE_MODELS[role];
+  const rota = models.length > 0 ? distinct(models) : modelsFor(agents, role);
   // A group that the chat made larger can still lose one.
   const most = Math.max(MOST_BY_HAND, models.length);
   const size = Math.min(most, Math.max(role === "judge" ? 1 : 0, Math.trunc(wanted)));
@@ -92,7 +103,34 @@ export function setModel(agents: Agent[], role: Role, model: string, place?: num
   return withRole(agents, role, models);
 }
 
+export const plain = ({ role, model }: Agent): Agent => ({ role, model });
+
+export const isSame = (one: Agent[], other: Agent[]) =>
+  JSON.stringify(one.map(plain)) === JSON.stringify(other.map(plain));
+
 export const isFake = (model: string) => model.startsWith("fake:");
+
+/** The same agents on other models. Several of a role take those of their role in turn. */
+export function onModels(agents: Agent[], models: Partial<Record<Role, string[]>>): Agent[] {
+  const seen: Partial<Record<Role, number>> = {};
+  return agents.map(({ role, model }) => {
+    const place = seen[role] ?? 0;
+    seen[role] = place + 1;
+    const rota = models[role] ?? [];
+    return { role, model: rota[place % rota.length] ?? model };
+  });
+}
+
+/** On the models that these had. If they are all real, on test models. */
+export function onModelsOf(agents: Agent[], others: Agent[]): Agent[] {
+  if (!others.some((agent) => isFake(agent.model))) return onModels(agents, FREE_MODELS);
+  const models = Object.fromEntries(
+    ROLES.map((role) => [role, agentsOf(others, role).map((agent) => agent.model)] as const).filter(
+      ([, own]) => own.length > 0,
+    ),
+  );
+  return onModels(agents, { ...FREE_MODELS, ...models });
+}
 
 /** "4 analysts, a bull, a bear and 5 judges" */
 export function describe(agents: Agent[]): string {

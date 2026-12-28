@@ -47,7 +47,8 @@ requests; the foundation here must carry them.
 - **Stored documents.** A run without documents added by hand reads the stored ones. The page
   says before the start how many there are. Documents added by hand take their place, they do
   not join them, and the page says that too. If nothing is stored, or all of it is too long,
-  the start is blocked and the main button adds a document.
+  the start is blocked and the main button adds a document. A question about the share price
+  can still run on past prices alone (046).
 - **A click starts what the page shows and prices.** A price holds for a minute. The page asks
   for a new one before that, but not in a hidden tab, and nothing starts at an older one.
 - **No "Run it again".** The mockup has it, but there it takes the place of "Cancel the run",

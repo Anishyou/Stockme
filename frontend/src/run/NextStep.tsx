@@ -13,6 +13,7 @@ import { Button } from "../ui/Button";
 import { ButtonLink } from "../ui/ButtonLink";
 import { State } from "../ui/State";
 import { AskRow } from "./AskRow";
+import { ClaudeStep } from "./ClaudeStep";
 import { costLine, Estimate } from "./Estimate";
 import { countingOf, figuresOf, warningsOf } from "./hurdle";
 import { modelsOf } from "./lineup";
@@ -20,6 +21,7 @@ import { SET_BUDGET } from "./MonthlyBudget";
 import css from "./NextStep.module.css";
 import { askAbout, reportOf } from "./question";
 import { resultLink } from "./Result";
+import { StartOver } from "./StartOver";
 import type { RunScreen } from "./useRunScreen";
 
 interface Props {
@@ -93,6 +95,9 @@ export function NextStep({ screen, phase, revealed, button, phaseRef, onAddDocum
           {counting && <p>{counting}</p>}
           {offered && screen.knowsTeam && screen.aloneNote && <p>{screen.aloneNote}</p>}
           {screen.teamNote && <p>{screen.teamNote}</p>}
+          {screen.isTeamUnkept && (
+            <p>This browser cannot keep your team. It is gone when you reload or leave this page.</p>
+          )}
         </div>
       )}
       {elsewhere !== null && (
@@ -133,6 +138,7 @@ export function NextStep({ screen, phase, revealed, button, phaseRef, onAddDocum
           {withModelNames(problem)}
         </p>
       )}
+      <ClaudeStep screen={screen} onBudget={has("budget") && offered ? null : helping(onBudget)} />
       {run && !running && (
         <div className={css.more}>
           <a href="/">Ask something else</a>
@@ -154,6 +160,7 @@ export function NextStep({ screen, phase, revealed, button, phaseRef, onAddDocum
           )}
           {screen.question && <a href={questionLink(screen.question.id)}>The page of this question</a>}
           {kind === "price" && <a href={askLink(screen.company?.id)}>Ask about another price</a>}
+          <StartOver screen={screen} next={button} />
         </div>
       )}
     </section>
@@ -172,6 +179,7 @@ function Hurdle({ children }: { children: ReactNode }) {
 /** One line: the exact question with its agents and their cost, or why there is none yet. */
 function Line({ screen }: { screen: RunScreen }) {
   const { kind, event, company, terms, question, refusal, agents, knowsTeam, check } = screen;
+  if (screen.cannotAskShares && !screen.questionError) return <NoPrices screen={screen} />;
   if (refusal && company) {
     return (
       <>
@@ -204,6 +212,29 @@ function Line({ screen }: { screen: RunScreen }) {
         ? pending(screen)
         : `${exact} ${screen.past ? TOO_LATE[kind] : knowsTeam ? costLine({ agents, check }) : "Loading the agents."}`}
     </p>
+  );
+}
+
+/** On the first day without a key. No company can be chosen then that a share price is known of. */
+function NoPrices({ screen }: { screen: RunScreen }) {
+  return (
+    <>
+      <Hurdle>
+        A share price cannot be asked about yet: no source of prices is connected, and no recent closing
+        price is stored. Connect EODHD, or ask whether a company beats its earnings estimate.
+      </Hurdle>
+      <div className={css.buttons}>
+        <HowTo topics={["eodhd"]}>How to connect EODHD</HowTo>
+        <Button
+          disabled={screen.busy}
+          onClick={() => {
+            screen.choose({ kind: "earnings" });
+          }}
+        >
+          Ask about earnings
+        </Button>
+      </div>
+    </>
   );
 }
 

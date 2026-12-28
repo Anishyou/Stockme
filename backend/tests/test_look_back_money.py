@@ -209,7 +209,7 @@ async def test_a_paid_run_and_a_look_back_cannot_both_take_the_last_dollar(
     runs = [await scored(client, app, ticker=f"E{n}") for n in range(3)]
     ahead = await add_event(client, "NEXT")
     await limit(client, "1.50")
-    paid.delay = 0.3
+    paid.delay = 60  # None of them is through before all have asked.
     answers = await asyncio.gather(
         *(press(client, run, PAID) for run in runs), *(paid_run(client, ahead, "1") for _ in "ab")
     )

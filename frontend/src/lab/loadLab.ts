@@ -20,7 +20,7 @@ import type {
 } from "../api/types";
 import { part, type Part } from "../lib/part";
 import type { Place } from "./address";
-import { ENOUGH, leftOut } from "./words";
+import { ENOUGH, leftOut, madeUp } from "./words";
 
 export interface Lab {
   topic: Topic;
@@ -39,6 +39,8 @@ export interface Lab {
   everyone: Part<Leaderboard>;
   /** What came of looking for a pair, if the owner did not choose one */
   search: Search | null;
+  /** Test versions with a score that were passed over, because nobody chose them */
+  passedOver: number;
   /** Versions in the address that nothing is known about */
   unknown: string[];
   /** Forecasts of the other question about reports that are out, but without their result */
@@ -63,11 +65,28 @@ const teamsFirst = (versions: ScoredVersion[]) => [
   ...versions.filter((version) => version.one_model !== null),
 ];
 
+/**
+ * Those that may stand on the page without having been chosen: versions with real models, as soon as
+ * one of them has a score. The answers of test agents say nothing about any model.
+ */
+function realOnes(versions: ScoredVersion[], lineups: Lineup[] | null) {
+  const tests = new Set(
+    (lineups ?? []).filter((one) => ["all", "some"].includes(madeUp(one))).map((one) => one.id),
+  );
+  const real = versions.filter((version) => !tests.has(version.lineup_id));
+  return real.some((version) => version.events > 0) ? real : versions;
+}
+
 /** The two that were asked for. Where nothing was, the newest ones that have a score. */
-function chooseVersions(versions: ScoredVersion[], one: string | null, two: string | null) {
+function chooseVersions(
+  versions: ScoredVersion[],
+  usual: ScoredVersion[],
+  one: string | null,
+  two: string | null,
+) {
   const find = (key: string | null) => versions.find((v) => v.version === key) ?? null;
   const newest = (but: string | null) =>
-    teamsFirst(versions).find((v) => v.events > 0 && v.version !== but) ?? null;
+    teamsFirst(usual).find((v) => v.events > 0 && v.version !== but) ?? null;
   const asked = find(two);
   const first = find(one) ?? newest(asked?.version ?? null);
   const second = asked && asked !== first ? asked : newest(first?.version ?? null);
@@ -163,10 +182,11 @@ export async function loadLab(
     part(showLeaderboard(topic)),
   ]);
   const { versions } = scoreboard;
+  const usual = realOnes(versions, lineups.data);
   const free = one === null && two === null;
   // If the search fails, so does the comparison below, and that one says so.
-  const found = free ? (await part(find(versions, topic))).data : null;
-  const { first, second } = found?.pair ?? chooseVersions(versions, one, two);
+  const found = free ? (await part(find(usual, topic))).data : null;
+  const { first, second } = found?.pair ?? chooseVersions(versions, usual, one, two);
   const [duel, beside, calibrations] = await Promise.all([
     found?.duel
       ? { data: found.duel, problem: null }
@@ -195,6 +215,8 @@ export async function loadLab(
     calibrations,
     everyone,
     search: found,
+    passedOver:
+      second === null ? versions.filter((v) => v.events > 0 && !usual.includes(v)).length : 0,
     unknown: [one, two].filter((key) => key !== null && !known.has(key)) as string[],
     missingElsewhere:
       elsewhere === null

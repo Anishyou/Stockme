@@ -13,6 +13,7 @@ import { percent } from "../lib/decimal";
 import { capital, count, sentence } from "../lib/words";
 import { isFake } from "../run/lineup";
 import type { Lab } from "./loadLab";
+import { whatDiffers } from "./teams";
 import { termsOf, things, type Terms } from "./terms";
 
 /** "0.181". Nobody can use more digits, and fewer would hide most differences. */
@@ -102,7 +103,7 @@ export interface Named {
   madeUp: MadeUp;
 }
 
-function madeUp(lineup: Lineup | undefined): MadeUp {
+export function madeUp(lineup: Lineup | undefined): MadeUp {
   if (!lineup) return "unknown";
   const fakes = lineup.agents.filter((agent) => isFake(agent.model)).length;
   return fakes === 0 ? "none" : fakes === lineup.agents.length ? "all" : "some";
@@ -110,7 +111,7 @@ function madeUp(lineup: Lineup | undefined): MadeUp {
 
 /**
  * Lineups are named after what is in them, so many have the same name. What tells them
- * apart is added, but only where it is needed.
+ * apart is added, but only where it is needed: the models that differ, or else their number.
  */
 export function nameVersions(versions: ScoredVersion[], lineups: Lineup[]): Map<string, Named> {
   return new Map(
@@ -118,11 +119,11 @@ export function nameVersions(versions: ScoredVersion[], lineups: Lineup[]): Map<
       const name = plain(version.lineup_name);
       const isCut = short(name) !== name;
       const same = versions.filter((v) => short(plain(v.lineup_name)) === short(name));
-      const needsNumber =
-        isCut ||
-        same.some((v) => v.lineup_id !== version.lineup_id) ||
-        versions.some((v) => v.made_from?.lineup_id === version.lineup_id);
+      const needsNumber = isCut || versions.some((v) => v.made_from?.lineup_id === version.lineup_id);
       const number = `team ${version.lineup_id}`;
+      const differs = same.some((v) => v.lineup_id !== version.lineup_id)
+        ? (whatDiffers(same.map((v) => v.lineup_id), lineups).get(version.lineup_id) ?? number)
+        : "";
       const prompts = [
         same.some(
           (v) => v.lineup_id === version.lineup_id && v.prompt_version !== version.prompt_version,
@@ -132,7 +133,7 @@ export function nameVersions(versions: ScoredVersion[], lineups: Lineup[]): Map<
       ];
       const inOne = (...parts: string[]) => parts.filter(Boolean).join(", ");
       // Its agents are those of another team, and a cut name does not say so.
-      const which = version.made_from ? `${number} with your instruction` : needsNumber ? number : "";
+      const which = version.made_from ? `${number} with your instruction` : needsNumber ? number : differs;
       const what = inOne(which, ...prompts);
       const suffix = what ? ` (${what})` : "";
       return [
@@ -140,7 +141,7 @@ export function nameVersions(versions: ScoredVersion[], lineups: Lineup[]): Map<
         {
           name: short(name) + suffix,
           full: name + suffix,
-          brief: which ? inOne(number, ...prompts) : name + suffix,
+          brief: version.made_from || needsNumber || differs === number ? inOne(number, ...prompts) : name + suffix,
           option: (what && `${what.charAt(0).toUpperCase()}${what.slice(1)}: `) + apart(short(name)),
           madeUp: madeUp(lineups.find((lineup) => lineup.id === version.lineup_id)),
         },

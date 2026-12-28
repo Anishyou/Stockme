@@ -241,8 +241,10 @@ class Choice:
     since: datetime
     taken: Sequence[Stored]
     left_out: Sequence[Stored]  # For lack of room.
-    # Beside the others and not counted as something to read: prices alone are no research.
+    # Beside the others. About a report, prices alone are no research. A question about the share
+    # price can be asked of them, and `prices_can_do` says that this is one.
     history: PastPrices | None = None
+    prices_can_do: bool = False
     # The company's two newest reports, for the agent that compares them. The newest one is among
     # those taken. The one before it is not, since old figures could be taken for new ones.
     newest: frozenset[int] = frozenset()
@@ -252,8 +254,13 @@ class Choice:
     )
 
     @property
+    def prices_alone(self) -> bool:
+        """Whether the past prices are all that a run would read."""
+        return self.prices_can_do and self.history is not None and not self.taken
+
+    @property
     def problem(self) -> NothingToRead | None:
-        if self.taken:
+        if self.taken or self.prices_alone:
             return None
         return NothingToRead.ALL_TOO_LONG if self.left_out else NothingToRead.NOTHING_STORED
 
@@ -274,7 +281,9 @@ class Choice:
         )
 
 
-async def choose_documents(session: AsyncSession, company_id: int, now: datetime) -> Choice:
+async def choose_documents(
+    session: AsyncSession, company_id: int, now: datetime, *, prices_can_do: bool = False
+) -> Choice:
     """What a run that starts now may read, newest first and up to the share of each kind.
 
     If the news do not all fit, a third of their share is for the newest. Then come those with
@@ -312,6 +321,7 @@ async def choose_documents(session: AsyncSession, company_id: int, now: datetime
         taken=[row for row in rows if row.id in fits],
         left_out=[row for row in rows if row.id not in fits and not (paired and row.id in earlier)],
         history=await price_history(session, company_id, now),
+        prices_can_do=prices_can_do,
         newest=frozenset() if isinstance(two, str) else frozenset(two[0].documents),
         earlier=before if paired else [],
         nothing_to_compare=two if isinstance(two, str) else None,

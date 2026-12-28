@@ -16,7 +16,7 @@ from stockme.closing_prices import DailyPrice
 from stockme.config import Settings
 from stockme.main import create_app
 from stockme.providers import Prices, Rate
-from stockme.sources.documents import Document
+from stockme.sources.documents import Document, choose_documents, load_documents
 from stockme.sources.documents import store as store_document
 from stockme.sources.models import Kind
 from stockme.sources.price_history import PastPrices, price_history
@@ -250,6 +250,119 @@ async def test_every_estimate_counts_it(settings: Settings, kind: str) -> None:
         history = await history_of(app, company_id)
         assert history
         much, said = await cost()
+        if kind == "question without news":  # Then the table is all that they read.
+            assert said.endswith("the past share prices of the company alone.")
+            assert 0 < much < without
+            return
         assert said.endswith(", and the past share prices of the company.")
         tokens = len(history.text.encode()) // 4
         assert (much - without) / Decimal("0.00001") > tokens
+
+
+async def collect_news(app: FastAPI, company_id: int, text: str = "Good.") -> None:
+    news = Document("a", Kind.NEWS, "News", "https://example.com/a", text, datetime.now(UTC))
+    assert await store_document(app.state.sessions, company_id, "test", news)
+
+
+@pytest.mark.parametrize("news", ["none", "too long"])
+async def test_a_share_price_can_be_forecast_from_past_prices_alone(
+    app: FastAPI, client: AsyncClient, fake: ScriptedFake, news: str
+) -> None:
+    company_id = await add_microsoft(client)
+    await store(app, same(every_day_one_percent(LAST_DAY, 420)), company_id=company_id)
+    if news == "too long":
+        await collect_news(app, company_id, "x" * 70_000)
+    agents = {"agents": [{"role": role, "model": "fake:steady"} for role in ALL_ROLES]}
+    new = f"/api/companies/{company_id}/price-questions/estimate"
+    before = await client.post(new, json={"horizon": "week"} | agents)
+    question = await ask_price(client, company_id, horizon="week")
+    path = f"/api/price-questions/{question['id']}"
+    asked = await client.post(f"{path}/estimate", json=agents)
+    for cost in (before.json(), asked.json()):
+        assert cost["can_start"]
+        assert cost["reading"] == {
+            "documents": 0,
+            "with_earlier_report": False,
+            "prices_alone": True,
+            "left_out": int(news == "too long"),
+            "since": cost["reading"]["since"],
+            "problem": None,
+            "warning": None,
+        }
+        assert "past share prices of the company alone" in cost["estimate"]["assumptions"][0]
+        said = "are too long for a run" if news == "too long" else "No news and no filing is stored"
+        assert said in cost["estimate"]["assumptions"][0]
+        assert cost["estimate"]["warnings"] == []
+
+    lineup_id = await add_lineup(client, *ALL_ROLES)
+    started = await client.post(f"{path}/runs", json={"lineup_id": lineup_id})
+    assert started.status_code == 202, started.text
+    await app.state.runner.wait(started.json()["id"])
+    run = (await client.get(f"/api/runs/{started.json()['id']}")).json()
+    assert run["status"] == "done"
+    assert [d["title"] for d in run["documents"]] == [
+        f"Closing prices of Microsoft until {LAST_DAY}"
+    ]
+    assert [d["title"] for d in run["left_out"]] == (["News"] if news == "too long" else [])
+    assert sum("standard deviation" in prompt.user for prompt in fake.prompts) == 3
+
+    # One model alone reads exactly the same, see spec 034.
+    alone = {"lineup_id": await add_lineup(client, "judge"), "documents_of_run": run["id"]}
+    beside = (await client.post(f"{path}/runs", json=alone)).json()
+    assert [d["title"] for d in beside["documents"]] == [d["title"] for d in run["documents"]]
+    await app.state.runner.wait(beside["id"])
+
+
+async def test_a_report_cannot_be_forecast_from_them(app: FastAPI, client: AsyncClient) -> None:
+    company_id = await add_microsoft(client)
+    await store(app, same(every_day_one_percent(LAST_DAY, 420)), company_id=company_id)
+    report = {
+        "period": "2027-Q1",
+        "report_at": (datetime.now(UTC) + timedelta(days=30)).isoformat(),
+        "eps_basis": "gaap",
+        "currency": "USD",
+    }
+    event = (await client.post(f"/api/companies/{company_id}/events", json=report)).json()
+    body = {"lineup_id": await add_lineup(client, *ALL_ROLES)}
+    refused = await client.post(f"/api/events/{event['id']}/runs", json=body)
+    assert refused.status_code == 409
+    assert refused.json()["detail"].startswith("No stored document of this company")
+    draft = {
+        "event_id": event["id"],
+        "lineup": {"name": "Draft", "agents": [{"role": "judge", "model": "fake:steady"}]},
+    }
+    reading = (await client.post("/api/chat", json={"message": "", "draft": draft})).json()
+    assert reading["reading"]["problem"] == "nothing_stored"
+    assert reading["reading"]["prices_alone"] is False
+
+
+async def test_without_past_prices_a_share_needs_news_as_before(
+    app: FastAPI, client: AsyncClient
+) -> None:
+    company_id = await add_microsoft(client)
+    await store(app, same({LAST_DAY: "420"}), company_id=company_id)
+    question = await ask_price(client, company_id, horizon="week")
+    path = f"/api/price-questions/{question['id']}"
+    agents = [{"role": "judge", "model": "fake:steady"}]
+    cost = (await client.post(f"{path}/estimate", json={"agents": agents})).json()
+    assert cost["reading"]["problem"] == "nothing_stored"
+    refused = await client.post(
+        f"{path}/runs", json={"lineup_id": await add_lineup(client, "judge")}
+    )
+    assert refused.status_code == 409
+
+
+async def test_a_run_with_news_reads_the_same_whatever_it_is_about(
+    app: FastAPI, client: AsyncClient
+) -> None:
+    company_id = await add_microsoft(client)
+    await store(app, same(every_day_one_percent(LAST_DAY, 420)), company_id=company_id)
+    await collect_news(app, company_id)
+    async with app.state.sessions() as session:
+        now = datetime.now(UTC)
+        share = await choose_documents(session, company_id, now, prices_can_do=True)
+        report = await choose_documents(session, company_id, now)
+        assert await load_documents(session, share, with_earlier=False) == await load_documents(
+            session, report, with_earlier=False
+        )
+        assert not share.prices_alone

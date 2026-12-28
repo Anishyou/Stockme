@@ -14,6 +14,8 @@ const KEYS = {
     site: "eodhd.com",
     setting: "EODHD_API_KEY",
     cost: "A free key is enough.",
+    after:
+      "The free plan allows few requests, so not all comes at once. News comes for about two companies a day. The first prices of all 20 companies take about three days. The button “Collect now” fetches those of one company at once.",
   },
   finnhub: {
     name: "Finnhub",
@@ -21,6 +23,7 @@ const KEYS = {
     site: "finnhub.io",
     setting: "FINNHUB_API_KEY",
     cost: "A free key is enough.",
+    after: null,
   },
   anthropic: {
     name: "Anthropic",
@@ -28,6 +31,8 @@ const KEYS = {
     site: "platform.claude.com",
     setting: "ANTHROPIC_API_KEY",
     cost: "Its models cost money for each run, and the monthly budget here is the limit.",
+    after:
+      "The key alone changes no team. Go to the page Ask next and press “Use Claude for all agents”. Until then, new teams are made of test agents.",
   },
   openrouter: {
     name: "OpenRouter",
@@ -35,6 +40,8 @@ const KEYS = {
     site: "openrouter.ai",
     setting: "OPENROUTER_API_KEY",
     cost: "Its models cost money for each run, and the monthly budget here is the limit.",
+    after:
+      "The key alone changes no team. Go to the page Ask next, click a step and choose a model there. Until then, new teams are made of test agents.",
   },
 } as const;
 
@@ -122,6 +129,7 @@ function Steps({ topic, alone }: { topic: Topic; alone: boolean }) {
           Without Docker, stop the server and start it again.
         </li>
       </ol>
+      {key.after && <p>{key.after}</p>}
     </Part>
   );
 }

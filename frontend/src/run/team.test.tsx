@@ -1,9 +1,10 @@
-import { render, screen, within } from "@testing-library/react";
+import { cleanup, render, screen, within } from "@testing-library/react";
 import { afterEach, expect, it } from "vitest";
 import { START, addDocument, ask, asking, button, chat, draftOf, flowStep, pickEvent, settle, step, user } from "../test/page";
 import { sampleRun } from "../test/samples";
 import { chatAnswer, serve } from "../test/server";
 import { TEAMS, madeFrom, other } from "../test/teams";
+import { beginDraft } from "./keptDraft";
 import { RunPage } from "./RunPage";
 
 afterEach(() => {
@@ -112,4 +113,68 @@ it("prepares another run of the same team, and offers the other one", async () =
   await expect.poll(() => lastDraft(api)).toMatchObject({ lineup_id: 13 });
   expect(screen.getByText(WORDS)).toBeVisible();
   expect(api.sent("GET /events/7/who-says-what")).toEqual([]);
+});
+
+/** As a new load of the page */
+function comeBack(address = "/") {
+  cleanup();
+  window.history.replaceState(null, "", address);
+  render(<RunPage />);
+}
+
+it("is still the chosen team after a reload, with its instruction and without keeping the words of it", async () => {
+  const api = await openWithTeam();
+  expect(JSON.stringify(window.sessionStorage)).not.toContain("one-off");
+  comeBack();
+  expect(await screen.findByText(WORDS)).toBeVisible();
+  expect(screen.getByLabelText("Team")).toHaveValue("13");
+  await expect.poll(() => lastDraft(api)).toMatchObject({ lineup_id: 13 });
+  await settle();
+  await user.click(button("Start the run"));
+  await expect.poll(() => api.sent(START)).toMatchObject([{ lineup_id: 13 }]);
+  expect(api.sent("POST /lineups")).toEqual([]);
+});
+
+it("is still there after a look at one model alone", async () => {
+  await openWithTeam();
+  comeBack("/?event=7&alone");
+  await settle();
+  comeBack();
+  expect(await screen.findByText(WORDS)).toBeVisible();
+});
+
+it.each([
+  ["is gone", [TEAMS[0]]],
+  ["has other agents", [TEAMS[0], { ...TEAMS[1], agents: TEAMS[1].agents.slice(1) }]],
+])("says that the instruction is gone if the kept team %s, and forgets its number", async (_, lineups) => {
+  await openWithTeam();
+  serve({ "GET /lineups": lineups });
+  comeBack();
+  expect(await asking().findByText(/^Team 13 is not there any more with these agents/)).toBeVisible();
+  expect(flowStep(/^News/)).toBeVisible();
+  expect(screen.queryByText(WORDS)).toBeNull();
+  serve({ "GET /lineups": TEAMS });
+  comeBack();
+  await settle();
+  expect(screen.queryByText(WORDS)).toBeNull();
+});
+
+it("starts nothing as long as nobody knows whether an instruction belongs to the kept team", async () => {
+  await openWithTeam();
+  const api = serve({ "GET /lineups": () => new Promise(() => undefined) });
+  comeBack();
+  await screen.findByLabelText("Company");
+  await user.click(button("Start the run"));
+  expect(api.sent(START)).toEqual([]);
+  expect(api.sent("POST /lineups")).toEqual([]);
+});
+
+it("does not trust a kept number that is none", () => {
+  const team = AGENTS;
+  for (const number of ["13", -1, 1.5, null, {}]) {
+    window.sessionStorage.setItem("stockme:draft:1", JSON.stringify({ address: "/?event=7", team, number }));
+    expect(beginDraft()).toMatchObject({ team, number: null });
+  }
+  window.sessionStorage.setItem("stockme:draft:1", JSON.stringify({ address: "/?event=7", team: [], number: 13 }));
+  expect(beginDraft()).toMatchObject({ team: null, number: null });
 });

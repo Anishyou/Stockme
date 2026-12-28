@@ -2,6 +2,7 @@ import type { IdeaDecision, LookBack } from "../api/types";
 import { useMedia } from "../lib/browser";
 import { showDate, showMoment } from "../lib/dates";
 import { modelName, withModelNames } from "../lib/models";
+import { titleOf } from "../lib/pastPrices";
 import { count, sentence } from "../lib/words";
 import { ExternalLink } from "../ui/ExternalLink";
 import { TestMark } from "../ui/TestBand";
@@ -89,7 +90,7 @@ function Points({ points }: { points: LookBack["points"] }) {
               </>
             )}
             {point.kind === "later" ? "Published after the lock" : "Known before the lock"}:{" "}
-            <ExternalLink address={point.url}>{point.title}</ExternalLink>, {showDate(point.published_at)}
+            <ExternalLink address={point.url}>{titleOf(point)}</ExternalLink>, {showDate(point.published_at)}
           </span>
         </li>
       ))}

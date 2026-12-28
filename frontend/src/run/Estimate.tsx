@@ -24,7 +24,7 @@ export function costLine({ agents, check }: Props): string {
 }
 
 /** The run stops at its own budget, however much its agents could write. */
-function mostly({ at_most_usd: most, budget_usd: budget }: Figures): string {
+export function mostly({ at_most_usd: most, budget_usd: budget }: Figures): string {
   if (most === null) return "";
   return isMore(most, budget)
     ? `At most it costs ${usd(budget)}, then the run stops.`

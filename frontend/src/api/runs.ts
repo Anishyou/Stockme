@@ -2,6 +2,7 @@ import { request } from "./request";
 import type { components } from "./schema";
 import type {
   Agent,
+  ClaudeTeam,
   EarningsEvent,
   EventRun,
   Forecast,
@@ -31,6 +32,9 @@ export const listEvents = (upcoming: boolean) =>
 
 /** What can stand before the colon of a model */
 export const listProviders = () => request<string[]>("GET", "/providers");
+
+/** Whether Claude can be asked, and which of its models a team usually has */
+export const showClaudeTeam = () => request<ClaudeTeam>("GET", "/claude-team");
 
 /** Reports and price questions share their numbers, but not their addresses. */
 export const runsOf = (kind: SubjectKind, id: number) =>

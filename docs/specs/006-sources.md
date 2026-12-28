@@ -69,7 +69,8 @@ request: SEC EDGAR filings, earnings dates and estimates, news, market prices.
   ones still get in. Documents with the same time, such as the parts of a filing, are
   taken in the order in which they were stored. A company's own results statement counts as a
   filing here, although news sources bring it (039).
-- **No stored documents,** or only ones that are too long: the run is refused with 409.
+- **No stored documents,** or only ones that are too long: the run is refused with 409. The exception is a
+  question about the share price if past prices are stored (046).
 - **An edit is a changed text.** A new title or time alone is not one. Going back to an
   earlier text is. The newest version dated before the run's start counts. A
   company's own results statement keeps its first day, and its title says if its words have changed

@@ -84,6 +84,8 @@ async def estimate_forecasts_by_itself(
     outlook = await read(session, kind)
     slots = outlook.expected(team)
     expected = len(slots)
+    now = outlook.switch.now
+    agreed = now.at_most_usd if now and (now.team, now.alone) == (team, one_model) else None
     return ForecastsCostOut(
         usual_usd=cost.usual[0],
         one_model_usual_usd=cost.usual[1] if chosen.alone else None,
@@ -91,7 +93,7 @@ async def estimate_forecasts_by_itself(
         expected=expected,
         due_now=any(slot.window.opens <= outlook.now for slot in slots),
         week_usual_usd=_times(expected, cost.usual),
-        week_at_most_usd=_times(expected, cost.most_of_each),
+        week_at_most_usd=_times(expected, cost.can_spend(agreed)),
         refusal=NoSwitchOut(text=cost.obstacle.text, code=cost.obstacle.word)
         if cost.obstacle
         else None,
@@ -145,15 +147,16 @@ class Cost:
         known = [most for most in self.most if most is not None]
         return max(known) if len(known) == len(self.most) else None
 
-    @property
-    def most_of_each(self) -> list[Decimal | None]:
-        """What the team and one model alone can cost. One model has money for a second answer."""
-        limit = self.most_of_one
-        team, *alone = self.most
-        return [
-            team,
-            *(None if one is None or limit is None else min(limit, ANSWERS * one) for one in alone),
-        ]
+    def can_spend(self, agreed: Decimal | None) -> list[Decimal | None]:
+        """The most that a run of the team and one of one model alone can spend. The team may use
+        all of the amount, however little it is foreseen to need. One model has money for a second
+        answer. `agreed` is the amount for these agents while the switch is on: it can be higher
+        than what is foreseen by now."""
+        if self.most_of_one is None:
+            return [None for _ in self.most]
+        limit = max(self.most_of_one, agreed or Decimal(0))
+        _, *alone = self.most
+        return [limit, *(None if one is None else min(limit, ANSWERS * one) for one in alone)]
 
 
 async def _find(session: AsyncSession, team: int, alone: int | None) -> Chosen:

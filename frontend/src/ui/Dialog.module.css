@@ -8,6 +8,8 @@
   box-shadow: var(--shadow-high);
   color: var(--text);
   overflow-y: auto;
+  /* It can stand inside something that keeps its words on one line, such as the header. */
+  white-space: normal;
   /* What gets the focus is not hidden below the title */
   scroll-padding-top: 72px;
 }
