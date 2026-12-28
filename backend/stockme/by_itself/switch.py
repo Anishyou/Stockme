@@ -28,6 +28,7 @@ class Switch:
     times: Sequence[Time]
     team: int | None  # The last ones chosen, also while it is off.
     alone: int | None
+    number: int | None  # Of the last press, whatever it was.
 
     @property
     def now(self) -> Time | None:
@@ -44,8 +45,9 @@ async def read(session: AsyncSession, kind: SubjectKind) -> Switch:
     rows = select(ForecastSwitch).filter_by(kind=kind).order_by(ForecastSwitch.id)
     switched = (await session.scalars(rows)).all()
     if not switched:
-        return Switch([], team=None, alone=None)
-    return Switch(_times(switched), switched[-1].lineup_id, switched[-1].alone_id)
+        return Switch([], team=None, alone=None, number=None)
+    last = switched[-1]
+    return Switch(_times(switched), last.lineup_id, last.alone_id, last.id)
 
 
 def _times(rows: Iterable[ForecastSwitch]) -> list[Time]:

@@ -69,6 +69,7 @@ export function serve(answers: Record<string, Answer>) {
     "GET /companies": [listedCompany(EVENT.company)],
     "GET /events": [EVENT],
     "GET /lineups": [],
+    "GET /providers/connected": ["anthropic", "fake", "openrouter"],
     "POST /lineups": { id: 1 },
     [`POST /events/${EVENT.id}/runs`]: { ...sampleRun(), left_out: [] },
     "GET /runs/3": sampleRun(),

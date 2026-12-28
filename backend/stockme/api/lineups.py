@@ -9,6 +9,7 @@ from stockme.chat.lineup import CLAUDE_TEAM
 from stockme.db import Session
 from stockme.forecasting.repeats import find_lineup
 from stockme.lab.made_from import MadeFrom, load_made_from
+from stockme.lab.trials import load_dropped
 from stockme.models import Lineup, LineupAgent
 from stockme.providers import PROVIDERS, Anthropic
 
@@ -23,6 +24,13 @@ SAVING_A_LINEUP = 10_032
 async def list_providers() -> list[str]:
     """What can stand before the colon of a model. A lineup with any other one is refused."""
     return [provider.name for provider in PROVIDERS]
+
+
+@router.get("/providers/connected")
+async def list_connected_providers(request: Request) -> list[str]:
+    """Those whose models can be asked: the key is there, or none is needed. Whether a key works,
+    only a call can tell."""
+    return sorted(request.app.state.runner.tools.providers)
 
 
 @router.get("/claude-team")
@@ -70,14 +78,21 @@ async def list_lineups(session: Session, limit: Limit = 100, offset: Offset = 0)
     )
     lineups = (await session.scalars(query)).all()
     made_from = await load_made_from(session, [lineup.id for lineup in lineups])
-    return [show_lineup(lineup, made_from.get(lineup.id)) for lineup in lineups]
+    dropped = await load_dropped(session)
+    return [
+        show_lineup(lineup, made_from.get(lineup.id), dropped=lineup.id in dropped)
+        for lineup in lineups
+    ]
 
 
-def show_lineup(lineup: Lineup, made_from: MadeFrom | None = None) -> LineupOut:
+def show_lineup(
+    lineup: Lineup, made_from: MadeFrom | None = None, *, dropped: bool = False
+) -> LineupOut:
     return LineupOut(
         id=lineup.id,
         name=lineup.name,
         created_at=lineup.created_at,
         agents=[LineupAgentOut.model_validate(agent) for agent in lineup.agents],
         made_from=show_made_from(made_from),
+        dropped=dropped,
     )

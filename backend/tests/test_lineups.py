@@ -91,6 +91,10 @@ async def test_of_lineups_from_before_the_newest_one_is_taken(
     assert await add_lineup(client, "judge") == 2
 
 
+async def test_a_provider_without_a_key_is_not_connected(client: AsyncClient) -> None:
+    assert (await client.get("/api/providers/connected")).json() == ["fake"]
+
+
 async def test_the_providers_are_the_ones_a_lineup_may_name(client: AsyncClient) -> None:
     providers = (await client.get("/api/providers")).json()
     assert {"anthropic", "fake", "openrouter"} <= set(providers)

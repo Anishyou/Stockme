@@ -144,5 +144,6 @@ export const lineup = (id: number, ...models: string[]): Lineup => ({
   name: "As the scoreboard says",
   created_at: "2027-01-01T00:00:00Z",
   made_from: null,
+  dropped: false,
   agents: models.map((model, i) => ({ position: i + 1, role: "judge", model })),
 });

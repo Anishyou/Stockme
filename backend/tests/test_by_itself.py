@@ -159,7 +159,9 @@ async def press(
 ) -> Response:
     """With the amount that the page shows."""
     most = (await cost(client, team, alone, kind))["at_most_usd"]
-    body = {"is_on": True, "team": team, "one_model": alone, "at_most_usd": most, **changes}
+    seen = (await show(client, kind))["number"]
+    body = {"is_on": True, "team": team, "one_model": alone, "at_most_usd": most, "seen": seen}
+    body |= changes
     return await client.put(f"/api/by-itself/{kind}", json=body)
 
 
@@ -237,6 +239,7 @@ async def test_it_is_off_until_it_is_switched_on(client: AsyncClient, app: FastA
             "is_on": False,
             "team": None,
             "one_model": None,
+            "number": None,
             "since": None,
             "at_most_usd": None,
             "plan": [],
@@ -533,6 +536,27 @@ async def test_another_team_takes_up_nothing_from_before(client: AsyncClient, ap
     await switch(client, "bull", "judge", is_on=False)
     assert (await switch(client, "bull", "judge"))["plan"] == []
     assert len((await show(client))["diary"]) == 2
+
+
+async def test_a_page_from_before_replaces_no_team(client: AsyncClient, app: FastAPI) -> None:
+    old, new = await add_lineup(client, *TEAM), await add_lineup(client, "bull", "judge")
+    assert (await show(client))["number"] is None
+    pressed = await asyncio.gather(*(press(client, team, seen=None) for team in (old, new)))
+    assert sorted(response.status_code for response in pressed) == [200, 409]
+    seen = (await show(client))["number"]
+    assert (await press(client, new)).status_code == 200
+
+    refused = await press(client, old, seen=seen)
+    assert (refused.status_code, refused.json()["code"]) == (409, "changed_elsewhere")
+    shown = await show(client)
+    assert (shown["is_on"], shown["team"]["id"]) == (True, new)
+    assert shown["number"] != seen
+    # Whoever wants to stop is never held up, and leaves the team as it was.
+    stopped = await press(client, old, seen=seen, is_on=False)
+    assert stopped.status_code == 200
+    assert (stopped.json()["is_on"], stopped.json()["team"]["id"]) == (False, new)
+    # The other switch is another one.
+    assert (await press(client, old, kind="price", seen=None)).status_code == 200
 
 
 async def test_while_it_is_off_nothing_starts_and_nothing_counts_as_missed(
@@ -1051,7 +1075,7 @@ async def test_what_cannot_be_switched_on(client: AsyncClient, app: FastAPI) -> 
         (422, {"team": team, "one_model": real}),
         (409, {"team": other, "at_most_usd": "5"}),
     ):
-        response = await client.put(path, json={"is_on": True, **body})
+        response = await client.put(path, json={"is_on": True, "seen": None, **body})
         assert response.status_code == status, response.text
     assert (await cost(client, other))["refusal"]["code"] == "no_key"
     assert (await show(client))["is_on"] is False
@@ -1096,7 +1120,7 @@ async def test_a_told_judge_is_a_team_and_never_one_model_alone(
     team = await add_lineup(client, *TEAM)
     path = "/api/by-itself/earnings"
     for number in (team, plain, told):
-        body = {"is_on": True, "team": number, "one_model": told}
+        body = {"is_on": True, "team": number, "one_model": told, "seen": None}
         response = await client.put(path, json=body)
         assert (response.status_code, "has no instruction" in response.text) == (422, True)
         asked = {"team": number, "one_model": told}

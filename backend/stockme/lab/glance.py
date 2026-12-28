@@ -23,6 +23,7 @@ from stockme.lab.records import (
     Records,
     load_forecasts,
     load_price_results,
+    load_reports,
 )
 from stockme.models import Forecast, LineupAgent, PriceQuestion, PriceResult, Question, Run
 from stockme.providers import Fake
@@ -37,6 +38,13 @@ class ShownForecast:
     made_up: bool  # At least one of its agents is a fake one.
     versions: int  # How many have locked, of the same kind as this one.
     call: Call | None
+
+
+@dataclass(frozen=True, slots=True)
+class ShownAboutReport:
+    question: Question
+    forecast: LockedForecast
+    call: Call | None  # As long as it is not scored, None.
 
 
 @dataclass(frozen=True, slots=True)
@@ -89,24 +97,24 @@ async def glance_at(session: AsyncSession, question_ids: Collection[int]) -> dic
 
 async def glance_at_reports(
     session: AsyncSession, event_ids: Collection[int]
-) -> dict[int, tuple[Question, LockedForecast]]:
+) -> dict[int, ShownAboutReport]:
     """The forecast that the page of each report shows large: of the team of agents that locked
-    first, about the estimate if it was asked about that. In one query."""
-    forecasts = await load_forecasts(session, Forecast.event_id.in_(event_ids))
-    by_event: defaultdict[int, list[tuple[Question, LockedForecast]]] = defaultdict(list)
-    for question, own in forecasts.items():
-        counting = first_to_lock(own)
-        for forecast in own:
+    first, about the estimate if it was asked about that. In two queries."""
+    by_event: defaultdict[int, list[ShownAboutReport]] = defaultdict(list)
+    for question, records in (await load_reports(session, event_ids)).items():
+        counting = first_to_lock(records.forecasts)
+        for forecast, judged in judge_forecasts(records):
             if forecast.id in counting and forecast.locked_in_time:
-                by_event[forecast.event_id].append((question, forecast))
+                call = judged.call if isinstance(judged, Scored) else None
+                by_event[forecast.event_id].append(ShownAboutReport(question, forecast, call))
     shown = {}
     for event_id, answers in by_event.items():
-        real = [one for one in answers if not one[1].made_up] or answers
-        agents = [one for one in real if not one[1].one_model] or real
-        first = min(agents, key=lambda one: (one[1].locked_at, one[1].id))[1]
+        real = [one for one in answers if not one.forecast.made_up] or answers
+        agents = [one for one in real if not one.forecast.one_model] or real
+        first = min(agents, key=lambda one: (one.forecast.locked_at, one.forecast.id)).forecast
         # Of its two answers, the one about the estimate comes first.
-        own_answers = [one for one in agents if one[1].version == first.version]
-        shown[event_id] = min(own_answers, key=lambda one: one[0] is not Question.EPS_BEAT)
+        own_answers = [one for one in agents if one.forecast.version == first.version]
+        shown[event_id] = min(own_answers, key=lambda one: one.question is not Question.EPS_BEAT)
     return shown
 
 

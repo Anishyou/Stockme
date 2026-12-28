@@ -535,6 +535,17 @@ async def test_the_end_of_a_test_is_sorted_and_can_be_undone(
     assert await order() == [(two, "open"), (one, "keep")]
     assert (await decide(1, "keep"), await decide(99, "keep")) == (404, 404)
     assert await decide(one, "gone") == 422
+    # A dropped one is marked, and goes on by itself if it is switched on.
+    assert await decide(two, "drop") == 200
+    dropped = {one["id"]: one["dropped"] for one in await get(client, "lineups")}
+    assert [number for number, gone in dropped.items() if gone] == [two]
+    body = {"is_on": True, "team": two, "seen": None}
+    assert (await client.put("/api/by-itself/price", json=body)).json()["team"]["dropped"] is True
+    by_itself = {one["lineup_id"]: one["starts_by_itself"] for one in await tests(client)}
+    assert by_itself == {one: False, two: True}
+    body = {"is_on": False, "team": two, "seen": None}
+    await client.put("/api/by-itself/price", json=body)
+    assert not any(one["starts_by_itself"] for one in await tests(client))
     # Nothing else changes: it is still a team that can run.
     await run(client, app, await add_event(client, "NEW"), one)
 

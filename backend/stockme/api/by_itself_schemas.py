@@ -27,6 +27,10 @@ class SwitchForecastsIn(BaseModel):
         description="What one run may cost at most, as the owner has seen it. Needed to switch it "
         "on, except if all models are fake. A dearer run waits for a new amount",
     )
+    seen: LineupId | None = Field(
+        description="The `number` of the switch as the page has read it. If it has been pressed "
+        "since, it does not go on, so that nobody replaces a team without knowing"
+    )
 
 
 class InTheWayOut(BaseModel):
@@ -80,6 +84,9 @@ class ForecastsByItselfOut(BaseModel):
     is_on: bool
     team: LineupOut | None = Field(description="The last one chosen. Null if none ever was")
     one_model: LineupOut | None
+    number: int | None = Field(
+        description="Of the last press of this switch. The next one names it as `seen`"
+    )
     since: datetime | None = Field(
         description="When these agents were switched on. Nothing from before is taken up"
     )

@@ -250,6 +250,10 @@ class LineupOut(BaseModel):
     created_at: datetime
     agents: list[LineupAgentOut]
     made_from: MadeFromOut | None = Field(description=MADE_FROM)
+    dropped: bool = Field(
+        description="The owner dropped it at the end of its test. It can still be used, but no "
+        "page suggests it"
+    )
 
 
 SavedLineup = Annotated[

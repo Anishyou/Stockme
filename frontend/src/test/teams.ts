@@ -21,6 +21,7 @@ const TEAM: Lineup = {
     { position: 2, role: "judge", model: "fake:steady" },
   ],
   made_from: null,
+  dropped: false,
 };
 
 /** Team 12, and team 13 that was made from it */
@@ -53,6 +54,7 @@ export const ideaTest = (change: Partial<IdeaTest> = {}): IdeaTest => ({
   made_up: false,
   decision: "open",
   decided_at: null,
+  starts_by_itself: false,
   waiting: 0,
   left_out: [],
   comparison: TOO_LITTLE,
