@@ -113,7 +113,7 @@ is asked for one lineup. An instruction for another agent leaves the judges in i
 - **Only one team of a test can start by itself** for a kind of question (044), so the other one needs a press
   for each question. The Lab does not remind the owner of those that are still to be asked.
 - **Dropping a version does not switch it off.** If it starts by itself (044), it goes on until the owner
-  switches it off there.
+  switches it off there. Both pages say so (049).
 - **New wording of the prompts starts the count anew,** as for every version (002).
 - **Many tests at once:** each has its own 95%, so one in 20 looks different by luck (003). Nothing corrects
   for that, or for looking again and again until one looks good.
